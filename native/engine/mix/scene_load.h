@@ -125,6 +125,11 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
             if (ns < off || ns >= off + cl) continue;
             const double endBeat = std::min(cs + ns - off + nl, cs + cl);   // cut at the clip's end
             NoteEv on; on.frame = std::lround((cs + ns - off) * fpb); on.on = 1; on.pitch = (int)nt["p"].num(60); on.vel = nt["v"].num(0.8);
+            const auto& take = nt["kmPlayed"].a;
+            if (take.size() == 2 && take[0].num(-1) == on.pitch) {
+                const double heard = take[1].num(-1);
+                if (heard >= 0 && heard <= 127 && heard == (int)heard) on.takePitch = (int)heard;
+            }
             on.pair = ++pair;
             noteChance(nt, on.luck);
             NoteEv offE = on; offE.on = 0; offE.frame = std::max(on.frame + 1, std::lround(endBeat * fpb));
@@ -486,6 +491,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         const bool koDirty = ko && (size_t)koi < opt.keep->dirty.size() && opt.keep->dirty[(size_t)koi];
         BusNode b; b.src = doc.nodes[nodeAt]; b.id = n["id"].str(); b.kind = n["kind"].str("audio");
         b.kmag.read(n["kmag"]);
+        b.magnetPitched = n["magnetPitched"].b || n["kmag"].t == JValue::Object;
         b.vol = (float)n["vol"].num(1); b.pan = (float)n["pan"].num(0); b.panL = b.panLNow = BusGraph::splitAt(n["panl"].num(-1)); b.panR = b.panRNow = BusGraph::splitAt(n["panr"].num(1)); b.delay = (int)n["delay"].num(0); b.volNow = b.vol; b.panNow = b.pan; b.hush = n["hush"].t == JValue::Bool && n["hush"].b;
         // task NB H29: the timing nudge comes in microseconds (the page's plan at 1 MHz), turned into samples at this rate
         if (n["nudgeUs"].t == JValue::Number) b.nudge = std::max(0, std::min((int)(g.sr * 0.99), (int)std::lround(n["nudgeUs"].num(0) * g.sr / 1e6)));

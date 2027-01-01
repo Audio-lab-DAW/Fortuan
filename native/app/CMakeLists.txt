@@ -238,7 +238,7 @@ set_source_files_properties(samples/library.cpp timing/beats.cpp timing/auto_war
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
 # stage 16: files, export, recording (own line so other stages' source lists do not collide)
-target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp files/improve.cpp files/note_rec.cpp files/play_style.cpp files/record.cpp files/live_rec.cpp files/slot_sound.cpp files/song_picture.cpp files/sound_keep.cpp files/take_safe.cpp files/take_back.cpp files/voice_in.cpp)
+target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp files/improve.cpp files/note_rec.cpp files/play_style.cpp files/record.cpp files/live_rec.cpp files/slot_sound.cpp files/song_picture.cpp files/sound_keep.cpp files/run_lock.cpp files/edit_safe.cpp files/take_safe.cpp files/take_back.cpp files/voice_in.cpp)
 target_sources(fn_core PRIVATE files/ogg.cpp files/m4a.cpp files/alac.cpp)
 # what a sound file says about itself: tempo, key, cut points (docs/native-ui/sound-files.md)
 target_sources(fn_core PRIVATE loops/loop_info.cpp loops/rex.cpp loops/sampled.cpp rest/sampled_window.cpp)
@@ -413,6 +413,8 @@ if(FN_ENGINE)
   # task W2-C: a song edited while it plays, only the changed part goes to the engine
   add_executable(fortuan_native_edits_test tests/edits_test.cpp)
   target_link_libraries(fortuan_native_edits_test PRIVATE fn_engine_check)
+  add_executable(fortuan_native_daw_app_test tests/daw_app_test.cpp)  # Fortuan Bridge: the app inside another DAW
+  target_link_libraries(fortuan_native_daw_app_test PRIVATE fn_engine_check)
 endif()
 # dsp/al_same.h: the same maths on every computer, used by the shared DSP headers (without the engine: a copy of our own)
 if(NOT TARGET al_fdlibm)
@@ -445,6 +447,7 @@ target_sources(fn_core PRIVATE arrange/bar_versions.cpp)  # what the parts of th
 target_sources(fn_core PRIVATE singer/singer_files.cpp singer/download_window.cpp singer/soulx_score.cpp singer/lines.cpp singer/pitch.cpp singer/shape.cpp singer/sung_file.cpp singer/keeper.cpp singer/network_soulx.cpp)  # singing networks: download and its window
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE rest/link_sync.cpp)  # Ableton Link
+target_sources(fn_core PRIVATE rest/daw_bridge.cpp rest/daw_install.cpp)  # Fortuan Bridge: inside another DAW
 target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp song/limiter_measure.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
 # music and sound to picture: the video's frames, strip, cuts and sound (docs/native-ui/video.md)
@@ -1034,16 +1037,18 @@ if(NOT EMSCRIPTEN)
   if(FN_ENGINE)
     add_executable(fortuan_native_sound_test tests/sound_test.cpp)
     target_link_libraries(fortuan_native_sound_test PRIVATE fn_engine_check)
-    # the sound card pulled out, the app killed while it records
-    add_executable(fortuan_native_stage_safe_test tests/stage_safe_test.cpp)
-    if(APPLE)  # the engine with the pretend card: no other Mac check has one to pull out
-      target_sources(fortuan_native_stage_safe_test PRIVATE song/thal_engine.cpp)
-      target_include_directories(fortuan_native_stage_safe_test PRIVATE ../engine/thalamus)
-      target_compile_definitions(fortuan_native_stage_safe_test PRIVATE FN_ENGINE=1)
-      target_link_libraries(fortuan_native_stage_safe_test PRIVATE fn_core "$<LINK_LIBRARY:WHOLE_ARCHIVE,thalamus_null>")
-    else()
-      target_link_libraries(fortuan_native_stage_safe_test PRIVATE fn_engine_check)
-    endif()
+    # the sound card pulled out, the app killed while it records; the app killed while it plays and is edited
+    foreach(t stage_safe edit_safe)
+      add_executable(fortuan_native_${t}_test tests/${t}_test.cpp)
+      if(APPLE)  # the engine with the pretend card: no other Mac check has one to pull out
+        target_sources(fortuan_native_${t}_test PRIVATE song/thal_engine.cpp)
+        target_include_directories(fortuan_native_${t}_test PRIVATE ../engine/thalamus)
+        target_compile_definitions(fortuan_native_${t}_test PRIVATE FN_ENGINE=1)
+        target_link_libraries(fortuan_native_${t}_test PRIVATE fn_core "$<LINK_LIBRARY:WHOLE_ARCHIVE,thalamus_null>")
+      else()
+        target_link_libraries(fortuan_native_${t}_test PRIVATE fn_engine_check)
+      endif()
+    endforeach()
   endif()
   # recordings that start before Record, and hearing only what an effect changes (test clock)
   add_executable(fortuan_native_early_test tests/early_test.cpp)
@@ -1294,6 +1299,24 @@ if(FN_ENGINE AND TARGET fortuan_native)
   target_link_libraries(fortuan_native PRIVATE fn_engine)
 endif()
 
+# Fortuan Bridge, the plug-in for other DAWs, ships inside the window app (rest/daw_install.cpp puts it where DAWs look)
+if(TARGET fortuan-bridge AND TARGET fortuan_native)
+  add_dependencies(fortuan_native fortuan-bridge)
+  if(APPLE)
+    set(_bridge "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/daw-bridge")
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:fortuan-bridge-clap>" "${_bridge}/Fortuan Bridge.clap")
+  else()
+    set(_bridge "$<TARGET_FILE_DIR:fortuan_native>/daw-bridge")
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${_bridge}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:fortuan-bridge-clap>" "${_bridge}/Fortuan Bridge.clap")
+  endif()
+  if(TARGET FortuanBridge)
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_FILE_DIR:FortuanBridge>/../.." "${_bridge}/FortuanBridge.vst3")
+  endif()
+endif()
 # task NBM: the benchmark B1 songs ship with the window app (Mac: Contents/Resources/bench, Windows: bench\ next to the exe)
 if(TARGET fortuan_native AND NOT EMSCRIPTEN)
   file(GLOB _b1 "${CMAKE_CURRENT_SOURCE_DIR}/bench/b1/*.421")

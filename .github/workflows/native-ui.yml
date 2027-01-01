@@ -215,7 +215,9 @@ jobs:
           set -o pipefail
           build/fortuan_native_files_test --out nui-out/files --engine | tee files.txt
           build/fortuan_native_sound_test --out nui-out/sound | tee sound.txt
+          build/fortuan_native_daw_app_test --out nui-out/daw-app | tee daw-app.txt   # Fortuan Bridge: the app inside another DAW
           build/fortuan_native_stage_safe_test --out nui-out/stage-safe | tee stage-safe.txt
+          build/fortuan_native_edit_safe_test --out nui-out/edit-safe | tee edit-safe.txt
           build/fortuan_native_sound_test --out nui-out/sound-bt --bluetooth 1 | tee sound-bt.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
@@ -843,6 +845,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_stage_safe_test.exe --out nui-out/stage-safe
+          build/Release/fortuan_native_edit_safe_test.exe --out nui-out/edit-safe
       - name: Controller checks
         if: ${{ !cancelled() }}
         run: |
@@ -864,6 +867,7 @@ jobs:
           mkdir -p pkg/"Fortuan Native"
           cp "build/Release/Fortuan Native.exe" build/Release/icudtl.dat build/Release/*-OFL.txt pkg/"Fortuan Native"/
           cp -r build/Release/bench pkg/"Fortuan Native"/   # task NBM: the benchmark B1 songs
+          [ -d build/Release/daw-bridge ] && cp -r build/Release/daw-bridge pkg/"Fortuan Native"/   # Fortuan Bridge, the plug-in for other DAWs
           cp -r build/Release/licences pkg/"Fortuan Native"/   # the licence, notices and added terms
           cp build/Release/fortuan-singer.exe pkg/"Fortuan Native"/   # Vocal's real singers: the app looks for it beside itself
           (cd pkg && 7z a -bd -tzip ../Fortuan-Native-windows-x64.zip "Fortuan Native" > /dev/null)
@@ -999,6 +1003,7 @@ jobs:
           run pianoroll --song tools/test-songs/Fractals_remake.audiolab
           ( set -o pipefail; $TB/fortuan_native_files_test --out nui-out/files | tail -3 )
           $TB/fortuan_native_stage_safe_test --out nui-out/stage-safe   # a pulled-out card, a recording after a power cut
+          $TB/fortuan_native_edit_safe_test --out nui-out/edit-safe     # killed while it plays: every edit comes back
           $TB/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |

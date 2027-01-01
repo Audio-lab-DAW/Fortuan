@@ -627,6 +627,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <functional>
 #include "thalamus.h"
 #include "../mix/scene_load.h"   // task NB: the engine plays the project (the bridge)
@@ -776,6 +777,7 @@ using namespace al;
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
 static double framesPerBeat();
+#include "../../common/daw_bridge_dev.h"
 #include "../mix/np_link.h"   // Ableton Link
 #include "../mix/np_link_audio.h"   // and sound with it
 al::link::Sync& linkSync() { static al::link::Sync s; return s; }   // the network's half (thalamus/link.cpp) finds it here
@@ -788,6 +790,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 #include "parts/rest.inc"
 static void renderProject(float* L, float* R, int frames);
 #include "parts/link.inc"
+#include "parts/daw_follow.inc"   // Fortuan Bridge: the song keeps the place of the DAW it is in
 #include "parts/render.inc"
 #include "parts/shield.inc"   // a block that is late is not heard as a hole
 #include "parts/meters.inc"
@@ -925,14 +928,30 @@ void pluginsOff(bool off) {
 }
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
-void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at) {
+void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at, uint32_t player, uint64_t take) {
     static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE &&
                   (int)Live::MagnetBypass == LV_MAGNET_BYPASS);
     if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id) || !std::isfinite(v)) return;
     if (kind >= Live::FingerOn && kind <= Live::FingerSlide) a = (a & 127) | (channel & 15) << 8;
     if (kind == Live::FingerBend) v = std::max(-48.f, std::min(48.f, v));
     else if (kind > Live::Panic) v = std::max(0.f, std::min(1.f, v));
-    pushLive(id, (int)kind, a, v, at);
+    pushLive(id, (int)kind, a, v, at, player, channel, take);
+}
+int recordedPitch(uint64_t attack) {
+    if (!attack) return -1;
+    const auto value = E.recordedPitches[attack % E.recordedPitches.size()].load(std::memory_order_acquire);
+    if ((value >> 8) != attack) return -1;
+    return (value & 128) ? -2 : (int)(value & 127);
+}
+void magnetStrength(const std::string& id, uint32_t player, int strength) {
+    if (id.empty() || !player || strength < 0 || strength > (int)magnet::Strength::Strict) return;
+    std::lock_guard<std::mutex> push(E.lvPushM);
+    if (strength > (int)magnet::Strength::Gentle) {
+        E.magnetPreferences[id][player] = (magnet::Strength)strength;
+    } else if (auto track = E.magnetPreferences.find(id); track != E.magnetPreferences.end()) {
+        track->second.erase(player);
+        if (track->second.empty()) E.magnetPreferences.erase(track);
+    }
 }
 bool hasTrack(const std::string& id) {
     std::lock_guard<std::mutex> l(E.mtIdM);
@@ -945,7 +964,12 @@ bool pingLine(const std::string& line) {
     double v = 0; std::string e; if (m.has("req") && numArg(m, "req", -9007199254740991.0, 9007199254740991.0, false, v, e)) rq = ",\"req\":" + jnum(v);
     ::say(pingJson(rq)); return true;
 }
-void shutdown() { shutdownEngine(); if (gLinkEnd) gLinkEnd(); }
+void shutdown() {
+    shutdownEngine();
+    if (gLinkEnd) gLinkEnd();
+    std::lock_guard<std::mutex> push(E.lvPushM);
+    E.magnetPreferences.clear();
+}
 int selftest() { return ::selftest(); }
 std::string devicesLine() {
 #if defined(__APPLE__) && !defined(AL_NULL_CARD)
@@ -1199,8 +1223,22 @@ void playedNotes(std::vector<PlayedNote>& out) {
     for (; gTapRead != w; gTapRead++) {
         const uint64_t e = NOTE_TAP.ev[gTapRead % NoteTap::N].load(std::memory_order_acquire);
         if ((uint32_t)(e >> 32) != gTapRead + 1) { if ((int32_t)((uint32_t)(e >> 32) - gTapRead - 1) < 0) break; continue; }   // not written yet: next time; overwritten: skipped
-        if (e & 0x8000) out.push_back({(int)(e & 127), 0, 0, (int)((e >> 8) & 127), (uint16_t)(e >> 16)});
-        else out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
+        if (e & 0x8000) {
+            const auto data = (uint16_t)(e >> 16);
+            PlayedNote note{(int)(e & 127), 0, 0, (int)((e >> 8) & 127), (uint16_t)(data & 0xFFF)};
+            if (data & (NoteTap::correctedFlag | NoteTap::bypassFlag)) note.guide = 0;
+            if (e & 0x80) {
+                const auto slot = gTapRead % NoteTap::N;
+                const auto input = NOTE_TAP.inputs[slot].load(std::memory_order_relaxed);
+                const auto track = NOTE_TAP.tracks[slot].load(std::memory_order_relaxed);
+                if ((uint32_t)(input >> 32) != gTapRead + 1 || (uint32_t)(track >> 32) != gTapRead + 1 ||
+                    (uint32_t)track != NOTE_TAP.want.load(std::memory_order_relaxed)) continue;
+                note.player = (uint32_t)input;
+                note.corrected = (data & NoteTap::correctedFlag) != 0;
+                note.bypassGesture = data & NoteTap::bypassFlag ? data & magnet::bypassGestureMask : 0;
+            }
+            out.push_back(note);
+        } else out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
     }
 }
 Load load() {

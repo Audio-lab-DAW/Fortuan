@@ -578,7 +578,7 @@ bool Push1::soundRuns() const {
 // ================================================================ drums: sixteen strengths, and the shape of a held step
 // the free quarter at the bottom right: x 4..7, y 0..3
 void Push1::drumExtra(int x, int y, bool on) {
-  const int sel = fM.selectedTrack(), pitch = 36 + fDrumSel, k = x - 4;
+  const int sel = drumTarget(), pitch = 36 + fDrumSel, k = x - 4;
   if (fStep.step >= 0) {
     if (!on) return;
     CStep s = fM.step(sel, pitch, fStep.step, .25);
@@ -598,7 +598,7 @@ void Push1::drumExtra(int x, int y, bool on) {
 }
 
 void Push1::wantDrumExtra(Want& w) {
-  const int sel = fM.selectedTrack();
+  const int sel = drumTarget();
   auto at = [&](int k, int y) { return y * 8 + 4 + k; };
   if (fStep.step >= 0) {
     const CStep s = fM.step(sel, 36 + fDrumSel, fStep.step, .25);

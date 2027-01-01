@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
-#include "ai/studio.h"
 #include "devices/gaia_time.h"
+#include "ai/studio.h"
 #include "fn_version.h"
 #include "arrange/live_icons.h"
 #include "core/ui/anim.h"
@@ -299,6 +299,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->write = [this](int t, const char* k, fm::Value v, bool reload) {
     song::Song* s = fArr->song();
     if (!s || !s->setTrackDevices(isMasterAt(t) ? -1 : t, k, std::move(v), false)) return;
+    if (std::string_view(k) == "kmag") {
+      if (auto input = fMagnetInputs.find(fDevices->trackId()); input != fMagnetInputs.end()) input->second.canReject = false;
+    }
     if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
   };
@@ -319,8 +322,26 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->setBpm(bpm);
   };
   fDevices->magnetBypass = [this](const std::string& id, bool on) {
-    fArr->engine().live(id, {song::LiveEvent::MagnetBypass, 0, on ? 1.f : 0.f});
+    if (on) fMagnetBypassGesture = fMagnetBypassGesture % al::magnet::bypassGestureMask + 1;
+    fArr->engine().live(id, {song::LiveEvent::MagnetBypass, on ? fMagnetBypassGesture : 0, on ? 1.f : 0.f});
   };
+  fDevices->magnetLearned = [this](const std::string& track) { return magnetLearned(track); };
+  fDevices->magnetFeedback = [this](const std::string& track, bool reset) {
+    auto& input = fMagnetInputs[track];
+    const song::MagnetLearning::Key key{fMagnetProject, track, input.player ? input.player : song::computerPlayer};
+    if (reset) {
+      input.canReject = false;
+      if (fMagnetLearning.reset(key)) keepMagnetLearning(key);
+      fUi.notify("Learning reset for this input", 0);
+    } else if (input.canReject) {
+      input.canReject = false;
+      const bool changed = fMagnetLearning.feedback(key, -1);
+      if (changed) keepMagnetLearning(key);
+      fUi.notify(changed ? "Correction rejected" : "Auto is already at Gentle", 0);
+    }
+    fDevices->refreshMagnetLearning();
+  };
+  fArr->onSongUndo = [this](const fm::Value& before, const fm::Value& after) { magnetUndo(before, after); };
   fDevices->echoView = [this](const std::string& track, const std::string& id, double beat) {
     song::Song* s = fArr->song();
     if (!s) return;
@@ -637,6 +658,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
+    magnetProject(s);
     if (!s) return;
     themeTrack();
     if (fSet) fSet->screenChanged();
@@ -749,6 +771,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  fFrame->prefs.define("keyMagnet.learning", frame::Json::array());
+  fMagnetLearning.read(fFrame->prefs.get("keyMagnet.learning"));
+  fMagnetProject.clear();
+  magnetProject(fArr->song());
   fFrame->prefs.define("voice.mouthKit", frame::Json());          // the sounds the user taught the Mouth Kit (files/voice_in.h)
   fFrame->prefs.define("voice.headphonesHint", frame::Json(false));  // the headphones hint was shown
   rest::installDeviceMaker(*this);
@@ -988,9 +1014,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
-  fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr,
+  fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? rest::dawMidi(ctl::makePlatformMidi(), *this) : nullptr,
                                              [this] { fHost.wakeFromThread(); });
   auto* cableRail = fArr->trackCables();
+  fCtl->hub().pushPins = [this](const std::string& box) { return ui::TrackCableRail::playTargets(*fArr, box); };
   cableRail->keyboards = [this] {
     std::vector<ui::CableKeyboard> inputs;
     auto& hub = fCtl->hub();
@@ -999,11 +1026,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       const std::string_view profile = device->s->profile();
       if (profile != "generic" && profile != "push1") continue;
       if (std::any_of(inputs.begin(), inputs.end(), [&](const ui::CableKeyboard& k) { return k.id == device->box; })) continue;
-      ui::CableKeyboard input{device->box, device->name, {}};
+      ui::CableKeyboard input{device->box, device->name, {}, profile == "push1"};
       if (profile == "generic") {
         for (int t : hub.keyboardPlays(device->box))
           if (auto id = fCtlModel->soundId(t); !id.empty()) input.automatic.push_back(std::move(id));
-      } else {
+      } else if (!ui::TrackCableRail::playTargets(*fArr, device->box)) {
         ctl::DirectRoute route;
         device->s->direct(route);
         input.automatic = std::move(route.tracks);
@@ -1840,32 +1867,123 @@ void AppCore::feedMeasures() {
     if (std::any_of(fMeasures.begin(), fMeasures.end(), [&](const song::DeviceMeasure& m) { return m.id == p->state().id; })) p->picture()->measured();
 }
 
+dev::DevicesDock::MagnetLearned AppCore::magnetLearned(const std::string& track) {
+  const auto input = fMagnetInputs.find(track);
+  const uint32_t player = input != fMagnetInputs.end() && input->second.player ? input->second.player : song::computerPlayer;
+  std::string name = player == song::computerPlayer ? "Computer keys" : "MIDI input";
+  if (player != song::computerPlayer && fCtl)
+    for (const auto& device : fCtl->hub().devices())
+      if (song::playerId(device->inId) == player) { name = device->name; break; }
+  const auto score = fMagnetLearning.score({fMagnetProject, track, player});
+  return {std::move(name), (int)score.strength(), score.evidence != 0,
+          input != fMagnetInputs.end() && input->second.canReject};
+}
+
+void AppCore::keepMagnetLearning(const song::MagnetLearning::Key& key) {
+  const auto& [project, track, player] = key;
+  if (project == fMagnetProject) fArr->engine().magnetStrength(track, player, (int)fMagnetLearning.score(key).strength());
+  fFrame->prefs.set("keyMagnet.learning", fMagnetLearning.write());
+}
+
+void AppCore::magnetProject(const song::Song* s, bool saved) {
+  if (!fFrame) return;
+  const auto session = s ? s->magnetSession : std::string{};
+  if (session == fMagnetSession && !fMagnetProject.empty() && !saved) return;
+  const auto project = s ? s->magnetProject() : std::string{};
+  if (session != fMagnetSession) {
+    fMagnetInputs.clear();
+    fNotesOf.clear();
+    fArr->engine().watchNotes("");
+  }
+  if (project != fMagnetProject) {
+    auto& engine = fArr->engine();
+    for (const auto& [key, score] : fMagnetLearning.scores()) {
+      const auto& [owner, track, player] = key;
+      if (owner == fMagnetProject) engine.magnetStrength(track, player, 0);
+    }
+    if (saved && session == fMagnetSession && fMagnetProject.rfind("unsaved:", 0) == 0) {
+      fMagnetLearning.firstSave(fMagnetProject, project);
+      fFrame->prefs.set("keyMagnet.learning", fMagnetLearning.write());
+    }
+    fMagnetProject = project;
+    for (const auto& [key, score] : fMagnetLearning.scores()) {
+      const auto& [owner, track, player] = key;
+      if (owner == project) engine.magnetStrength(track, player, (int)score.strength());
+    }
+  }
+  fMagnetSession = session;
+}
+
+void AppCore::magnetUndo(const fm::Value& before, const fm::Value& after) {
+  const auto oldTracks = before.get("tracks"), tracks = after.get("tracks");
+  if (tracks.sameNode(oldTracks)) return;
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    const auto old = oldTracks.at(i), track = tracks.at(i);
+    if (old.sameNode(track) || old.get("id").str() != track.get("id").str()) continue;
+    const auto was = old.get("kmag"), now = track.get("kmag");
+    if (was.sameNode(now) || !fm::scene::magnetPitched(track.get("inst"))) continue;
+    const auto input = fMagnetInputs.find(std::string(track.get("id").str()));
+    if (input == fMagnetInputs.end() || !input->second.player) continue;
+    const song::MagnetLearning::Key key{fMagnetProject, input->first, input->second.player};
+    const auto mode = [](const fm::Value& settings) {
+      return al::magnet::trackMode(settings.get("mode").str(), settings.get("role").str());
+    };
+    const int direction = song::magnetUndoDirection(was.get("on").boolean(), was.get("strength").str(),
+      now.get("on").boolean(), now.get("strength").str(), fMagnetLearning.score(key).strength(), mode(was), mode(now));
+    input->second.canReject = false;
+    if (fMagnetLearning.feedback(key, direction)) keepMagnetLearning(key);
+  }
+}
+
 // the notes the shown instrument plays: its picture moves with them. The engine writes down only this one track's
 void AppCore::feedNotes() {
   dev::Heard::rate = ui::MeterView::rateNow();  // the last notes ring out as smoothly as the levels fall
-  song::Engine* e = &fArr->engine();
+  auto& e = fArr->engine();
+  const bool showNotes = fDevices->wantsNotes();
   std::string id;
-  if (e && fArr->song() && fDevTrack >= 0 && fDevices->wantsNotes()) id = std::string(fArr->song()->value().get("tracks").at((size_t)fDevTrack).get("id").str());
+  if (const auto* s = fArr->song(); s && fDevTrack >= 0) {
+    const auto track = s->value().get("tracks").at((size_t)fDevTrack);
+    if (showNotes || track.get("kmag").get("on").boolean()) id = std::string(track.get("id").str());
+  }
   if (id != fNotesOf) {
+    if (auto old = fMagnetInputs.find(fNotesOf); old != fMagnetInputs.end()) old->second.canReject = false;
     fNotesOf = id;
-    if (e) e->watchNotes(id);
+    e.watchNotes(id);
+    if (showNotes) fDevices->refreshMagnetLearning();
   }
   if (id.empty()) return;
   std::vector<song::PlayedNote> n;
-  e->playedNotes(n);
+  e.playedNotes(n);
   std::vector<dev::NoteIn> in;
-  in.reserve(n.size());
+  if (showNotes) in.reserve(n.size());
+  bool learningChanged = false;
   const song::PlayedNote* magnet = nullptr;
   for (const auto& q : n) {
-    if (q.original >= 0) magnet = &q;
-    else in.push_back({q.pitch, q.vel, q.seconds});
+    if (q.original < 0) {
+      if (showNotes) in.push_back({q.pitch, q.vel, q.seconds});
+      continue;
+    }
+    magnet = &q;
+    if (q.player) {
+      auto& input = fMagnetInputs[id];
+      const auto player = input.player;
+      const bool couldReject = input.canReject;
+      const bool bypass = input.observe(q.player, showNotes && q.corrected, q.bypassGesture);
+      learningChanged |= player != input.player || couldReject != input.canReject;
+      if (bypass) {
+        const song::MagnetLearning::Key key{fMagnetProject, id, q.player};
+        if (fMagnetLearning.feedback(key, -1)) { keepMagnetLearning(key); learningChanged = true; }
+      }
+    }
   }
+  if (!showNotes) return;
   if (magnet) fDevices->magnetHeard(magnet->original, magnet->pitch, magnet->guide);
+  if (learningChanged) fDevices->refreshMagnetLearning();
   const bool pl = fArr->playing(), stopped = fNotesPlay && !pl;
   fNotesPlay = pl;
   const song::Meter* m = (size_t)fDevTrack < fArr->meters().size() ? &fArr->meters()[(size_t)fDevTrack] : nullptr;
   std::vector<float> rep;
-  const bool told = e->playedReport(rep);
+  const bool told = e.playedReport(rep);
   fDevices->heard(in, m ? std::max(m->l, m->r) : 0, stopped, told ? &rep : nullptr);
 }
 
@@ -1968,6 +2086,7 @@ void AppCore::timeUp() {
   if (fFiles2) fFiles2->hearLater();
   if (std::exchange(fTakesDue, false)) takesBack(false);
   keepTimeUp();
+  outputTimeUp();
   if (fSealer) fSealer->timeUp();
   cloudTimeUp();
 }
@@ -2318,6 +2437,7 @@ void AppCore::setTouchBar(std::unique_ptr<tbar::Strip> s) {
 
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); if (fSet) fSet->frame(); noteAwake(); }
+  rest::dawLook(*this);  // Fortuan Bridge: the DAW Fortuan sits in
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device

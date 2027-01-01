@@ -18,6 +18,7 @@
 
 #include "devices/canvas_paper.h"
 #include "frame/store.h"
+#include "engine/core/magnet_learning.h"
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
 #include "devices/drum_pads.h"
@@ -45,6 +46,9 @@ namespace fn::dev {
 using namespace fn::ui;
 
 namespace {
+constexpr const char* pullIds[] = {"auto", "gentle", "firm", "strict"};
+constexpr const char* pullNames[] = {"Auto", "Gentle", "Firm", "Strict"};
+
 std::string newId(const char* p) {
   static unsigned n = 0;
   auto t = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -471,7 +475,7 @@ DevicesDock::DevicesDock() {
   fMods->knobMenu = fHost.modMenu;
 
   fMagnetRow = add<View>();
-  fMagnetRow->row().alignItems(1).padding(6, 0).gap(4).height(23).shrink(0);
+  fMagnetRow->row().alignItems(1).padding(6, 0).gap(4).height(52).shrink(0);
   fMagnetOn = fMagnetRow->add<FaceButton>(FaceButton::Tick, "", "Key Magnet", [this] {
     magnetSet("on", fm::Value::boolean(!trackValue().get("kmag").get("on").boolean()));
   });
@@ -484,7 +488,31 @@ DevicesDock::DevicesDock() {
     fMagnetBypass->setOn(true);
   });
   fMagnetBypass->tip = "Hold to bypass Key Magnet";
-  fMagnetNotes = fMagnetRow->add<Label>("", 1);
+  fMagnetStrength = fMagnetRow->add<Dial>("Strength", Dial::kTrim);
+  fMagnetStrength->steps = 4;
+  fMagnetStrength->defaultValue = 0;
+  fMagnetStrength->minWidth(49);
+  fMagnetStrength->format = [](float v) { return std::string(pullNames[std::lround(3 * v)]); };
+  const auto strength = [this](float v) { magnetSet("strength", fm::Value::str(pullIds[std::lround(3 * v)])); };
+  fMagnetStrength->onPress = [this] { fMagnetDragTrack = trackId(); };
+  fMagnetStrength->onChange = [this, strength](float v) { if (!fMagnetStrength->held()) strength(v); };
+  fMagnetStrength->onRelease = [this, strength] {
+    if (std::exchange(fMagnetDragTrack, {}) == trackId()) strength(fMagnetStrength->value());
+    else refreshMagnetLearning();
+  };
+  fMagnetStrength->refresh();
+  fMagnetReject = fMagnetRow->add<FaceButton>(FaceButton::Key, "", "Reject Correction", [this] {
+    if (magnetFeedback) magnetFeedback(trackId(), false);
+  });
+  fMagnetReset = fMagnetRow->add<FaceButton>(FaceButton::Key, "", "Reset Learning", [this] {
+    if (magnetFeedback) magnetFeedback(trackId(), true);
+  });
+  auto* report = fMagnetRow->add<View>();
+  report->grow(1).shrink(1).minWidth(0);
+  fMagnetPlayer = report->add<Label>("", 1, Label::Mut);
+  fMagnetPlayer->oneLine();
+  fMagnetNotes = report->add<Label>("", 1);
+  fMagnetNotes->oneLine();
   fMagnetRow->setHidden(true);
 
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
@@ -1766,11 +1794,45 @@ void DevicesDock::syncMagnet() {
   fMagnetRow->setHidden(!show);
   fMagnetOn->setOn(on);
   fMagnetBypass->setEnabled(on);
+  refreshMagnetLearning();
+}
+
+void DevicesDock::refreshMagnetLearning() {
+  const auto settings = trackValue().get("kmag");
+  const auto saved = settings.get("strength").str();
+  int strength = 0;
+  for (int i = 1; i < 4; ++i) if (saved == pullIds[i]) strength = i;
+  const bool on = fMagnetOn->on();
+  const auto mode = al::magnet::trackMode(settings.get("mode").str(), settings.get("role").str());
+  const bool learns = on && !strength && al::magnet::learnsIn(mode);
+  const auto learned = magnetLearned && !fMagnetTrack.empty() ? magnetLearned(fMagnetTrack) : MagnetLearned{};
+  fMagnetStrength->setEnabled(on);
+  if (!fMagnetStrength->held()) fMagnetStrength->setValue(strength / 3.f);
+  fMagnetStrength->tip = !on ? "Turn on Key Magnet" : learns ? "Auto range: Gentle to Strict" : "Choose pull strength";
+  DialLook range;
+  if (learns) {
+    range.mod = range.shown = true;
+    range.lo = 1.f / 3;
+    range.hi = 1;
+    range.now = learned.strength / 3.f;
+  }
+  fMagnetStrength->setLook(range);
+  fMagnetPlayer->setText(learns ? learned.player + " · Next phrase " + pullNames[learned.strength] : "");
+  fMagnetReject->setHidden(!learns);
+  fMagnetReject->setEnabled(learns && learned.canReject);
+  fMagnetReject->tip = learned.canReject ? "Ease Auto on later phrases" : "Play a note that Auto corrects";
+  fMagnetReset->setHidden(!learns && !learned.canReset);
+  fMagnetReset->setEnabled(learned.canReset);
+  fMagnetReset->tip = learned.canReset ? "Reset learning for this input" : "This input has no learned changes";
 }
 
 void DevicesDock::magnetSet(const char* key, fm::Value value) {
   if (fTrack < 0 || !write) return;
   fm::Value settings = trackValue().get("kmag");
+  if (std::string_view(key) == "strength") {
+    const auto saved = settings.get(key).str();
+    if (saved == value.str() || (saved.empty() && value.str() == "auto")) return;
+  }
   if (!settings.isObj()) settings = fm::objWith(fm::scene::magnetDefaults(), fm::key("on"), fm::Value::boolean(false));
   write(fTrack, "kmag", fm::objWith(settings, fm::key(key), std::move(value)), true);
 }
@@ -1799,7 +1861,6 @@ void DevicesDock::magnetMenu() {
   openMenu(*window(), {
     menu("Mode", "mode", "auto", {{"auto", "Auto"}, {"guide", "Guide"}, {"root", "Root"}, {"chord", "Chord"},
                                   {"colour", "Colour"}, {"scale", "Scale"}, {"melody", "Melody"}}),
-    menu("Strength", "strength", "auto", {{"auto", "Auto"}, {"gentle", "Gentle"}, {"firm", "Firm"}, {"strict", "Strict"}}),
     menu("Role", "role", "melody", {{"melody", "Melody"}, {"bass", "Bass"}, {"chords", "Chords"}}),
     menu("Keyboard Layout", "layout", "pitches", {{"pitches", "Pitches"}, {"key", "White Keys Follow Key"},
                                                    {"chord", "White Keys Follow Chord"}})
