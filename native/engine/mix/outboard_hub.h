@@ -113,6 +113,12 @@ struct Hub {
         if (!came && ++gaps > 40) restart();             // a stream started again, or two cards' clocks drifted apart
     }
     bool carries() const { return here && me == std::this_thread::get_id(); }
+    template <class F> void withoutIO(F&& f) {
+        const bool wasHere = here;
+        here = false;
+        f();
+        here = wasHere;
+    }
     bool hasOut(int p) const { return p >= 0 && p < PAIRS && 2 * p + 1 < outs && 2 * p != first; }
     bool hasIn(int c) const { return came && c >= 0 && c < std::min(channels, stride); }
     float back(int c, int k) const { return ring[(size_t)((uint64_t)(from + k) % cap) * (size_t)stride + (size_t)c]; }

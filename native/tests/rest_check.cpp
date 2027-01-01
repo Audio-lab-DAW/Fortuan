@@ -48,14 +48,45 @@ static void setup(bool rest, int n, double quiet) {
 
 // A deterministic stereo source on the same entry point as the Shapeshift Deck.
 struct CheckPads : thal::LiveSource {
+    struct Slice { int frames; int64_t ns, blockNs; } slices[32] = {};
+    int calls = 0;
     int made = 0;
-    bool tone = true, on = true;
+    bool on = true;
+    float gain = 1.f;
     bool active() const override { return on; }
     static float sample(int i) { return (i % 16 + 1) / 64.f; }
-    void mix(float* L, float* R, int n, double, int64_t) override {
-        for (int i = 0; i < n; ++i, ++made) if (tone) {
-            L[i] += sample(made); R[i] -= sample(made);
+    void mix(float* L, float* R, int n, double, int64_t ns) override {
+        if (calls < 32) slices[calls++] = {n, ns, E.cbInNs.load()};
+        for (int i = 0; i < n; ++i, ++made) {
+            L[i] += sample(made) * gain; R[i] -= sample(made) * gain;
         }
+    }
+    bool sliceTimes(int frames) const {
+        if (calls < 2) return false;
+        int at = 0;
+        for (int i = 0; i < calls; ++i) {
+            const Slice& s = slices[i];
+            if (s.blockNs != slices[0].blockNs || s.ns != s.blockNs + at * 1000000000LL / SR) return false;
+            at += s.frames;
+        }
+        return at == frames;
+    }
+};
+
+// Models an effect that can ring on silence until the performer releases it.
+struct CheckPadTail : Processor {
+    explicit CheckPadTail(double seconds) : tail(seconds) {}
+    const double tail;
+    bool ringing = true;
+    int calls = 0;
+    bool worklet() const override { return false; }
+    bool runsOnSilence() const override { return true; }
+    double tailSleepSec() const override { return tail; }
+    void flushTiny() override {}
+    void process(const float*, const float*, float* L, float* R, int n) override {
+        ++calls;
+        std::fill_n(L, n, ringing ? .03f : 0.f);
+        std::fill_n(R, n, ringing ? .03f : 0.f);
     }
 };
 
@@ -63,13 +94,19 @@ static void checkPads(const std::string& folder) {
     auto pads = std::make_shared<CheckPads>();
     thal::liveSource(pads);
     const std::string scene = folder + "/pads-mix.json";
-    const auto load = [&](const std::string& fx) {
+    const auto load = [&](const std::string& fx, bool hasTrack = false, bool toMaster = false) {
         {
             std::ofstream out(scene);
             out << "{\"sr\":48000,\"quantum\":128,\"bpm\":120,\"master\":0.5,\"masterFx\":[" << fx
-                << "],\"nodes\":[],\"inputs\":{\"@master\":[]}}";
+                << "],\"nodes\":[";
+            if (hasTrack) out << R"({"id":"song","kind":"audio","vol":1,"aclips":[{"file":"pads-song.wav"}]})";
+            out << "],\"inputs\":{\"@master\":[";
+            if (toMaster) out << R"({"from":"song"})";
+            out << "]}}";
         }
-        check(loadProject(scene).compare(0, 9, "\"ok\":true") == 0, "loads pad mix scene");
+        const bool ok = loadProject(scene).compare(0, 9, "\"ok\":true") == 0;
+        check(ok, "loads pad mix scene");
+        return ok;
     };
     load("");
     check(NPR.listen(0, 1, SR), "opens Mix Capture");
@@ -93,15 +130,12 @@ static void checkPads(const std::string& folder) {
           "Capture's live WAV is sample exact");
 
     load("{\"type\":\"comp\",\"p\":{\"look\":0,\"ratio\":1,\"makeup\":6}}");
-    // Make the stopped graph render quanta like it does for a live instrument or monitored voice.
-    E.liveStopped = true;
-    E.ovsCold = false;
-    E.liveIdle = SR;
-    E.qRead = E.qFill = 0;
     pads->made = 0;
     std::vector<float> wet;
     block(53, &wet);
+    pads->calls = 0;
     block(177, &wet);
+    check(pads->sliceTimes(177), "stopped pad slices take their time from the first frame of the callback");
     const double gain = std::pow(10., 6. / 20.);
     bool processed = wet.size() == dry.size();
     for (size_t i = 0; i < wet.size() && i < dry.size(); ++i)
@@ -121,11 +155,9 @@ static void checkPads(const std::string& folder) {
           "routing off restores dry pads after the master meter");
     thal::padsThroughMix(true);
 
-    load("{\"type\":\"comp\",\"p\":{\"look\":10,\"ratio\":1,\"makeup\":0}}");
-    E.liveIdle = 0;
-    pads->tone = false;
-    block(1024);
-    pads->tone = true; pads->made = 0;
+    const char* lookAhead = R"({"type":"comp","p":{"look":10,"ratio":1,"makeup":0}})";
+    load(lookAhead);
+    pads->made = 0;
     std::vector<float> delayed;
     block(53, &delayed);
     const double reported = thal::padMasterDelayMs();
@@ -134,6 +166,79 @@ static void checkPads(const std::string& folder) {
     const auto onset = std::find_if(delayed.begin(), delayed.end(), [](float x) { return x != 0.f; });
     check(reported == 10. && onset - delayed.begin() == 960,
           "10 ms master look-ahead is reported and adds only its own 480 frames");
+
+    Wav song; song.sr = SR; song.ch = 2; song.data.resize(SR * 2);
+    for (int i = 0; i < SR; ++i) song.data[i * 2] = song.data[i * 2 + 1] = i % 48 < 24 ? .6f : -.6f;
+    check(wavWrite(folder + "/pads-song.wav", song), "writes a stereo project signal for the pads test");
+    if (load(lookAhead, true, true)) {
+        playAt(0, 0);
+        block(1024);
+        block(53);   // The next callback starts with 75 frames left in the current quantum.
+        pads->on = true; pads->made = pads->calls = 0;
+        std::vector<float> playing;
+        block(768, &playing);
+        check(pads->sliceTimes(768) && pads->slices[0].frames == 75,
+              "playing pad slices use callback time, including the queued remainder");
+        bool padDelayed = true, songHeard = false;
+        for (int i = 0; i < 768; ++i) {
+            const float l = playing[2 * i], r = playing[2 * i + 1];
+            const float pad = i < 480 ? 0.f : CheckPads::sample(i - 480);
+            padDelayed &= std::fabs((l - r) * .5f - pad) < 1e-6f;
+            songHeard |= std::fabs(l + r) > .05f;
+        }
+        check(songHeard && padDelayed, "pads starting inside a playing quantum share the song's look-ahead");
+
+        pads->on = false;
+        block(512);   // Let the pads' own look-ahead drain before stopping the song.
+        stopNow(false);
+        block(240);   // Complete the transport fade and leave the master in its real stopped state.
+        pads->on = true; pads->made = 0;
+        std::vector<float> afterStop;
+        block(700, &afterStop);
+        bool clean = true;
+        for (int i = 0; i < 700; ++i) {
+            const float pad = i < 480 ? 0.f : CheckPads::sample(i - 480);
+            clean &= std::fabs(afterStop[2 * i] - pad) < 1e-6f && std::fabs(afterStop[2 * i + 1] + pad) < 1e-6f;
+        }
+        check(clean, "the first pad after Stop does not play audio from the old song");
+        pads->on = false;
+    }
+
+    const auto keyLevel = [&](bool keyed) {
+        std::string fx = R"({"type":"comp","p":{"look":0,"ratio":10,"attack":1,"threshold":-20,"knee":0,"makeup":0)";
+        if (keyed) fx += R"(,"sc":{"src":"song"})";
+        if (!load(fx + "}}", true)) return 0.f;
+        playAt(0, 0);
+        run(.1, 128);
+        block(53);
+        pads->on = true; pads->made = 0; pads->gain = .125f;
+        std::vector<float> output;
+        block(205, &output);
+        pads->on = false;
+        stopNow(false);
+        block(240);
+        return loudest(output);
+    };
+    const float unkeyed = keyLevel(false), keyed = keyLevel(true);
+    check(keyed > 0.f && keyed < unkeyed * .5f, "a project sidechain ducks the pads across partial master slices");
+
+    for (double tail : {0., std::numeric_limits<double>::infinity()}) {
+        if (!load(lookAhead)) break;
+        auto effect = std::make_unique<CheckPadTail>(tail);
+        CheckPadTail& probe = *effect;
+        E.graph->masterChain->addMade("test-tail", JValue{}, std::move(effect));
+        pads->on = true;
+        block(128);
+        pads->on = false;
+        std::vector<float> ringing;
+        block(1024, &ringing);
+        check(loudest(ringing) > .01f && std::isinf(gPadTailSec), "an unbounded master tail keeps ringing after pads stop");
+        probe.ringing = false;
+        run(3.1, 512);
+        const int calls = probe.calls;
+        block(128);
+        check(probe.calls == calls && gPadTailSec <= 0., "a quiet unbounded tail lets the master rest");
+    }
     thal::liveSource(nullptr);
     NPR.set(0, SR);
 }

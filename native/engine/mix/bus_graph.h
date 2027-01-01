@@ -1852,11 +1852,26 @@ struct BusGraph {
         if (masterChain) for (size_t k = 0; k < masterChain->size(); k++) {
             const ChainSlot& s = masterChain->slot(k);
             if (s.on) {
-                const double tail = s.dev->proc().tailSleepSec();
-                if (std::isfinite(tail) && tail > 0) seconds += tail;
+                const Processor& pr = s.dev->proc();
+                const double tail = pr.tailSleepSec();
+                // Zero gives no sleep deadline for a device that runs on silence, such as a frozen reverb.
+                if (!std::isfinite(tail) || (tail == 0. && pr.runsOnSilence()))
+                    return std::numeric_limits<double>::infinity();
+                if (tail > 0.) seconds += tail;
             }
         }
         return seconds;
+    }
+    // Discard the old audio in the master latency lines before rendering a stopped graph again.
+    void flushMaster(long pos) {
+        masterOutSeam.forget();
+        for (int left = std::max(quantum, masterEffectDelay()); left > 0;) {
+            const int n = std::min(quantum, left);
+            std::fill_n(wL.data(), n, 0.f);
+            std::fill_n(wR.data(), n, 0.f);
+            finishMasterSlice(wL.data(), wR.data(), n, -1, pos, false);
+            left -= n;
+        }
     }
     void finishMasterSlice(float* L, float* R, int n, int offset, long pos, bool rolling) {
         songAt(pos + (rolling && offset >= 0 ? offset : 0));

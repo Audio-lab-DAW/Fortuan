@@ -665,6 +665,7 @@ static std::atomic<thal::LiveSource*> gLiveSource{nullptr};   // the pads that p
 static std::atomic<bool> gPadsThroughMix{true};
 static std::atomic<double> gPadMasterDelayMs{0};
 static double gPadTailSec = 0.;   // device thread: master effects still ringing after pads stop
+static double gPadTailQuietSec = 0.;
 static uint64_t gPadTailLoad = 0;
 
 // a source of the app's own instead of the song: past the master's stages, straight to the output (thal::pullPlay)
@@ -787,7 +788,12 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 #include "parts/difference.inc"
 #include "parts/levels.inc"
 #include "parts/rest.inc"
-static void renderProject(float* L, float* R, int frames, thal::LiveSource* pads, bool padTail);
+struct PadRender {
+    thal::LiveSource* active;
+    bool registered, tail;
+    int64_t ns;
+};
+static void renderProject(float* L, float* R, int frames, const PadRender& pads);
 #include "parts/link.inc"
 #include "parts/render.inc"
 #include "parts/shield.inc"   // a block that is late is not heard as a hole

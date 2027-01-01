@@ -166,7 +166,8 @@ void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<con
 void scrubTo(double sec);
 void scrubStop();
 // A live source for the master mix: the Push live performer (perform/deck.h). mix() adds to l and
-// r on the device's thread: no lock, no memory. ns: steady clock, now. It stays until the program ends; null = none.
+// r on the device's thread: no lock, no memory. ns is the steady-clock time of the slice's first frame.
+// It stays until the program ends; null = none.
 struct LiveSource {
     virtual ~LiveSource() = default;
     virtual bool active() const = 0;
