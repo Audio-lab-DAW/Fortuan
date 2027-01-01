@@ -137,7 +137,7 @@ void clients() {
   {
     Client c(setup());
     c.send("nobody");
-    check(c.state() == Client::Out && c.note() == "Check address", "no mail for what is no address");
+    check(c.state() == Client::Out && c.note() == "Address needs @, like name@example.com", "no mail for what is no address");
     c.send(" me@example.com ");
     check(c.state() == Client::Starting, "a sign-in starts");
     check(until(c, [&] { return c.state() == Client::Waiting; }), "then it waits for the mail");
@@ -311,6 +311,7 @@ void page(const std::string& out) {
   settle(0.8);
   check(find("Email") && find("Send Mail") && find("Other Ways"), "Settings > Account asks for an address");
   png("account-out.png");
+  check(click("Send Mail") && find("Type email address"), "Send Mail with an empty field says which field");
   check(click("Email"), "the address field takes a click");
   type("me@example.com");
   check(click("Send Mail"), "Send Mail");

@@ -132,7 +132,7 @@ void Client::send(const std::string& email) {
   std::string to;
   for (char c : email) if (!std::isspace((unsigned char)c)) to += c;
   if (to.find('@') == std::string::npos || to.find('@') == 0 || to.find('@') + 1 == to.size()) {
-    fNote = "Check address";
+    fNote = to.empty() ? "Type email address" : "Address needs @, like name@example.com";
     changed();
     return;
   }
@@ -241,6 +241,11 @@ void Client::code(const std::string& digits) {
   if (fState != Waiting || !fAttempt) return;
   std::string id;
   { std::lock_guard<std::mutex> l(fAttempt->m); id = fAttempt->id; }
+  if (digits.size() != 6) {
+    fNote = "Code has 6 digits";
+    changed();
+    return;
+  }
   fNote = "Checking";
   changed();
   fJobs.run([this, a = fAttempt, http = fHttp, server = fS.server, id, digits](ai::Jobs::Cancel) -> std::function<void()> {

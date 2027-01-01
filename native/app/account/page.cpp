@@ -58,8 +58,8 @@ void Page::build() {
     fMail = r->add<TextField>(fTyped, "Email", 260);
     fMail->onEnter = [this](const std::string& v) { fC.send(v); };
     r->add<Button>("Send Mail", [this] { fC.send(fMail->value()); })->setOn(true);
+    if (!fC.note().empty()) line(fC.note(), Label::Ink);  // what is wrong stands right under its field
     row()->add<Button>("Other Ways", [this] { fC.otherWays(); });
-    if (!fC.note().empty()) line(fC.note(), Label::Ink);
     return;
   }
   if (st == Client::Starting) {
@@ -76,6 +76,11 @@ void Page::build() {
       std::string d;
       for (char ch : v) if (std::isdigit((unsigned char)ch)) d += ch;
       if (d.size() == 6 && d != fSentCode) { fSentCode = d; fC.code(d); }
+    };
+    fCode->onEnter = [this](const std::string& v) {  // a short code: say so, do not just sit there
+      std::string d;
+      for (char ch : v) if (std::isdigit((unsigned char)ch)) d += ch;
+      if (d.size() != 6) fC.code(d);
     };
     if (hadCode) window()->focus(fCode);
   }
