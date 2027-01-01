@@ -269,6 +269,7 @@ class ArrangeScreen : public View, public ClipsHost {
   struct SmartMark { double at; int bars; double seam; bool best; };
   const std::vector<SmartMark>& smartMarkList() const { return fSmart.marks; }  // tests
   void smartNext();          // the next best ones
+  void smartAgain() { smartTake(0); }  // the best bars at the playhead again, whatever the loop is (tutorials)
   void smartLeave(double beat);  // the playhead was put there: outside a loop that L made, the loop is off
   void smartHint(int bars);  // the ruler shows what L would take (0 = best fit), -1 = no longer
   bool smartLoopOn() const;
