@@ -3,6 +3,7 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): Chord Match rules and data, ported from tools/edits/cmb_block.js (see chordmatch.h).
 #include "midiwin/chordmatch.h"
+#include "engine/core/key_magnet.h"
 #include "core/safe_text.h"
 
 #include <algorithm>
@@ -564,19 +565,17 @@ bool detectChord(const std::vector<int>& notes, Chord* out) {
   if (notes.size() < 2) return false;
   std::vector<int> ms = notes;
   std::sort(ms.begin(), ms.end());
-  std::set<int> pc;
-  for (int m : ms) pc.insert(m % 12);
+  uint16_t pc = 0;
+  for (int m : ms) pc |= 1u << pcOf(m);
   int best = -1000000;
   for (int m : ms)  // the roots in playing order, lowest first: the first of equals wins
     for (const ChordType& t : chordTypes()) {
-      std::set<int> q;
-      for (int i : t.iv) q.insert((m + i) % 12);
-      int hit = 0;
-      for (int p : pc) hit += (int)q.count(p);
-      const int sc = hit * 3 - ((int)pc.size() - hit) * 4 - ((int)q.size() - hit) * 2 + (m % 12 == ms[0] % 12 ? 1 : 0);
-      if (sc > best) { best = sc; out->r = m % 12; out->q = t.id; }
+      uint16_t q = 0;
+      for (int i : t.iv) q |= 1u << pcOf(pcOf(m) + i);
+      const int sc = al::magnet::chordMatchScore(pc, q) + (pcOf(m) == pcOf(ms.front()));
+      if (sc > best) { best = sc; out->r = pcOf(m); out->q = t.id; }
     }
-  const auto root = std::find_if(ms.begin(), ms.end(), [&](int m) { return m % 12 == out->r; });
+  const auto root = std::find_if(ms.begin(), ms.end(), [&](int m) { return pcOf(m) == out->r; });
   out->o = std::clamp(*root / 12 - 1, 0, 8);
   out->inv = std::min((int)(root - ms.begin()), (int)chordType(out->q).iv.size() - 1);
   return true;
@@ -671,6 +670,11 @@ void ChordMatch::step(int d) {
 }
 
 void ChordMatch::spread(int key, const std::vector<int>& ns, float vel, int ms, PadSink* out, double now) {
+  if (out && key >= 64) {
+    fLeadKey = key;
+    fLeadVoicing = al::magnet::packVoicing(ns);
+    if (fLeadVoicing) out->voicing(fLeadVoicing, true);
+  }
   auto& down = fDown[key];
   for (size_t j = 0; j < ns.size(); ++j) {
     if (j && ms > 0) { fDue.push_back({now + (double)j * ms / 1000, key, ns[j], vel}); continue; }
@@ -690,6 +694,11 @@ void ChordMatch::tick(double now, PadSink* out) {
 }
 
 void ChordMatch::stop(int key, PadSink* out) {
+  if (key == fLeadKey) {
+    if (out && fLeadVoicing) out->voicing(fLeadVoicing, false);
+    fLeadKey = -1;
+    fLeadVoicing = 0;
+  }
   fDue.erase(std::remove_if(fDue.begin(), fDue.end(), [key](const Due& d) { return d.key == key; }), fDue.end());
   auto it = fDown.find(key);
   if (it == fDown.end()) return;

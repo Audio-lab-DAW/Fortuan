@@ -55,10 +55,12 @@ struct MidiNoteMove {
 // What the MIDI system's own thread already sounded of a message (ctl/direct.h): the app's thread records it and shows it, and does
 // not sound it a second time.
 struct MidiSounded : std::vector<std::pair<std::string, song::LiveEvent>> {
-  bool has(const std::string& track, const song::LiveEvent& e) const {
-    for (auto& [t, x] : *this) if (x.kind == e.kind && x.a == e.a && x.ch == e.ch && t == track) return true;
-    return false;
+  const song::LiveEvent* sounded(const std::string& track, const song::LiveEvent& e) const {
+    for (auto& [t, x] : *this)
+      if (x.kind == e.kind && x.a == e.a && x.ch == e.ch && t == track) return &x;
+    return nullptr;
   }
+  bool has(const std::string& track, const song::LiveEvent& e) const { return sounded(track, e) != nullptr; }
 };
 inline const MidiSounded*& midiSounded() { static const MidiSounded* s = nullptr; return s; }  // app's thread
 struct MidiSoundedBy {  // for one message
@@ -79,6 +81,7 @@ struct MidiPort {
 class MidiSystem {
  public:
   MidiSystem();
+  explicit MidiSystem(std::shared_ptr<DirectNotes> d) : direct(std::move(d)) {}  // for one that holds another: they play through one
   virtual ~MidiSystem() = default;
   const std::shared_ptr<DirectNotes> direct;  // shared: a MIDI thread may outlive this
   void deliver(const std::string& inId, const struct MidiIn& m, int64_t at);  // for the backends, UI thread: to the callback it belongs to (ctl/ump.h)

@@ -9,6 +9,7 @@
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
 #include "core/live_parts.h"
+#include "mixer/cables.h"
 
 #include <algorithm>
 
@@ -18,6 +19,8 @@ namespace fn::ui {
 
 void ArrangeScreen::layoutMode() {
   const bool grid = fMode == Mode::Clips;
+  fTrackCableButton->parent()->setHidden(grid);
+  if (grid) fTrackCables->cancel();
   fLeftV->setHidden(grid);
   fLineV->setHidden(grid);
   fRightV->setHidden(grid);
@@ -40,6 +43,7 @@ void ArrangeScreen::setMode(Mode m) {
   if (inClip) inClip->close();
   fMode = m;
   layoutMode();
+  if (m != Mode::Clips) fTrackCables->refresh();
   if (live && fSong) edited(true);  // the page's clips take the place of the song's, or the other way round
   if (m == Mode::Clips) fClipsV->refresh();
   if (m != Mode::Clips) viewChanged();

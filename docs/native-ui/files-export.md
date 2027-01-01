@@ -9,7 +9,8 @@ platform (save dialog). Owned by `files::FileServices` (AppCore), commands in th
   ceiling, dither, stems, stems by group, report, file name) and a save dialog. 421Thalamus renders offline (`bounce`,
   float WAV at the export rate), then on a worker thread: loudness (BS.1770-4 gated) to the target or peak normalise,
   true-peak limiter (4x interpolated peaks, 1.5 ms look-ahead, 80 ms release), TPDF dither (+ first-order shaping),
-  written as WAV 16/24/32f, FLAC 16/24 (own encoder: fixed predictors, Rice) or MP3 (shine, 44.1/48 kHz). A text
+  written as WAV 16/24/32f, FLAC 16/24 (own encoder: fixed predictors, Rice), MP3 (shine, 44.1/48 kHz) or
+  standalone IAMF (Simple Profile, stereo LPCM at 24-bit / 48 kHz). A text
   loudness report goes beside the file. Stems: every other track muted (group/return buses stay), one file per playing
   track or per top-level group, into `<name> stems/`. Loudness/limiter act on the song file only, stems keep their level.
 - **Save As…** (Cmd/Ctrl+Shift+S). Every save writes `preview/icon.png` (512x512) and `preview/wide.png` (1280x720) at the front of the .421 (`files/song_picture.cpp`, the design Ilja picked on 24 Dec: the song's name with the logo and its dots at the top right; the tempo as one giant number; the facts as labelled numbers on its line: the key with a small keyboard whose used notes are lit and whose key note is gold, length, bars, tracks, in the wide one also the day it was saved; then the arrangement under a time ruler that ends in the song's length, with a strip of the song's parts and a row per track with the track's name beside it, its clips, notes and envelopes. The key is Song info's; a song that names none gets the key that fits its notes best, drums left out. The parts are the song's sections; a song without sections gets parts wherever the set of playing tracks changes, lettered A, B, C with the bar they start at, and a part that comes back gets its letter and colour again): what the Finder / Explorer thumbnail extensions (pf-thumb) and the start screen's recent songs show. `files::songPicture(path, width)` reads the wide one back from the front of the file. A song saved before keeps its old picture until the next save.
@@ -46,6 +47,7 @@ platform (save dialog). Owned by `files::FileServices` (AppCore), commands in th
 MP3 frames, EBU loudness case, limiter, normalise, Save As + preview, the Export window clicked (test clock bounce),
 stems, new audio through save/reopen, recording, hand-over; `--engine` renders Fractals through the linked 421Thalamus.
 CI: Linux (with --engine), Windows and Mac (test clock).
+Linux also decodes the IAMF exports with libiamf and compares a stereo fixture against its PCM WAV, including its partial final frame.
 
 ## Not done
 MIDI import/export, album export, count-in for recordings.
