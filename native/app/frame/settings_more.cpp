@@ -129,8 +129,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("rec.fixed", "Auto-stop", false, "A recording ends after the length below, the song plays on", "fixed length recording bars stop by itself"),
     C("rec.fixedBars", "Auto-stop after", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars", "16|16 bars", "32|32 bars"}, "Length of recording", "fixed length recording bars"),
     H("Recording automation"),
-    C("automation.mode", "Automation mode", "write", {"write|Write", "touch|Touch", "latch|Latch"},
-      "Touch: writes while you hold the control, then glides back. Latch: keeps its last value until playback stops", "while you move a control record knob"),
+    C("automation.mode", "Automation mode", "write", {"write|Write", "touch|Touch", "latch|Latch", "trim|Trim"},
+      "Trim raises or lowers an existing curve", "while you move a control record knob write touch latch trim"),
     C("automation.glide", "Touch return time", "250", {"0|0 ms", "100|100 ms", "250|250 ms", "500|500 ms", "1000|1 s"}, "How long the glide back takes after you let go", "glides back automation glide"),
     T("automation.simplify", "Simplify recorded moves", true, "Fewer dots and bent lines, not a dot per small move", "automation thin points dots"),
   });

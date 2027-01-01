@@ -878,6 +878,7 @@ bool ArrangeScreen::linkPicked(const std::string& lead) {
 
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) {
   if (!s) return false;
+  if (fRec.trim) recEnd(fEdge);
   if (fSong && onSongLeaves) onSongLeaves();
   fSongOv->drop();
   if (scrubbing().on) scrubEnd();
@@ -1451,6 +1452,7 @@ void ArrangeScreen::stop() {
   crash::step("stop");
   if (!playing()) fEngine->send("{\"cmd\":\"stop\",\"hush\":true}", nullptr);  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
   fEngine->stop();
+  if (fRec.trim) recEnd(fEdge);
   fStarting = false;
   phFx.cinT = -1;
   phKick();

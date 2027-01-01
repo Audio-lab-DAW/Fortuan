@@ -15,9 +15,11 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -810,12 +812,12 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<MenuItem> laneMenuItems(int track, int lane);   // the lane menu (a submenu of the shape and envelope menus)
   // automation by hand (arrange/lane_hand.h)
   void trimShown(const std::string& track, const std::string& key);  // a lane's trim moved: its header and its value at the playhead
-  void laneHeld();                                            // a held line changed: the engine hears it, at most 20 times a second
+  bool laneHeld();                                            // send a held line to the engine, at most 20 times a second
   void plugMoved(bool based = false);  // a plug-in's own values changed: what its lanes and modulators start from
   void envelopesChanged(bool rows = false);                   // clip envelopes changed: drawing + the scene
   void dropClipSelection();                                   // dots or envelopes were selected: the clips are not any more
   void lanesMenu(int track, SkPoint at);                      // right-click on the header's pencil or lanes button
-  bool writesAuto(int track) const;                           // moves are recorded: this track's pencil, or Touch / Latch when no pencil is on
+  bool writesAuto(int track) const;                           // moves are recorded: this track's pencil, or the transport's Auto button
   void openAutoEditor(int track, int lane, const std::string& clipId);                 // the Automation editor, on that lane
   void laneRemoveAsk(int track, int lane, SkPoint at);
   AutoEditor* autoEd = nullptr;
@@ -834,12 +836,16 @@ class ArrangeScreen : public View, public ClipsHost {
   // lane off (the page's override). Touch: while playing, a held knob writes its lane; on release the line glides back
   // to the old one. Latch: writing goes on after release, with the last value, until the transport stops.
   // Write: writes while the knob moves; held still for a moment, the old line plays again.
-  enum class AutoRec { Off, Touch, Latch, Write };
+  // Trim: the move lifts or lowers the whole existing lane.
+  enum class AutoRec { Off, Touch, Latch, Write, Trim };
   AutoRec autoRec = AutoRec::Off;                             // the Record automation button: Off, or on with autoMode
   AutoRec autoMode = AutoRec::Write;                          // how it writes (right-click), also for a track's pencil
   double autoGlideMs = 250;                                   // Touch: the way back to the old line, 0 = jump
   bool autoSimplify = true;                                   // fewer dots and bent lines after a recording
   std::function<void()> onAutoPrefs;                          // one of the three changed: the settings keep them
+  static AutoRec autoModeFrom(std::string_view key);
+  static const char* autoModeKey(AutoRec mode);
+  static const char* autoModeName(AutoRec mode);
   void setAutoMode(AutoRec m);
   void setAutoGlide(double ms);
   std::vector<MenuItem> autoMenuItems();                      // the Record automation button's right-click (auto_menus.cpp)
@@ -859,9 +865,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<MenuItem> panItems(int track);
   // any knob (song/knobs.h ids), n = 0..1 of its travel. phase 3 = one step without a press (wheel, keys, a preset picture).
   // Free: nothing special, the caller sets the song and the engine. Moved: a modulated knob, the engine has its new middle
-  // already. Written: Touch / Latch write the lane, the song's own value stays.
+  // already. Written: the move goes to the lane, the knob's own value stays.
   enum class Touched { Free, Moved, Written };
-  Touched touchKnob(const std::string& pid, double n, int phase);
+  Touched touchKnob(const std::string& pid, double n, int phase, bool atPressValue = false);
   // one pull of the hand moves several knobs (a point in a plane): said before the first touch, all their lanes are written together
   // Returns whether the song records them now
   bool pullKnobs(const std::vector<std::string>& pids);
@@ -1793,9 +1799,13 @@ class ArrangeScreen : public View, public ClipsHost {
     std::string id;           // pauto id "t:<tid>:<key>"
     double b0 = 0, last = 0, letGo = 0;  // letGo: a knob moved without a press is let go at this time
     std::vector<song::Pt> old, pts;
+    std::optional<song::AutoTrim> trim;
+    double trimFrom = 0, trimLevel = 0;  // the knob position and trim level at the start of the move
+    bool trimPending = false;
   } fRec;
   std::vector<Rec> fRecAlong;              // the other knobs of the same pull (pullKnobs), written at the same time
   std::set<std::string> fPull;
+  std::set<std::string> fTrimHands;        // held trim controls still own their release after Stop or a mode change
   bool fRecMany = false;
   bool recTo(const std::string& id);       // the one that is written as `id` becomes fRec
   void recEnd(double beat);                // all of them, one undo step

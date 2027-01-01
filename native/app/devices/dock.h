@@ -163,7 +163,7 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string& pid, std::vector<ui::MenuItem>& items)> knobItems;  // MIDI learn's rows of a knob's menu
   // a knob by its id (song/knobs.h), n = 0..1: 0 press, 1 move, 2 release, 3 one step without a press. 0 = the dock sets the
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
-  std::function<int(const std::string& pid, double n, int phase)> touch;
+  std::function<int(const std::string& pid, double n, int phase, bool atPressValue)> touch;
   std::function<void(int track, const std::string& mod)> rainNotes;       // a Weather's drops as a clip
   std::function<void(int track, const char* label, const std::function<fm::Value(const fm::Value& tracks, int track)>& f)> editTrack;  // the track as f gives it back, one step to undo
   std::function<bool(const std::vector<std::string>& pids)> pullKnobs;  // the hand moves these together from now on; true: they are recorded

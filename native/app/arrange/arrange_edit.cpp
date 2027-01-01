@@ -260,12 +260,13 @@ void ArrangeScreen::trimShown(const std::string& track, const std::string& key) 
   fTimeline->overlayMoved();
 }
 
-void ArrangeScreen::laneHeld() {
-  if (!playing()) return;  // the release sends it
+bool ArrangeScreen::laneHeld() {
+  if (!playing() || fEngine->loading()) return false;  // the release or scene load sends it
   const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-  if (t - fHeldSent < 0.05) return;
+  if (t - fHeldSent < 0.05) return false;
   fHeldSent = t;
   pushAuto();
+  return true;
 }
 
 void ArrangeScreen::plugMoved(bool based) {
@@ -307,7 +308,7 @@ void ArrangeScreen::pushAuto(bool fresh) {
   a.silent = &fAutoSilent;
   fAutoSilent.clear();
   a.live = true;
-  if (fRec.active) { a.held = fRec.id; a.heldV = fRec.last; for (const Rec& r : fRecAlong) a.along[r.id] = r.last; }
+  if (fRec.active && !fRec.trim) { a.held = fRec.id; a.heldV = fRec.last; for (const Rec& r : fRecAlong) a.along[r.id] = r.last; }
   else if (!fMixHeld.empty()) { a.held = fMixHeld; a.heldV = fMixHeldV; }
   if (fPartPlay.on()) a.parts = &fPartsAuto;
   fMixPush = false;
@@ -324,7 +325,7 @@ void ArrangeScreen::pushAuto(bool fresh) {
       const song::Knob k = song::findKnob(song::knobTracks(fSong->shown(), id), id);
       if (!k) continue;
       const auto hand = fPartsAuto.hand.find(id);  // a macro of Live's part is in the hand
-      std::string e = song::knobParam(k, fRec.active && fRec.id == id ? fRec.last : a.along.count(id) ? a.along[id] : fMixHeld == id ? fMixHeldV : hand != fPartsAuto.hand.end() ? hand->second : k.base(), k.ti < (int)fSong->tracks.size() ? fSong->liveGain(k.ti) : 1);
+      std::string e = song::knobParam(k, fRec.active && !fRec.trim && fRec.id == id ? fRec.last : a.along.count(id) ? a.along[id] : fMixHeld == id ? fMixHeldV : hand != fPartsAuto.hand.end() ? hand->second : k.base(), k.ti < (int)fSong->tracks.size() ? fSong->liveGain(k.ti) : 1);
       if (!e.empty()) rest += (rest.empty() ? "" : ",") + e;
     }
   }
@@ -546,6 +547,7 @@ void ArrangeScreen::updateHdrNumbers() {
 }
 
 bool ArrangeScreen::undo() {
+  if (fRec.trim) recEnd(fEdge);
   if (!fSong || !fSong->undo()) return false;
   fTimeline->dropPictures();
   edited(true);
@@ -3223,9 +3225,10 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     for (int part : {HpByp, HpPhase})  // Effects off and Phase (Settings > Look > Tracks)
       if (const SkRect r = extraRect(i, part); !r.isEmpty()) drawHdrPart(c, x, part, r, fS->hdrState(i, part), 0, false, &lit);
     if (freezeShown(i)) drawHdrPart(c, x, HpFreeze, freezeRect(i), fS->hdrState(i, HpFreeze), 0, true, &lit);  // under the pointer, or frozen
-    if (TrackLook::autoMode && t.autoArm) {  // how its moves are written: Touch, Latch or Write
+    if (TrackLook::autoMode && t.autoArm) {  // how its moves are written
       const SkRect w = buttonRect(i, 5);
-      const char* m = fS->autoMode == ArrangeScreen::AutoRec::Touch ? "T" : fS->autoMode == ArrangeScreen::AutoRec::Latch ? "L" : "W";
+      const auto mode = fS->autoMode;
+      const std::string m = mode == ArrangeScreen::AutoRec::Trim ? "Tr" : std::string(1, ArrangeScreen::autoModeName(mode)[0]);
       textAt(c, x, m, w.right() - 1, w.top() + 6.5f, 7, th.ink);
     }
   } else {
@@ -4144,6 +4147,7 @@ void ArrangeScreen::setAutoRec(AutoRec m) {
   autoRec = m;
   if (m != AutoRec::Off) autoMode = m;
   if (fRecBtn) fRecBtn->setOn(m != AutoRec::Off);
+  fHeaders->invalidate();
   frameStateChanged();
 }
 
@@ -4178,8 +4182,16 @@ bool ArrangeScreen::pullKnobs(const std::vector<std::string>& pids) {
   return k && writesAuto(k.ti);
 }
 
-ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v, int phase) {
+ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v, int phase, bool atPressValue) {
   if (!fSong) return Touched::Free;
+  const bool trimRelease = phase == 2 && fTrimHands.erase(id);
+  if ((trimRelease || (phase == 1 && fTrimHands.count(id))) && !recTo(id)) {
+    if (trimRelease) {
+      if (fHeldKnob == id) fHeldKnob.clear();
+      fPull.erase(id);
+    }
+    return Touched::Written;
+  }
   if (touchPartKnob(id, v, phase)) return Touched::Written;
   const song::Knob k = song::findKnob(fSong->shown().get("tracks"), id);
   if (!k) return Touched::Free;
@@ -4191,10 +4203,12 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   const int ti = k.ti;
   if (phase == 0) fHeldKnob = id;
   const bool mine = recTo(id), along = fPull.count(id) > 0;
+  const bool trim = autoMode == AutoRec::Trim;
   const bool start = phase == 0 || phase == 3 || (phase == 1 && (along ? !mine : fHeldKnob == id && !fRec.active) && (autoMode != AutoRec::Write || std::fabs(v - fRecStill) > 1e-4));  // 1: held on over the loop's end
   if (phase == 2) { fHeldKnob.clear(); fPull.erase(id); }
   if (phase == 2 && fMixHeld == id) { fMixHeld.clear(); fMixPush = true; wake(); }  // the caller writes the value first
-  if (start && playing() && writesAuto(ti)) {
+  const auto old = fSong->pauto.find(id);
+  if (start && playing() && writesAuto(ti) && (!trim || (old != fSong->pauto.end() && !old->second.empty()))) {
     if (fRec.active && fRec.id != id) {
       if (fPull.count(id) && fPull.count(fRec.id)) { fRecAlong.push_back(std::move(fRec)); fRec = Rec{}; }
       else recEnd(fEdge);
@@ -4207,21 +4221,30 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
       fRec.id = id;
       fRec.b0 = fEdge;
       fRec.last = v;
-      auto it = fSong->pauto.find(id);
+      const auto it = fSong->pauto.find(id);
       if (it != fSong->pauto.end()) fRec.old = it->second;
-      if (fRec.old.empty() && isHand(id)) fRec.old.push_back(song::Pt());
-      if (!fRec.old.empty()) {  // punch in from the old line
-        song::Pt a; a.b = std::max(0.0, fRec.b0 - 1e-3); a.v = song::ptsAt(fRec.old, a.b, v);
-        fRec.pts.push_back(a);
+      if (trim) {
+        fRec.trim = fSong->trimOf(id);
+        fRec.trimLevel = fRec.trim->level;
+        // A dial press already has the displayed value, which can be a frame behind the playhead.
+        if (atPressValue) fRec.trimFrom = v;
+        else fRec.trimFrom = fSong->laneOff(id) ? k.base() : song::ptsAtPass(fRec.old, fBeat, v, fSong->pass, id);
+      } else {
+        if (fRec.old.empty() && isHand(id)) fRec.old.push_back(song::Pt());
+        if (!fRec.old.empty()) {  // punch in from the old line
+          song::Pt a; a.b = std::max(0.0, fRec.b0 - 1e-3); a.v = song::ptsAt(fRec.old, a.b, v);
+          fRec.pts.push_back(a);
+        }
+        fSong->showLane(ti, lane, true);
+        if (fSong->laneOff(id)) fSong->setLaneOff(ti, lane, false);
+        edited(false);
       }
-      fSong->showLane(ti, lane, true);
-      if (fSong->laneOff(id)) fSong->setLaneOff(ti, lane, false);
-      edited(false);
     }
+    if (trim && phase == 0) fTrimHands.insert(id);
     fRec.held = true;
     fRec.letGo = phase == 3 ? now() + 0.4 : 0;
     fRecStill = v;
-    recStep(fEdge, true);
+    if (!trim) recStep(fEdge, true);
   } else if (phase == 0 || phase == 3) {
     // not recording: moving an automated knob turns its automation off (the page's override)
     auto it = fSong->pauto.find(id);
@@ -4233,7 +4256,19 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   }
   if (fRec.active && fRec.id == id) {
     fRec.last = v;
-    sendKnob(k, v);
+    if (auto& t = fRec.trim) {
+      const bool db = song::trimInDb(id);
+      const double most = song::trimMost(id);
+      const double by = std::fabs(v - fRec.trimFrom) < 1e-4 ? 0 : song::trimFor(fRec.trimFrom, v, db);
+      const double level = std::clamp(fRec.trimLevel + by, -most, most);
+      if (t->level != level) {
+        t->level = level;
+        // The usual automation list keeps playing this curve while the hand changes its offset.
+        fSong->pauto[id] = level == fRec.trimLevel ? fRec.old : song::trimBake(t->base, *t, db);
+        fRec.trimPending = true;
+        fTimeline->invalidate();
+      }
+    } else sendKnob(k, v);
     if (autoMode == AutoRec::Write && phase != 2 && (phase != 1 || std::fabs(v - fRecStill) > 1e-4)) { fRecStill = v; fRecMoved = fEdge; fRec.letGo = now() + 0.35; }
     if (phase == 2) { fRec.held = false; if (autoMode != AutoRec::Latch && std::none_of(fRecAlong.begin(), fRecAlong.end(), [](const Rec& r) { return r.held; })) recEnd(autoMode == AutoRec::Write ? fRecMoved : fEdge); }
     return Touched::Written;
@@ -4257,6 +4292,7 @@ bool ArrangeScreen::recTo(const std::string& id) {
 }
 void ArrangeScreen::recEnd(double beat) {
   const bool many = !fRecAlong.empty();
+  const bool trim = fRec.trim.has_value();
   if (many) fSong->endGesture();
   std::vector<Rec> rest;
   rest.swap(fRecAlong);
@@ -4265,10 +4301,21 @@ void ArrangeScreen::recEnd(double beat) {
   for (Rec& r : rest) { fRec = std::move(r); recFinish(beat); }
   fRecMany = false;
   if (many) fSong->endGesture();
+  if (trim) {
+    edited(false);
+    autoChanged();
+  }
 }
 
 void ArrangeScreen::recStep(double beat, bool force) {
   if (!fRec.active || !fSong) return;
+  if (fRec.trim) {
+    if (fRec.trimPending && laneHeld()) {
+      fRec.trimPending = false;
+      for (Rec& r : fRecAlong) r.trimPending = false;
+    }
+    return;
+  }
   if (!fRec.pts.empty() && beat < fRec.pts.back().b - 0.05) { recEnd(fRec.pts.back().b); return; }  // the loop jumped back
   // a dot when the value moved (or once a beat while it holds): a long take stays small
   if (force || fRec.pts.empty() || (beat - fRec.pts.back().b >= 1 / 64.0 && std::fabs(fRec.last - fRec.pts.back().v) > 0.002) ||
@@ -4290,6 +4337,12 @@ void ArrangeScreen::recStep(double beat, bool force) {
 
 void ArrangeScreen::recFinish(double beat) {
   if (!fRec.active || !fSong) return;
+  if (const auto& t = fRec.trim) {
+    if (t->level != fRec.trimLevel && fSong->pauto.count(fRec.id))
+      fSong->setTrim(fSong->trackIndex(song::pidTrack(fRec.id)), fRec.id, *t, "Trim automation", fRecMany);
+    fRec = Rec{};
+    return;
+  }
   while (autoMode == AutoRec::Write && fRec.pts.size() > 1 && fRec.pts.back().b > beat + 1e-9) fRec.pts.pop_back();  // Write: up to the last move
   song::Pt p; p.b = std::max(beat, fRec.pts.empty() ? beat : fRec.pts.back().b); p.v = fRec.last;
   fRec.pts.push_back(p);

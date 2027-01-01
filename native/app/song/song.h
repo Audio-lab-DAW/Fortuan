@@ -891,7 +891,7 @@ class Song {
   bool removeLane(int track, const std::string& key, bool archive);
   // a lane's trim (song/auto_trim.h), with the line as it is without it
   AutoTrim trimOf(const std::string& pid) const;
-  bool setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label);
+  bool setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label, bool live = false);
   bool keepTrim(const std::string& pid);  // the line stays as it sounds, its trim is 0 again
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
   // ---- the warp bar (song/warp_group.cpp)

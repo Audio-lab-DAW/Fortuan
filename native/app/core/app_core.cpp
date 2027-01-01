@@ -341,14 +341,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (s->swapDevice(isMasterAt(t) ? -1 : t, id, std::move(v), go, label.c_str())) fArr->edited(true);
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
-  // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
-  fDevices->touch = [this](const std::string& pid, double n, int phase) {
+  // a device's dials: automation, overrides and modulators (song/knobs.h ids)
+  fDevices->touch = [this](const std::string& pid, double n, int phase, bool atPressValue) {
     if (fArr->macroLinked(pid)) {  // a macro and its other knobs go along: the screen writes them all
       if (phase == 0 || phase == 2) fArr->holdKnob(pid, phase == 0);
       else fArr->turnKnob(pid, n);
       return 2;
     }
-    return (int)fArr->touchKnob(pid, n, phase);
+    return (int)fArr->touchKnob(pid, n, phase, atPressValue);
   };
   fDevices->rainNotes = [this](int t, const std::string& id) {  // over the loop when it is on, else four bars from the playhead
     song::Song* s = fArr->song();
@@ -870,13 +870,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("automation.glide", frame::Json(std::string("250")));
   fFrame->prefs.define("automation.simplify", frame::Json(true));
   {
-    using R = ui::ArrangeScreen::AutoRec;
-    const std::string m = fFrame->prefs.text("automation.mode");
-    fArr->autoMode = m == "touch" ? R::Touch : m == "latch" ? R::Latch : R::Write;
+    fArr->autoMode = ui::ArrangeScreen::autoModeFrom(fFrame->prefs.text("automation.mode"));
     fArr->autoGlideMs = std::clamp(std::atof(fFrame->prefs.text("automation.glide").c_str()), 0.0, 5000.0);
     fArr->autoSimplify = fFrame->prefs.get("automation.simplify").boolean();
     fArr->onAutoPrefs = [this] {
-      fFrame->prefs.set("automation.mode", frame::Json(std::string(fArr->autoMode == R::Touch ? "touch" : fArr->autoMode == R::Latch ? "latch" : "write")));
+      fFrame->prefs.set("automation.mode", frame::Json(std::string(ui::ArrangeScreen::autoModeKey(fArr->autoMode))));
       fFrame->prefs.set("automation.glide", frame::Json(std::to_string(std::lround(fArr->autoGlideMs))));
       fFrame->prefs.set("automation.simplify", frame::Json(fArr->autoSimplify));
     };

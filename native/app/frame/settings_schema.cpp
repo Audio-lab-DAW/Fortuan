@@ -201,7 +201,7 @@ std::vector<SettingTab> build() {
     T("tracks.phase", "Phase button", false, "On every track, after Effects off", "tracks header polarity invert"),
     T("tracks.devices", "Device count", false, "Under a track's number: how many devices it has", "tracks header instrument effects number"),
     T("tracks.load", "Load line", false, "Under a track's picture, while the song plays: how much processor it needs", "tracks header cpu performance impact"),
-    T("tracks.autoMode", "Automation mode letter", false, "Beside the pencil of a track that writes automation: T, L or W", "tracks header touch latch write"),
+    T("tracks.autoMode", "Automation mode letter", false, "Shows W, T, L or Tr beside an armed track", "tracks header write touch latch trim"),
     H("Track controls"),
     A("hdr.window", "Track controls", "The buttons and sliders on every track: drag them where you want them", "Customise…", "header layout mute solo pan volume picture compact"),
     A("hdr.reset", "Put track controls back", "The layout they came with. A track's own layout stays in its song", "Reset", "header layout default"),

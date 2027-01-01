@@ -757,6 +757,61 @@ int main(int argc, char** argv) {
   A->stop();
   settle(0.1);
 
+  // Trim from the transport menu and a real dial. The curve keeps playing under the hand.
+  {
+    auto menu = A->autoMenuItems();
+    const auto trim = std::find_if(menu.begin(), menu.end(), [](const auto& item) { return item.label == "Trim"; });
+    check(trim != menu.end(), "Trim is beside the other record modes");
+    if (trim != menu.end()) {
+      trim->run();
+      A->setAutoRec(A->autoMode);
+      auto curve = line;
+      curve[0].s = "sc";
+      curve[0].c = 0.4;
+      S->setPoints(1, "p:" + FQ, "", curve, false);
+      A->autoChanged();
+      const auto original = S->value().get("pauto").get(FQ);
+      const size_t steps = S->history().undoSteps().size();
+      const double base = freq();
+      A->locate(2);
+      A->play(2);
+      frame();
+      c = at(fq);
+      down(c);
+      settle(0.15);
+      up(c);
+      check(S->history().undoSteps().size() == steps, "Trim: holding a dial still leaves no edit");
+
+      const auto beforeTrim = E.lastAuto;
+      down(c);
+      const SkPoint raised{c.x(), c.y() - 15};
+      move({c.x(), c.y() - 45});
+      check(S->pauto.at(FQ).back().v == 1, "Trim: values stay within the dial's range");
+      move(raised);
+      settle(0.2);
+      check(E.lastAuto != beforeTrim && has(E.lastAuto, "\"key\":\"freq\""),
+            "Trim: the engine receives the shifted lane while the dial is held");
+      auto raisedCurve = [&] {
+        const auto& points = S->pauto.at(FQ);
+        if (points.size() != curve.size()) return false;
+        for (size_t i = 0; i < curve.size(); ++i)
+          if (std::fabs(points[i].v - curve[i].v - 0.1) > 0.005 ||
+              points[i].b != curve[i].b || points[i].c != curve[i].c || points[i].s != curve[i].s) return false;
+        return true;
+      };
+      check(raisedCurve(), "Trim: the full curve moves up by a tenth, keeping its beats and shapes");
+      up(raised);
+      A->stop();
+      settle(0.1);
+      check(raisedCurve() && std::fabs(freq() - base) < 1e-6, "Trim: release keeps the offset and the dial's base value");
+      check(S->history().undoSteps().size() == steps + 1, "Trim: one dial move is one undo step");
+      check(A->undo() && S->value().get("pauto").get(FQ).sameNode(original), "Undo restores the original curve");
+      check(A->redo() && raisedCurve(), "Redo restores the trimmed curve");
+      check(A->undo(), "the original curve is ready for Touch");
+      settle(0.2);
+    }
+  }
+
   // Touch from the dial
   A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
   A->locate(2);
