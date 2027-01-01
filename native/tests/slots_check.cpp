@@ -7,8 +7,12 @@
 //   - effects by their id and by their place, tracks that are still to come, another song, the own value of a modulated knob;
 //   - while a heavy song is made anew: how long a dial takes, beside the way over the command lock.
 //   alslotcheck [folder for its scene files]
+#include <cstring>
 #include <filesystem>
 #include "../engine/thalamus/engine.cpp"
+#include "../engine/core/dev_cmb.h"
+#include "../engine/core/dev_fila.h"
+#include "../engine/core/dev_latt.h"
 
 static int bad = 0, good = 0;
 static void check(bool ok, const std::string& what, const std::string& more = "") { (ok ? good : bad)++; printf("%s %s%s%s\n", ok ? "ok  " : "FAIL", what.c_str(), more.empty() ? "" : "  ", more.c_str()); fflush(stdout); }
@@ -237,12 +241,129 @@ static void magnetTimingAndOwnership() {
     }
 }
 
+static void harmonyDevices() {
+    constexpr int Q = 128, frames = 49152;
+    constexpr double sr = 48000, tau = 6.283185307179586;
+    const double c = SongNotes::hz(60), d = SongNotes::hz(62);
+    std::string err;
+    JValue harmony;
+    const int cMaj7 = (1 << 0) | (1 << 4) | (1 << 7) | (1 << 11);
+    const int dMaj = (1 << 2) | (1 << 6) | (1 << 9);
+    const auto packed = [](int root, int chord) { return ((root + 1) << 24) | (chord << 12) | chord; };
+    const std::string line = R"({"src":"bass","kp":2741,"kr":5,"tl":[0,)" + std::to_string(packed(0, cMaj7)) +
+                             ",0.5," + std::to_string(packed(2, dMaj)) + ",1,0]}";
+    if (!parseJson(line, harmony, err)) { check(false, "Harmony devices fixture reads", err); return; }
+    enum Route { Track, Master, Split, Pooled };
+    auto make = [&](bool hasHarmony, Route route) {
+        auto g = std::make_unique<BusGraph>();
+        g->quantum = g->ctx.quantum = Q;
+        g->sr = g->ctx.sampleRate = sr;
+        g->master = 1;
+        // The chord at song beat 0.5 begins at frame 24000, not 12000.
+        g->tmW = {0, 1, 2}; g->tmB = {0, .5, 1}; g->tmT = {60, 60, 60};
+        if (hasHarmony) g->readHarmony(harmony);
+        g->nodes.resize(2);
+        auto& source = g->nodes[0];
+        source.id = "tone"; source.kind = "audio"; source.vol = 1;
+        source.hasSrc = true;
+        source.srcL.resize(frames);
+        for (int i = 0; i < frames; ++i)
+            source.srcL[i] = (float)(.05 * (std::sin(tau * c * i / sr) + std::sin(tau * d * i / sr)));
+        source.srcR = source.srcL;
+        g->nodes[1].id = "spare"; g->nodes[1].kind = "return";
+        g->masterIn.emplace_back();
+        g->masterIn.back().from = 0;
+        auto& chain = route == Master ? g->masterChain : source.chain;
+        chain = std::make_unique<Chain>(g->ctx);
+        return g;
+    };
+    auto echo = [&](const std::string& setting, bool hasHarmony, Route route) {
+        auto g = make(hasHarmony, route);
+        auto& chain = route == Master ? g->masterChain : g->nodes[0].chain;
+        JValue p;
+        if (!parseJson(R"({"sync":"free","time":0.03,"feedback":0,"mix":100,"lowcut":10,"highcut":12000)" + setting + "}", p, err)
+            || !chain->add("delay", p, err) || !g->prepare(err)) {
+            check(false, "Prepare Echo delay harmony graph", err);
+            return std::vector<float>{};
+        }
+        std::vector<float> left(frames), right(frames);
+        auto pool = route == Pooled ? std::make_unique<NodePool>(2) : nullptr;
+        const uint8_t live[] = {0, 1};
+        for (int pos = 0; pos < frames; pos += Q) {
+            if (route == Split) {
+                g->renderPlayback(pos, live);
+                g->renderLive(pos, live, g->ownL.data(), g->ownR.data(), left.data() + pos, right.data() + pos);
+            } else g->renderQuantum(pos, left.data() + pos, right.data() + pos, pool.get(), 2);
+        }
+        return left;
+    };
+    const auto old = echo("", true, Track);
+    const auto off = echo(R"(,"chordEcho":false)", true, Track);
+    const auto withoutSource = echo(R"(,"chordEcho":true)", false, Track);
+    const auto same = [&](const std::vector<float>& audio) {
+        return !old.empty() && audio.size() == old.size() &&
+               std::memcmp(old.data(), audio.data(), old.size() * sizeof(float)) == 0;
+    };
+    check(same(off) && same(withoutSource), "Echo delay is bit-identical when off or without harmony");
+    for (Route route : {Track, Master, Split, Pooled}) {
+        const auto on = echo(R"(,"chordEcho":true)", true, route);
+        if (old.empty() || on.size() != old.size()) continue;
+        auto changeAt = [&](double hz, int start, int end) {
+            double x = 0, y = 0;
+            for (int i = start; i < end; ++i) {
+                const double change = on[i] - old[i], phase = tau * hz * i / sr;
+                x += change * std::cos(phase); y += change * std::sin(phase);
+            }
+            return std::hypot(x, y);
+        };
+        check(changeAt(d, 16000, 23000) > 1.4 * changeAt(c, 16000, 23000) &&
+              changeAt(c, 32000, 45000) > 1.4 * changeAt(d, 32000, 45000),
+              route == Track ? "Track repeats follow chords on the tempo map" :
+              route == Master ? "Master repeats read the same harmony" :
+              route == Split ? "Split playback repeats read the same harmony" : "Pooled renders read the same harmony");
+        check(std::equal(on.begin(), on.begin() + 1200, old.begin()), "Harmony preserves the dry lead-in to the first repeat");
+    }
+
+    auto g = make(true, Track);
+    auto& chain = *g->nodes[0].chain;
+    JValue comb, body;
+    if (!parseJson(R"({"psrc":"harmony","freq":261.6256,"spread":0})", comb, err) ||
+        !parseJson(R"({"ksrc":"Song harmony","knote":60,"sd":1,"kv":1})", body, err) ||
+        !chain.add("comb", comb, err) || !chain.add("fila", body, err) || !chain.add("rmat", body, err) ||
+        !chain.add("latt", body, err) || !g->prepare(err)) {
+        check(false, "Prepare resonator harmony graph", err);
+        return;
+    }
+    auto& bank = static_cast<cmb::Comb&>(chain.slot(0).dev->proc());
+    auto& filament = static_cast<filadev::Body&>(chain.slot(1).dev->proc());
+    auto& matter = static_cast<filadev::Body&>(chain.slot(2).dev->proc());
+    auto& lattice = static_cast<lattdev::Lattice&>(chain.slot(3).dev->proc());
+    auto at = [&](int pos, int mask, int root, int note, int voices) {
+        float left[Q], right[Q];
+        g->renderQuantum(pos, left, right);
+        return bank.songChord.notes == mask && bank.songChord.root == root && bank.tw[voices - 1] > 0 &&
+               (voices == 4 || bank.tw[voices] == 0) && filament.note == note && matter.note == note &&
+               lattice.core.keyNote() == note &&
+               std::all_of(left, left + Q, [](float v) { return std::isfinite(v); }) &&
+               std::all_of(right, right + Q, [](float v) { return std::isfinite(v); });
+    };
+    check(at(0, cMaj7, 0, 60, 4), "Resonators start on C major 7");
+    check(at(24064, dMaj, 2, 62, 3), "Resonators retune when play jumps into D major");
+    check(at(48000, 1 << 5, 5, 65, 1), "A chord gap falls back to the song tonic");
+    check(at(0, cMaj7, 0, 60, 4), "Resonators follow a loop back to C");
+    check(at(24064, dMaj, 2, 62, 3), "Resonators return to D after the loop");
+    g->readHarmony(JValue{});
+    check(at(24064, 0, -1, 60, 1), "Resonators return to their fixed settings without harmony");
+    check(magnet::EffectHarmony::now().notes == 0, "Song harmony stays within its render scope");
+}
+
 int main(int argc, char** argv) {
     dir = argc > 1 ? argv[1] : "."; std::filesystem::create_directories(dir);
     thal::setSink([](const std::string&) {}, [] {});
     E.rate = 48000; SincTable::get();
     livePedalOverflow();
     magnetTimingAndOwnership();
+    harmonyDevices();
     const std::vector<Tr> two = {{"a", .5, {{"x", 0}}}, {"b", 0}};
     take(scene(two), ++stamp, 1, false, true); some();
 

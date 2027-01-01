@@ -15,6 +15,7 @@
 #include <cstring>
 #include <vector>
 #include "device.h"
+#include "effect_harmony.h"
 
 namespace al {
 namespace cmb {
@@ -26,6 +27,7 @@ struct Comb : Processor {
     struct Side { double hx = 0, hy = 0; Line ln[4]; } ch[2];
     struct C { double g = 0, a = 0, dr = 0, mix = 0, out = 1, nr = 1, md = 0; } c, T;
     double W[4] = {0, 0, 0, 0}, tw[4] = {0, 0, 0, 0}, Db[2][4] = {{0}};
+    magnet::Chord songChord;
     int usedKN = -2; double ph = 0, rate = 0; bool hq = true, notch = false, first = true, dirty = true, sleeping = false; long quiet = 0; int cnt = 0;
     explicit Comb(RenderContext& cx) : sr(cx.sampleRate) {
         int n = 1; while (n < sr / 18 + 16) n *= 2; M = n - 1;
@@ -45,18 +47,31 @@ struct Comb : Processor {
         const auto cl = [](double v, double a, double b, double d) { return std::isfinite(v) ? std::max(a, std::min(b, v)) : d; };
         const JValue& q = p.at("_sq"); hq = !(q.t == JValue::String && (q.s == "classic" || q.s == "eco"));   // Lagrange is the standard (task SE2, 24 Dec 2026); a straight line only for light devices (p._sq 'classic' or 'eco')
         notch = p.is("mode", "notch");
-        const int ci = chordOf(p.at("chord")), nv = NV[ci];
+        const int ci = chordOf(p.at("chord"));
+        const int* intervals = CH[ci];
+        int nv = NV[ci], songIntervals[4] = {};
         const double g = cl(p.nnNum("fb", 85), -100, 100, 85) / 100 * .99, damp = cl(p.nnNum("damp", 8000), 200, 20000, 8000);
         const double a = 1 - std::exp(-2 * PI * damp / sr), comp = (1 - a) / a;
         T.g = g; T.a = a; T.dr = cl(p.nnNum("drive", 0), 0, 100, 0) / 100; T.mix = cl(p.nnNum("mix", 50), 0, 100, 50) / 100;
         T.out = std::exp(cl(p.nnNum("out", 0), -24, 24, 0) * DBG); T.nr = notch ? 1 / std::sqrt(1 + g * g) : std::sqrt(1 - g * g);
         T.md = cl(p.nnNum("mod", 0), 0, 100, 0) / 100 * .03;
         double frq = cl(p.nnNum("freq", 220), 20, 5000, 220); if (p.is("psrc", "notes") && keyNote >= 0) frq = cl(440 * std::exp((keyNote - 69) * LN2 / 12), 20, 5000, 220);
+        if (songChord.root >= 0) {
+            const int nearNote = (int)std::lround(69 + 12 * std::log2(frq / 440));
+            const int root = magnet::effectRoot(songChord, nearNote);
+            frq = SongNotes::hz(root);
+            if (frq < 20) frq *= 2;
+            if (frq > 5000) frq *= .5;
+            nv = 0;
+            for (int i = 0; i < 12 && nv < 4; ++i)
+                if (SongNotes::in(songChord.notes, songChord.root + i)) songIntervals[nv++] = i;
+            intervals = songIntervals;
+        }
         const double det = cl(p.nnNum("spread", 20), 0, 100, 20) / 100 * 20 * LN2 / 1200;
         rate = cl(p.nnNum("rate", .5), .05, 8, .5) / sr;
         for (int k = 0; k < 4; k++) {
             tw[k] = k < nv ? 1 / std::sqrt((double)nv) : 0;
-            if (k < nv) { const double f0 = frq * std::exp(CH[ci][k] * LN2 / 12);
+            if (k < nv) { const double f0 = frq * std::exp(intervals[k] * LN2 / 12);
                 for (int s = 0; s < 2; s++) { double f = f0 * std::exp(s ? det : -det); if (f > .45 * sr) f = .45 * sr; const double d = sr / f - comp; Db[s][k] = d < 2 ? 2 : d; } }
         }
         if (first) { c = T; for (int k = 0; k < 4; k++) W[k] = tw[k]; first = false; }
@@ -65,6 +80,8 @@ struct Comb : Processor {
     void clearAll() { for (auto& s : ch) { s.hx = s.hy = 0; for (auto& l : s.ln) { std::fill(l.b.begin(), l.b.end(), 0.0); l.lp = 0; l.on = false; l.wp = 0; } } }
     void process(const float* iL, const float* iR, float* oL, float* oR, int n) override {
         if (keyNote != usedKN && p.is("psrc", "notes")) { usedKN = keyNote; dirty = true; }   // task KIN: Pitch from played notes
+        const auto chord = p.is("psrc", "harmony") ? magnet::EffectHarmony::now() : magnet::Chord{};
+        if (chord.notes != songChord.notes || chord.root != songChord.root) { songChord = chord; dirty = true; }
         if (dirty) targets();
         bool silentIn = true; for (int i = 0; i < n && silentIn; i++) if (iL[i] != 0 || iR[i] != 0) silentIn = false;
         if (sleeping) { if (silentIn) { for (int i = 0; i < n; i++) oL[i] = oR[i] = 0.f; return; } sleeping = false; }

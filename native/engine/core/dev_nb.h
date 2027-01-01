@@ -15,6 +15,7 @@
 #include "../../dsp/al_biquad.h"
 #include "../../dsp/al_fft.h"
 #include "device.h"
+#include "chord_echo.h"
 #include "look_ahead.h"
 #include "../../dsp/al_dsp.h"
 #include "echo_groove.h"
@@ -105,6 +106,7 @@ struct EchoBand {
 };
 
 struct Echo : Processor {
+    ChordEcho chordEcho;
     RenderContext& c; DelayLine d[2]; Svf hp[2], lp[2]; Smoother tm, fb, wet; double lc = -1, hc = -1; bool first = true;
     EchoAp ap[2]; double da = 0, env = 0, dg = 1;
     // Only a band comes back (25 Dec 2026): what goes in passes the band once, on a line of its own that is read earlier by the
@@ -126,6 +128,7 @@ struct Echo : Processor {
     double tailSleepSec() const override { return wet.v < 0.01 || first ? 0 : 3 + std::min(4.2, std::max(0.0, tm.v / c.sampleRate)) + (gv.on ? 1.3 : 0); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double sr = c.sampleRate;
+        const bool colour = chordEcho.prepare(p, pv, sr);
         const std::string sync = p.at("sync").t == JValue::String ? p.at("sync").s : std::string("free");
         const double beats = syncBeats(sync);
         double secs = beats > 0 ? beats * 60.0 / std::max(20.0, double(c.bpm)) : p.nnNum("time", 0.25);
@@ -198,6 +201,7 @@ struct Echo : Processor {
             else { inl = xl + g * yl; inr = xr + g * yr; }
             if (gr) { inl += g * zl; inr += g * zr; }
             d[0].push(sat::soft(inl * 0.8) / 0.8); d[1].push(sat::soft(inr * 0.8) / 0.8);   // linear below about -2 dBFS
+            if (colour) chordEcho.colour(hl, hr);
             oL[i] = (float)(L[i] + m * hl);
             oR[i] = (float)(R[i] + m * hr);
         }

@@ -200,6 +200,7 @@ public:
         dirty_ = true; return true;
     }
     void forceEffect() { moA_ = 1; dirty_ = true; }
+    int keyNote() const { return (int)lroundJs(vals_[P_KNOTE]); }
     void touch() { dirty_ = true; }
 
     void noteOn(int pitch, double vel) {

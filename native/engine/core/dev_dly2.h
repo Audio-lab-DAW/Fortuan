@@ -32,6 +32,7 @@
 #include "../../dsp/al_dsp.h"
 #include "../../dsp/al_same.h"
 #include "device.h"
+#include "chord_echo.h"
 #include "flock.h"
 
 namespace al {
@@ -64,6 +65,7 @@ struct Line {
 };
 
 struct BounceDelay : Processor {
+    ChordEcho chordEcho;
     RenderContext& c; const double sr;
     std::vector<float> bl, br; size_t M = 0, w = 0;
     struct Set { int n = 0; int d[24]; double l[24], r[24]; int fd = 1; };
@@ -112,6 +114,7 @@ struct BounceDelay : Processor {
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty || double(c.bpm) != lastBpm) { targets(); dirty = false; }
+        const bool colour = chordEcho.prepare(p, pv, sr);
         for (int i = 0; i < n; i++) {
             const double xl = L[i], xr = R ? R[i] : L[i], fb = fbS.tick(), dry = dryS.tick(), wet = wetS.tick(), kd = kdS.tick();
             double sl = 0, sr2 = 0;
@@ -125,7 +128,9 @@ struct BounceDelay : Processor {
             }
             lp[0] = flush(lp[0] + (sl - lp[0]) * kd); lp[1] = flush(lp[1] + (sr2 - lp[1]) * kd);
             bl[w] = (float)flush(xl + sat::soft(fl * fb)); br[w] = (float)flush(xr + sat::soft(fr * fb));
-            oL[i] = (float)(xl * dry + lp[0] * wet); oR[i] = (float)(xr * dry + lp[1] * wet);
+            double left = lp[0], right = lp[1];
+            if (colour) chordEcho.colour(left, right);
+            oL[i] = (float)(xl * dry + left * wet); oR[i] = (float)(xr * dry + right * wet);
             w = (w + 1) & M;
         }
     }
@@ -133,6 +138,7 @@ struct BounceDelay : Processor {
 };
 
 struct VectorDelay : Processor {
+    ChordEcho chordEcho;
     RenderContext& c; const double sr;
     static constexpr int NS = 16, BLK = 64;
     enum Tg { OFF, TIME, PITCH, PAN, GAIN, CUT };
@@ -358,6 +364,7 @@ struct VectorDelay : Processor {
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty || first) { if (first) { first = false; } targets(); dirty = false; }
+        const bool colour = chordEcho.prepare(p, pv, sr);
         for (int i0 = 0; i0 < n; i0 += BLK) {
             const int m = std::min(BLK, n - i0);
             const double F = (double)c.currentFrame + i0, bps = std::max(20.0, double(c.bpm)) / 60;
@@ -375,6 +382,7 @@ struct VectorDelay : Processor {
             nrm = nrm < 0 ? nt : nrm + (nt - nrm) * .1;
             for (int j = 0; j < m; j++) wl[j] = wr[j] = 0;
             for (int i = 0; i < NS; i++) { V& u = v[i]; if (!u.rec) continue; if (u.on) tap(u, L, R, i0, m); else feed(u, L, R, i0, m); }
+            if (colour) for (int j = 0; j < m; ++j) chordEcho.colour(wl[j], wr[j]);
             const double wg = s.wet * nrm;
             if (dry0 == s.dry && wet0 == s.wet) {
                 for (int j = 0; j < m; j++) {

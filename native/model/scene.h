@@ -1165,7 +1165,11 @@ private:
     // Note (and its strings at a major chord on the played note), and still does. A Resonant Matter from before let the sound of its
     // track through as an effect: it does that at Mix 0 with the dry sound in stereo ("sd").
     Value bodyKey(Value p, std::string_view type, bool fx) const {
-        if (!(p.get("kv").isNum() && p.get("kv").num() == 1)) return fx && type == "rmat" ? objWith(objWith(p, key("mix"), Value::num(0)), key("sd"), Value::num(1)) : p;
+        if (!(p.get("kv").isNum() && p.get("kv").num() == 1)) {
+            if (!fx || type != "rmat") return p;
+            if (p.get("ksrc").str() != "Song harmony") p = objWith(p, key("mix"), Value::num(0));
+            return objWith(p, key("sd"), Value::num(1));
+        }
         Value K = S_.get("prKey");
         const int bits = K.isObj() ? scaleBits(K.get("scale").str()) : 0;
         const bool strings = type == "fila" && p.get("syset").str() == "Song key";

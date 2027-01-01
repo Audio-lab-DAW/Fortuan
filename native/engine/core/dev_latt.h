@@ -10,6 +10,7 @@
 #include <cmath>
 #include "device.h"
 #include "dry_mix.h"
+#include "effect_harmony.h"
 #include "latt_core.h"
 
 namespace al {
@@ -17,11 +18,17 @@ namespace lattdev {
 
 struct Lattice : Processor {
     latt::Core core; DryMix dry; double sr, mix = 1; int lastPv = -1; bool own = false; float m[4096];
+    bool songPitch = false;
+    int fixedNote = 48;
     explicit Lattice(RenderContext& c) : sr(c.sampleRate) { core.prepare(sr); }
     void apply() {
+        const bool fromSong = p.is("ksrc", "Song harmony");
+        if (songPitch || fromSong) core.setNum("knote", fixedNote);
         for (int k = 0; k < latt::kNPar; k++) { const double x = p.num(latt::PAR[k].key); if (std::isfinite(x)) core.setNum(latt::PAR[k].key, x); }
         static const char* const S[] = {"grid", "gshape", "edge", "rtype", "exc", "knote", "hifi"};
         for (const char* k : S) { const JValue& x = p.at(k); if (x.t == JValue::String) core.setText(k, x.s); }
+        fixedNote = core.keyNote();
+        songPitch = fromSong;
         core.forceEffect(); usedKN = -2;
         own = p.num("sd") == 1;
         if (own) { mix = std::max(0.0, std::min(100.0, p.nnNum("mix", 100))) / 100; core.setNum("mix", 100); }
@@ -36,7 +43,10 @@ struct Lattice : Processor {
     void ready() override { apply(); lastPv = pv; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (lastPv != pv) { apply(); lastPv = pv; }
-        followNotes();
+        if (songPitch) {
+            const int pitch = magnet::effectRoot(magnet::EffectHarmony::now(), fixedNote);
+            if (pitch != core.keyNote()) core.setNum("knote", pitch);
+        } else followNotes();
         for (int i0 = 0; i0 < n; i0 += 4096) {
             const int k = std::min(4096, n - i0);
             for (int i = 0; i < k; i++) m[i] = (float)((L[i0 + i] + (R ? R[i0 + i] : L[i0 + i])) * 0.5f);

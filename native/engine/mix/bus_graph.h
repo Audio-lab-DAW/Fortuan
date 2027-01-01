@@ -22,6 +22,7 @@
 #include "../../common/rt_check.h"
 #include "ears.h"   // sidechain keys and notes from other tracks
 #include "harmony.h"
+#include "../core/effect_harmony.h"
 #include "../core/magnet_learning.h"
 #include "seam.h"
 #include "stand_in.h"
@@ -47,6 +48,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -872,6 +874,12 @@ struct BusGraph {
     }
 private:
     magnet::Harmony harmony;
+    static magnet::Source effectHarmonyAt(const void* graph, double frame) {
+        const auto& g = *static_cast<const BusGraph*>(graph);
+        double beat, bpm;
+        g.tempoAt(frame, beat, bpm);
+        return g.harmony.at(beat, bpm);
+    }
     std::vector<magnet::Link> magnetLinks;
     struct PushInput { std::string id; magnet::HeldInput keys; };
     std::vector<PushInput> pushInputs;
@@ -2026,6 +2034,9 @@ public:
         const long at = nd.partOn && !liveOnly ? nd.partPos : lowSay && !liveOnly ? lowStep(ni, (long)pos) : (long)pos;   // Live with parts, reduced latency: the place of the track's own song
         if (liveOnly) { nd.lowRest = false; nd.cutN = -1; }
         if (at != (long)pos) songAt(at);
+        const double effectFrame = std::max(0L, at);
+        std::optional<magnet::EffectHarmony> effects;
+        if (!magnet::EffectHarmony::covers(this, effectFrame)) effects.emplace(this, effectFrame, effectHarmonyAt);
         if (nd.frzM == BusNode::FRZ_ON && !liveOnly) { frzRead(nd, (long)pos, L, R, Q); nd.srcSeam.forget(); }   // the background freeze: the recording in place of the instrument and the devices
         else nodeSound(ni, (size_t)at, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD);
         const bool low = isLow(ni);
@@ -2307,6 +2318,7 @@ public:
     // pool (an export): the nodes on up to `threads` threads, the same bits
     void renderQuantum(size_t pos, float* outL, float* outR, NodePool* pool = nullptr, int threads = 1) {
         const int Q = quantum;
+        magnet::EffectHarmony effects(this, pos, effectHarmonyAt);
         if (poolFits(pool, threads)) {
             PoolJob j{this, pos, true, monIn}; pool->run(jobs, unheard.empty() ? nullptr : unheard.data(), poolRun, &j, threads);
             RenderContext::rolling() = !liveOnly; songAt((long)pos);
@@ -2435,6 +2447,7 @@ public:
     // them when it plays them, so the meters stay in time with the sound)
     void renderPlayback(size_t pos, const uint8_t* live, NodePool* pool = nullptr, int threads = 1) {
         if (poolFits(pool, threads)) { PoolJob j{this, pos, false, nullptr}; pool->run(jobs, live, poolRun, &j, threads); return; }
+        magnet::EffectHarmony effects(this, pos, effectHarmonyAt);
         float* w[8] = {pL.data(), pR.data(), ptL.data(), ptR.data(), pvL.data(), pvR.data(), psL.data(), psR.data()};
         RenderContext::rolling() = !liveOnly; songAt((long)pos);   // task NB tempo
         for (int ni : topo) if (!live[ni]) timedNode(ni, pos, w, nullptr, false);
@@ -2442,6 +2455,7 @@ public:
     // the live path's quantum: srcL/srcR already point at the queue for playback nodes and at oL/oR for live ones
     void renderLive(size_t pos, const uint8_t* live, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
         const int Q = quantum;
+        magnet::EffectHarmony effects(this, pos, effectHarmonyAt);
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
         RenderContext::rolling() = !liveOnly; songAt((long)pos);   // task NB tempo
         for (int ni : topo) {

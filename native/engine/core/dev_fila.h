@@ -17,6 +17,7 @@
 #include <memory>
 #include "device.h"
 #include "dry_mix.h"
+#include "effect_harmony.h"
 #include "../../instruments/instrument.h"
 
 namespace al {
@@ -27,29 +28,39 @@ struct Body : Processor {
     DryMix dry;
     double sr, note = 0, tune = 0, fine = 0, next = -1, mix = 1, hiss = -90, still = 0;
     int lastPv = -1, usedKN = -2;
-    bool own = false, follows = false, hushed = false;
+    int fixedNote = 60;
+    bool own = false, follows = false, songPitch = false, hushed = false;
     float m[4096];
     Body(RenderContext& c, const char* type) : I(inst::makeInstrument(type)), sr(c.sampleRate) { if (I) I->prepare(c.sampleRate); }
     void apply(bool retune) {
         own = p.num("sd") == 1; follows = p.num("kv") == 1 && p.is("ksrc", "MIDI track");
+        const bool fromSong = p.is("ksrc", "Song harmony");
+        if (songPitch || fromSong) I->set("knote", fixedNote);
         I->setJson(p.v); I->setText("mode", "Effect");
+        fixedNote = (int)std::lround(I->get("knote"));
+        songPitch = fromSong;
         if (own) {
             I->setText("exc", "Audio");   // the track's sound is what excites it: a bow would drone on by itself
             mix = I->get("mix") / 100; I->set("mix", 100);
             hiss = I->get("noise"); hushed = false;
         }
         if (follows && keyNote >= 0) I->set("knote", keyNote);
+        if (songPitch) I->set("knote", magnet::effectRoot(magnet::EffectHarmony::now(), fixedNote));
         const double n = I->get("knote"), t = I->get("tune"), f = I->get("fine");
         if (retune && (n != note || t != tune || f != fine)) I->noteOn(0, (int)std::lround(n), 1);   // the ringing string takes the new pitch
         note = n; tune = t; fine = f; usedKN = keyNote;
     }
-    void ready() override { if (I) apply(false); lastPv = pv; }
+    void ready() override { if (I) { apply(false); I->places(); } lastPv = pv; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (!I) { for (int i = 0; i < n; i++) { const float l = L[i], r = R ? R[i] : l; oL[i] = l; oR[i] = r; } return; }
         if (lastPv != pv) { apply(lastPv >= 0); lastPv = pv; }
         if (follows && keyNote != usedKN) {
             usedKN = keyNote;
             if (keyNote >= 0 && keyNote != note) { note = keyNote; I->set("knote", note); I->noteOn(0, keyNote, 1); }
+        }
+        if (songPitch) {
+            const int pitch = magnet::effectRoot(magnet::EffectHarmony::now(), fixedNote);
+            if (pitch != note) { note = pitch; I->set("knote", pitch); I->noteOn(0, pitch, 1); }
         }
         const double at = winStart + winOff;
         if (next >= 0 && at != next) I->wake();   // the shell left it out while the input was silent

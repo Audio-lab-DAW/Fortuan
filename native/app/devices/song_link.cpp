@@ -272,7 +272,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     if (const bool fila = s.type == "fila", rmat = s.type == "rmat"; (fila || rmat || s.type == "latt") && !p.get("kv").isNum()) {
       if (s.s["ksrc"] == "Song key" || (fila && s.s["ksrc"] == "MIDI track")) s.s["ksrc"] = "Fixed";
       if (fila && s.s["syset"] == "Song key") s.v.erase("kv");
-      if (rmat) s.v["mix"] = 0;
+      if (rmat && s.s["ksrc"] != "Song harmony") s.v["mix"] = 0;
     }
     if ((s.type == "fila" || s.type == "latt") && !p.get("sd").isNum()) s.v.erase("sd");  // its dry sound stays in mono, as it was saved
     // a Keystone from before its key reached the engine (no "kv": 1) kept the notes of C major whatever it said, and still
