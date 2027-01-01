@@ -28,7 +28,8 @@ struct DirectRoute {
   using Pads = std::array<std::vector<int>, 128>;
   std::shared_ptr<const Pads> pads;                   // the notes each pad plays; null: a keyboard, note for note
   std::shared_ptr<const std::array<float, 128>> vel;  // the strength of a pad's hit; null: as played
-  bool cc = false, pressure = false;
+  bool cc = false, pressure = false, pushHarmony = false;
+  std::string pushId;
   enum Wheel : uint8_t { None, Bend, Mod } wheel = None;  // what the pitch wheel or a touch strip moves
   Mpe mpe;                      // keyboards
   std::shared_ptr<perform::Deck> song;  // a song is played from the pads (ctl/song_pads.h): a hit is only that
@@ -49,15 +50,19 @@ class DirectNotes {
   std::shared_ptr<const MidiSounded> play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine = {});
 
  private:
-  struct Held { std::vector<std::string> tracks; std::vector<int> notes; bool pad = false; };
+  struct Held { std::vector<std::string> tracks; std::vector<int> notes; bool pad = false; int voicing = 0; std::string harmony; };
   struct Port : Fingers<std::string> {
     DirectNotes* all = nullptr;
+    uint32_t player = 0;
     DirectRoute r;
     std::map<int, Held> held;  // channel and key -> what it plays
+    std::map<std::pair<std::string, int>, int> pads; // per controller
     std::set<std::string> pedal;  // the tracks whose sustain pedal this one holds down
     void pedalUp() { for (auto& t : pedal) all->say(t, {song::LiveEvent::Cc, 64, 0}); pedal.clear(); }
     std::vector<std::string> targets() override { return r.tracks; }
-    void sound(const std::string& t, const song::LiveEvent& e) override { all->say(t, e); }
+    void sound(const std::string& t, const song::LiveEvent& e) override {
+      auto tagged = e; tagged.player = player; all->say(t, tagged);
+    }
     void switched() override { letHeldGo(); }
     void letHeldGo() { while (!held.empty()) all->lift(*this, held.begin()); }
   };
@@ -71,7 +76,6 @@ class DirectNotes {
   std::mutex fLampM;  // never taken with fM
   Lamp fLamp;
   std::map<std::string, Port> fPorts;
-  std::map<std::pair<std::string, int>, int> fPads;        // (track, note) -> how many pads hold it
   std::map<std::string, std::map<int, float>> fPress;      // track -> note -> pressure: the hardest counts, as in SongModel::pressure
   MidiSounded* fSaid = nullptr;                            // while a message is played
 };

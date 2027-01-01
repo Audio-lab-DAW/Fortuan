@@ -933,6 +933,7 @@ void AppCore::wireSettings() {
     backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
   };
   song::Song::afterSave = [this](const song::Song& s) {
+    if (&s == fArr->song()) magnetProject(&s, true);
     if (fSealer) fSealer->look();
     dropKept(s);  // the song's own file is newer now
     copyBackup(s.path);

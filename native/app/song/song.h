@@ -371,6 +371,8 @@ class Song {
 
   std::string damaged;  // tracks that could not be read when the file was opened (what to say); empty: all of it read
   std::string path, name;
+  const std::string magnetSession;
+  std::string magnetProject() const;
   std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
   uint64_t keepSeq = 0;  // the state that file holds
   uint64_t otherEdits = 0;  // changes that are no step of the store (a new name, a view value): they are kept too

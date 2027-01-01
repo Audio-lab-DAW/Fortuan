@@ -12,6 +12,7 @@
 #include "song_tuning.h"
 #include "vocals.h"
 #include "../common/note_devices.h"
+#include "../engine/core/key_magnet.h"
 #include "../dsp/al_stage_room.h"   // the Stage's rooms and walls by name (numbers only, no sound code)
 #include <algorithm>
 #include <cmath>
@@ -161,6 +162,21 @@ inline Value magnetDefaults() {
     settings.set(key("strength"), Value::str("auto"));
     settings.set(key("role"), Value::str("melody"));
     return settings.build();
+}
+
+inline std::string magnetLeader(const Value& track) {
+    const Value magnet = track.get("kmag");
+    const auto source = magnet.get("source").str();
+    if (source == "song") return {};
+    if (const auto leader = magnet.get("leader").str(); !leader.empty()) return std::string(leader);
+    if ((!source.empty() && source != "auto") || !magnet.get("on").boolean()) return {};
+    const Value pins = track.get("playCables");
+    for (size_t i = 0; i < pins.size(); ++i) {
+        const Value pin = pins.at(i), on = pin.get("on");
+        if (pin.get("push").boolean() && (!on.isBool() || on.boolean()))
+            return al::magnet::pushSourceFor(pin.get("source").str());
+    }
+    return {};
 }
 
 // Devices that follow the song's notes get p.kp, p.kr and p.tl for their chosen source (SongNotes).
@@ -375,7 +391,13 @@ public:
                     if (vocals::harmonies(I)) I = objWith(I, key("vk"), fitNotes(idText(t.get("id"))));
                 }
                 n.set(key("inst"), I);
-                if (const Value settings = t.get("kmag"); settings.isObj() && magnetPitched(inst)) n.set(key("kmag"), settings);
+                if (magnetPitched(inst)) {
+                    n.set(key("magnetPitched"), Value::boolean(true));
+                    if (const Value settings = t.get("kmag"); settings.isObj()) {
+                        const auto leader = magnetLeader(t);
+                        n.set(key("kmag"), leader.empty() ? settings : objWith(settings, key("leader"), Value::str(leader)));
+                    }
+                }
                 n.set(key("clips"), makeArr(std::move(clips)));
                 // audio beside the notes: it joins behind the instrument (bus_graph.h clipsJoin)
                 for (size_t c = 0; c < cl.size(); c++)
@@ -816,7 +838,7 @@ private:
     // Same packing as ledByChords. Keep the written root even where successive chords have identical pitch sets.
     static int ledMask(int kp, int m, int root) {
         if (!m) return 0;
-        const int rubs = rot12(m, 1) & ~m, fit = m | ((kp == 4095 ? rot12(m, 2) : kp) & ~rubs);
+        const int fit = m | al::magnet::compatibleColours(m, kp);
         return fit | (m << 12) | ((root + 1) << 24);
     }
     Value keystoneChords(int harmonyKey = 0) const {   // the chord lane; a gap between two chords is a step to 0

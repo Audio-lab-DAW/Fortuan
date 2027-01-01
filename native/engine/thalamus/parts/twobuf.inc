@@ -66,7 +66,7 @@ static void tbWorker() {
         partsTake(E.lvTbCfg); pn.pos = pos; partClock(pn, E.lvTbCfg, Q, la, lb);   // Live with parts, or the loop
         pos = pn.pos; if (pn.cut >= 0) pass = ++E.passGen;
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));
-        g->liveClosure(want.data(), clo.data());
+        g->liveClosure(want.data(), clo.data(), true);
         {   // a modulator that reads another track's sound or notes: both on one path (ModGraph::ties)
             Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
             if (S && S == E.autoW.load(std::memory_order_acquire) && S->g == g)
@@ -74,7 +74,7 @@ static void tbWorker() {
                     bool more = false;
                     for (auto& t : S->ties) if (t.first < (int)N && t.second < (int)N && (clo[t.first] || live[t.first]) && !clo[t.second]) { want[t.second] = 1; more = true; }
                     if (!more) break;
-                    g->liveClosure(want.data(), clo.data());
+                    g->liveClosure(want.data(), clo.data(), true);
                 }
         }
         for (size_t k = 0; k < N; k++) live[k] |= clo[k];   // grows only, except a node the device's thread hands back here:
