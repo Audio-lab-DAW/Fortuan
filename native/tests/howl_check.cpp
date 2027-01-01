@@ -20,6 +20,7 @@ public:
     const double rate;
     float loopGain = 1.08f;
     std::vector<Event> events;
+    int windowsAnalyzed = 0;
     Detector detector;
     Notch notch;
     void excite() { seedAt = frame; }
@@ -43,16 +44,17 @@ public:
                 const double band = b * acoustic + z1;
                 z1 = z2 - a1 * band; z2 = -b * acoustic - a2 * band;
                 const float mic = static_cast<float>(band) + voice;
-                const float synth = songLevel * std::sin(w * frame);
+                const double songEnvelope = monitored ? 1. : std::min(1., t);
+                const float synth = songLevel * songEnvelope * std::sin(w * frame);
                 dry[i * inputs + 2] = mic;
                 const float speaker = (monitored ? notch.tick(mic) : 0.f) + synth;
                 delay[k] = std::clamp(speaker, -.3f, .3f);
                 out[i] = delay[k];
             }
-            if (!monitored) continue;
             feed.push(1, 1u << 2, rate, dry.data(), last.data(), last.data(), quantum);
             last = out;
             feed.pop([&](const Window& f) {
+                ++windowsAnalyzed;
                 detector.run(f, {}, [&](Event e) { events.push_back(e); });
                 notch.set(detector.setting(), rate);
             });
@@ -95,6 +97,7 @@ static void loop(double rate) {
 static void notes() {
     auto rig = std::make_unique<Rig>(48000);
     rig->run(4, .08f, 0, false, false);
+    check(rig->windowsAnalyzed > 0, "the instrument-only test must exercise the detector");
     check(rig->events.empty(), "an instrument alone must never trigger a cut");
 
     rig = std::make_unique<Rig>(48000);
@@ -129,6 +132,66 @@ static void continuedGrowth(bool matched) {
     else check(cuts == 0, "an incoherent input and speaker tone must never cut");
 }
 
+static void droppedWindow() {
+    constexpr int size = 4096;
+    auto feed = std::make_unique<Feed>();
+    auto dry = std::make_unique<std::array<float, size * inputs>>();
+    std::array<float, size> speaker{};
+    Detector detector;
+    int warnings = 0, cuts = 0;
+    const auto push = [&](int step) {
+        const double gain = .01 * std::pow(1.35, step);
+        for (int i = 0; i < size; ++i) {
+            const double phase = 2 * pi * Rig::hz * (step * size + i) / 48000;
+            (*dry)[i * inputs] = static_cast<float>(gain * std::sin(phase));
+            speaker[i] = static_cast<float>(gain * std::sin(phase + .5));
+        }
+        feed->push(1, 1u, 48000, dry->data(), speaker.data(), speaker.data(), size);
+    };
+    const auto drain = [&] {
+        while (feed->pop([&](const Window& f) {
+            detector.run(f, {}, [&](Event e) {
+                if (e.action == Action::Warn) ++warnings;
+                if (e.action == Action::Cut) ++cuts;
+            });
+        })) {}
+    };
+    for (int step = 0; step < 4; ++step) push(step);  // the fourth window cannot fit
+    drain();
+    check(warnings == 1, "the first three contiguous windows must warn");
+    for (int step = 4; step < 7; ++step) push(step);
+    drain();
+    check(warnings == 2 && cuts == 0, "a dropped window must break confirmation");
+    for (int step = 7; step < 10; ++step) push(step);
+    drain();
+    check(cuts == 1, "fresh contiguous windows must still confirm a cut");
+}
+
+static void newToneAfterRelease() {
+    Detector detector;
+    auto f = std::make_unique<Window>();
+    f->rate = 48000;
+    f->size = 4096;
+    f->mask = 1u;
+    std::vector<Event> events;
+    const auto run = [&](double hz, float gain, int step) {
+        for (int i = 0; i < f->size; ++i) {
+            const double phase = 2 * pi * hz * (step * f->size + i) / f->rate;
+            f->samples[0][i] = gain * std::sin(phase);
+            f->samples[inputs][i] = f->samples[inputs + 1][i] = gain * std::sin(phase + .5);
+        }
+        detector.run(*f, {}, [&](Event e) { events.push_back(e); });
+    };
+    for (int step = 0; step < 7; ++step) run(Rig::hz, .01 * std::pow(1.35, step), step);
+    check(detector.setting().db < 0, "the first tone must cut");
+    for (int step = 0; step < 19; ++step) run(Rig::hz, 0, step);
+    check(detector.setting().db == 0 && detector.setting().hz > 0, "the first tone must still be eligible to return");
+    events.clear();
+    for (int step = 0; step < 7; ++step) run(1500, .01 * std::pow(1.35, step), step);
+    check(events.size() == 2 && events[0].action == Action::Warn && events[1].action == Action::Cut &&
+          std::abs(events[1].cut.hz - 1500) < 4, "a different tone must warn and cut while the first can still return");
+}
+
 static void notch() {
     Notch filter;
     filter.set({1200, 0, -6}, 48000);
@@ -148,6 +211,8 @@ int main() {
     notes();
     continuedGrowth(true);
     continuedGrowth(false);
+    droppedWindow();
+    newToneAfterRelease();
     notch();
-    std::puts("Howl guard: warning, cut limits, release, recurrence, held notes and coherence passed");
+    std::puts("Howl guard: warning, cut limits, release, recurrence, held notes, coherence and window gaps passed");
 }

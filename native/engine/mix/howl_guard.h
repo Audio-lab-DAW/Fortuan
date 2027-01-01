@@ -58,6 +58,7 @@ struct Window {
     unsigned mask = 0;
     int size = 0;
     double rate = 0;
+    bool continuous = true;
 };
 
 // One window writer (device), one reader (existing meter thread). A late
@@ -69,7 +70,10 @@ public:
         const int n = rate <= 64000 ? 4096 : rate <= 128000 ? 8192 : maxWindow;
         for (int i = 0; i < frames; ++i) {
             const auto w = write.load(std::memory_order_relaxed);
-            if (pos == 0 && w - read.load(std::memory_order_acquire) == windows.size()) return;
+            if (pos == 0 && w - read.load(std::memory_order_acquire) == windows.size()) {
+                dropped = true;
+                return;
+            }
             Window& f = windows[w % windows.size()];
             for (int ch = 0; ch < inputs; ++ch)
                 if (mask & (1u << ch)) f.samples[ch][pos] = dry[i * inputs + ch];
@@ -77,6 +81,8 @@ public:
             f.samples[inputs + 1][pos] = right[i];
             if (++pos == n) {
                 f.epoch = epoch; f.mask = mask; f.rate = rate; f.size = n;
+                f.continuous = !dropped;
+                dropped = false;
                 write.store(w + 1, std::memory_order_release);
                 pos = 0;
             }
@@ -94,6 +100,7 @@ private:
     std::array<Window, 3> windows{};
     std::atomic<uint64_t> read{0}, write{0};
     int pos = 0;
+    bool dropped = false;
 };
 
 class Detector {
@@ -111,6 +118,10 @@ public:
     void reset() { tones = {}; cut = {}; quiet = sinceCut = lastPower = 0; returns = 0; armedAgain = false; }
 
     template<class Report> void run(const Window& f, const Memory& memory, Report&& report) {
+        if (!f.continuous) {
+            forgetEvidence();
+            quiet = 0;
+        }
         const int n = f.size;
         if (!fft || fft->size() != static_cast<unsigned>(n)) {
             fft = std::make_unique<cr::FFTFrame>(n);
@@ -200,7 +211,7 @@ public:
                 }
                 if (quiet >= 7 + returns) { cut = {}; returns = 0; }
             } else quiet = 0;
-            return;
+            if (cut.db) return;
         }
 
         for (int ch = 0; ch < inputs; ++ch) {
@@ -218,6 +229,8 @@ public:
                 cut = {t.hz, ch, -6};
                 quiet = sinceCut = 0;
                 lastPower = t.power;
+                returns = 0;
+                armedAgain = false;
                 report(Event{Action::Cut, cut});
                 break;
             }
