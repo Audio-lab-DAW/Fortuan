@@ -113,6 +113,8 @@ class View {
   // 1 = a row wider than its room, 2 = a part under the main view that leaves it too little height. Windows (layers) always.
   View& fit(int how) { fFit = how; return *this; }
   float fitScale() const { return fScale; }
+  // a view that sizes itself to the screen: drawn, laid out around and pressed at s times its own size (the setup's card)
+  void drawAt(float s) { if (s != fScale) { fScale = s; relayout(); } }
   float winScale() const { float s = fScale; for (const View* p = fParent; p; p = p->fParent) s *= p->fScale; return s; }
   SkRect winRect() const;                  // in window points
   // The arrangement goes on under the bars that float over its foot (Ilja, 22 Dec 2026): `under` = how far a view is drawn
@@ -452,9 +454,12 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
-  void raise(View* v);  // to the front, under open menus and dialogs
+  void raise(View* v, bool unfold = false);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
+  // Every button of every open window that can be neither seen whole nor scrolled to: none, always (Ilja, 31 Dec 2026:
+  // "any important button should always be accessible"). tests/reach_test.cpp opens every window and asks this
+  std::vector<std::string> outOfReach() const;
   void foldLayer(View* v, float to);    // a window folds to its top, `to` points high; 0 = as it was
   void fillLayer(View* v, bool on);     // a window takes all the room of fillRoom, or its own size and place again
   std::function<SkRect()> fillRoom;     // that room, window points; without it the whole window
@@ -462,7 +467,9 @@ class Window {
   void placeLayer(View* v, SkPoint at, bool byHand = false);  // move (keeps it inside the window; byHand: a piece of it)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
+  std::map<std::string, SkPoint> hangs;  // beside places: how far the user left that window over the right and bottom edge
   std::function<void()> onPlaced;
+  std::function<void(const View& layer, const View& hit)> onLayerPress;  // a press inside a window, before it is handled
   std::function<void(View* layer, SkPoint at, bool done)> onLayerMove;  // a window follows the hand; done: it was let go there (it may be closed now)
   bool movingLayer() const { return fMove != nullptr; }
   // A part of the main view that takes part in the order of the windows (the Mixer; Ilja, 24 Dec 2026: "the mixer goes over
@@ -580,6 +587,7 @@ class Window {
     bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
+    SkPoint hang{0, 0};  // how far past the right and the bottom edge the user left it; it never goes further by itself
     View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
     std::string by;        // the command that opened it
     View* opener = nullptr;  // a dialog: the small button that was pressed for it

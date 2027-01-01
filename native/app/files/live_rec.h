@@ -48,7 +48,13 @@ class LiveRecorder {
   std::function<std::string(fm::Value song)> onTake;  // a finished take: it gets a tab of its own; returns its name, "" = it could not be kept
 
  private:
-  struct Note { std::string track; int p = 60; double v = 0.8, t0 = 0, t1 = -1; };  // ticks; t1 < 0: still held
+  struct Note {
+    std::string track;
+    int p = 60;
+    double v = 0.8, t0 = 0, t1 = -1; // ticks; t1 < 0: still held
+    uint64_t attack = 0, owner = 0;
+    int heard = -1;
+  };
   struct Round {                                 // one round of a part, or of the part a track is held in
     std::string held;                            // that track, "" = the part that plays
     double t0 = 0, t1 = 0;                       // ticks; t1 = its end, known when it is over
