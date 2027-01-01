@@ -1,0 +1,27 @@
+name: Sound history proof
+on:
+  pull_request:
+    paths:
+      - 'tools/native-lab/sound_history_check.py'
+      - '.github/workflows/sound-history.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sound-history-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Build the headless renderer
+        run: |
+          cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4 --target albus
+      - name: Find a planted edit among 64 versions
+        run: python3 tools/native-lab/sound_history_check.py build/albus
