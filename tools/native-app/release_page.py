@@ -49,6 +49,9 @@ def new_in(notes, version):
     return [m[1] for m in (re.match(rf'v{re.escape(version)} (.+)', l.strip()) for l in notes.split('\n')) if m]
 
 
+CONTACT = 'Contact: [hello@fortuan421.com](mailto:hello@fortuan421.com)'
+
+
 def text(repo, tag, version, names, notes, tail, zips={}):
     """The page's text for the files that are there. zips: the addresses of the update zips that are not on this page."""
     link = lambda n: f'[`{n}`]({zips.get(n) or f"https://github.com/{repo}/releases/download/{tag}/{n}"})'
@@ -100,6 +103,7 @@ def text(repo, tag, version, names, notes, tail, zips={}):
     lines = new_in(notes, version)
     if lines:
         out += [f'## New in {version}', *('- ' + l for l in lines), '']
+    out += [CONTACT, '']
     if tail:
         out.append(tail)
     return '\n'.join(out).rstrip() + '\n'

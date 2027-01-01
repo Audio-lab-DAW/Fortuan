@@ -155,6 +155,11 @@ const TabPic kTabPics[] = {
      1.f,
      "M1.7 13.2V4a1.2 1.2 0 0 1 1.2 -1.2H5.8L7.4 4.6H11.9a1.2 1.2 0 0 1 1.2 1.2V6.8",
      ""},
+    {"tab.snapshots",  // a camera: hump, lens, flash (Ilja, 31 Dec: it looked like a box with a ring; other drawings are up for a pick)
+     "M5.6 3H10.4L11.6 4.9H13a1.6 1.6 0 0 1 1.6 1.6V11.6a1.6 1.6 0 0 1 -1.6 1.6H3a1.6 1.6 0 0 1 -1.6 -1.6V6.5a1.6 1.6 0 0 1 1.6 -1.6H4.4Z",
+     0.32f,
+     "M8 6.5a2.5 2.5 0 1 0 0.01 0Z",
+     "M12.6 6.2a0.75 0.75 0 1 0 0.01 0Z"},
     {"tab.stash",
      "M1.6 9.4H4.9L6.1 11.4H9.9L11.1 9.4H14.4V12.9a1.2 1.2 0 0 1 -1.2 1.2H2.8A1.2 1.2 0 0 1 1.6 12.9Z",
      0.32f,

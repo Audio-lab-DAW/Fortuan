@@ -308,7 +308,7 @@ public:
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
                 Value I = instOf(inst);
-                if (const std::string tune = tuning::engineText(S_.get("tun")); !tune.empty()) I = objWith(I, key("tun"), Value::str(tune));   // the song's own tuning (model/song_tuning.h)
+                if (const std::string tune = tuning::engineText(S_.get("tun")); !tune.empty()) I = objWith(I, key("tun"), Value::str(truthy(t.get("tet")) ? std::string() : tune));   // the song's own tuning (model/song_tuning.h); a track may stay on 12-TET: "" = as ever
                 if (std::string_view p = I.get("preset").str(); p == "vxsyn" || p == "vxkit") I = objWith(I, key("npvk"), Value::str(idText(t.get("id"))));  // the name these two answer the microphone under
                 std::vector<Value> clips;
                 Value cl = t.get("clips");
@@ -641,7 +641,7 @@ private:
         }
         if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
         if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
-        if (f.get("type").str() == "grfx") p = gridInst(p);   // the Grid as an effect: its knobs' numbers beside the patch, as the instrument's
+        if (f.get("type").str() == "grfx" || f.get("type").str() == "grnt") p = gridInst(p);   // the Grid as an effect: its knobs' numbers beside the patch, as the instrument's
         if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
         if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
         if (f.get("type").str() == "ech") p = objWith(p, key("ev"), echoLine(track, std::string(p.get("feed").str())));   // Echo: which notes echo, and which of them the next chord does not hold
@@ -1176,7 +1176,7 @@ private:
             for (const char* k : {"a", "ao", "b", "bi"}) cb.set(key(k), c.get(k));
             cables.push_back(cb.build());
         }
-        for (size_t i = 0; i < M.size(); i++) for (const char* k : {"swarm", "arcade", "rain", "chord"}) if (M.at(i).get("type").str() == k) o = objWith(o, key("kp"), Value::num(songKeyBits()));   // sounds that stand on notes of the key
+        for (size_t i = 0; i < M.size(); i++) for (const char* k : {"swarm", "arcade", "rain", "chord", "nkey"}) if (M.at(i).get("type").str() == k) o = objWith(o, key("kp"), Value::num(songKeyBits()));   // sounds that stand on notes of the key
         ObjBuilder g; g.set(key("mods"), makeArr(std::move(mods))); g.set(key("cables"), makeArr(std::move(cables)));
         return objWith(o, key("g"), g.build());
     }

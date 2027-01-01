@@ -921,6 +921,7 @@ void ballHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 }
 }  // namespace
 
+std::vector<float> songWave(const std::string& id, int cols) { return sampleShape(id, cols); }
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string&)> f) { gSample = std::move(f); }
 
 std::string builtInTableName(bool venom, const std::string& id) {
