@@ -103,6 +103,8 @@ struct OutputStream {
     void* procId = nullptr;
     RenderFn fn = nullptr; void* user = nullptr;
     std::atomic<ChannelFn> each{nullptr};   // set before start(), with the same user
+    const std::atomic<float>* ceiling = nullptr;   // optional shared safety ceiling, set before start()
+    float outputCeiling() const { return ceiling ? ceiling->load(std::memory_order_relaxed) : 1.f; }
     std::atomic<uint64_t> callbacks{0}, framesTotal{0}, overloads{0};
     std::atomic<uint32_t> minFrames{0xffffffffu}, maxFrames{0};
     std::atomic<uint64_t> worstNs{0}, sumNs{0};   // time spent inside the render function
@@ -127,12 +129,18 @@ struct OutputStream {
     // numbers above count the engine's frames then. render: one callback of N frames of the device: the engine's part and, when it
     // is on, the filters'; answers the frames the engine made. extra(ch, n): what is mixed to left and right before the filters
     UpStage up;
+    const float* outputSource(bool ups, float* const* stereo, int c, int all, int n, int first) const {
+        if (ups) return up.out(c);
+        const ChannelFn route = each.load(std::memory_order_relaxed);
+        if (const float* x = route ? route(user, c, all, n) : nullptr) return x;
+        return c >= first && c < first + 2 ? stereo[c - first] : nullptr;
+    }
     template <class Extra> int render(bool ups, float** ch, int all, int N, Extra&& extra) {
         if (!ups) { fn(user, ch, 2, N); extra(ch, N); return N; }
         const int n = up.need(N); float** in = up.input();
         if (n > 0) { fn(user, in, 2, n); extra(in, n); }
-        const int c0 = outFirst(all); const ChannelFn ef = each.load(std::memory_order_relaxed);
-        up.run(N, n, [&](int c) -> const float* { if (c >= all) return nullptr; if (const float* x = ef ? ef(user, c, all, n) : nullptr) return x; return c >= c0 && c < c0 + 2 ? in[c - c0] : nullptr; });
+        const int first = outFirst(all);
+        up.run(N, n, [&](int c) { return c < all ? outputSource(false, in, c, all, n, first) : nullptr; });
         return n;
     }
     int render(bool ups, float** ch, int all, int N) { return render(ups, ch, all, N, [](float**, int) {}); }

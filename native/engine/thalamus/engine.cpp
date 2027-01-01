@@ -697,7 +697,7 @@ static std::thread gRoomThread;
 #include "../mix/carry_on.h"
 #include "../mix/due_gate.h"
 #include "../mix/mem_lock.h"
-static al::np::Cards NPK;
+static al::np::Cards NPK(&NPL.outCeiling);
 namespace outb = al::outb;
 static bool shieldBusy();   // parts/shield.inc
 static const float* ltcChannel(int ch, int chans, int n);   // parts/ltc.inc

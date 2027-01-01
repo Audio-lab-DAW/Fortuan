@@ -16,7 +16,7 @@ def check(ok, what, extra=None):
     results.append(bool(ok))
     print(("ok   " if ok else "FAIL ") + what + ("" if extra is None else "  " + json.dumps(extra)[:400]), flush=True)
 
-def engine(name, **env):
+def engine(name, upsample=0, **env):
     out = os.path.join(base, name); os.makedirs(out, exist_ok=True)
     for f in os.listdir(out):
         if f.startswith("rec.wav"): os.remove(os.path.join(out, f))
@@ -24,7 +24,8 @@ def engine(name, **env):
     src = open(os.path.join(HERE, "engine_project_test.py")).read().replace('if "ev" in m: continue', 'if "ev" in m: self.events = getattr(self, "events", []) + [m]; continue')
     g = {"__file__": os.path.join(HERE, "engine_project_test.py")}; exec(compile(src[:src.index("results = []")], "helpers", "exec"), g)
     E = g["Engine"](); time.sleep(.2)
-    check(E.cmd(cmd="open", rate=SR, buffer=256).get("ok"), name + ": the device opens")
+    opts = {"upsample": upsample} if upsample else {}
+    check(E.cmd(cmd="open", rate=SR, buffer=256, **opts).get("ok"), name + ": the device opens")
     return E, out, g["wav_floats"]
 
 rms = lambda v: math.sqrt(sum(x * x for x in v) / max(1, len(v)))
@@ -110,6 +111,26 @@ p = part("none"); check(abs(rms(p[0]) - .0707) < .002 and rms(p[2]) == 0, "and a
 two = wav(os.path.join(out, files[-2])); first = next((i for i, v in enumerate(two[1::CH]) if abs(v) > .05), 0) + SR // 2   # half a second after it came in
 mid = [two[k::CH][first:first + SR // 2] for k in range(CH)]
 check(abs(rms(mid[1]) - .0707) < .002 and abs(rms(mid[3]) - .0707 / 2) < .002 and rms(mid[0]) < 1e-5 and rms(mid[2]) < 1e-5, "the second card: its two speakers, the other outputs silent", [rms(x) for x in mid])
+
+for factor in (0, 2):
+    E, out, wav = engine("ceiling-" + str(factor), upsample=factor, AL_NULL_RECORD_ALL="1")
+    cap = 10 ** (-24 / 20)
+    check(E.cmd(cmd="listen", ceil=-24).get("ok"), "a safety ceiling below the standalone test source's level")
+    check(speakers(E, [sp("lead", 2), sp("follow", 3, uid="al-null-2")]).get("ok"), "sum both sides on a separate output per card")
+    check(E.cmd(cmd="cards", list=json.dumps([{"uid": "al-null-2", "ms": 0, "db": 0}])).get("ok"), "open ceiling test's follower")
+    E.cmd(cmd="source", type="tone")
+    time.sleep(2)
+    E.cmd(cmd="close"); E.cmd(cmd="quit"); E.p.wait(5)
+    files = sorted((f for f in os.listdir(out) if f.startswith("rec.wav")), key=lambda f: os.path.getsize(os.path.join(out, f)))
+    check(len(files) == 2, "every channel of both cards is recorded", files)
+    if len(files) == 2:
+        for name, f, output, sr in (("leader", files[-1], 2, (factor or 1) * SR), ("follower", files[0], 3, SR)):
+            samples = wav(os.path.join(out, f))
+            peak = max(map(abs, samples))
+            active = rms(samples[output::CH][-sr // 2:])
+            check(rate(f) == sr and active > cap * .4 and cap - 1e-6 <= peak <= cap + 1e-6,
+                  f"{name}, leader upsampling {factor}: active speaker sum stays below the ceiling",
+                  {"rate": rate(f), "peak": peak, "rms": active})
 
 print("%d checks, %d failed" % (len(results), results.count(False)))
 sys.exit(1 if False in results else 0)
