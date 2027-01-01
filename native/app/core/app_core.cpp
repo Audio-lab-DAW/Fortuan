@@ -27,6 +27,7 @@
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "ctl/direct.h"
 #include "ctl/push_view.h"
 #include "ctl/shapeshift_view.h"
 #include "ctl/song_pads.h"
@@ -36,6 +37,7 @@
 #include "core/set_list.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
 #include "spectral/view.h"
 
 #include <fstream>
@@ -864,7 +866,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->overNotes = fKeys;
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
-  fKeys->onState = [this] { sayKeys(); fArr->frameStateChanged(); };
+  fKeys->onState = [this] { sayKeys(); fArr->trackCables()->refresh(); fArr->frameStateChanged(); };
   fKeys->askKeyboard = [this] { return frame::keyboardInUse(fUi.host(), fFrame->prefs); };
   fKeys->chooseKeyboard = [this](SkPoint at) { frame::openKeyboardList(fUi, fFrame->prefs, at, fKeys); };
   fKeys->keyboardChanged();
@@ -971,6 +973,30 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr,
                                              [this] { fHost.wakeFromThread(); });
+  auto* cableRail = fArr->trackCables();
+  cableRail->keyboards = [this] {
+    std::vector<ui::CableKeyboard> inputs;
+    auto& hub = fCtl->hub();
+    for (const auto& device : hub.devices()) {
+      if (!device->s || device->box.empty()) continue;
+      const std::string_view profile = device->s->profile();
+      if (profile != "generic" && profile != "push1") continue;
+      if (std::any_of(inputs.begin(), inputs.end(), [&](const ui::CableKeyboard& k) { return k.id == device->box; })) continue;
+      ui::CableKeyboard input{device->box, device->name, {}};
+      if (profile == "generic") {
+        for (int t : hub.keyboardPlays(device->box))
+          if (auto id = fCtlModel->soundId(t); !id.empty()) input.automatic.push_back(std::move(id));
+      } else {
+        ctl::DirectRoute route;
+        device->s->direct(route);
+        input.automatic = std::move(route.tracks);
+      }
+      inputs.push_back(std::move(input));
+    }
+    inputs.push_back({"computer-keys", "Computer keys", fKeys->active() ? fKeys->targets() : std::vector<std::string>{}});
+    return inputs;
+  };
+  fCtl->hub().appPaint[cableRail] = [cableRail] { if (ui::View::alive(cableRail)) cableRail->refresh(); };
   fCtl->livePage = [this] { return makeLiveSetup(*this); };
   fCtl->addConnected = [this](ui::View* into) { into->add<ctl::Connected>(*this); };
   fKeys->setHub(&fCtl->hub());
@@ -2045,7 +2071,9 @@ void AppCore::showDevices(bool on) {
 void AppCore::showArrangement(bool on) {
   if (fNoSong) on = false;
   if (!on) fDevices->endMagnetBypass();
+  const bool returning = on && fArr->hidden();
   fArr->setHidden(!on);
+  if (returning) fArr->trackCables()->refresh();
   if (fArrBottom) fArrBottom->setHidden(!on);
   if (fOver) fOver->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
