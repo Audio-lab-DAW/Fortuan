@@ -637,6 +637,7 @@ class MixerPanel : public View {
   std::string compareText() const;                  // what stands at the bar's left end ("6 channels differ between A and B")
   bool matchOn() const { return fMatch; }           // Match loudness: the louder mix is turned down while listening, never in the song
   void setMatch(bool on);
+  void refreshMatch();                              // the listening stage's permission to apply trim changed
   float matchDb() const;                            // how far the mix that is on is turned down now (0 or less)
   bool matchCan() const { return fMatchCan; }
   std::function<void(bool)> onBlind;                // AppCore: the Blind test went on or off (the strip beside the devices covers itself)

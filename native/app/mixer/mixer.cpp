@@ -2642,10 +2642,12 @@ void MixerPanel::foldLater(int track) {
 void MixerPanel::songChanged() {
   mixHeardLook();  // an undo of Copy takes the copied loudness back too
   if (hidden()) return;
+  const bool switched = fMixSeen != mixAB();
   if (holdStrips) { valuesChanged(); return; }
+  if (switched && !fBlindAnswered) fBlindAnswer = -1;  // undo or redo changed the mix outside the audition
   rebuild();
   noteStep(nullptr, true);  // an undo, or a move made somewhere else: the history follows what the mixer does
-  if (fMixSeen != mixAB() || (fCmpOpen && fDifferSeen != mixDiffer())) compareChanged();
+  if (switched || (fCmpOpen && fDifferSeen != mixDiffer())) compareChanged();
 }
 
 void MixerPanel::stripMoved(int track) {

@@ -89,6 +89,11 @@ void MixerPanel::syncBlindScore(bool force) {
   if (!fBlind || !fBlindView) return;
   const bool ready = blindMatchReady();
   if (!ready && !fBlindAnswered) fBlindAnswer = -1;
+  if (fBlindXPlaying && (fBlindAnswer < 0 || fBlindAnswered)) {
+    fBlindXPlaying = false;
+    for (Button* button : fMixBtn) if (button) button->invalidate();
+    force = true;
+  }
   fBlindView->sync(ready, force);
 }
 

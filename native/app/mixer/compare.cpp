@@ -651,6 +651,13 @@ void MixerPanel::setMatch(bool on) {
 
 float MixerPanel::matchDb() const { return fMatchCan ? fMatchDb : 0; }
 
+void MixerPanel::refreshMatch() {
+  fMatchCan = true;  // sendListen reads matchDb() and checks whether the output can apply it
+  if (sendListen) fMatchCan = sendListen();
+  if (fCmpOpen && fCmpBar) fCmpBar->invalidate();
+  syncBlindScore(false);
+}
+
 void MixerPanel::setOnBar(bool on) {
   fOnBar = on;
   if (!on && fWaitMix >= 0) doSwitch(fWaitMix);  // what was waiting comes now
@@ -715,10 +722,10 @@ void MixerPanel::mixLoudnessIn(float ls, bool playing) {
   }
   if (std::fabs(want - fMatchDb) >= 0.05f) {
     fMatchDb = want;
-    fMatchCan = !sendListen || sendListen();
-    if (fCmpOpen && fCmpBar) fCmpBar->invalidate();
+    refreshMatch();
+  } else {
+    syncBlindScore(false);
   }
-  syncBlindScore(false);
 }
 
 void MixerPanel::keepVersion(const std::string& name) {
