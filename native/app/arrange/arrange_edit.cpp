@@ -4195,6 +4195,7 @@ bool ArrangeScreen::pullKnobs(const std::vector<std::string>& pids) {
 ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v, int phase, bool atPressValue) {
   if (!fSong) return Touched::Free;
   if (phase == 0) fTrimHands.erase(id);  // a new press replaces a gesture whose release was lost
+  if (phase == 2 && !fMixHeld.empty() && fMixHeld == id) { fMixHeld.clear(); fMixPush = true; wake(); }  // the caller writes the value first
   const bool trimRelease = phase == 2 && fTrimHands.erase(id);
   if ((trimRelease || (phase == 1 && fTrimHands.count(id))) && !recTo(id)) {
     if (trimRelease) {
@@ -4217,7 +4218,6 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   const bool trim = autoMode == AutoRec::Trim;
   const bool start = phase == 0 || phase == 3 || (phase == 1 && (along ? !mine : fHeldKnob == id && !fRec.active) && (autoMode != AutoRec::Write || std::fabs(v - fRecStill) > 1e-4));  // 1: held on over the loop's end
   if (phase == 2) { fHeldKnob.clear(); fPull.erase(id); }
-  if (phase == 2 && fMixHeld == id) { fMixHeld.clear(); fMixPush = true; wake(); }  // the caller writes the value first
   const auto old = fSong->pauto.find(id);
   if (start && playing() && writesAuto(ti) && (!trim || (old != fSong->pauto.end() && !old->second.empty()))) {
     if (fRec.active && fRec.id != id) {
@@ -4235,13 +4235,17 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
       const auto it = fSong->pauto.find(id);
       if (it != fSong->pauto.end()) fRec.old = it->second;
       if (trim) {
+        const bool off = fSong->laneOff(id);
+        if (off) fSong->setLaneOff(ti, lane, false);
+        fRec.trimPending = off || fMixHeld == id;
+        if (fMixHeld == id) fMixHeld.clear();
         fRec.trim = fSong->trimOf(id);
         fRec.trimSource = fSong->value().get("pauto").get(id);
         fRec.trimSettings = fSong->value().get("pautoT").get(id);
         fRec.trimLevel = fRec.trim->level;
         // A dial press already has the displayed value, which can be a frame behind the playhead.
         if (atPressValue) fRec.trimFrom = v;
-        else fRec.trimFrom = fSong->laneOff(id) ? k.base() : song::ptsAtPass(fRec.old, fBeat, v, fSong->pass, id);
+        else fRec.trimFrom = off ? k.base() : song::ptsAtPass(fRec.old, fBeat, v, fSong->pass, id);
       } else {
         if (fRec.old.empty() && isHand(id)) fRec.old.push_back(song::Pt());
         if (!fRec.old.empty()) {  // punch in from the old line

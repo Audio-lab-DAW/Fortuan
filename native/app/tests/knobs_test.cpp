@@ -875,9 +875,22 @@ int main(int argc, char** argv) {
     // A turn can enter the recorder after its original press, when playback begins.
     S->setLaneOff(1, "p:" + FQ, true);
     A->autoChanged();
-    A->touchKnob(FQ, 0.3, 0);
+    check(!has(E.lastAuto, "\"key\":\"freq\""), "Trim: the overridden lane is absent from the engine list");
+    const double held = song::findKnob(S->shown().get("tracks"), FQ).base();
+    const double first = S->pauto.at(FQ).front().v;
+    A->touchKnob(FQ, held, 0);
     playTrim();
-    check(A->touchKnob(FQ, 0.45, 1) == Touch::Written && A->recording(), "Trim: a held control starts trimming on playback");
+    check(A->touchKnob(FQ, held + 0.1, 1) == Touch::Written && A->recording(), "Trim: a held control starts trimming on playback");
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));  // laneHeld uses wall time, even with the test clock
+    settle(0.1);
+    const Value automation = parse(E.lastAuto);
+    double cutoff = -1;
+    for (size_t i = 0; i < automation.size(); ++i) {
+      const Value entry = automation.at(i), pts = entry.get("pts");
+      if (entry.get("key").str() == "freq" && pts.size() > 1) cutoff = pts.at(1).num();
+    }
+    check(!S->laneOff(FQ) && std::fabs(cutoff - (first + 0.1)) < 0.001,
+          "Trim: the engine receives the re-enabled, shifted lane before release");
     A->stop();
     A->setAutoRec(Mode::Off);
     const auto lateMove = A->touchKnob(FQ, 0.5, 1);
