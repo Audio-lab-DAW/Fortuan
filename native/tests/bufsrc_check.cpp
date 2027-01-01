@@ -17,6 +17,18 @@ int main() {
               start == 0 ? "reverse loop starts at frame zero" : "reverse loop starts at a fractional loop point");
     }
     {
+        al::cr::BufferSource src(sr, 2);
+        src.setBuffer(buffer);
+        src.playbackRate().setValue(-6, 0);
+        src.setLoop(true);
+        src.start(0);
+        float samples[2]; float* out[] = {samples};
+        for (size_t frame : {0u, 2u}) {
+            check(src.process(frame, out, 2) && samples[0] == 1.f && samples[1] == 1.f,
+                  "an exact reverse wrap stays inside the loop across quanta");
+        }
+    }
+    {
         auto empty = std::make_shared<al::cr::AudioBufferData>(); empty->ch.resize(2);
         al::cr::BufferSource src(sr, 2);
         src.setBuffer(empty); src.playbackRate().setValue(0, 0); src.setLoop(true); src.start(0);

@@ -62,7 +62,9 @@ static void checkOutput() {
         const float expected[] = {0.f, 0.f, 0.f, 1.f, -1.f, 0.25f};
         const int n = 6; float l[n], r[n]; float* out[] = {l, r};
         auto safe = [&] { return std::equal(l, l + n, expected) && std::equal(r, r + n, expected); };
-        auto* sound = new al::pv::Sound(); sound->L.assign(in, in + n); sound->rate = E.rate.load(); PVW.play(sound);
+        auto* sound = new al::pv::Sound(); sound->L.assign(in, in + n);
+        sound->L.push_back(0.f);   // Preview requires a sample after the last frame it mixes.
+        sound->rate = E.rate.load(); PVW.play(sound);
         renderBlock(out, n); PVW.collect(); check(safe(), "preview mix silences non-finite samples");
         struct Pad : thal::LiveSource {
             const float* samples;

@@ -227,8 +227,8 @@ private:
                 vri = ve - vd + std::fmod(over, vd);
             } else if (rate < 0 && vri < vs) {
                 if (!loop_) { silenceAndFinish(out, nch, w, remaining); vri = std::max(0.0, vri); break; }
-                const double over = vs - vri;
-                vri = vs + vd - std::fmod(over, vd);
+                const double over = std::fmod(vs - vri, vd);
+                vri = over == 0.0 ? vs : ve - over;
             }
         }
     }
