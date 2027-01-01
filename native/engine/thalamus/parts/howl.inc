@@ -92,7 +92,7 @@ static struct HowlGuard {
             !recording.load(std::memory_order_relaxed) && !E.recArmed.load() && !E.recRun.load() && !E.bouncing.load() &&
             !(NPR.from.load() == 0 && NPR.cur.load()) && !RFT.on.load() &&
             !NPT.on.load() && !NPT.live.load() && !NPW.on() && !NPX.working.load() && !SPT.on.load() &&
-            !PUL.on() && !NPK.speaks() && !NPK.lining() && NPO.to.load() > 0;
+            !PUL.on() && !NPK.speaks() && !NPK.lining();
     }
 
     // Called after the raw input has been gathered, before this quantum uses
@@ -100,8 +100,7 @@ static struct HowlGuard {
     // have a fixed displacement across callback sizes.
     void monitor(BusGraph& g, bool continuous) {
         static_assert(Eng::MONS == al::howl::inputs);
-        if (!outputEligible() || !g.monIn || (LNK.s && LNK.s->sends()) ||
-            g.sr < 24000 || g.sr > 384000 || g.quantum > 4096) {
+        if (!outputEligible() || !g.monIn || (LNK.s && LNK.s->sends())) {
             idle();
             return;
         }
@@ -109,7 +108,8 @@ static struct HowlGuard {
         const uint32_t version = config.load(std::memory_order_acquire);
         if (!next) { idle(); return; }
         ceilingQuantum = ceilingBlock = true;
-        if (!E.monPrimed) { idle(); return; }
+        // The output target can already be zero while a fade is still audible.
+        if (!E.monPrimed || NPO.to.load() <= 0 || g.sr < 24000 || g.sr > 384000 || g.quantum > 4096) { idle(); return; }
         if (mask != next || graph != &g || loads != E.loads || rate != g.sr || inputSeen != in ||
             monitorSeen != E.monSeen || configSeen != version || !continuous) {
             resetAudio();

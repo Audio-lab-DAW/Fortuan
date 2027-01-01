@@ -207,6 +207,9 @@ public:
             if (t.bin == peak && std::abs(hz - minHz) < .5f * binHz) {
                 const float exactBin = peak + std::arg(in * std::conj(t.previous)) / static_cast<float>(2 * pi);
                 hz = (exactBin + std::round(hz / binHz - exactBin)) * binHz;
+                // The nearby negative-frequency image of a real tone leaves
+                // a small phase error even at exactly 120 Hz.
+                if (std::abs(hz - minHz) <= .001f) hz = minHz;
             }
             if (hz < minHz) {
                 t = {};

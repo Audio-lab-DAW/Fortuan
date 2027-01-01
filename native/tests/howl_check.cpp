@@ -161,7 +161,7 @@ static void swellingNotes(double rate) {
 }
 
 static void frequencyFloor() {
-    for (double hz : {110., 119., 119.9, 120.1, 123.}) {
+    for (double hz : {110., 119., 119.9, 119.99, 120., 120.1, 123.}) {
         Detector detector;
         auto f = std::make_unique<Window>();
         f->rate = 48000; f->size = 4096; f->mask = 1u;
@@ -180,7 +180,7 @@ static void frequencyFloor() {
             });
         }
         if (hz < 120) check(warnings == 0 && cuts == 0, "a tone below 120 Hz was detected");
-        else check(warnings == 1 && cuts == 1, "a growing tone just above 120 Hz was missed");
+        else check(warnings == 1 && cuts == 1, "a growing tone at or above 120 Hz was missed");
     }
 }
 
