@@ -20,6 +20,7 @@
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
+#include "mixer/cables.h"
 #include "keyboard/key_piano.h"
 #include "devices/dock.h"
 #include "ctl/controllers.h"
@@ -325,6 +326,7 @@ class AppCore {
     std::string name, path, kept;      // kept: its copy in the autosave folder (unsaved work)
     bool dirty = false, blank = false, look = false;  // blank: a new song nobody touched
     ui::ArrView view;
+    ui::TrackCableRail::Bends cableBends;
     double cursor = 0;
     int track = 0;
     int uid = nextTab();               // the same tab wherever it stands (a question about it may wait)
@@ -344,7 +346,8 @@ class AppCore {
   void wireTabs();
   void noteTab();
   void showTabs();
-  void lookBack(const SongTab& t, bool place = true);  // place: the playhead too
+  void parkTab(SongTab& t, std::unique_ptr<song::Song> s);
+  void lookBack(SongTab& t, bool place = true);  // place: the playhead too
   friend class SetList;
   friend class cloud::Cloud;
   std::unique_ptr<cloud::Cloud> fCloud;  // songs in the user's own cloud (cloud/); null in the web build and while the app closes

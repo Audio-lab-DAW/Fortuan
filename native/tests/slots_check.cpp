@@ -42,10 +42,76 @@ static void some() { for (int i = 0; i < 400; i++) block(); }
 static std::string num(double v) { char s[40]; snprintf(s, sizeof s, "%.3f", v); return s; }
 static bool near(double a, double b, double e = 1e-3) { return std::fabs(a - b) < e; }
 
+struct PedalProbe : inst::Instrument {
+    bool takesPedal = false, down = false;
+    const std::vector<inst::ParamInfo>& params() const override {
+        static const std::vector<inst::ParamInfo> none;
+        return none;
+    }
+    bool control(int kind, int num, double v) override {
+        if (!takesPedal || kind != 1 || num != 64) return false;
+        down = v >= .5;
+        return true;
+    }
+    void onNoteOn(int, double) override {}
+    void onNoteOff(int) override {}
+    void onAllOff() override {}
+    void renderSpan(float*, float*, int) override {}
+};
+
+static void livePedalOverflow() {
+    auto g = std::make_unique<BusGraph>();
+    g->nodes.resize(2);
+    auto& host = g->nodes[0];
+    auto& owned = g->nodes[1];
+    host.id = "host-pedal";
+    host.inst = std::make_unique<PedalProbe>();
+    owned.id = "instrument-pedal";
+    auto main = std::make_unique<PedalProbe>();
+    auto lane = std::make_unique<PedalProbe>();
+    main->takesPedal = lane->takesPedal = true;
+    const auto& mainProbe = *main;
+    const auto& laneProbe = *lane;
+    owned.inst = std::move(main);
+    owned.npLv.resize(1);
+    owned.npLv.front().inst = std::move(lane);
+
+    auto event = [&](int node, int kind, int a, float v) {
+        Eng::LiveEv e;
+        e.ns = steadyNs(); e.kind = kind; e.a = a; e.v = v;
+        applyLiveOne(g.get(), node, e, e.ns);
+    };
+    event(0, LV_CC, 64, 1);
+    event(1, LV_CC, 64, 1);
+    check(host.pedal && mainProbe.down && laneProbe.down && !host.heldKeys() && !owned.heldKeys(),
+          "both sustain paths are down with no held keys");
+    const bool queued = pushLive(host.id, LV_CC, 64, 0);
+    applyLive(g.get(), g->quantum);
+    check(queued && E.lvLaterN == 1, "pedal-up is waiting to sound");
+
+    const size_t ccLimit = Eng::LIVEN / 8 * 7;
+    for (size_t i = 0; i < ccLimit; ++i) pushLive("missing", LV_OFF, 60, 0);
+    const bool pedalDownFits = pushLive("missing", LV_CC, 64, .5f);
+    const bool pedalUpFits = pushLive("missing", LV_CC, 64, .49f);
+    check(!pedalDownFits && pedalUpFits, "only pedal-up can use the live queue's release reserve");
+    for (size_t i = ccLimit + pedalUpFits + pedalDownFits; i < Eng::LIVEN; ++i) pushLive("missing", LV_OFF, 60, 0);
+    const bool dropped = !pushLive(owned.id, LV_CC, 64, 0);
+    check(dropped && E.lvLost, "a pedal-up lost to a full queue requests recovery");
+    check(!pushLive("missing", LV_OFF, 60, 0) && E.lvLost,
+          "a lost note-off also requests recovery while the first pedal-up is waiting");
+    applyLive(g.get(), g->quantum);
+    check(E.lvLaterN == 0 && !host.pedal && !mainProbe.down && !laneProbe.down,
+          "overflow releases both kinds of sustain even when no keys are held");
+    event(0, LV_ON, 60, .8f);
+    event(0, LV_OFF, 60, 0);
+    check(host.heldKeys() == 0 && E.liveHeldN == 0, "a key played after the overflow releases normally");
+}
+
 int main(int argc, char** argv) {
     dir = argc > 1 ? argv[1] : "."; std::filesystem::create_directories(dir);
     thal::setSink([](const std::string&) {}, [] {});
     E.rate = 48000; SincTable::get();
+    livePedalOverflow();
     const std::vector<Tr> two = {{"a", .5, {{"x", 0}}}, {"b", 0}};
     take(scene(two), ++stamp, 1, false, true); some();
 
@@ -136,6 +202,50 @@ int main(int argc, char** argv) {
         stop = true; sound.join();
         check(stays, "the last value of a dial that moved during the load is the one that stays");
         check(moves[0] >= 8 && worst[0] < load[0] / 4, "a dial does not wait for the load", "80 tracks, load " + num(load[0]) + " ms: longest wait " + num(worst[0]) + " ms in " + std::to_string(moves[0]) + " moves; over the command lock " + num(worst[1]) + " ms");
+    }
+    {
+        stopNow(true);
+        some();
+        auto d = scene({{"magnet"}});
+        auto head = std::make_shared<JValue>(*d.head);
+        auto track = std::make_shared<JValue>(*d.nodes.front());
+        JValue harmony, settings;
+        std::string err;
+        check(parseJson(R"({"src":"bass","kp":2741,"kr":0,"tl":[0,17371281]})", harmony, err) &&
+              parseJson(R"({"on":true,"mode":"chord","strength":"strict"})", settings, err), "live magnet fixture reads");
+        head->o.emplace_back("harmony", harmony);
+        track->o.emplace_back("kmag", settings);
+        d.head = head;
+        d.nodes.front() = track;
+        check(thal::applyScene(d, true, 4, ++stamp).compare(0, 9, "\"ok\":true") == 0, "load the live Key Magnet scene");
+        auto event = [](int kind, int p, float v) {
+            BusGraph* g = E.graph;
+            Eng::LiveEv e;
+            e.ns = steadyNs(); e.kind = kind; e.a = p; e.v = v;
+            applyLiveOne(g, g->find("magnet"), e, e.ns, 0, 0);
+        };
+        auto trackNow = []() -> const BusNode& { return E.graph->nodes[(size_t)E.graph->find("magnet")]; };
+        event(LV_ON, 61, .8);
+        event(LV_MAGNET_BYPASS, 0, 1);
+        event(LV_MON, 66 | 2 << 8, .8);
+        check(trackNow().liveHeld[60] == 1 && trackNow().npMainP[2] == 66 && trackNow().heldKeys() == 2,
+              "plain keys and MPE use the engine's live path, with momentary bypass");
+        event(LV_MAGNET_BYPASS, 0, 0);
+        auto off = std::make_shared<JValue>(*track);
+        for (auto& [key, value] : off->o.back().second.o) if (key == "on") value.b = false;
+        d.nodes.front() = off;
+        check(thal::applyScene(d, false, 4, ++stamp).compare(0, 9, "\"ok\":true") == 0, "publish Key Magnet off");
+        check(trackNow().livePitch[61] == 60 + 1 && trackNow().npMainP[2] == 66 && !trackNow().kmag.on,
+              "changing the track setting keeps each held key at its sounding pitch");
+        event(LV_OFF, 61, 0);
+        event(LV_MOFF, 66 | 2 << 8, 0);
+        check(trackNow().heldKeys() == 0, "live releases still address their original voices after a settings edit");
+        event(LV_ON, 61, .8);
+        thal::live("magnet", thal::Live::On, 64, .8f);
+        E.lvLost = true;
+        applyLive(E.graph, E.graph->quantum);
+        applyLiveDeferred(E.graph);
+        check(E.lvLaterN == 0 && trackNow().heldKeys() == 0, "lost input clears both pending attacks and sounding keys");
     }
     printf("%d checks, %d failed\n", good + bad, bad); fflush(stdout);
     std::_Exit(bad ? 1 : 0);
