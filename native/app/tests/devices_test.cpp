@@ -18,6 +18,7 @@
 #include <string>
 
 #include "cast_sample.h"
+#include "core/app_core.h"
 #include "core/text.h"
 #include "core/ui/type_value.h"
 #include "core/ui/view.h"
@@ -2529,6 +2530,61 @@ int main(int argc, char** argv) {
         const auto saved = fxValue(original, state);
         check(first(saved).s[key] == from && sceneP(saved, kE).get(key).str() == from,
               std::string(type) + ": Song harmony reopens and reaches the engine");
+      }
+      for (const char* type : {"delay", "tdelay", "bdelay", "etape", "vdelay", "comb", "fila", "rmat", "latt"}) {
+        const auto* def = Catalog::get().fx(type);
+        if (!def) { check(false, std::string(type) + ": available for project-key edits"); continue; }
+        const fm::Value off = newFx(*def, "key-edit");
+        const std::string_view kind(type);
+        const fm::Value on = kind == "comb" ? withP(off, "psrc", fm::Value::str("harmony")) :
+            (kind == "fila" || kind == "rmat" || kind == "latt") ? withP(off, "ksrc", fm::Value::str("Song harmony")) :
+            withP(off, "chordEcho", fm::Value::boolean(true));
+        auto needsReload = [&](const fm::Value& fx, int route) {
+          std::string err;
+          fm::Value value;
+          fm::json::read(R"({"bpm":120,"prKey":{"root":2,"scale":"major"},"tracks":[{"id":"a","kind":"audio","clips":[]}]})", value, err);
+          if (route == 2) {
+            fm::Value branch;
+            fm::json::read(R"({"id":"rack","type":"ftrack","on":true,"p":{"ch":[]}})", branch, err);
+            fm::ObjBuilder inside;
+            inside.set(fm::key("fx"), fm::makeArr({fx}));
+            value = fm::objWith(value, fm::key("mfx"), fm::makeArr({withP(branch, "ch", fm::makeArr({inside.build()}))}));
+          } else if (route == 1) value = fm::objWith(value, fm::key("mfx"), fm::makeArr({fx}));
+          else {
+            const auto track = fm::objWith(value.get("tracks").at(0), fm::key("fx"), fm::makeArr({fx}));
+            value = fm::objWith(value, fm::key("tracks"), fm::makeArr({track}));
+          }
+          fn::song::Song project;
+          const bool opened = project.openValue(value, "Key edit");
+          check(opened, "Open project key edit fixture");
+          return opened && fn::AppCore::usesProjectKey(project, true);
+        };
+        check(!needsReload(off, 0) && needsReload(on, 0) && needsReload(on, 1) && needsReload(on, 2),
+              std::string(type) + ": a project-key edit reloads harmony effects on tracks, Master and inside a Rack");
+      }
+      if (const auto* def = Catalog::get().fx("comb")) {
+        auto state = DeviceState::fresh(*def, "comb-picture");
+        state.s["psrc"] = "harmony";
+        state.v["freq"] = 220;
+        Rig r(1600, 360);
+        DeviceHost host;
+        auto* panel = r.root->add<DevicePanel>(*def, state, &host);
+        r.settle();
+        View* chord = nullptr;
+        std::function<void(View*)> find = [&](View* v) {
+          const auto name = v->describe();
+          if (name == "Chord" || name.rfind("Chord:", 0) == 0 || name == "choice Chord") chord = v;
+          for (auto& child : v->children()) find(child.get());
+        };
+        find(panel);
+        panel->combTold({1, 261.6256f, 329.6276f, 391.9954f, 0});
+        const auto& pitch = panel->picture()->ui().comb;
+        const auto handles = panel->picture()->handles();
+        check(chord && !chord->enabled() && std::abs(pitch[1] - 261.6256f) < .001f && pitch[3] > 391 &&
+              !handles.empty() && handles[0].tag.rfind("Reference 220 Hz", 0) == 0,
+              "Comb picture uses the reported C major targets and disables manual Chord");
+        panel->combTold({0, 220, 0, 0, 0});
+        check(chord && chord->enabled(), "Comb restores manual Chord when the processor uses its fallback");
       }
       {
         fm::Value old;

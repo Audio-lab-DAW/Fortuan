@@ -874,11 +874,19 @@ struct BusGraph {
     }
 private:
     magnet::Harmony harmony;
-    static magnet::Source effectHarmonyAt(const void* graph, double frame) {
+    static magnet::EffectHarmony::Span effectHarmonyAt(const void* graph, double frame) {
         const auto& g = *static_cast<const BusGraph*>(graph);
+        // Absorb round-off in the frame/beat conversion, even late in a long render.
+        const double rounding = std::max(1e-8, std::fabs(frame) * (8 * std::numeric_limits<double>::epsilon()));
         double beat, bpm;
-        g.tempoAt(frame, beat, bpm);
-        return g.harmony.at(beat, bpm);
+        g.tempoAt(frame + rounding, beat, bpm);
+        double next = INFINITY;
+        const auto source = g.harmony.atWithTiming(beat, [](double) { return -1.; }, &next, 0);
+        auto chord = source.now;
+        if (!chord.notes && source.key.root >= 0)
+            chord = {static_cast<uint16_t>(1u << source.key.root), 0, source.key.root};
+        const double end = std::isfinite(next) ? std::max(frame + 1, std::ceil(g.magnetFrame(next) - rounding)) : INFINITY;
+        return {chord, end};
     }
     std::vector<magnet::Link> magnetLinks;
     struct PushInput { std::string id; magnet::HeldInput keys; };
@@ -2375,9 +2383,13 @@ public:
         }
         for (auto& k : e.kinSlots) if (Processor* pr = k.first.dev(chain)) pr->keyNote = nodes[(size_t)k.second].lastNote;
     }
-    // the devices that ask where the song is where they stand (Processor::wantsPlace)
+    // The devices that ask where the song is where they stand. Racks pass their
+    // input position on to their branches, adding each branch's own latency.
     template <class F> static void tellPlace(Chain* c, F&& behind) {
-        if (c) for (size_t k = 0; k < c->size(); k++) if (Processor& pr = c->slot(k).dev->proc(); pr.wantsPlace()) pr.songBehind = behind(k);
+        if (c) for (size_t k = 0; k < c->size(); k++) {
+            Processor& pr = c->slot(k).dev->proc();
+            if (pr.wantsPlace() || pr.followsHarmony()) pr.songBehind = behind(k);
+        }
     }
     Seam masterSrcSeam, masterOutSeam;
     void forgetSeams() { masterSrcSeam.forget(); masterOutSeam.forget(); for (auto& n : nodes) { n.srcSeam.forget(); n.outSeam.forget(); } }   // the song starts or jumps: nothing to go on from

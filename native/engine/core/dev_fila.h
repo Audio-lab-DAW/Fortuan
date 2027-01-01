@@ -32,11 +32,14 @@ struct Body : Processor {
     bool own = false, follows = false, songPitch = false, hushed = false;
     float m[4096];
     Body(RenderContext& c, const char* type) : I(inst::makeInstrument(type)), sr(c.sampleRate) { if (I) I->prepare(c.sampleRate); }
+    bool followsHarmony() const override { return p.is("ksrc", "Song harmony"); }
+    bool splitsHarmony() const override { return followsHarmony(); }
     void apply(bool retune) {
         own = p.num("sd") == 1; follows = p.num("kv") == 1 && p.is("ksrc", "MIDI track");
-        const bool fromSong = p.is("ksrc", "Song harmony");
+        const bool fromSong = followsHarmony();
         if (songPitch || fromSong) I->set("knote", fixedNote);
         I->setJson(p.v); I->setText("mode", "Effect");
+        if (songPitch && !fromSong && p.at("ksrc").t != JValue::String) I->setText("ksrc", "Fixed");
         fixedNote = (int)std::lround(I->get("knote"));
         songPitch = fromSong;
         if (own) {
@@ -45,12 +48,15 @@ struct Body : Processor {
             hiss = I->get("noise"); hushed = false;
         }
         if (follows && keyNote >= 0) I->set("knote", keyNote);
-        if (songPitch) I->set("knote", magnet::effectRoot(magnet::EffectHarmony::now(), fixedNote));
+        if (songPitch) I->set("knote", magnet::effectRoot(effectChord(), fixedNote));
         const double n = I->get("knote"), t = I->get("tune"), f = I->get("fine");
         if (retune && (n != note || t != tune || f != fine)) I->noteOn(0, (int)std::lround(n), 1);   // the ringing string takes the new pitch
         note = n; tune = t; fine = f; usedKN = keyNote;
     }
-    void ready() override { if (I) { apply(false); I->places(); } lastPv = pv; }
+    void ready() override {
+        if (I) { apply(false); I->places(); if (songPitch) I->prepareHarmonyEffect(); }
+        lastPv = pv;
+    }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (!I) { for (int i = 0; i < n; i++) { const float l = L[i], r = R ? R[i] : l; oL[i] = l; oR[i] = r; } return; }
         if (lastPv != pv) { apply(lastPv >= 0); lastPv = pv; }
@@ -59,7 +65,7 @@ struct Body : Processor {
             if (keyNote >= 0 && keyNote != note) { note = keyNote; I->set("knote", note); I->noteOn(0, keyNote, 1); }
         }
         if (songPitch) {
-            const int pitch = magnet::effectRoot(magnet::EffectHarmony::now(), fixedNote);
+            const int pitch = magnet::effectRoot(effectChord(), fixedNote);
             if (pitch != note) { note = pitch; I->set("knote", pitch); I->noteOn(0, pitch, 1); }
         }
         const double at = winStart + winOff;

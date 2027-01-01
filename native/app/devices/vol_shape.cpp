@@ -61,6 +61,15 @@ double cycle(const DeviceState& s) {
   return 1;
 }
 
+bool combSongPitch(const DeviceState& s) { return text(s, "psrc") == "harmony"; }
+
+bool combChoiceEnabled(const DeviceState& s, const std::string& key, const std::array<float, 5>& report) {
+  if (!combSongPitch(s)) return true;
+  if (key == "ptrk") return false;
+  if (key == "chord") return report[1] > 0 && report[0] == 0;  // the manual voicing is the fallback
+  return true;
+}
+
 bool idle(const std::string& type, const DeviceState& s, const std::string& key) {
   if (type == "ftvs") {
     if (key == "nf") return start(s) != Start::Notes;

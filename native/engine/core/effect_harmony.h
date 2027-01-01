@@ -6,11 +6,14 @@
 
 namespace al::magnet {
 
-// Effects share one lazy lookup at the song position of this render quantum.
+// Effects share a lazy lookup for a span of the song without a chord change.
 // The scope belongs to the rendering thread, even when a device was kept from
 // an earlier graph or sits in a Rack. Standalone chains have no song source.
 class EffectHarmony {
-    using Read = Source (*)(const void*, double);
+public:
+    struct Span { Chord chord; double end; };
+private:
+    using Read = Span (*)(const void*, double);
     static EffectHarmony*& current() {
         static thread_local EffectHarmony* scope = nullptr;
         return scope;
@@ -20,8 +23,16 @@ class EffectHarmony {
     const void* graph;
     double frame;
     Read read;
-    bool resolved = false;
-    Chord chord;
+    double from = 0;
+    Span span{{}, -INFINITY};
+
+    const Span& at(double songFrame) {
+        if (songFrame < from || songFrame >= span.end) {
+            from = songFrame;
+            span = read(graph, songFrame);
+        }
+        return span;
+    }
 
 public:
     EffectHarmony(const void* graph, double frame, Read read)
@@ -35,19 +46,29 @@ public:
         return scope && scope->graph == graph && scope->frame == frame;
     }
 
-    static Chord now() {
+    static int length(int offset, int count) {
         auto* scope = current();
-        if (!scope) return {};
-        if (!scope->resolved) {
-            const Source song = scope->read(scope->graph, scope->frame);
-            scope->chord = song.now;
-            if (!song.now.notes && song.key.root >= 0)
-                scope->chord = {static_cast<uint16_t>(1u << song.key.root), 0, song.key.root};
-            scope->resolved = true;
-        }
-        return scope->chord;
+        if (!scope) return count;
+        const double start = scope->frame + offset;
+        const double left = scope->at(start).end - start;
+        return left < count ? std::max(1, (int)left) : count;
+    }
+
+    static Chord now(int offset = 0) {
+        auto* scope = current();
+        return scope ? scope->at(scope->frame + offset).chord : Chord{};
     }
 };
+
+inline bool chordEchoDevice(std::string_view type) {
+    return type == "delay" || type == "tdelay" || type == "bdelay" || type == "vdelay" || type == "etape";
+}
+
+inline bool effectFollowsHarmony(std::string_view type, std::string_view pitch, std::string_view body, bool echo) {
+    if (type == "comb") return pitch == "harmony";
+    if (type == "fila" || type == "rmat" || type == "latt") return body == "Song harmony";
+    return echo && chordEchoDevice(type);
+}
 
 inline int effectRoot(const Chord& chord, int note) {
     if (chord.root < 0) return note;

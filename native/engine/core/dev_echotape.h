@@ -226,6 +226,7 @@ struct Out {
 
 struct EchoTape : Processor {
     ChordEcho chordEcho;
+    bool followsHarmony() const override { return chordEcho.enabledAt(*this); }
     RenderContext& c;
     static constexpr int kOs = Oversample2x<16>::latency();   // 31 frames in the loop, taken out of the read time
     Line ln[2]; Voice v[3];   // v[2]: the right side of Pattern's taps
@@ -546,7 +547,7 @@ struct EchoTape : Processor {
     }
     void process(const float* IL, const float* IR, float* oL, float* oR, int n) override {
         readSettings();
-        const bool colour = chordEcho.prepare(p, pv, sr);
+        const bool colour = chordEcho.prepare(*this, sr, n);
         const Machine& M = kMach[machI];
         if (machI != lastMach) { lastMach = machI; coefTick = 0; }
         const Kind kd = kind();
@@ -730,7 +731,7 @@ struct EchoTape : Processor {
             if (gapping || gap < 1) gap = clampd(gap + (gapping ? -1.0 : 1.0) / killLen, 0, 1);
             const double ga = bS * level * (killLeft > 0 ? killOut() : 1.0) * gap, gd = bC;
             double left = wl, right = wr;
-            if (colour) chordEcho.colour(left, right);
+            if (colour) chordEcho.colourAt(*this, sr, i, left, right);
             double ol = gd * xl + ga * left, orr = gd * xr + ga * right;
             if (!std::isfinite(ol) || !std::isfinite(orr)) { emergency(); ol = gd * xl; orr = gd * xr; }
             outPeak = std::max(outPeak, std::max(std::fabs(wl), std::fabs(wr)));
@@ -757,6 +758,7 @@ struct EchoTape : Processor {
     double killStep(int) const { return killOut(); }
     double killOut() const { if (killLeft <= 0) return 1; const int k = killLeft - killLen; return k > 0 ? (double)k / killLen : 1.0 - (double)killLeft / killLen; }
     void emergency() {
+        chordEcho.clear();
         for (auto& l : ln) l.d.reset();
         for (int k = 0; k < 2; k++) { v[k].reset(); dfLoop[k].reset(); dfOut[k].reset(); lnE[k].d.reset(); vE[k].reset(); dfLoopE[k].reset(); preIn[k].reset(); preFb[k].reset(); }
         v[2].reset(); for (Out& o : out) o.reset(); for (DcBlock& d : outDc) d.reset();

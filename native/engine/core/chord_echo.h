@@ -18,16 +18,35 @@ class ChordEcho {
     Band bands[12];
     double plain = 1, step = 0;
     uint16_t notes = 0;
-    int paramsVersion = -1;
-    bool enabled = false;
+    int edge = 0, frames = 0;
+    mutable int paramsVersion = -1;
+    mutable bool enabled = false;
 
 public:
-    bool prepare(const Params& p, int version, double sr) {
-        if (version != paramsVersion) {
-            enabled = p.num("chordEcho") == 1;
-            paramsVersion = version;
+    bool enabledAt(const Processor& processor) const {
+        if (processor.pv != paramsVersion) {
+            enabled = processor.p.num("chordEcho") == 1;
+            paramsVersion = processor.pv;
         }
-        const uint16_t next = enabled ? magnet::EffectHarmony::now().notes : 0;
+        return enabled;
+    }
+
+    bool prepare(const Processor& processor, double sr, int n) {
+        frames = n;
+        enabledAt(processor);
+        retarget(processor, sr, 0);
+        return enabled || plain < 1;
+    }
+
+    void colourAt(const Processor& processor, double sr, int i, double& left, double& right) {
+        if (i == edge) retarget(processor, sr, i);
+        if (notes || plain < 1) colour(left, right);
+    }
+
+private:
+    void retarget(const Processor& processor, double sr, int i) {
+        edge = enabled ? i + magnet::EffectHarmony::length(processor.harmonyOffset(i), frames - i) : frames;
+        const uint16_t next = enabled ? processor.effectChord(i).notes : 0;
         if (next != notes) {
             notes = next;
             step = 1 - std::exp(-1 / (.010 * sr));
@@ -42,7 +61,11 @@ public:
                 }
             }
         }
-        return notes || plain < 1;
+    }
+
+public:
+    void clear() {
+        for (auto& band : bands) if (band.tuned) { band.left.reset(); band.right.reset(); }
     }
 
     void colour(double& left, double& right) {

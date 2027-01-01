@@ -9,7 +9,7 @@
 // the loop with tanh and leaves small signals alone; the wet sound x sqrt(1 - g^2) (Resonator) or 1 / sqrt(1 + g^2) (Notch),
 // each note at 1 / sqrt(notes). Every knob glides per sample (10 ms; the delay 20 ms), so automation and turned knobs never
 // click and the sound is the same at every block size. The ring goes on after the input stops; after 1 s of silence in and
-// a ring under -200 dB the device sleeps (its lines cleared) until sound comes again. AudioLab's own code.
+// a ring under -200 dB the device sleeps (its history is invalidated) until sound comes again. AudioLab's own code.
 #pragma once
 #include <cmath>
 #include <cstring>
@@ -23,11 +23,23 @@ namespace cmb {
 struct Comb : Processor {
     static constexpr double PI = 3.141592653589793, LN2 = 0.6931471805599453, DBG = 0.11512925464970229;
     const double sr; int M = 0; double sm, sd, R;
-    struct Line { std::vector<double> b; int wp = 0; double lp = 0, D = 0; bool on = false; };
+    struct Line {
+        std::vector<double> b;
+        int wp = 0, valid = 0;
+        double lp = 0, D = 0;
+        bool on = false;
+        double tap(int behind, int mask) const {
+            const int age = ((behind - 1) & mask) + 1;   // the write cell holds the oldest sample
+            return age <= valid ? b[(wp - behind) & mask] : 0.0;
+        }
+        void clear() { valid = 0; lp = 0; on = false; }
+    };
     struct Side { double hx = 0, hy = 0; Line ln[4]; } ch[2];
     struct C { double g = 0, a = 0, dr = 0, mix = 0, out = 1, nr = 1, md = 0; } c, T;
     double W[4] = {0, 0, 0, 0}, tw[4] = {0, 0, 0, 0}, Db[2][4] = {{0}};
     magnet::Chord songChord;
+    float report[5] = {};
+    mutable uint32_t reportSeq = 0;
     int usedKN = -2; double ph = 0, rate = 0; bool hq = true, notch = false, first = true, dirty = true, sleeping = false; long quiet = 0; int cnt = 0;
     explicit Comb(RenderContext& cx) : sr(cx.sampleRate) {
         int n = 1; while (n < sr / 18 + 16) n *= 2; M = n - 1;
@@ -35,6 +47,14 @@ struct Comb : Processor {
         sm = 1 - std::exp(-1 / (sr * .01)); sd = 1 - std::exp(-1 / (sr * .02)); R = 1 - 2 * PI * 10 / sr;
     }
     bool runsOnSilence() const override { return true; }   // the ring goes on after the input stops
+    bool followsHarmony() const override { return p.is("psrc", "harmony"); }
+    bool splitsHarmony() const override { return followsHarmony(); }
+    int drRead(float* out, uint32_t& seq) const override {
+        if (!followsHarmony() || report[1] <= 0) return 0;
+        seq = ++reportSeq;
+        std::copy(report, report + 5, out);
+        return 5;
+    }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     static int chordOf(const JValue& v) {
         static const char* K[10] = {"single", "oct", "fifth", "power", "maj", "min", "sus", "min7", "maj7", "stack"};
@@ -62,25 +82,45 @@ struct Comb : Processor {
             frq = SongNotes::hz(root);
             if (frq < 20) frq *= 2;
             if (frq > 5000) frq *= .5;
+            uint16_t tones = songChord.notes;
+            if (magnet::pitchClasses(tones) > 4) {
+                // Keep the third and seventh, then the colour tones. The perfect
+                // fifth goes first, and a ninth yields to an eleventh or thirteenth.
+                constexpr int priority[] = {0, 3, 4, 10, 11, 6, 8, 9, 5, 1, 2, 7};
+                tones = 0;
+                int kept = 0;
+                for (int i : priority) {
+                    const int pc = (songChord.root + i) % 12;
+                    if (SongNotes::in(songChord.notes, pc)) {
+                        tones |= 1u << pc;
+                        if (++kept == 4) break;
+                    }
+                }
+            }
             nv = 0;
             for (int i = 0; i < 12 && nv < 4; ++i)
-                if (SongNotes::in(songChord.notes, songChord.root + i)) songIntervals[nv++] = i;
+                if (SongNotes::in(tones, songChord.root + i)) songIntervals[nv++] = i;
             intervals = songIntervals;
         }
         const double det = cl(p.nnNum("spread", 20), 0, 100, 20) / 100 * 20 * LN2 / 1200;
         rate = cl(p.nnNum("rate", .5), .05, 8, .5) / sr;
+        const bool showHarmony = followsHarmony();
+        float nextReport[5] = {};
+        nextReport[0] = songChord.root >= 0 ? 1.f : 0.f;
         for (int k = 0; k < 4; k++) {
             tw[k] = k < nv ? 1 / std::sqrt((double)nv) : 0;
             if (k < nv) { const double f0 = frq * std::exp(intervals[k] * LN2 / 12);
+                if (showHarmony) nextReport[k + 1] = (float)std::min(f0, .45 * sr);
                 for (int s = 0; s < 2; s++) { double f = f0 * std::exp(s ? det : -det); if (f > .45 * sr) f = .45 * sr; const double d = sr / f - comp; Db[s][k] = d < 2 ? 2 : d; } }
         }
+        std::copy(nextReport, nextReport + 5, report);
         if (first) { c = T; for (int k = 0; k < 4; k++) W[k] = tw[k]; first = false; }
         dirty = false;
     }
-    void clearAll() { for (auto& s : ch) { s.hx = s.hy = 0; for (auto& l : s.ln) { std::fill(l.b.begin(), l.b.end(), 0.0); l.lp = 0; l.on = false; l.wp = 0; } } }
+    void clearAll() { for (auto& s : ch) { s.hx = s.hy = 0; for (auto& l : s.ln) { l.clear(); l.wp = 0; } } }
     void process(const float* iL, const float* iR, float* oL, float* oR, int n) override {
         if (keyNote != usedKN && p.is("psrc", "notes")) { usedKN = keyNote; dirty = true; }   // task KIN: Pitch from played notes
-        const auto chord = p.is("psrc", "harmony") ? magnet::EffectHarmony::now() : magnet::Chord{};
+        const auto chord = followsHarmony() ? effectChord() : magnet::Chord{};
         if (chord.notes != songChord.notes || chord.root != songChord.root) { songChord = chord; dirty = true; }
         if (dirty) targets();
         bool silentIn = true; for (int i = 0; i < n && silentIn; i++) if (iL[i] != 0 || iR[i] != 0) silentIn = false;
@@ -95,17 +135,22 @@ struct Comb : Processor {
                 const double hy = R * (S.hy + x - S.hx); S.hx = x; S.hy = hy; double wet = 0;
                 for (int k = 0; k < 4; k++) {
                     Line& L = S.ln[k]; const double wq = W[k];
-                    if (tw[k] == 0 && wq < 1e-6) { if (L.on) { std::fill(L.b.begin(), L.b.end(), 0.0); L.lp = 0; L.on = false; } continue; }
+                    if (tw[k] == 0 && wq < 1e-6) { if (L.on) L.clear(); continue; }
                     const double Dt = Db[s][k] * (1 + (s ? -lfo : lfo) * c.md);
                     if (!L.on) { L.on = true; L.D = Dt; } else L.D += (Dt - L.D) * sd;
                     const double d = L.D; const int i0 = (int)std::floor(d); const double fr = d - i0, xx = 1 - fr; const int b = L.wp - i0; double r;
-                    if (hq) { const double s0 = L.b[(b - 2) & M], s1 = L.b[(b - 1) & M], s2 = L.b[b & M], s3 = L.b[(b + 1) & M];
+                    if (hq) {
+                        const bool filled = L.valid > M || (i0 > 1 && L.valid >= i0 + 2);
+                        const double s0 = filled ? L.b[(b - 2) & M] : L.tap(i0 + 2, M), s1 = filled ? L.b[(b - 1) & M] : L.tap(i0 + 1, M);
+                        const double s2 = filled ? L.b[b & M] : L.tap(i0, M), s3 = filled ? L.b[(b + 1) & M] : L.tap(i0 - 1, M);
                         r = s0 * (-xx * (xx - 1) * (xx - 2) * (1.0 / 6)) + s1 * ((xx + 1) * (xx - 1) * (xx - 2) * .5) + s2 * (-(xx + 1) * xx * (xx - 2) * .5) + s3 * ((xx + 1) * xx * (xx - 1) * (1.0 / 6)); }
-                    else { const double s1 = L.b[(b - 1) & M], s2 = L.b[b & M]; r = s1 + xx * (s2 - s1); }
+                    else { const double s1 = L.tap(i0 + 1, M), s2 = L.tap(i0, M); r = s1 + xx * (s2 - s1); }
                     L.lp += c.a * (r - L.lp); double y = hy + c.g * L.lp;
                     if (c.dr > .0001) y += c.dr * (std::tanh(2 * y) * .5 - y);
                     double wv = notch ? hy : y; if (wv < 1e-30 && wv > -1e-30) wv = 0;
-                    L.b[L.wp] = wv; L.wp = (L.wp + 1) & M; wet += wq * y;
+                    L.b[L.wp] = wv; L.wp = (L.wp + 1) & M;
+                    if (L.valid <= M) ++L.valid;
+                    wet += wq * y;
                     const double ay = std::fabs(L.lp); if (ay > peak) peak = ay;
                 }
                 const double o = (x * (1 - c.mix) + wet * c.nr * c.mix) * c.out;
