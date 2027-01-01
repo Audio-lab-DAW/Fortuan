@@ -1529,6 +1529,10 @@ int main(int argc, char** argv) {
     if (readEmpty) frame.timeMachineFor().restore(emptyVersion, emptyData);
     check(readEmpty && gAraData.empty() && araDocsText(S()) == "[]", "ARA versions: restoring a snapshot before corrections clears them in the song and engine");
     check(S().save("", err), "ARA versions: save the restored song again");
+    // the corrections back, so that the song has edits of its own when the next one takes the engine
+    std::string correctedData;
+    if (frame.timeMachine.read(correctedVersion.id, &correctedData)) frame.timeMachineFor().restore(correctedVersion, correctedData);
+    r.settle(3);
     // another song takes the engine: the first keeps what was edited in it, the second sends its own edits first
     song::Song* first = &S();
     (void)first;
