@@ -543,6 +543,7 @@ class Tabs : public View {
   int selected() const { return fSel; }
   std::function<void(int)> onSelect;
   int count() const { return (int)fPages.size(); }
+  std::string describe() const override { return "tabs"; }
 
  private:
   View *fBar, *fBody;

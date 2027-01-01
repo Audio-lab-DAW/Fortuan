@@ -32,6 +32,11 @@
 ## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)
 - Read docs/perf/cpu-rules.md before adding anything that draws, moves, lights up or measures. A new feature joins the shared engine for its kind of work (in the native app: the one frame and dirty rectangles of the view tree, `animate()` only while something moves, no own timers or threads for drawing). The app must stay fluid for live use in front of an audience. "CPU friendly" always also means GPU friendly.
 
+## No button off the screen (Ilja, 31 Dec 2026)
+- A button that goes on, finishes or closes is always on the screen. Only the user's own drag may push it off. A window that grows ("More", devices arriving) moves up or scrolls its middle; its foot stays outside the scrolling part.
+- `fortuan_native_reach_test` (tests/reach_test.cpp) opens every window in a large, a small and a tiny app window and fails on any button that cannot be seen or scrolled to. A new window no command opens gets its own line there.
+- A layer's own `laidOut()` is never called: to follow a card's size, override it on the card (setup.cpp `Card`).
+
 ## Soon (Ilja, 30 Dec 2026)
 - What Ilja asked for or picked and is not built yet shows in its place in the app with a dashed line, a little grey, and "Soon" (docs/native-ui/soon.md). The pull request that builds it takes the mark away.
 
