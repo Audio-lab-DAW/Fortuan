@@ -188,10 +188,23 @@ int main(int argc, char** argv) {
       const auto* state = cache.state("c");
       return state ? state->file : std::string();
     };
+    auto warpSource = [&](std::string& key) {
+      song::Clip clip;
+      clip.buf = "b7";
+      clip.warpOn = true;
+      clip.warpMode = "pitch";
+      clip.warp = {{0, 0}, {0.1, 0.2}};
+      fm::Value job;
+      return fm::json::read(a.song()->warpJob(clip, "warp.raw", key), job, err) &&
+             job.get("kind").str() == "stretch" && job.get("in").str() == a.song()->wavPath("b7");
+    };
     check(a.app->openSong(one) && firstSample(a.song()->wavPath("b7"), 0.25f), "first tab decodes its own recording");
     const int first = a.app->tab();
+    std::string firstWarp, secondWarp;
+    check(warpSource(firstWarp), "the first warp job reads its song's recording");
     check(firstSample(rendered(), -0.25f), "first recording with the polarity effect");
     check(a.app->openSong(two) && firstSample(a.song()->wavPath("b7"), -0.5f), "second tab decodes its own recording");
+    check(warpSource(secondWarp) && firstWarp != secondWarp, "the second warp job reads its own recording and uses a different cache key");
     check(firstSample(rendered(), 0.5f), "same clip IDs and effects render the second recording");
     check(a.app->switchTab(first) && firstSample(a.song()->wavPath("b7"), 0.25f), "switching back plays the first recording");
   }
@@ -239,6 +252,29 @@ int main(int argc, char** argv) {
       check(a.app->openSong(one) && a.app->tab() == first && a.app->tabCount() == count && a.song()->path == one &&
             a.song()->dirty() && a.song()->fxValue(0, 0).get("p").get("freq").num() == 1100,
             "reopening the current file settles the dial without switching tabs or detaching the song from its file");
+    }
+  }
+  {
+    App a(out + "/linked-tabs", "");
+    const fs::path folder = a.host.dir;
+    fs::create_directories(folder / "other" / "sub");
+    std::error_code ec;
+    fs::create_directory_symlink(folder / "other" / "sub", folder / "link", ec);
+    if (!ec) {
+      const auto one = folder / "One.421";
+      const auto two = folder / "other" / "One.421";
+      const auto throughLink = folder / "link" / ".." / "One.421";
+      a.song()->setBpm(101);
+      check(a.song()->save(one.string(), err), "save the first One.421");
+      song::Song disk;
+      check(disk.open(one.string(), err), "read the first One.421");
+      disk.setBpm(146);
+      check(disk.save(two.string(), err), "save the other One.421");
+      if (fs::equivalent(throughLink, two, ec)) {
+        const int count = a.app->tabCount();
+        check(a.app->openSong(throughLink.string()) && a.app->tabCount() == count + 1 && a.song()->bpm == 146,
+              "opening through a link and its parent follows the real path to a different song");
+      }
     }
   }
   const std::string file = out + "/Two computers.421";
