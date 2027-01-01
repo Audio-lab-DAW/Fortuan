@@ -186,17 +186,20 @@ struct Reader {
     std::vector<FPt> pts;
     if (!ev) return pts;
     bool hasFirst = false;
-    double first = 0;
+    FPt first;
     for (auto& e : ev->kids) {
       if (e.name != "FloatEvent" && e.name != "BoolEvent" && e.name != "EnumEvent") continue;
       const double t = e.num("Time");
       double v = toNum(e.attr("Value"));
       if (vol || send) v = faderPlace(v, vol ? 6 : 0);
-      if (t < kBefore) { first = v; hasFirst = true; continue; }
+      if (t < kBefore) { first = {0, v, e.name != "FloatEvent"}; hasFirst = true; continue; }
       if (!e.attr("CurveControl1X").empty()) bends[pts.size()] = {e.num("CurveControl1X"), e.num("CurveControl1Y"), e.num("CurveControl2X"), e.num("CurveControl2Y")};
       pts.push_back({std::max(0.0, t), v, e.name != "FloatEvent"});
     }
-    if (pts.empty()) return {};
+    if (pts.empty()) {
+      if (hasFirst) pts.push_back(first);
+      return pts;
+    }
     if (!bends.empty()) {
       std::vector<FPt> r;
       for (size_t i = 0; i < pts.size(); ++i) {
@@ -208,7 +211,7 @@ struct Reader {
       }
       pts = std::move(r);
     }
-    if (pts.front().b > 1e-6) pts.insert(pts.begin(), FPt{0, hasFirst ? first : pts.front().v, pts.front().hold});
+    if (pts.front().b > 1e-6) pts.insert(pts.begin(), FPt{0, hasFirst ? first.v : pts.front().v, pts.front().hold});
     return pts;
   }
   static std::function<double(double)> unitOf(const std::string& target) {

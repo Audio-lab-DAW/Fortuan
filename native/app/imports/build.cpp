@@ -416,9 +416,10 @@ bool build(const Project& P, Built& B, std::string& err) {
       }
       for (size_t i = 0; i < ps.size(); ++i) {
         const Piece& p = ps[i];
-        const double cutOff = warped ? 0 : std::max(0.0, -p.off);
+        // A slot plays from the launch beat, so its negative offset carries the silent lead-in.
+        const double cutOff = warped || slot ? 0 : std::max(0.0, -p.off);
         double cut = 0;
-        if (!slot && cutOff > 0)
+        if (cutOff > 0)
           cut = clock ? clock->unline(clock->line(p.start) + cutOff) - p.start : cutOff;
         if (cut >= p.len) continue;
         AudioAsk a;

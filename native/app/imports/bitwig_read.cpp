@@ -534,9 +534,10 @@ struct Reader {
       const double efi = e.o->num(4697), efo = e.o->num(4698);       // the recording's own fades, inside the clip
       if (k.loop && scene < 0) {
         double at = k.start, from = k.firstLoopOffset();
-        if (ev.size() == 1 && efi <= 0 && efo <= 0 && e.at <= std::min(k.loopA, from) &&
+        // A Bitwig loop repeats at song beats even when the audio plays at its own speed.
+        if ((q.warped || P.tempo.empty()) && ev.size() == 1 && efi <= 0 && efo <= 0 && e.at <= std::min(k.loopA, from) &&
             e.at + e.len >= k.loopB) {
-          made.push_back(std::move(q));  // the builder can split a continuous recording on the song's tempo map
+          made.push_back(std::move(q));
           continue;
         }
         const double end = k.start + k.len;

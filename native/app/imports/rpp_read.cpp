@@ -15,6 +15,7 @@
 
 #include "files/audio.h"
 #include "imports/plug_state.h"
+#include "song/tempo.h"
 
 namespace fs = std::filesystem;
 
@@ -151,6 +152,7 @@ struct Reader {
   double bps = 2;
   struct Tempo { double sec, bpm, beat; bool ramp; int sig = 0; };
   std::vector<Tempo> tempo;
+  song::TempoMap songTempo;
   bool mac = true;
   size_t panned = 0, takeFx = 0, clipEnv = 0, laws = 0, widths = 0, sidechains = 0, busses = 0, reversed = 0, folderItems = 0;
 
@@ -181,12 +183,14 @@ struct Reader {
         if (q.sig > 0) last.sig = q.sig;
       } else tempo.push_back(q);
     }
+    std::vector<song::TempoPt> changes;
     for (size_t i = 0; i < tempo.size(); ++i) {
       Tempo& q = tempo[i];
       if (i > 0) {
         const Tempo& a = tempo[i - 1];
         q.beat = a.beat + (q.sec - a.sec) * (a.ramp ? (a.bpm + q.bpm) / 2 : a.bpm) / 60;
         P.tempo.push_back({q.beat, q.bpm, q.ramp});
+        changes.push_back({q.beat, q.bpm, q.ramp});
       }
       if (q.sig > 0) {
         const int n = std::clamp(q.sig & 0xffff, 1, 64), d = std::clamp(q.sig >> 16, 1, 64);
@@ -196,6 +200,7 @@ struct Reader {
     }
     P.bpm = tempo[0].bpm;
     P.tempoRamp0 = tempo[0].ramp;
+    songTempo.set(P.bpm, P.tempoRamp0, std::move(changes));
     bps = P.bpm / 60;
   }
 
@@ -431,19 +436,23 @@ struct Reader {
       c.loopB = (sectionStart + whole) * sec;
       c.off = (sectionStart + std::fmod(std::fmod(from, whole) + whole, whole)) * sec;
     }
-    if (c.off < 0) {
-      const double start = beats(pos - c.off / bps);
+    const double lead = std::max(0.0, -c.off / bps);
+    if (lead > 0) {
+      const double start = beats(pos + lead);
       c.len -= start - c.start;
       if (c.len <= 0) return;
       c.start = start;
       c.off = 0;
     }
+    const double end = c.start + c.len;
     auto fade = [&](const char* name, double& len, al::FadeS& s, double way) {
       const Node* q = n.kid(name);
       if (!q) return;
       const double fadeSec = std::clamp(std::max(q->num(2), q->num(3)), 0.0, length);
-      const double edge = way > 0 ? beats(pos + fadeSec) - c.start : c.start + c.len - beats(pos + length - fadeSec);
-      len = std::clamp(edge, 0.0, c.len);
+      // The destination interpolates tempo over beats. Convert the fade's seconds using that clock.
+      const double edge = way > 0 ? c.start : end;
+      const double duration = way > 0 ? std::max(0.0, fadeSec - lead) : std::min(fadeSec, length - lead);
+      len = std::clamp(way * (songTempo.beatOf(songTempo.secOf(edge) + way * duration) - edge), 0.0, c.len);
       double shape = q->num(4, q->num(1));
       s = al::FadeS::reaper(shape > 5.05 ? 6 : (int)shape, q->num(6) * way);
     };
