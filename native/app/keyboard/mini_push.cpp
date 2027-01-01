@@ -257,7 +257,7 @@ void MiniPush::paintSession(SkCanvas* c, const Ctx& x) {
       SkColor ink = !hand && lum(rgb) * (pl ? 1.f : 0.72f) > 125 ? 0xff101216 : 0xffffffff;
       if (x.th.flat) ink = flatClip(c, x.th, b, *clip, solid(rgb), hand, pl);
       else c->drawRoundRect(b, 3, 3, fillP(withAlpha(solid(rgb), hand ? 0.4f : pl ? 1.f : 0.72f)));
-      if (pl || qu || hand) c->drawRoundRect(b.makeInset(1, 1), q, q, lineP(hand || qu ? 0xffffffff : solid(kGreenRgb), 2));
+      if (pl || qu || hand) c->drawRoundRect(b.makeInset(1, 1), q, q, ui::curveP(hand || qu ? 0xffffffff : solid(kGreenRgb), 2));
       const float fs = std::clamp(b.height() * 0.3f, 8.f, 11.f);
       c->save();
       c->clipRect(b.makeInset(3, 0));

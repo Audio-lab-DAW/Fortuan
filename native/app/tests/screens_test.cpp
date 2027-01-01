@@ -145,20 +145,45 @@ struct Rig {
 bool alike(double a, double b) { return std::fabs(a - b) < 1e-6; }
 
 // Ilja, 31 Dec 2026: "Default" put a 4K screen at 100 %, too small to use
+// Ilja, 1 Jan 2027: Lab picks and click times in a file, and only where the marker is
+void labRecord(const std::string& out) {
+  const std::string dir = out + "/labrec", to = dir + "/picks";
+  fs::remove_all(dir);
+  fs::create_directories(dir + "/settings/labs/sound/out");
+  std::ofstream(dir + "/settings/labs/sound/out/1.json") << "{\"won\":\"A\"}";
+  Rig r(dir + "/rig", desk());
+  auto& P = r.app->frame().prefs;
+  {
+    frame::LabRecord off(P, dir + "/settings", to);
+    off.note("scalelab", "opened");
+    check(!off.on() && !fs::exists(to), "without the marker nothing is kept");
+  }
+  std::ofstream(dir + "/settings/lab-record") << "";
+  static std::unique_ptr<frame::LabRecord> on;  // the prefs keep calling it
+  on = std::make_unique<frame::LabRecord>(P, dir + "/settings", to);
+  P.set("look.gridBright", frame::Json(30));
+  on->note("scalelab", "press Faint");
+  auto read = [](const std::string& p) { std::ifstream f(p); return std::string(std::istreambuf_iterator<char>(f), {}); };
+  const std::string picks = read(to + "/picks.json"), clicks = read(to + "/clicks.jsonl");
+  check(picks.find("look.gridBright") != std::string::npos && picks.find("won") != std::string::npos, "the picks are in the file: " + picks);
+  check(clicks.find("press Faint") != std::string::npos && clicks.find("look.gridBright = 30") != std::string::npos && clicks.find("\"t\":\"20") != std::string::npos,
+        "each click and pick has its time: " + clicks);
+}
+
 void neverTiny(const std::string& out) {
   fs::remove_all(out + "/4k");
   ScreenInfo s = desk();
   s.high = 2160;
   Rig r(out + "/4k", s);
   auto& P = r.app->frame().prefs;
-  check(alike(r.zoom(), 1.875), "a 4K screen starts at a size made for it: " + std::to_string(r.zoom()));
+  check(alike(r.zoom(), 2.0), "a 4K screen starts at a size made for it: " + std::to_string(r.zoom()));
   P.set("look.zoom", frame::Json(1.5));
   check(alike(r.zoom(), 1.5), "a smaller one can be picked");
   P.reset("look.zoom");
-  check(alike(r.zoom(), 1.875), "putting the size back gives that one, not 100 %");
+  check(alike(r.zoom(), 2.0), "putting the size back gives that one, not 100 %");
   P.set("look.zoom", frame::Json(1.5));
   setup::putBack(*r.app, setup::item("zoom"));
-  check(alike(r.zoom(), 1.875), "and so does Default in Set up again");
+  check(alike(r.zoom(), 2.0), "and so does Default in Set up again");
   P.set("look.zoom", frame::Json(0.5));
   check(alike(r.zoom(), 1.25), "nothing goes under the smallest size that can be read: " + std::to_string(r.zoom()));
   r.app->frame().cmds.run("view.zoomOut");
@@ -170,7 +195,7 @@ void neverTiny(const std::string& out) {
   ScreenInfo other = s;
   other.resampled = true;  // the screen is looked at again
   r.go(other);
-  check(alike(r.zoom(), 1.875), "a tiny size kept from before becomes the usual one: " + std::to_string(r.zoom()));
+  check(alike(r.zoom(), 2.0), "a tiny size kept from before becomes the usual one: " + std::to_string(r.zoom()));
 }
 
 void inTheApp(const std::string& out) {
@@ -268,6 +293,7 @@ int main(int argc, char** argv) {
   lines();
   inTheApp(out);
   neverTiny(out);
+  labRecord(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }
