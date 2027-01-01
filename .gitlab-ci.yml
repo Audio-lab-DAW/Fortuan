@@ -5,8 +5,13 @@
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "claude/store-msix"   # first trial of the msix job
 
 linux:
+  rules:
+    - if: $MSIX_ONLY == "1" || $CI_COMMIT_BRANCH == "claude/store-msix"   # the Store package alone: a pipeline only counts for the download when all of it passed
+      when: never
+    - if: $CI_PIPELINE_SOURCE != "push"
   image: ubuntu:24.04
   tags: [saas-linux-medium-amd64]
   timeout: 3h
@@ -52,3 +57,36 @@ linux:
     when: always
     expire_in: 14 days
     paths: [nui-out/, summary.md]
+
+# The Microsoft Store package of the newest published release (unsigned .msix; the Store signs it). Builds nothing:
+# it packs the released Windows app. The Mac mini fetches the artifact, compares every file with the release and submits it.
+msix:
+  tags: [saas-windows-medium-amd64]
+  timeout: 20m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "claude/store-msix"
+  script:
+    - |
+      $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+      $m = Invoke-RestMethod 'https://downloads.fortuan421.com/latest/fortuan-native-manifest.json'
+      if ("$($m.version)" -notmatch '^[1-9][0-9]*\.[0-9]+$' -or "$($m.build)" -notmatch '^[1-9][0-9]*$') { throw 'Unexpected release' }
+      if ($m.win.url -notmatch '^https://github\.com/[^/]+/[^/]+/releases/download/([^/]+/[^/]+)$') { throw 'Unexpected address' }
+      try { Invoke-WebRequest -UseBasicParsing "https://downloads.fortuan421.com/$($Matches[1])" -OutFile app.zip }
+      catch { Invoke-WebRequest -UseBasicParsing $m.win.url -OutFile app.zip }
+      if ((Get-FileHash app.zip).Hash -ne $m.win.sha256) { throw 'Wrong Windows zip' }
+      Expand-Archive app.zip app
+      if (!(Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" -ErrorAction SilentlyContinue)) {
+        # no SDK on this machine: Microsoft's own package of its tools, used only if Microsoft's signature on them holds
+        Invoke-WebRequest -UseBasicParsing 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.26100.1742/microsoft.windows.sdk.buildtools.10.0.26100.1742.nupkg' -OutFile sdk.zip
+        Expand-Archive sdk.zip 'sdk\Windows Kits\10'
+        foreach ($t in Get-ChildItem 'sdk\Windows Kits\10\bin\10.*\x64\make*.exe') {
+          $sig = Get-AuthenticodeSignature $t.FullName
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "Not Microsoft's: $($t.Name)" }
+        }
+        ${env:ProgramFiles(x86)} = "$PWD\sdk"
+      }
+      & .\tools\store\make_msix.ps1 -App 'app\Fortuan Native' -Version $m.version -Build $m.build -Out "$PWD\Fortuan.msix"
+  artifacts:
+    paths: [Fortuan.msix]
+    expire_in: 2 weeks
