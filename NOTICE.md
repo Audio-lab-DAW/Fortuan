@@ -13,6 +13,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | Part | Where | Licence |
 | --- | --- | --- |
 | ARA API (Celemony) | `native/third_party/ara_api/` | Apache-2.0 ([LICENSE.txt](native/third_party/ara_api/LICENSE.txt)) |
+| libiamf reference decoder (Alliance for Open Media) | Linux CI checks for IAMF export | BSD-3-Clause-Clear ([LICENSE](https://github.com/AOMediaCodec/libiamf/blob/v2.0.1/LICENSE)) |
 | Chromium's Web Audio nodes (The Chromium Authors; portions Google and Apple), ported to C++ statement by statement | `native/engine/core/` (`biquad.h`, `bufsrc.h`, `convolver.h`, `dyncomp.h`, `waveshaper.h`, `webnodes.h`, `timeline.h`, `nodes_auto.h`, `graph.h`), `native/dsp/al_mix.h` | BSD-3-Clause ([text](docs/licenses/chromium-LICENSE.txt)) |
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |

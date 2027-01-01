@@ -230,6 +230,18 @@ jobs:
           build/fortuan_native_edit_safe_test --out nui-out/edit-safe | tee edit-safe.txt
           build/fortuan_native_sound_test --out nui-out/sound-bt --bluetooth 1 | tee sound-bt.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Decode IAMF exports with libiamf
+        env:
+          LIBIAMF_COMMIT: 63cafdd9b2d7bdba08cfeec2f008718198d7362e # v2.0.1
+        run: |
+          git init -q "$RUNNER_TEMP/libiamf"
+          git -C "$RUNNER_TEMP/libiamf" fetch -q --depth 1 https://github.com/AOMediaCodec/libiamf.git "$LIBIAMF_COMMIT"
+          git -C "$RUNNER_TEMP/libiamf" checkout -q --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/libiamf" submodule update --init --recursive --depth 1
+          cmake -S "$RUNNER_TEMP/libiamf/code" -B "$RUNNER_TEMP/iamf-build" -G Ninja \
+            -DIAMF_TEST_TOOL=ON -DIAMF_ENABLE_BINAURALIZER=OFF -DENABLE_BUILD_CODECS=OFF
+          cmake --build "$RUNNER_TEMP/iamf-build" --target iamfdec
+          python3 tools/native-app/check_iamf.py "$RUNNER_TEMP/iamf-build/test/tools/iamfdec/iamfdec" nui-out/files
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
         run: |
           set -o pipefail

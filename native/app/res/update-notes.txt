@@ -1,3 +1,4 @@
+v1.873 [better Files] IAMF export. A song or its parts go out as stereo IAMF, 24-bit at 48 kHz.
 v1.873 [better Automation] Trim record mode. Turning a dial while it plays lifts or lowers the whole curve.
 v1.873 [fixed Files] Damaged files no longer crash Fortuan. Broken imported songs and sound files are refused or skipped.
 v1.873 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
