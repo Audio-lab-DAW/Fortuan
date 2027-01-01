@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
+#include "devices/gaia_time.h"
 #include "ai/studio.h"
 #include "fn_version.h"
 #include "arrange/live_icons.h"
@@ -308,6 +309,22 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
   };
+  fDevices->retune = [this](const dev::DeviceState& st) {  // Gaia's Song tuning: in the same undo step as the dial
+    song::Song* s = fArr->song();
+    fm::Value tun;
+    auto tone = st.s.find("tone");
+    auto pull = st.v.find("pull");
+    if (!s || tone == st.s.end() || !dev::earthTuning(s->value().get("tun"), tone->second, pull == st.v.end() ? 0 : pull->second, tun)) return;
+    s->amendNext();
+    if (s->setTuning(tun, false)) fArr->edited(true);
+  };
+  dev::songTempo() = [this, before = 0.0](double bpm) mutable {  // Gaia's 117.45 BPM: on, and again the tempo that was
+    if (!fArr->song()) return;
+    const double now = fArr->song()->bpm;
+    if (std::fabs(now - bpm) > .001) before = now;
+    else if (before > 0) bpm = before;
+    fArr->setBpm(bpm);
+  };
   fDevices->magnetBypass = [this](const std::string& id, bool on) {
     if (on) fMagnetBypassGesture = fMagnetBypassGesture % al::magnet::bypassGestureMask + 1;
     fArr->engine().live(id, {song::LiveEvent::MagnetBypass, on ? fMagnetBypassGesture : 0, on ? 1.f : 0.f});
@@ -378,14 +395,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (s->swapDevice(isMasterAt(t) ? -1 : t, id, std::move(v), go, label.c_str())) fArr->edited(true);
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
-  // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
-  fDevices->touch = [this](const std::string& pid, double n, int phase) {
+  // a device's dials: automation, overrides and modulators (song/knobs.h ids)
+  fDevices->touch = [this](const std::string& pid, double n, int phase, bool atPressValue) {
     if (fArr->macroLinked(pid)) {  // a macro and its other knobs go along: the screen writes them all
       if (phase == 0 || phase == 2) fArr->holdKnob(pid, phase == 0);
       else fArr->turnKnob(pid, n);
       return 2;
     }
-    return (int)fArr->touchKnob(pid, n, phase);
+    return (int)fArr->touchKnob(pid, n, phase, atPressValue);
   };
   fDevices->rainNotes = [this](int t, const std::string& id) {  // over the loop when it is on, else four bars from the playhead
     song::Song* s = fArr->song();
@@ -938,13 +955,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("automation.glide", frame::Json(std::string("250")));
   fFrame->prefs.define("automation.simplify", frame::Json(true));
   {
-    using R = ui::ArrangeScreen::AutoRec;
-    const std::string m = fFrame->prefs.text("automation.mode");
-    fArr->autoMode = m == "touch" ? R::Touch : m == "latch" ? R::Latch : R::Write;
+    fArr->autoMode = ui::ArrangeScreen::autoModeFrom(fFrame->prefs.text("automation.mode"));
     fArr->autoGlideMs = std::clamp(std::atof(fFrame->prefs.text("automation.glide").c_str()), 0.0, 5000.0);
     fArr->autoSimplify = fFrame->prefs.get("automation.simplify").boolean();
     fArr->onAutoPrefs = [this] {
-      fFrame->prefs.set("automation.mode", frame::Json(std::string(fArr->autoMode == R::Touch ? "touch" : fArr->autoMode == R::Latch ? "latch" : "write")));
+      fFrame->prefs.set("automation.mode", frame::Json(std::string(ui::ArrangeScreen::autoModeKey(fArr->autoMode))));
       fFrame->prefs.set("automation.glide", frame::Json(std::to_string(std::lround(fArr->autoGlideMs))));
       fFrame->prefs.set("automation.simplify", frame::Json(fArr->autoSimplify));
     };
@@ -1996,6 +2011,8 @@ AppCore::~AppCore() {
   fArr->engine().whenReady({});
   song::setCortexFiles({});
   dropSinger();
+  song::Song::atSave = nullptr;
+  dev::songTempo() = nullptr;
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings

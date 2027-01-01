@@ -62,7 +62,11 @@ const clap_plugin_params_t params = {
     [](const clap_plugin_t*, clap_id, const char*, double*) { return false; },
     [](const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t*) { for (uint32_t i = 0; i < in->size(in); i++) event(me(p), in->get(in, i)); }};
 const clap_plugin_state_t state = {   // the level alone: one that made trouble comes back well
-    [](const clap_plugin_t* p, const clap_ostream_t* s) { const double v = me(p)->level; return s->write(s, &v, sizeof v) == (int64_t)sizeof v; },
+    [](const clap_plugin_t* p, const clap_ostream_t* s) {
+        if (me(p)->trouble == 3) return s->write(s, "nope", 4) == 4;   // saves settings it will refuse to load
+        const double v = me(p)->level;
+        return s->write(s, &v, sizeof v) == (int64_t)sizeof v;
+    },
     [](const clap_plugin_t* p, const clap_istream_t* s) { char b[8] = {}; const int64_t n = s->read(s, b, sizeof b); if (n >= 5 && !std::memcmp(b, "crash", 5)) crash(); if (n != 8) return false; double v; std::memcpy(&v, b, 8); me(p)->level = v; return true; }};
 #if defined(__APPLE__) || defined(_WIN32)
 const clap_plugin_gui_t gui = {   // a plain window that changes its size when asked

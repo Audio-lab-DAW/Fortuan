@@ -99,6 +99,9 @@ list(APPEND _embed "sound/start.wav" "${CMAKE_CURRENT_SOURCE_DIR}/res/sound/star
 list(APPEND _embed "ai/bsr53-trunk.onnx.gz" "${CMAKE_CURRENT_SOURCE_DIR}/ai/graphs/bsr53-trunk.onnx.gz")  # Unmix, Sax & Brass: graphs without weights (ai/unmix.h)
 list(APPEND _embed "ai/bsr53-head.onnx.gz" "${CMAKE_CURRENT_SOURCE_DIR}/ai/graphs/bsr53-head.onnx.gz")
 list(APPEND _embed "art/axolotl.mesh" "${CMAKE_CURRENT_SOURCE_DIR}/res/axolotl.mesh")
+foreach(_n earth.jpg night.jpg clouds.jpg sun.jpg moon.jpg moonh.jpg mercury.jpg venus.jpg mars.jpg jupiter.jpg saturn.jpg rings.png uranus.jpg neptune.jpg pluto.jpg bennu.rock oumua.rock)  # what Gaia shows (devices/gaia_bodies.h)
+  list(APPEND _embed "bodies/${_n}" "${CMAKE_CURRENT_SOURCE_DIR}/res/bodies/${_n}")
+endforeach()
 list(APPEND _embed "map/framework.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../docs/framework-map/map.json")  # About: How it works (frame/about_map.cpp)
 list(APPEND _embed "labs/lab_page.js" "${CMAKE_CURRENT_SOURCE_DIR}/labs/lab_page.js")  # what a Lab page finds around itself (labs/lab_desk.h)
 # the practice film of the tutorials on music to film (tools/native-app/make_practice_film.py draws it)
@@ -163,7 +166,7 @@ add_library(fn_core STATIC
   devices/fx_pics_tala.cpp devices/fx_pics_chim.cpp devices/fx_pics_dune.cpp  # creative devices, group Spectrum
   devices/fx_pics_ceiba.cpp devices/fx_pics_obsid.cpp devices/fx_pics_serp.cpp devices/fx_pics_limiter.cpp rest/serpent.cpp  # group Ringing and feedback
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
-  devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/inst_pics7.cpp devices/inst_pics8.cpp devices/inst_pics9.cpp devices/inst_pics_meldo.cpp devices/inst_pics_etrum.cpp devices/inst_pics_keybd.cpp devices/inst_pics_cicad.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
+  devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/inst_pics7.cpp devices/inst_pics8.cpp devices/inst_pics9.cpp devices/inst_pics_meldo.cpp devices/inst_pics_etrum.cpp devices/inst_pics_keybd.cpp devices/inst_pics_cicad.cpp devices/inst_pics_gaia.cpp devices/gaia_song.cpp devices/gaia_bodies.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
   devices/grid_patch.cpp devices/grid_view.cpp devices/grid_front.cpp devices/grid_steps.cpp devices/grid_help.cpp devices/grid_share.cpp
   ctl/push1_sets.cpp ctl/push1_cues.cpp ctl/push1_chords.cpp ctl/push1_live.cpp ctl/push1_song.cpp ctl/song_pads.cpp ctl/push1_second.cpp
   ctl/push_light.cpp ctl/push_pics.cpp ctl/push_help.cpp ctl/push_learn.cpp

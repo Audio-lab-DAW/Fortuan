@@ -18,6 +18,8 @@ on:
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
+      - 'native/tests/dac_render_check.cpp'
+      - 'native/tests/million_notes_check.cpp'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   push:
@@ -29,6 +31,7 @@ on:
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
+      - 'native/tests/dac_render_check.cpp'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   workflow_dispatch:
@@ -75,7 +78,14 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine aldacrendercheck almillionnotescheck > /dev/null
+      - name: Measure DAC render residual
+        run: |
+          report=$(build/engine-lab/aldacrendercheck)
+          printf '%s\n' "$report"
+          grep -Exq 'Drop threshold met: (yes|no)' <<< "$report"
+      - name: A million live notes reach and leave the instruments
+        run: build/engine-lab/almillionnotescheck
       - name: A CLAP plug-in computes on our own threads
         run: python3 tools/native-lab/clap_pool_check.py build/engine-lab/alengine "build/CLAP/Fortuan Test.clap"
       - name: App icon files
@@ -220,6 +230,18 @@ jobs:
           build/fortuan_native_edit_safe_test --out nui-out/edit-safe | tee edit-safe.txt
           build/fortuan_native_sound_test --out nui-out/sound-bt --bluetooth 1 | tee sound-bt.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Decode IAMF exports with libiamf
+        env:
+          LIBIAMF_COMMIT: 63cafdd9b2d7bdba08cfeec2f008718198d7362e # v2.0.1
+        run: |
+          git init -q "$RUNNER_TEMP/libiamf"
+          git -C "$RUNNER_TEMP/libiamf" fetch -q --depth 1 https://github.com/AOMediaCodec/libiamf.git "$LIBIAMF_COMMIT"
+          git -C "$RUNNER_TEMP/libiamf" checkout -q --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/libiamf" submodule update --init --recursive --depth 1
+          cmake -S "$RUNNER_TEMP/libiamf/code" -B "$RUNNER_TEMP/iamf-build" -G Ninja \
+            -DIAMF_TEST_TOOL=ON -DIAMF_ENABLE_BINAURALIZER=OFF -DENABLE_BUILD_CODECS=OFF
+          cmake --build "$RUNNER_TEMP/iamf-build" --target iamfdec
+          python3 tools/native-app/check_iamf.py "$RUNNER_TEMP/iamf-build/test/tools/iamfdec/iamfdec" nui-out/files
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
         run: |
           set -o pipefail
@@ -965,6 +987,11 @@ jobs:
           rm -rf "$RUNNER_TEMP/vst3sdk"
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: Measure DAC render residual
+        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
+        run: |
+          cmake --build "$TB" --target aldacrendercheck
+          "$TB/engine-lab/aldacrendercheck"
       - name: Compile cache use
         if: always() && env.CCACHE_DIR != ''
         run: ccache --show-stats

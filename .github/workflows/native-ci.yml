@@ -107,6 +107,7 @@ jobs:
           build/alliveratecheck > out/liverate.txt || { cat out/liverate.txt; exit 1; }; tail -1 out/liverate.txt   # upsampling of the live output
           build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll
           build-asan/alrollcheck > out/roll-asan.txt || { cat out/roll-asan.txt; exit 1; }
+          build/almillionnotescheck | tee out/million-notes.txt; test "${PIPESTATUS[0]}" = 0
           build/alcatchcheck > out/catch.txt || { cat out/catch.txt; exit 1; }; tail -1 out/catch.txt   # Catch playing another track
           build-asan/alcatchcheck > out/catch-asan.txt || { cat out/catch-asan.txt; exit 1; }
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30: Echo Tape, the research's test signals
@@ -423,6 +424,7 @@ jobs:
       - name: 'The engine plays a project on the null device (task NB, the bridge)'
         run: |
           set -o pipefail
+          build/almillionnotescheck | tee out/million-notes.txt
           python3 tools/native-lab/engine_project_test.py build/alengine_null build/albus out/project | tee out/engine-project.txt   # the pretend card: it records what it plays
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt   # task NB, export
       - name: "The mixer's buses against the references made on Linux (task NB-N3d; the Mac's own references below decide)"
