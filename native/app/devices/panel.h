@@ -20,6 +20,7 @@
 #include "devices/catalog.h"
 #include "devices/corner.h"
 #include "devices/eq.h"
+#include "devices/grid_steps.h"
 #include "devices/grid_view.h"
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
@@ -102,6 +103,7 @@ struct DeviceHost {
   std::function<GridLook*(const std::string& id)> gridLook;
   std::function<void(const std::string& name, const std::string& text)> saveDevice;  // a device file (grid_front.h)
   std::function<void(std::function<void(const std::string& text)>)> openDevice;
+  std::function<std::string(const std::string&)> soundOut, soundIn;  // a device file's sounds (grid_view.h)
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   // a modulator's own dials (song/mod_dials.h ids): the same three
   std::function<ui::DialLook(const std::string& pid)> modLook;
@@ -471,8 +473,9 @@ class DevicePanel : public ui::View {
   void mapRemote(int slot);              // the next dial clicked in this device goes there; the same slot again or -1 = stop
   int mappingRemote() const { return fRcMap; }
   View* remotesView() const { return fRc; }
+  StepsView* gridSteps() const { return fSteps; }
   GridView* grid() const { return fGrid; }                       // the Grid's patch in the picture (null: another device)
-  bool isGrid() const { return fD.inst ? fD.type == "grid" : fD.type == "grfx"; }  // the instrument or the effect
+  bool isGrid() const { return grid::isGrid(fD.type, fD.inst); }  // the instrument, the effect or the note effect
   void editGrid(const fm::Value& g, const std::string& key);     // from the patch here or in the big editor
   void editPlace(int place, const DeviceState& in, const std::string& key);  // Electrum: the instrument in A or B, from its window ("cut", "preset")
   void placeMenu(int place, bool presets, SkPoint at);           // Electrum: the instruments that can stand there, or their presets
@@ -635,6 +638,7 @@ class DevicePanel : public ui::View {
   float picHeight() const;
   bool fBig = false;  // the Pro EQ in its own window: a large graph, the controls under it
   GridView* fGrid = nullptr;
+  StepsView* fSteps = nullptr;   // the patch as steps
   FrontView* fFront = nullptr;   // the device's own front, over the patch once it has a dial
   void frontShows();
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
