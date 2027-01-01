@@ -225,7 +225,7 @@ class RadioPage : public View {
       const bool wants = locked && !known;
       if (wants && fJoin == name) {
         fPass = r->add<TextField>(typed, "Password", 180);
-        auto go = [this, name] { if (fPass && !fPass->value().empty()) { const std::string p = fPass->value(); fJoin.clear(); fR.join(name, p); } };
+        auto go = [this, name] { if (!fPass) return; if (fPass->value().empty()) { window()->notify("Type password first", 2); window()->focus(fPass); return; } const std::string p = fPass->value(); fJoin.clear(); fR.join(name, p); };
         fPass->onEnter = [go](const std::string&) { go(); };
         press(r, "Connect", go, FaceButton::Main);
       } else {

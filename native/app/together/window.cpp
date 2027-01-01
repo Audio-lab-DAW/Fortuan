@@ -107,7 +107,7 @@ class TogetherWindow : public rest::Sheet {
       });
     });
     go->setOn(true);
-    go->tip = "A folder all of you have. This song gets a folder of its own in it";
+    go->tip = fA.arrangement() && fA.arrangement()->song() ? "A folder all of you have. This song gets a folder of its own in it" : "Open song first";
     go->setEnabled(!fT.busy() && fA.arrangement() && fA.arrangement()->song());
     Button* join = b->add<Button>("Join…", [this, T] { fA.host().openFolderDialog([T](std::string p) { T->join(p); }); });
     join->tip = "Pick the “… Together” folder somebody shares with you";
@@ -146,6 +146,8 @@ class TogetherWindow : public rest::Sheet {
     send->shrink(0);
     send->setEnabled(!fT.busy() && !fT.needsNewer());
     send->tip = "Saves song and sends what is new, with finished sound";
+
+    if (fT.needsNewer()) body->add<Label>("Update Fortuan first: somebody uses newer one here", 1, Label::Accent);  // why buttons are grey
 
     View* way = body->add<View>();
     way->row().alignItems(1).wrap().gap(6);
