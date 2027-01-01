@@ -66,7 +66,12 @@ class Updater {
   void setIO(UpdateIO io) { fIO = std::move(io); }
   bool hasIO() const { return bool(fIO.fetch); }
   void setFeeds(std::vector<std::string> urls) { fFeeds = std::move(urls); }  // tried in order (the repo's old names)
-  void setOrigin(std::string prefix, std::string other = {}, std::string third = {}) { fOrigin = std::move(prefix); fOtherOrigin = std::move(other); fThirdOrigin = std::move(third); }  // downloads come only from these
+  void setOrigin(std::string prefix, std::string other = {}, std::string third = {}, std::string server = {}) {
+    fOrigin = std::move(prefix);
+    fOtherOrigin = std::move(other);
+    fThirdOrigin = std::move(third);
+    fServer = std::move(server);
+  }
   void setBuild(int n) { fBuild = n; }
   bool fromCI() const { return fBuild > 0; }  // a copy built by hand does not look by itself
   // quiet = the app looks by itself: a failure says nothing, and onFound runs when there is something new
@@ -96,7 +101,10 @@ class Updater {
   void closing(bool bySelf = false, bool systemEnds = false);
   // Revert to older version: the list (newest first, only what is older than this copy), then one of it instead of the newest
   enum OlderState { NotAsked, Asking, Listed, NoAnswer };
-  void setOlderFeed(std::string url) { fOlderFeed = std::move(url); }
+  void setOlderFeed(std::string url, std::string fallback = {}) {
+    fOlderFeed = std::move(url);
+    fOlderFallback = std::move(fallback);
+  }
   void findOlder();
   OlderState olderState() const { return fOlderState; }
   const std::vector<Manifest>& older() const { return fOlder; }
@@ -141,14 +149,19 @@ class Updater {
     set(Failed);
     if (asked && onFail) onFail();
   }
-  void tryFeed(size_t i);
+  void tryFeed(size_t i, Manifest candidate = {});
+  void acceptFeed(const Manifest& m);
+  void tryOlder(bool fallback);
   void start();
+  void downloadFrom(const std::string& url);
+  bool retryDownload();
   void verify();
   bool fromOrigin(const std::string& url) const {
     return url.rfind(fOrigin, 0) == 0 || (!fOtherOrigin.empty() && url.rfind(fOtherOrigin, 0) == 0) ||
-           (!fThirdOrigin.empty() && url.rfind(fThirdOrigin, 0) == 0);
+           (!fThirdOrigin.empty() && url.rfind(fThirdOrigin, 0) == 0) || (!fServer.empty() && url.rfind(fServer, 0) == 0);
   }
   std::string fCur, fPlat, fDir, fError, fFile, fPayload, fWait, fOrigin, fOtherOrigin, fThirdOrigin, fOlderFeed, fNewest;
+  std::string fServer, fOlderFallback, fRetryUrl;
   UpdateIO fIO;
   std::vector<std::string> fFeeds;
   Manifest fMan, fTop;

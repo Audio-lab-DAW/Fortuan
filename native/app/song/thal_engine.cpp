@@ -212,7 +212,7 @@ class ThalEngine : public Engine {
     post([r] { thal::roomTest(r); });
   }
   bool roomTestWhere(double& x, double& y, double& z) override { return thal::roomTestWhere(x, y, z); }
-  void syncOut(bool on, bool clock, bool mtc, double fps) override { thal::syncOut(on, clock, mtc, fps); }
+  void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc) override { thal::syncOut(on, clock, mtc, fps, mmc); }
   size_t syncDrain(std::vector<SyncMsg>& out) override {
     std::vector<thal::SyncEvent> ev;
     const size_t n = thal::syncDrain(ev);

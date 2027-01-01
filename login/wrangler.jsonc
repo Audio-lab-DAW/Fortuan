@@ -6,5 +6,6 @@
   "d1_databases": [{ "binding": "DB", "database_name": "fortuan-login", "migrations_dir": "migrations" }],
   // Cloudflare counts these per network address; the address is never stored by us.
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4211", "simple": { "limit": 20, "period": 60 } }],
+  "observability": { "enabled": false },
   "triggers": { "crons": ["41 3 * * *"] }
 }

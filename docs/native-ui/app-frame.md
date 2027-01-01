@@ -32,7 +32,7 @@ replaces (24 to 29 Dec 2026) is in git before 1.871, with its tools. The turning
   names, the `Fortuan Native` folder in the Windows zip, `--latest`, the bundle's program name.
 - **Each system by itself** (Ilja, 1 Jan 2027): jobs `publish-mac` and `publish-win` put that system's zip on "Older versions" and write
   `fortuan-native-manifest-mac.json` / `-win.json` on the pre-release `update-lists` (`tools/native-app/publish_system.py`) as soon as that system's
-  build, update check, speed check and save-and-reopen check pass. The app reads its own list first, the combined one second. The combined list
+  build, update check, speed check and save-and-reopen check pass. The app asks downloads.fortuan421.com first, then its own list on GitHub, then the combined one. The combined list
   and the Latest release follow once both are out; Linux packages when they are ready. A red Linux suite stops the next publishing (`linux_gate.py`).
 - **The download page:** `.github/workflows/downloads.yml` runs after every published build and calls `tools/native-app/release_page.py`: the
   Linux files get short names (`Fortuan-Linux.AppImage`, `.deb`, `.rpm`), the title is `Fortuan <version>`, and the text is a table of
