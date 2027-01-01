@@ -56,6 +56,7 @@
 #include "song/echo_parts.h"
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
+#include "arrange/bar_parts.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -1243,6 +1244,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fB1->silent = [this](bool on) { if (fSound) fSound->hush(on); rest::syncHold(on); };
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  fAi->assistant.moved = [this] {
+    if (fArr && fArr->askButton()) fArr->askButton()->think(fAi->assistant.busy());
+  };
   if (fArr) fArr->songHook = [this] { if (fAi) fAi->studio->songMoved(); };
   wireTraining();
   wireSinger();
@@ -1936,6 +1940,7 @@ void AppCore::timeUp() {
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;
+  if (shown && fPicker) fPicker->handsChanged();  // a mouse was plugged in or pulled out meanwhile
   if (shown && fComfort) nowAndThen();
   if (fFiles2) fFiles2->hear();
   if (shown && fComfort) readPower();
