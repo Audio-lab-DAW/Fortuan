@@ -116,7 +116,7 @@ class AppFrame {
   void useThemeCode(const ui::ThemeCode& c, const std::string& said);  // the theme of a code, with a line that says so
   bool themePicture(const std::string& path);  // a theme from a picture file (Settings > Look > Theme); false = it is none
   void saveSession();
-  // Looks for a new version after the start and when the app comes to the front, at most once an hour; no timer.
+  // Looks for a new version after the start and when the app comes to the front, at most every 4 hours; no timer.
   void checkUpdatesQuietly();
   bool starting() const { return fStarting; }
   bool startupComplete() const { return fStartupComplete; }

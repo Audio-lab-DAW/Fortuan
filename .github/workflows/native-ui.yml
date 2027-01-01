@@ -66,38 +66,18 @@ jobs:
       - name: Update notes - every line has its sign and a short name (docs/design/change-notes.md)
         run: python3 tools/native-app/check_notes.py
       - name: Tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev libcurl4-openssl-dev fonts-dejavu-core ccache > /dev/null
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev libcurl4-openssl-dev fonts-dejavu-core > /dev/null
       - uses: actions/cache@v4
         with:
           path: ~/skia
           key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
-      # compiled files from earlier runs (main saves them): unchanged files are not compiled again
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/ccache-linux
-          key: ccache-linux-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ccache-linux-
       - name: Build
         run: |
-          export CCACHE_DIR="$HOME/ccache-linux" CCACHE_MAXSIZE=2G CCACHE_BASEDIR="$GITHUB_WORKSPACE" CCACHE_COMPILERCHECK=content
-          export CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache
           SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 ~/skia)
           # stage 13: the linked 421Thalamus hosts VST3 plug-ins (Steinberg's SDK, MIT); the SDK's test synth for the check
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-<<<<<<< HEAD
-          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
-          ccache --show-stats --verbose
-      - uses: actions/cache/save@v4
-        if: always() && github.ref == 'refs/heads/main'
-        with:
-          path: ~/ccache-linux
-          key: ccache-linux-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Checks, side by side (the list is tools/native-app/checks-linux.sh)
-        run: |
-          python3 tools/native-app/run_checks.py tools/native-app/checks-linux.sh -j 4
-=======
           cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine aldacrendercheck almillionnotescheck > /dev/null
       - name: Measure DAC render residual
         run: |
@@ -591,7 +571,6 @@ jobs:
           for k in 0 1 2; do wait ${p[$k]} || r=1; cat inst-moves-$k.txt; done
           { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt electrum.txt inst-windows.txt casts.txt casts-app.txt train.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $r
->>>>>>> main
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -614,34 +593,22 @@ jobs:
         run: |
           apt-get update -q > /dev/null
           apt-get install -y -q git curl ca-certificates unzip python3-pip ninja-build pkg-config g++-12 file \
-            ccache libasound2-dev libfontconfig1-dev libcurl4-openssl-dev libdbus-1-dev libgl-dev libegl-dev libxkbcommon-dev \
+            libasound2-dev libfontconfig1-dev libcurl4-openssl-dev libdbus-1-dev libgl-dev libegl-dev libxkbcommon-dev \
             libx11-dev libxext-dev libxcursor-dev libxfixes-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
             libwayland-dev wayland-protocols libdecor-0-dev dpkg-dev rpm squashfs-tools xvfb libgl1-mesa-dri desktop-file-utils > /dev/null
           pip3 install -q 'cmake>=3.28,<4'
           curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal > /dev/null
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/ccache-linux
-          key: ccache-linuxapp-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ccache-linuxapp-
       - name: Build
         env:
           CC: gcc-12
           CXX: g++-12
         run: |
-          export CCACHE_DIR="$HOME/ccache-linux" CCACHE_MAXSIZE=1G CCACHE_BASEDIR="$GITHUB_WORKSPACE" CCACHE_COMPILERCHECK=content
-          export CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache
           SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 "$RUNNER_TEMP/skia")
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DFN_LINUX_APP=ON -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk"
           cmake --build build --target fortuan_native fortuan_linux_devices_test
-      - uses: actions/cache/save@v4
-        if: always() && github.ref == 'refs/heads/main'
-        with:
-          path: ~/ccache-linux
-          key: ccache-linuxapp-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Names of the functions, for reading crash reports
         run: |
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
