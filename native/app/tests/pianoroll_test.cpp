@@ -263,11 +263,17 @@ void opsChecks10b() {
   const auto patterned = pr::followNotes(lane, f, 2);
   check(patterned.size() == 6 && approx(patterned.front().s, 0) && approx(patterned.front().l, 1.84),
         "held chord patterns keep the sounding tail");
+  const auto shortTail = pr::followNotes(lane, f, 3.835);
+  check(shortTail.size() == 3 && pr::notesHash(shortTail) == pr::notesHash(song::Song::notesFrom(song::Song::notesValue(shortTail))),
+        "a held-chord tail shorter than the song's minimum is skipped and the follower hash survives writing");
   f.rh.clear();
   f.m = "arp";
   f.r = .5;
   const auto clipped = pr::followNotes({{0, .6, 0, "maj"}}, f, 0);
   check(clipped.size() == 2 && approx(clipped.back().s + clipped.back().l, .6), "the last arp hit stops at the chord end");
+  const auto shortArp = pr::followNotes({{0, .51, 0, "maj"}}, f, 0);
+  check(shortArp.size() == 1 && pr::notesHash(shortArp) == pr::notesHash(song::Song::notesFrom(song::Song::notesValue(shortArp))),
+        "an arp hit with less than the song's minimum before the chord ends is skipped");
   f.r = 1e-7;
   const auto tiny = pr::followNotes({{0, .0625, 0, "maj"}}, f, 0);
   check(tiny.size() == 4, "a damaged follower rhythm cannot generate hundreds of thousands of hits");
@@ -3034,10 +3040,19 @@ int main(int argc, char** argv) {
       check(str() == "Cmaj7@0+4 G7@4+4 Am7@8+4 Fmaj7@12+4 ", "Fill writes sevenths over 4 bars from bar 1: " + str());
       shot("chords-window");
       const int validProg = R->chordOpts.prog;
+      hit(W, "Clear");
+      check(S->chords().empty(), "clear the lane before testing the displayed progression");
+      R->root = 9;
+      R->scale = 2;
       R->chordOpts.prog = -1;
+      R->refreshChords();
+      check(within(W, "Pop: Cmaj7 G7 Am7 Fmaj7 ▾") != nullptr, "the Pop progression in A minor displays its relative major chords");
       hit(W, "Fill");
-      check(str() == "Cmaj7@0+4 G7@4+4 Am7@8+4 Fmaj7@12+4 ", "Fill uses the displayed progression for an out-of-range index");
+      check(str() == "Cmaj7@0+4 G7@4+4 Am7@8+4 Fmaj7@12+4 ", "Fill writes the relative major progression shown for an out-of-range index");
+      R->root = 0;
+      R->scale = 1;
       R->chordOpts.prog = validProg;
+      R->refreshChords();
       const size_t nt = S->tracks.size();
       hit(W, "New chord track");
       check(S->tracks.size() == nt + 1 && A->selTrack >= 0 && S->tracks[(size_t)A->selTrack].name == "Chords" && S->clipNotes(S->tracks[(size_t)A->selTrack].clips[0].id).size() == 16, "New chord track: 4 chords of 4 notes");

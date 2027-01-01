@@ -500,8 +500,7 @@ class ChordsWindow : public LaneWindow {
   void fill() {
     if (!song()) return;
     const auto& p = progression();
-    pr::Lane pat;
-    for (int d : p.deg) pat.push_back(pr::degree(fR->laneKey7(), d, o().sevenths));
+    const pr::Lane pat = pr::progressionChords(fR->laneKey7(), p, o().sevenths);
     const double a = (start() - 1) * 4;
     const std::string n = p.name;
     fR->fillProgression(a, a + o().bars * 4, pat, n.substr(0, n.find(':')));

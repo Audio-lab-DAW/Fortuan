@@ -88,8 +88,7 @@ class FeelWindow : public NoteWindow {
     for (int i = 0; i < 3; ++i) { fTab[i] = t->add<Button>(n[i], [this, i] { setTab(i); }); fTab[i]->grow(); }
     fBody = add<View>();
     fBody->gap(8);
-    fOpenClips = r->partIds();
-    fOpen = r->notes;
+    captureOpen(r->partIds());
     setTab(tab);
     r->fWinRefresh[PianoRoll::WFeel] = [this] { refresh(); };
   }
@@ -156,13 +155,17 @@ class FeelWindow : public NoteWindow {
   std::string describe() const override { return "feel"; }
 
  private:
+  void captureOpen(std::vector<std::string> ids) {
+    fOpenClips = std::move(ids);
+    fOpen = fR->notes;
+    for (auto& n : fOpen) n.s -= fR->partAt(n.part).shift;
+  }
   void refresh() {
-    const auto ids = fR->partIds();
+    auto ids = fR->partIds();
     if (ids != fOpenClips) {
       quietChord();
       fPreviewOff = 0;
-      fOpenClips = ids;
-      fOpen = fR->notes;
+      captureOpen(std::move(ids));
       if (fTabI == 0) {
         fPool = pr::groovePool(fR->screen()->song() ? fR->screen()->song()->value().get("grooves") : Value());
         if (window()) { fRebuild = true; wakeAt(window()->now()); }
@@ -195,6 +198,7 @@ class FeelWindow : public NoteWindow {
   void revert() {
     if (fR->parts.empty() || fR->partIds() != fOpenClips) return;
     fR->notes = fOpen;
+    for (auto& n : fR->notes) n.s += fR->partAt(n.part).shift;
     fR->sel.assign(fOpen.size(), 0);
     fBase.clear();
     fR->commit("Revert feel");

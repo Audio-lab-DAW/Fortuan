@@ -226,6 +226,7 @@ void severalClipsChecks(T t) {
       button->onClick();
       return true;
     };
+    S->setClipNotes(a, {mk(0, 1, 60), mk(1, 1, 64), mk(2.0625, 1, 67)}, false, "Groove test notes");
     R->openClips({a});
     R->openFeel(0);
     frame();
@@ -238,13 +239,15 @@ void severalClipsChecks(T t) {
       return nullptr;
     };
     auto* slider = timing(timing, feel);
+    const size_t groovesBefore = S->value().get("grooves").size();
     check(slider && tap(feel, "+ From this clip"), "find Feel groove extraction and Timing");
     if (slider) {
       slider->setValue(.75f, true);
       if (slider->onDone) slider->onDone();
     }
+    check(S->value().get("grooves").size() == groovesBefore + 1 && same(starts(a), {0, 1, 2.109375}),
+          "Timing applies the just-extracted groove before the tiles repaint");
     settle(.2);
-    check(!S->value().get("grooves").isNull(), "the just-extracted groove is available before the tiles repaint");
     while (steps() > st) A->undo();
     R->selectAll();
     R->onlyClip(b);
@@ -255,6 +258,12 @@ void severalClipsChecks(T t) {
     while (steps() > st) A->undo();
 
     R->openClips({a, b});
+    check(S->moveClips({{b, at + 16}}, false, false), "move the earlier clip past the other while Feel stays open");
+    R->loadNotes();
+    check(tap(R->toolWindow(ui::PianoRoll::WFeel), "Revert"), "find Feel Revert after moving a clip");
+    check(same(starts(a), {0, 1, 2.1}) && same(starts(b), {0, 4, 6}), "Feel Revert keeps each note at its original beat within its clip after a clip moves");
+    while (steps() > st) A->undo();
+
     R->into = 1;
     const int scale = R->scale, root = R->root;
     R->scale = 1;
