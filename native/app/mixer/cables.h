@@ -105,6 +105,10 @@ class TrackCableRail : public View {
   void refresh();
   void moved();
   void newSong();
+  using Paths = std::map<TrackCable, std::vector<SkPoint>>;
+  struct Bends { Paths assigned, automaticPlay; };
+  Bends takeBends();
+  void restoreBends(Bends bends);
   bool cancel();
   bool connect(const TrackCable& cable);
   bool setOn(const TrackCable& cable, bool on);
@@ -112,7 +116,7 @@ class TrackCableRail : public View {
   SkPoint plug(Cable::Kind kind, const std::string& id) const;
   void tidy();
 
-  // An empty list means all explicit routes for this input are off. Null means use automatic routing.
+  // Saved pins for future routing. An empty list means all pins are off; null means none is saved.
   static std::optional<std::vector<std::string>> playTargets(const ArrangeScreen& screen, const std::string& source);
   static std::vector<SkPoint> cleanStroke(SkPoint from, SkPoint to, const std::vector<SkPoint>& stroke);
 
@@ -126,9 +130,12 @@ class TrackCableRail : public View {
   void stilled() override;
 
  private:
+  friend struct TrackCableRailTest;
+
   struct Link {
     TrackCable cable;
     bool off = false, automatic = false, missing = false;
+    int playIndex = 0, playCount = 1;
     bool operator==(const Link&) const = default;
   };
   struct Drawn { Link link; std::vector<SkPoint> path; };
@@ -144,7 +151,9 @@ class TrackCableRail : public View {
   std::vector<Link> links() const;
   std::vector<Source> plugs() const;
   std::string sourceName(const TrackCable& cable) const;
-  float trackY(const std::string& id, Cable::Kind kind, bool output = false) const;
+  float trackY(const std::string& id, Cable::Kind kind, bool output = false, int playIndex = 0, int playCount = 1) const;
+  float targetY(const Link& link) const;
+  Paths& bendsFor(const Link& link);
   int sourceAt(SkPoint p) const;
   int cableAt(SkPoint p) const;
   void inspect(const Link& link, SkPoint win);
@@ -161,7 +170,7 @@ class TrackCableRail : public View {
   std::optional<CablePress> fCablePress;
   std::optional<Source> fPencil;
   std::vector<SkPoint> fStroke;
-  std::map<TrackCable, std::vector<SkPoint>> fManual;
+  Bends fManual;
   Lanes fLanes;
   std::future<Lanes> fTidy;
   Button* fTidyButton = nullptr;

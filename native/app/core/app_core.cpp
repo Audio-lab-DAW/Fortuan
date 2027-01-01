@@ -2055,7 +2055,9 @@ void AppCore::showDevices(bool on) {
 
 void AppCore::showArrangement(bool on) {
   if (fNoSong) on = false;
+  const bool returning = on && fArr->hidden();
   fArr->setHidden(!on);
+  if (returning) fArr->trackCables()->refresh();
   if (fArrBottom) fArrBottom->setHidden(!on);
   if (fOver) fOver->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
