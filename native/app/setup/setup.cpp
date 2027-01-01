@@ -96,6 +96,16 @@ class Veil : public View {
   Setup* fS;
 };
 
+// the card tells the setup after every layout what it measures now (a layer's own laidOut() is not called)
+class Card : public Box {
+ public:
+  explicit Card(Setup* s) : Box(Box::Panel2, kWindowCorner, true), fS(s) {}
+  void laidOut() override { fS->cardLaid(); }
+
+ private:
+  Setup* fS;
+};
+
 // a question and the box around it: where the pointer is, the line to the button that changes it later starts there
 class Block : public Box {
  public:
@@ -471,7 +481,7 @@ Setup::Setup(AppCore& app, bool first) : fApp(app), fFirst(first), fStep(first ?
   outset = 0;
   winId = "setup";
   add<Veil>(this);
-  fCard = add<Box>(Box::Panel2, kWindowCorner, true);
+  fCard = add<Card>(this);
   fCard->width(kCard).padding(kPad).gap(9);
   YGNodeStyleSetPositionType(fCard->node(), YGPositionTypeAbsolute);
   fCard->alpha = 0;  // until it has its place
@@ -691,6 +701,8 @@ void Setup::build() {
   if (ask) title->add<Label>(std::to_string(fStep + 1), 1, Label::Mut, 600)->oneLine();
   title->add<Label>(ask ? now().ask : fStep == kAgain ? "Keep what you changed?" : "Ready", 4, Label::Ink, 600)->oneLine();
   fScroll = fCard->add<ScrollView>();
+  fScroll->shrink(1);
+  YGNodeStyleSetMinHeight(fScroll->node(), 0);
   fScroll->content()->gap(8);
   if (ask) buildStep(); else if (fStep == kAgain) buildAgain(); else buildLast();
   View* foot = fCard->add<View>();
@@ -778,9 +790,9 @@ void Setup::point(const std::string& id) {
 // ---- where the card stands: beside its part, never over it
 void Setup::stand() {
   const SkSize W = window()->size();
-  const float chrome = fCard->frame().height() - fScroll->frame().height(), want = fScroll->content()->frame().height();
-  const float most = std::max(80.f, W.height() - 24 - chrome);
-  if (want > 0 && std::fabs(fScroll->frame().height() - std::min(want, most)) > .5f) { fScroll->height(std::min(want, most)); fFresh = window()->now(); return; }
+  // The card is never taller than the window: the layout itself takes what is over from the questions, which scroll, so Back
+  // and Next are on the screen whatever a question grows to, at once and without this being run
+  if (const float most = std::floor(W.height() - 24); most != fMost) { fMost = most; YGNodeStyleSetMaxHeight(fCard->node(), most); fCard->relayout(); fFresh = window()->now(); return; }
   const float w = fCard->frame().width(), h = fCard->frame().height();
   if (w < 10 || h < 10) return;
   const SkRect p = part(), top = coverRect(Middle);
@@ -815,7 +827,14 @@ void Setup::stand() {
   fCard->relayout();
   invalidate();
 }
-void Setup::laidOut() { if (window() && window()->size() != SkSize{fSeen.width(), fSeen.height()}) { fSeen = SkRect::MakeWH(window()->size().width(), window()->size().height()); wakeAt(window()->now()); } }
+// after every layout: a window of another size, or a card that grew or shrank by itself (devices that came), is stood anew
+void Setup::cardLaid() {
+  if (!window() || !fCard) return;
+  const SkSize W = window()->size(), card{fCard->frame().width(), fCard->frame().height()};
+  if (W == SkSize{fSeen.width(), fSeen.height()} && (fStands.isEmpty() || (std::fabs(card.width() - fStands.width()) < 1 && std::fabs(card.height() - fStands.height()) < 1))) return;
+  fSeen = SkRect::MakeWH(W.width(), W.height());
+  wakeAt(window()->now());
+}
 
 bool Setup::tick(double t) {
   if (!fScroll) return false;

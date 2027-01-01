@@ -789,12 +789,17 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     frame::Prefs& P = fFrame->prefs;
     P.define("view.windowPlaces", frame::Json::object());
     P.define("performance.hudPos", frame::Json::object());
-    for (auto& [name, at] : P.get("view.windowPlaces").o)
+    for (auto& [name, at] : P.get("view.windowPlaces").o) {
       fUi.places[name] = {(float)at.getNum("x"), (float)at.getNum("y")};
+      fUi.hangs[name] = {(float)at.getNum("hx"), (float)at.getNum("hy")};
+    }
     fUi.onPlaced = [this] {
       fDevices->placed();  // a device's own window: the song keeps its place
       frame::Json all = frame::Json::object();
-      for (auto& [name, at] : fUi.places) all.set(name, frame::Json::object().set("x", (double)at.x()).set("y", (double)at.y()));
+      for (auto& [name, at] : fUi.places) {
+        const SkPoint h = fUi.hangs[name];
+        all.set(name, frame::Json::object().set("x", (double)at.x()).set("y", (double)at.y()).set("hx", (double)h.x()).set("hy", (double)h.y()));
+      }
       fFrame->prefs.set("view.windowPlaces", std::move(all));
     };
     const frame::Json h = P.get("performance.hudPos");
