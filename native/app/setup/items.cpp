@@ -59,7 +59,8 @@ std::vector<Item> make() {
   };
   std::vector<Option> keys;
   for (auto& s : ease::keySets()) keys.push_back(O(s.id, s.name, {{"keys.set", Json(std::string(s.id))}}));
-  add("keys", "Shortcuts", keys, "fortuan", "Settings > Shortcuts", "", "", 99);
+  for (auto& o : keys) if (o.value == "fortuan") o.label = "Nothing yet";
+  add("keys", "Program", keys, "fortuan", "Settings > Shortcuts", "", "", 5);
   std::vector<Option> themes = of("look.theme", {{"dark", "Dark"}, {"bright-dark", "Bright dark"}, {"light", "Light"}});
   for (const std::string& id : ui::Theme::ids())
     if (id != "dark" && id != "bright-dark" && id != "light") themes.push_back({id, ui::Theme::load(id).name, {{"look.theme", Json(id)}}});
@@ -67,13 +68,13 @@ std::vector<Item> make() {
   add("zoom", "Size", numbers("look.zoom", {{.8, "Small"}, {1, "Normal"}, {1.25, "Large"}, {1.5, "Larger"}}), "1", kSizeKeys);
   add("density", "Row height", of("look.density", {{"dense", "Dense"}, {"today", "Medium"}, {"roomy", "Roomy"}}), "dense", "Drag a track's lower edge");
   add("hdr", "Track controls", {O("min", "Few"), O("std", "Normal"), O("mix", "Mixing"), O("all", "All")}, "std", "Settings > Layout");
-  add("layout", "Layout", rows({{"classic", "Classic", "arr,fx,tr,map"}, {"maptop", "Map on top", "map,arr,fx,tr"}, {"live", "Like Ableton", "tr,map,arr,fx"},
-                                {"cubase", "Like Cubase", "tr,arr,fx,map"}, {"focus", "Focus", "arr,tr,map,fx"}, {"right", "Headers right", "arr,fx,tr,map"}}),
-      "classic", "Settings > Layout");
+  add("layout", "Layout", rows({{"classic", "Classic", "arr,fx,tr,map"}, {"maptop", "Map on top", "map,arr,fx,tr"}, {"focus", "Focus", "arr,tr,map,fx"},
+                                {"live", "Like Ableton", "tr,map,arr,fx"}, {"cubase", "Like Cubase", "tr,arr,fx,map"}, {"right", "Headers right", "arr,fx,tr,map"}}),
+      "classic", "Settings > Layout", "", "", 3);
   add("picker", "Tools", {O("bar", "Tool Bar"), O("half", "Half circle"), O("logic", "Logic Style")}, "half", "Settings > Shortcuts");
   add("trigger", "Opens with", {O("middle", "Middle button"), O("side", "Side button"), O("key", "Hold Q")}, "middle", "Settings > Shortcuts", "", "picker=half");
   add("labels", "Half circle shows", {O("mix", "Smart mix"), O("icons", "Icons"), O("text", "Words"), O("both", "Both")}, "mix", "Settings > Shortcuts", "", "picker=half");
-  add("noteplace", "Notes open", of("notes.place", {{"clip", "In clip"}, {"window", "In a window"}, {"last", "As last time"}}), "last", "Button on note editor");
+  add("noteplace", "Write notes", of("notes.place", {{"clip", "Inside clip"}, {"window", "In own window"}, {"last", "As last time"}}), "last", "Button on note editor");
   add("output", "Speakers", {}, "", "Settings > Audio", "", "", 3);
   add("input", "Microphone", {}, "", "Settings > Audio", "", "", 3);
   add("browser", "Browser", {O("left", "Left"), O("right", "Right"), O("float", "Own window")}, "left", "Buttons in its title");
@@ -98,7 +99,7 @@ std::vector<Item> make() {
   add("middlec", "Middle C", of("look.middleC", {{"3", "C3"}, {"4", "C4"}}), "3", "Settings > Look");
   add("notecon", "Note contrast", of("look.noteContrast", {{"soft", "Soft"}, {"medium", "Medium"}, {"strong", "Strong"}}), "soft", "Settings > Look");
   add("stop", "After Stop", of("arrange.stop", {{"start", "Back to start"}, {"stay", "Stay there"}}), "start", "Settings > Arrange");
-  add("follow", "Follow", {O("off", "Off", {{"arrange.follow", kOff}}), O("page", "Page by page", {{"arrange.follow", kOn}, {"arrange.followMode", S("page")}}),
+  add("follow", "Follow playhead", {O("off", "Off", {{"arrange.follow", kOff}}), O("page", "Page by page", {{"arrange.follow", kOn}, {"arrange.followMode", S("page")}}),
                            O("centre", "Centred", {{"arrange.follow", kOn}, {"arrange.followMode", S("center")}})}, "page", "Right-click playhead");
   add("playhead", "Playhead", of("arrange.phColor", {{"white", "White"}, {"blue", "Blue"}, {"orange", "Orange"}}), "white", "Right-click playhead");
   add("countin", "Count-in", {O("0", "Off", {{"midi.countIn", kOff}}), O("1", "1 bar", {{"midi.countIn", kOn}, {"midi.countBars", S("1")}}),
@@ -122,11 +123,11 @@ const std::vector<Item>& items() { static const std::vector<Item> v = make(); re
 
 const std::vector<Chapter>& chapters() {
   static const std::vector<Chapter> v = {
-      {"look", "Look", {"motion", "colourblind"}},
+      {"look", "Look", {"zoom", "screen", "motion", "colourblind"}},
       {"layout", "Layout", {"map", "browser", "islands", "mixbtn"}},
-      {"tracks", "Tracks", {"trackcol"}},
+      {"tracks", "Tracks", {"density", "trackcol"}},
       {"clips", "Clips", {"clipfill", "grid", "snap"}},
-      {"mouse", "Tools and mouse", {"labels", "righttool", "hand", "scroll", "around"}},
+      {"mouse", "Mouse", {"trigger", "labels", "righttool", "hand", "scroll", "around"}},
       {"notes", "Notes", {"middlec", "notecon"}},
       {"play", "Playing", {"stop", "follow", "playhead"}},
       {"rec", "Recording", {"countin", "click", "takes", "early"}},
@@ -175,11 +176,13 @@ bool holds(const frame::Prefs& p, const Option& o) {
 }
 }  // namespace
 
+const std::vector<Chapter>& chapterList() { return chapters(); }
+
 const std::vector<Step>& steps() {
   static const std::vector<Step> v = {
-      {"you", "You", "Which program, and which look?", "you", {"keys", "theme", "zoom", "screen"}, {"look"}},
-      {"tracks", "Tracks", "What do you want on a track?", "song", {"hdr", "density", "layout"}, {"layout", "tracks", "clips"}},
-      {"tools", "Tools and notes", "Tools and notes", "song", {"picker", "trigger", "noteplace"}, {"mouse", "notes", "play"}},
+      {"you", "You", "What have you used before?", "you", {"keys", "theme"}, {"look"}},
+      {"tracks", "Tracks", "What do you want on a track?", "song", {"hdr", "layout"}, {"tracks", "layout", "clips"}},
+      {"tools", "Tools and notes", "Tools and notes", "song", {"picker", "noteplace"}, {"mouse", "notes", "play"}},
       {"sound", "Sound", "Is your sound right?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
   return v;
 }
@@ -293,6 +296,14 @@ std::vector<std::string> moreOf(AppCore& app, const Step& s) {
   std::vector<std::string> v;
   for (auto& id : s.more)
     for (auto& ch : chapters()) if (ch.id == id) for (auto& k : ch.items) if (counts(app, item(k))) v.push_back(k);
+  return v;
+}
+
+std::vector<std::string> differing(AppCore& app) {
+  std::vector<std::string> v;
+  for (auto& g : groups())
+    for (auto& id : itemsOf(g.id))
+      if (changed(app, item(id)) && std::find(v.begin(), v.end(), id) == v.end()) v.push_back(id);
   return v;
 }
 

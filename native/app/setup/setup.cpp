@@ -24,6 +24,7 @@
 #include "pianoroll/piano_roll.h"
 #include "rest/rest_util.h"
 #include "setup/example.h"
+#include "setup/stage.h"
 #include "yoga/Yoga.h"
 
 namespace fn::setup {
@@ -33,6 +34,8 @@ using frame::Json;
 
 namespace {
 constexpr float kCard = 412, kPad = 12, kGap = 16, kPicW = 34, kCellH = 32;
+constexpr float kCol = kCard - 2 * kPad, kColGap = 8;  // a column of the card: a wide screen gets up to three side by side
+constexpr float kBigW = 1150, kBigH = 720, kMostBig = 1.75f, kLeastBig = .85f;  // how large the card is drawn (stand)
 Setup* gOpen = nullptr;
 
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
@@ -263,6 +266,7 @@ class Tiles : public View {
     fPics = std::any_of(fAll.begin(), fAll.end(), [&](const Option& o) { return hasPic(fItem, o.value); });
   }
   const std::string& item() const { return fItem; }
+  std::function<void(const std::string&)> onPoint;  // the option under the pointer, "" = none
   int count() const { return (int)fShown + (fShown < fAll.size() ? 1 : 0); }
   std::string now() const { return fValue(); }
   std::string said(int i) const {
@@ -373,6 +377,7 @@ class Tiles : public View {
     fHot = i;
     fSlide = Glide();
     if (i >= 0 && !standing()) { fSlide.aim(1, .22); animate(); } else fSlide.w.jump(1);
+    if (onPoint) onPoint(i >= 0 && i < (int)fShown ? fAll[(size_t)i].value : std::string());
     invalidate();
   }
   void take(int i) {
@@ -387,7 +392,7 @@ class Tiles : public View {
     const SkRect w = winRect(), r = cell(i);
     View* top = this;
     while (top->parent()) top = top->parent();
-    openMenu(*window(), std::move(m), {w.left() + r.left(), w.top() + r.bottom() + 2}, top);
+    openMenu(*window(), std::move(m), {w.left() + r.left() * winScale(), w.top() + r.bottom() * winScale() + 2}, top);
   }
   std::string fItem;
   std::vector<Option> fAll;
@@ -400,37 +405,23 @@ class Tiles : public View {
 };
 
 namespace {
-// what "Default" would change in a group: the picture now, an arrow, the picture of a new app
-class Swaps : public View {
+// over the two choices of "Set up again": whose is which
+constexpr float kName = 112;
+class Columns : public View {
  public:
-  struct One { std::string item, name, now, then; };
-  Swaps(std::vector<One> v, std::function<bool()> back) : fV(std::move(v)), fBack(std::move(back)) { height((float)((fV.size() + 1) / 2) * 26); }
+  explicit Columns(const int& n) : fN(n) { height(16); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    const SkFont f = x.text.inter(400, 11);
-    const bool back = fBack();
-    for (size_t i = 0; i < fV.size(); ++i) {
-      const One& o = fV[i];
-      const float w = bounds().width() / 2, l = (i % 2) * w, y = (float)(i / 2) * 26 + 13;
-      float tx = l;
-      if (hasPic(o.item, o.now) && hasPic(o.item, o.then)) {
-        drawPic(c, x.th, x.text, o.item, o.now, l + 15, y, back ? withAlpha(x.th.lab, .45f) : x.th.ink, .8f);
-        c->drawLine(l + 33, y, l + 40, y, lineOf(back ? x.th.accent : x.th.mut, 1.3f));
-        c->drawLine(l + 40, y, l + 37, y - 2.5f, lineOf(back ? x.th.accent : x.th.mut, 1.3f));
-        c->drawLine(l + 40, y, l + 37, y + 2.5f, lineOf(back ? x.th.accent : x.th.mut, 1.3f));
-        drawPic(c, x.th, x.text, o.item, o.then, l + 58, y, back ? x.th.ink : withAlpha(x.th.lab, .45f), .8f);
-        tx = l + 78;
-      }
-      std::string t = o.name;
-      const float room = l + w - 4 - tx;
-      if (utf8::width(f, t) > room) { while (!t.empty() && utf8::width(f, t + "…") > room) utf8::pop(t); t += "…"; }
-      utf8::draw(c, t, tx, y + 4, f, fillOf(x.th.lab));
+    const SkFont f = x.text.inter(600, 11);
+    for (int n = 0; n < fN; ++n) {
+      const float l = n * (kCol + kColGap) + 8 + kName + 8, half = (kCol - 16 - kName - 8) / 2;
+      int i = 0;
+      for (const char* t : {"Yours", "Standard"}) utf8::draw(c, t, l + half * (i++ + .5f) - utf8::width(f, t) / 2, 12, f, fillOf(x.th.mut));
     }
   }
   bool hitSelf(SkPoint) const override { return false; }
 
  private:
-  std::vector<One> fV;
-  std::function<bool()> fBack;
+  const int& fN;
 };
 
 // an answer on the last page: its drawing, what it is, where it is changed
@@ -492,17 +483,18 @@ Setup::~Setup() {
   if (gOpen == this) gOpen = nullptr;
 }
 
-Setup* openSetup(AppCore& app, bool first) {
+Setup* openSetup(AppCore& app, bool first, bool unasked) {
   if (gOpen) { app.ui().raise(gOpen); return gOpen; }
   app.showArrangement(true);
   if (first) app.openExample(exampleSong());
   if (first && app.sound()) app.sound()->autoPick();  // the likely speakers and microphone, before the question comes
   auto v = std::make_unique<Setup>(app, first);
   Setup* s = v.get();
+  s->fUnasked = unasked;
   gOpen = s;
   app.ui().openLayer(std::move(v), {0, 0}, false, false);
   app.ui().focus(s);
-  s->go(s->step());
+  if (!first && differing(app).empty()) s->go(0); else s->go(s->step());  // nothing to keep: the questions at once
   s->wake(app.ui().now());
   return s;
 }
@@ -599,6 +591,23 @@ void Setup::uncover(bool atOnce) {
 }
 
 // ---- the card
+// what lies in `v` goes into the card's columns; `pad` = what v's own padding takes of a column
+void Setup::flowIn(View* v, float pad) {
+  fFlow = v;
+  fFlowPad = pad;
+  v->row().wrap().alignItems(0);
+}
+
+void Setup::columns(int n) {
+  fCols = n;
+  fCard->width(n * kCol + (n - 1) * kColGap + 2 * kPad);
+  if (fFlow == fScroll->content()) fFlow->row().wrap().alignItems(0);
+  for (auto& k : fFlow->children()) k->width(k.get() == fStage ? n * kCol + (n - 1) * kColGap : kCol - fFlowPad);
+  if (fFlow == fScroll->content()) return;
+  // the headings and the box around the rows span every column
+  for (auto& k : fScroll->content()->children()) k->width(n * kCol + (n - 1) * kColGap);
+}
+
 void Setup::addItem(View* to, const std::string& id) {
   const Item& i = item(id);
   Block* b = to->add<Block>(this, id);
@@ -607,7 +616,20 @@ void Setup::addItem(View* to, const std::string& id) {
   head->add<Label>(i.name, 2, Label::Ink, 600)->oneLine();
   head->add<View>()->grow();
   head->add<Label>("Later: " + i.later, 1, Label::Mut)->oneLine();
-  fTiles.push_back(b->add<Tiles>(id, optionsOf(fApp, i), i.shown, [this, &i] { return valueOf(fApp, i); }, [this, id](const std::string& v) { chosen(id, v); }));
+  std::vector<Option> options = optionsOf(fApp, i);
+  int shown = i.shown;
+  if (id == "noteplace") { options.resize(2); shown = 2; }  // "as last time" is the tick under it
+  Tiles* tiles = b->add<Tiles>(id, options, shown, [this, &i] { return valueOf(fApp, i); }, [this, id](const std::string& v) { chosen(id, v); });
+  tiles->onPoint = [this, id](const std::string& v) {
+    if (fStage) fStage->show(id, v.empty() ? valueOf(fApp, item(id)) == "last" ? "clip" : valueOf(fApp, item(id)) : v);
+  };
+  fTiles.push_back(tiles);
+  if (id == "noteplace") {
+    View* r = b->add<View>();
+    r->row().alignItems(1).gap(7);
+    fRemember = r->add<Toggle>(valueOf(fApp, i) == "last", [this](bool on) { chosen("noteplace", on ? "last" : "window"); });
+    r->add<Label>("Remember where I wrote last", 2, Label::Lab)->oneLine();
+  }
   if (id == "keys" && !lookOf(valueOf(fApp, i)).empty()) {
     View* r = b->add<View>();
     r->row().alignItems(1).gap(7);
@@ -648,6 +670,10 @@ void Setup::grown() {
 void Setup::buildStep() {
   const Step& s = now();
   View* t = fScroll->content();
+  if (s.id != "sound") {
+    fStage = t->add<Stage>(fApp);
+    fStage->show(s.items.front() == "keys" ? "keys" : s.items.front(), valueOf(fApp, item(s.items.front())));
+  }
   if (s.id == "sound" && fApp.sound()) {
     fApp.sound()->findDevices(false);
     t->add<SoundCheck>(this, *fApp.sound(), [this](View* r, std::function<void()> after) { addTest(r, std::move(after)); },
@@ -655,33 +681,55 @@ void Setup::buildStep() {
     t->add<ctl::Connected>(fApp, [this] { grown(); });  // under the audio devices: what is connected plays by itself
   } else
   for (auto& id : s.items) if (counts(fApp, item(id))) addItem(t, id);
-  if (fMore) for (auto& id : moreOf(fApp, s)) addItem(t, id);
+  if (!fMore) return;
+  std::vector<std::pair<std::string, std::vector<std::string>>> groups;
+  for (auto& chapter : s.more)
+    for (auto& ch : chapterList()) {
+      if (ch.id != chapter) continue;
+      std::vector<std::string> in;
+      for (auto& id : ch.items) if (counts(fApp, item(id))) in.push_back(id);
+      if (!in.empty()) groups.push_back({ch.name, std::move(in)});
+    }
+  if (groups.empty()) return;
+  fChapter = std::clamp(fChapter, 0, (int)groups.size() - 1);
+  View* bar = t->add<View>();
+  bar->row().alignItems(1).gap(6).padding(4, 0);
+  bar->add<Label>("More choices", 2, Label::Accent, 600)->oneLine();
+  bar->add<View>()->grow();
+  if (groups.size() > 1)
+    for (int i = 0; i < (int)groups.size(); ++i) {
+      Button* b = bar->add<Button>(groups[(size_t)i].first, [this, i] { fChapter = i; act(Rebuild); });
+      b->glows = b->menuMark = false;
+      b->setOn(i == fChapter);
+    }
+  for (auto& id : groups[(size_t)fChapter].second) addItem(t, id);
 }
 
+// every setting that is not as in a new app, by name: yours beside the standard one, each with its drawing and word
 void Setup::buildAgain() {
   View* t = fScroll->content();
-  for (auto& g : groups()) {
-    std::vector<Swaps::One> v;
-    for (auto& id : itemsOf(g.id))
-      if (const Item& i = item(id); changed(fApp, i)) v.push_back({id, i.name, valueOf(fApp, i), i.def});
-    Block* b = t->add<Block>(this, "");
-    View* head = b->add<View>();
-    head->row().alignItems(1).gap(8);
-    head->add<Label>(g.name, 2, Label::Ink, 600)->oneLine();
-    head->add<View>()->grow();
-    head->add<Label>(v.empty() ? "As it came" : std::to_string(v.size()) + " changed", 1, Label::Mut)->oneLine();
-    if (v.empty()) continue;
-    if (v.size() > 8) v.resize(8);
-    View* sw = b->add<Swaps>(std::move(v), [this, id = g.id] { return !keeps(id); });
-    fTiles.push_back(b->add<Tiles>("group." + g.id, std::vector<Option>{{"keep", "Keep mine", {}}, {"back", "Default", {}}}, 2,
-                                   [this, id = g.id] { return std::string(keeps(id) ? "keep" : "back"); },
-                                   [this, id = g.id, sw](const std::string& a) { keep(id, a == "keep"); sw->invalidate(); }));
+  t->add<Columns>(fCols);
+  Box* list = t->add<Box>(Box::None, 3, true);
+  list->padding(8, 6).gap(6);
+  flowIn(list, 16);
+  for (auto& id : differing(fApp)) {
+    const Item& i = item(id);
+    View* r = list->add<View>();
+    r->row().alignItems(1).gap(8);
+    r->add<Label>(i.name, 2, Label::Ink, 600)->lines(2).width(kName);
+    const std::string mine = valueOf(fApp, i), theirs = i.def;
+    std::vector<Option> two = {{mine, labelOf(fApp, i, mine), {}}, {theirs, labelOf(fApp, i, theirs), {}}};
+    Tiles* k = r->add<Tiles>(id, two, 2, [this, id, mine, theirs] { return keeps(id) ? mine : theirs; },
+                             [this, id, mine](const std::string& v) { keep(id, v == mine); });
+    k->grow().shrink(1);
+    fTiles.push_back(k);
   }
 }
 
 void Setup::buildLast() {
   Block* b = fScroll->content()->add<Block>(this, "");
   b->gap(0);
+  flowIn(b, 16);
   for (auto& s : steps()) for (auto& id : s.items) if (const Item& i = item(id); counts(fApp, i)) b->add<Answer>(fApp, i);
   fScroll->content()->add<Label>("Sharing sends counts of your timing and touch, by itself while small. Never your music or name", 1, Label::Lab)->lines(2);
 }
@@ -699,12 +747,23 @@ void Setup::build() {
   View* title = fCard->add<View>();
   title->row().alignItems(1).gap(7);
   if (ask) title->add<Label>(std::to_string(fStep + 1), 1, Label::Mut, 600)->oneLine();
-  title->add<Label>(ask ? now().ask : fStep == kAgain ? "Keep what you changed?" : "Ready", 4, Label::Ink, 600)->oneLine();
+  title->add<Label>(ask ? now().ask : fStep == kAgain ? "Keep your settings?" : "Ready", 4, Label::Ink, 600)->oneLine();
+  if (fStep == kAgain) fCard->add<Label>("These differ from standard", 2, Label::Lab)->oneLine();
   fScroll = fCard->add<ScrollView>();
   fScroll->shrink(1);
   YGNodeStyleSetMinHeight(fScroll->node(), 0);
   fScroll->content()->gap(8);
+  if (fByHand) {  // where the hand left it, but wholly on the screen
+    const SkSize W = window()->size();
+    fHand = {std::clamp(fHand.x(), 12.f, std::max(12.f, W.width() - fStands.width() - 12)), std::clamp(fHand.y(), 4.f, std::max(4.f, W.height() - fStands.height() - 4))};
+  }
+  fStage = nullptr;
+  fRemember = nullptr;
+  fCols = 1;
+  fFlow = fScroll->content();
+  fFlowPad = 0;
   if (ask) buildStep(); else if (fStep == kAgain) buildAgain(); else buildLast();
+  columns(1);
   View* foot = fCard->add<View>();
   foot->row().alignItems(1).gap(6);
   auto button = [&](const std::string& text, Do a) {
@@ -713,7 +772,10 @@ void Setup::build() {
     return q;
   };
   auto lead = [&](const char* text, Do a) { foot->add<FaceButton>(FaceButton::Main, "", text, [this, a] { act(a); }); };
-  if (fStep == kAgain) { button("Cancel", Close); foot->add<View>()->grow(); lead("Go on", Next); }
+  if (fStep == kAgain) {  // opened by itself: one button and done; asked for: on to the questions
+    foot->add<View>()->grow();
+    if (fUnasked) lead("Done", Next); else { button("Cancel", Close); lead("Next", Next); }
+  }
   else if (!ask) {
     button("Back", Back); button("Look around", Tour); foot->add<View>()->grow();
     // sharing what is learned (share/learned.h): a small tick beside Done that starts ticked (Ilja, 31 Dec); Done is what says yes
@@ -724,11 +786,19 @@ void Setup::build() {
   else {
     if (fStep > 0) button("Back", Back); else button("Skip", Close);
     const size_t n = moreOf(fApp, now()).size();
-    if (n) button(fMore ? "Less" : "More (" + std::to_string(n) + ")", More)->setOn(fMore);
+    if (n) button(fMore ? "Fewer choices" : "More choices", More)->setOn(fMore);
     foot->add<View>()->grow();
     lead("Next", Next);
   }
   fPointed = ask ? now().items.front() : "";
+  if (fStep != fCued) {
+    fCued = fStep;
+    fCue = Glide();
+    fCue.to = 1;
+    fCue.end();
+    fCueAt = window()->now() + 1.1;
+    wakeAt(fCueAt);
+  }
   uncover(fStands.isEmpty());
   showNotes(false);
   fFresh = window()->now();
@@ -776,6 +846,8 @@ void Setup::chosen(const std::string& id, const std::string& value) {
   }
   if (id == "picker" && was != value) act(Rebuild);  // what belongs to the half circle comes and goes
   if (id == "noteplace" && fFirst) { showNotes(false); showNotes(true); }
+  if (id == "noteplace" && fRemember) fRemember->setOn(value == "last");
+  if (fStage) fStage->show(id, value == "last" ? "clip" : value);
   fFresh = window()->now();
   animate();
   invalidate();
@@ -789,36 +861,78 @@ void Setup::point(const std::string& id) {
 
 // ---- where the card stands: beside its part, never over it
 void Setup::stand() {
+  // Everything at once and large (Ilja, 31 Dec 2026): more columns before anything would be cut or drawn small, and it only
+  // scrolls on a screen that is too small for all of it
   const SkSize W = window()->size();
+  const float k = fCard->fitScale();
   // The card is never taller than the window: the layout itself takes what is over from the questions, which scroll, so Back
   // and Next are on the screen whatever a question grows to, at once and without this being run
-  if (const float most = std::floor(W.height() - 24); most != fMost) { fMost = most; YGNodeStyleSetMaxHeight(fCard->node(), most); fCard->relayout(); fFresh = window()->now(); return; }
+  if (const float most = std::floor((W.height() - 24) / k); most != fMost) { fMost = most; YGNodeStyleSetMaxHeight(fCard->node(), most); fCard->relayout(); fFresh = window()->now(); return; }
+  const float chrome = fCard->frame().height() / k - fScroll->frame().height(), want = fScroll->content()->frame().height();
+  const float wide = fCard->frame().width() / k;
+  if (want <= 0 || wide < 10) return;
+  const float availW = std::max(100.f, W.width() - 24), availH = std::max(100.f, W.height() - 24);
+  const float big = std::clamp(std::min(W.width() / kBigW, W.height() / kBigH), 1.f, kMostBig);
+  const float tall = availH / (chrome + want);
+  if (tall < big && fCols < 3 && (int)fFlow->children().size() > fCols + (fStage ? 1 : 0) && availW / (wide + kCol + kColGap) > std::max(tall, kLeastBig)) {
+    columns(fCols + 1);
+    fFresh = window()->now();
+    return;
+  }
+  const float to = std::max(kLeastBig, std::min({big, tall, availW / wide}));
+  if (std::fabs(to - k) > .005f) { fCard->drawAt(to); fFresh = window()->now(); return; }
+  const float high = std::min(want, std::max(80.f, fMost - chrome));  // fMost, or the layout would take off a fraction and this never rests
+  if (std::fabs(fScroll->frame().height() - high) > 1.5f) { fScroll->height(high); fFresh = window()->now(); return; }
   const float w = fCard->frame().width(), h = fCard->frame().height();
   if (w < 10 || h < 10) return;
   const SkRect p = part(), top = coverRect(Middle);
   const float lo = std::max(12.f, top.top() + 8);
   auto inX = [&](float x) { return std::clamp(x, 12.f, std::max(12.f, W.width() - w - 12)); };
   auto inY = [&](float y) { return std::clamp(y, std::min(lo, std::max(4.f, W.height() - h - 12)), std::max(4.f, W.height() - h - 12)); };
+  // It stays near the middle: only as far off it as keeps its part in sight, and a little towards it (Ilja, 31 Dec 2026: it
+  // should not move much, but show what it is about)
   SkRect r = SkRect::MakeXYWH(inX((W.width() - w) / 2), inY((W.height() - h) / 2), w, h);
   if (!p.isEmpty()) {
-    const SkRect all[4] = {
-        SkRect::MakeXYWH(p.right() + 3 * kGap, inY(p.top() + 20), w, h), SkRect::MakeXYWH(p.left() - 3 * kGap - w, inY(p.top() + 20), w, h),
-        SkRect::MakeXYWH(inX(p.centerX() - w / 2), p.bottom() + 2 * kGap, w, h), SkRect::MakeXYWH(inX(p.centerX() - w / 2), p.top() - 2 * kGap - h, w, h)};
-    const SkRect screen = SkRect::MakeLTRB(8, 4, W.width() - 8, W.height() - 8);
-    const SkRect* best = nullptr;
-    for (auto& k : all) if (!best && screen.contains(k)) best = &k;
-    if (best) r = *best;
-    else {  // no side is free: the corner that hides least of it
-      float least = 1e12f;
-      for (const SkPoint c : {SkPoint{W.width() - w - 12, lo}, SkPoint{12, lo}, SkPoint{W.width() - w - 12, W.height() - h - 12}, SkPoint{12, W.height() - h - 12}}) {
-        SkRect k = SkRect::MakeXYWH(inX(c.x()), inY(c.y()), w, h), o = k;
-        const float a = o.intersect(p) ? o.width() * o.height() : 0;
-        if (a < least) { least = a; r = k; }
+    const float nx = std::clamp((p.centerX() - W.width() / 2) * .12f, -70.f, 70.f), ny = std::clamp((p.centerY() - W.height() / 2) * .12f, -50.f, 50.f);
+    r = SkRect::MakeXYWH(inX(r.left() + nx), inY(r.top() + ny), w, h);
+    SkRect o = r;
+    if (o.intersect(p)) {
+      const float gap = 2 * kGap;
+      const SkRect all[4] = {SkRect::MakeXYWH(p.right() + gap, r.top(), w, h), SkRect::MakeXYWH(p.left() - gap - w, r.top(), w, h),
+                             SkRect::MakeXYWH(r.left(), p.bottom() + gap, w, h), SkRect::MakeXYWH(r.left(), p.top() - gap - h, w, h)};
+      const SkRect screen = SkRect::MakeLTRB(8, 4, W.width() - 8, W.height() - 8);
+      float near = 1e12f, least = o.width() * o.height();
+      SkRect to = r;
+      bool clear = false;
+      for (auto& k : all) {
+        if (!screen.contains(k)) continue;
+        const float d = std::fabs(k.left() - r.left()) + std::fabs(k.top() - r.top());
+        if (d < near) { near = d; to = k; clear = true; }
       }
+      if (!clear)  // no side is free: the corner that hides least of it
+        for (const SkPoint c : {SkPoint{W.width() - w - 12, lo}, SkPoint{12, lo}, SkPoint{W.width() - w - 12, W.height() - h - 12}, SkPoint{12, W.height() - h - 12}}) {
+          SkRect k = SkRect::MakeXYWH(inX(c.x()), inY(c.y()), w, h), in = k;
+          const float area = in.intersect(p) ? in.width() * in.height() : 0;
+          if (area < least) { least = area; to = k; }
+        }
+      r = to;
     }
   }
+  // moved by hand: it stands where it was put. Placed by the app, at a new page or size, it is all on the screen again, so its
+  // buttons are never out of reach (Ilja, 31 Dec 2026)
+  if (fByHand) r.offsetTo(fHand.x(), fHand.y());
+  if (!fByHand) r.offsetTo(inX(r.left()), std::clamp(r.top(), 4.f, std::max(4.f, W.height() - h - 4)));
+  else if (!fDrag) r.offsetTo(r.left(), std::clamp(r.top(), 4.f, std::max(4.f, W.height() - h - 4)));  // its foot, with the buttons, stays up
   r = SkRect::MakeXYWH(std::round(r.left()), std::round(r.top()), w, h);
   if (p != fPart || later() != fLater) { fPart = p; fLater = later(); invalidate(); }
+  // a new place is glided to, not jumped to; under the hand and on first sight it is there at once
+  const double now = window()->now();
+  if (fCard->alpha <= 0 || fDrag || standing()) { fMoveX.to = r.left(); fMoveY.to = r.top(); fMoveX.end(); fMoveY.end(); }
+  else { fMoveX.aim(r.left(), .45); fMoveY.aim(r.top(), .45); }
+  const bool moving = fMoveX.step(now) | fMoveY.step(now);
+  if (moving) { r = SkRect::MakeXYWH(std::round(fMoveX.at(now)), std::round(fMoveY.at(now)), w, h); fFresh = now; invalidate(); }
+  // on its way too the foot stays on the screen: a card that just grew must not glide with Next below the edge
+  if (moving && !fDrag) r.offsetTo(fByHand ? r.left() : inX(r.left()), std::clamp(r.top(), 4.f, std::max(4.f, W.height() - h - 4)));
   if (r == fStands && fCard->alpha > 0) return;
   fStands = r;
   YGNodeStyleSetPosition(fCard->node(), YGEdgeLeft, r.left());
@@ -836,19 +950,43 @@ void Setup::cardLaid() {
   wakeAt(window()->now());
 }
 
+// the card is dragged by any part of it that is not a choice or a button
+bool Setup::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && fStands.contains(p.x(), p.y())) {
+    fDrag = true;
+    fGrab = {p.x() - fStands.left(), p.y() - fStands.top()};
+  } else if (e.kind == PointerEvent::Move && fDrag) {
+    fByHand = true;
+    const SkSize W = window()->size();
+    fHand = {std::clamp(p.x() - fGrab.x(), 40 - fStands.width(), W.width() - 40), std::clamp(p.y() - fGrab.y(), 4.f, W.height() - 40)};
+    stand();
+  } else if (e.kind == PointerEvent::Up) {
+    fDrag = false;  // it stays where the hand left it, part of it off the screen too
+  }
+  return e.kind == PointerEvent::Down || fDrag || e.kind == PointerEvent::Up;
+}
+
 bool Setup::tick(double t) {
   if (!fScroll) return false;
   stand();
   bool on = t - fFresh < .3;
   for (auto& g : fCover) if (g.pend || g.w.running(t)) { on = g.step(t) || on; invalidate(); }
+  if (fCue.pend || fCue.w.running(t)) { on = fCue.step(t) || on; invalidate(); }
   return on;
 }
 
 void Setup::wake(double t) {
+  if (fCueAt > 0 && t >= fCueAt - .001 && fDo == None) {  // the bright line has been seen: it goes quiet
+    fCueAt = 0;
+    fCue.aim(0, .7);
+    animate();
+    return;
+  }
+  if (fCueAt > 0) wakeAt(fCueAt);
   const Do a = fDo;
   fDo = None;
   const int to = std::exchange(fTo, -2);
-  if (to >= kAgain) { fMore = fMore && to == fStep; fStep = to; if (!fTiles.empty()) toneOff(); }
+  if (to >= kAgain) { if (to != fStep) fChapter = 0; fMore = fMore && to == fStep; fStep = to; if (!fTiles.empty()) toneOff(); }
   switch (a) {
     case None: break;
     case Rebuild: build(); return;
@@ -860,18 +998,20 @@ void Setup::wake(double t) {
       toneOff();
       if (fStep == kAgain) {
         frame::AppFrame& F = fApp.frame();
-        bool any = false;
-        for (auto& g : groups()) if (!keeps(g.id)) any = true;
-        if (any && !frame::SettingsBackups(F.prefs, F.info.product.empty() ? F.info.version : F.info.product).keep("before Set up again", (long long)std::time(nullptr))) {
+        std::vector<std::string> back;
+        for (auto& id : differing(fApp)) if (!keeps(id)) back.push_back(id);
+        if (!back.empty() && !frame::SettingsBackups(F.prefs, F.info.product.empty() ? F.info.version : F.info.product).keep("before Set up again", (long long)std::time(nullptr))) {
           fApp.ui().notify("The backup could not be saved, so nothing was reset", 3);
           return;
         }
-        for (auto& g : groups()) if (!keeps(g.id)) for (auto& id : itemsOf(g.id)) putBack(fApp, item(id));
-        if (!keeps("sound") && fApp.sound()) fApp.sound()->autoPick(true);
+        for (auto& id : back) putBack(fApp, item(id));
+        if ((!keeps("output") || !keeps("input")) && fApp.sound()) fApp.sound()->autoPick(true);
         fBackTo.clear();
+        if (fUnasked) { end(false); return; }
       }
       fStep = std::clamp(fStep + (a == Next ? 1 : -1), 0, (int)kLast);
       fMore = false;
+      fChapter = 0;
       build();
       return;
   }
@@ -902,7 +1042,7 @@ void Setup::shareChosen() {
 
 void Setup::end(bool tour) {
   AppCore& app = fApp;
-  const bool first = fFirst, early = fStep != kLast && fStep != kAgain;
+  const bool first = fFirst, early = fStep != kLast && fStep != kAgain, unasked = fUnasked;
   toneOff();
   showNotes(false);
   frame::AppFrame& F = app.frame();
@@ -914,7 +1054,7 @@ void Setup::end(bool tour) {
     if (early) app.ui().notify("Help > Set Up Again brings it back", 0);
     if (!tour && F.prefs.flag("general.startScreen")) F.cmds.run("file.start");
   }
-  if (!early) F.screens.asked();  // "Not sure" is an answer too
+  if (!early && !unasked) F.screens.asked();  // "Not sure" is an answer too
   if (tour) F.cmds.run("help.tour");
 }
 
@@ -941,12 +1081,15 @@ void Setup::paint(SkCanvas* c, const Ctx& x) {
   const SkRect card = fCard->frame();
   if (fCard->alpha <= 0) return;
   if (!p.isEmpty()) {
-    c->drawRRect(around(p, 4), lineOf(t.accent, 1.5f));
+    const float cue = fCue.at(x.now);
+    const SkColor col = withAlpha(t.accent, .45f + .55f * cue);
+    const float wide = 1.5f + 2 * cue;
+    c->drawRRect(around(p, 4), lineOf(col, wide));
     SkRect in = card, q = p.makeOutset(4, 4);
     if (!in.intersect(q)) {
       SkPathBuilder b;
       pathTo(b, card, {card.centerX(), std::clamp(card.top() + 48, card.top(), card.bottom())}, q);
-      c->drawPath(b.detach(), lineOf(t.accent, 1.5f));
+      c->drawPath(b.detach(), lineOf(col, wide));
     }
   }
   if (!l.isEmpty()) {
@@ -986,12 +1129,13 @@ void install(AppCore& app) {
     if (View* v = rest::findSheet("first")) ap->ui().raise(v);  // Fortuan OS asks for the keyboard and the place first
     return true;
   };
-  // somebody who has the app already sees it once, as "Set up again": it starts on keeping what they set
+  // somebody who has the app already sees what differs from a new app once, on keeping it; nothing differs: nothing opens
   F.seeSetupOnce = [ap] {
     frame::Prefs& P = ap->frame().prefs;
     if (P.text("setup.done") != "" || ap->frame().newcomer()) return false;
     P.set("setup.done", Json("done"));
-    openSetup(*ap, false);
+    if (differing(*ap).empty()) return false;
+    openSetup(*ap, false, true);
     return true;
   };
 }
