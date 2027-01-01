@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "../engine/mix/np_speaker_eq.h"
+#include "../engine/mix/np_room.h"
 #include <cstdio>
 
 int main() {
@@ -39,6 +40,26 @@ int main() {
     const size_t endTick = (size_t)std::lround(probe.tick2() * rate);
     std::fill(withoutReference.begin() + endTick, withoutReference.end(), 0.f);
     check(!np::speakerCoherent(room::measure(withoutReference, rate, probe)), "a sweep without the repeated reference holds the curve");
+
+    np::RoomSweep sweep;
+    constexpr double micRate = 8000, delayMs = 80;
+    constexpr int stride = 6;
+    const size_t delay = (size_t)(micRate * delayMs / 1000);
+    sweep.arm(stride * micRate, micRate, 0, 0.1, probe, false);
+    float quiet = 0;
+    const float* silence = &quiet;
+    sweep.in(&silence, 1, 1);
+    std::vector<float> played((size_t)std::lround(probe.length() * micRate) * stride);
+    float* output = played.data();
+    sweep.out(&output, 1, (int)played.size());
+    std::vector<float> captured(played.size() / stride);
+    for (size_t i = delay; i < captured.size(); ++i) captured[i] = played[(i - delay) * stride];
+    const float* microphone = captured.data();
+    sweep.in(&microphone, 1, (int)captured.size());
+    sweep.disarm();
+    const auto mixedRate = sweep.measure();
+    check(sweep.done() && np::speakerCoherent(mixedRate) && std::fabs(mixedRate.tickLateMs - delayMs) < 1,
+          "an 8 kHz microphone matches the probe from a 48 kHz output at the right delay");
 
     using Eq = np::SpeakerEq<3>;
     Eq eq;

@@ -61,14 +61,23 @@ try:
 
     frozen = room("freeze", on=True)
     refused = room("measure")
-    check(frozen.get("frozen") and refused.get("ok") is False and room()["curves"] == status["curves"],
-          "frozen curves hold", (frozen, refused))
-    room("freeze", on=False)
+    refused_clear = room("clear")
+    refused_undo = room("undo")
+    check(frozen.get("frozen") and all(r.get("ok") is False for r in (refused, refused_clear, refused_undo))
+          and room()["curves"] == status["curves"], "frozen curves hold", (frozen, refused, refused_clear, refused_undo))
+    unfrozen = room("freeze", on=False)
     started = room("measure", id="small")
     check(started.get("ok") and room("stop").get("ok"), "stop a measurement", started)
     cancelled = result()
     check(cancelled.get("ok") is False and room()["curves"] == status["curves"],
           "cancellation leaves the previous curves", cancelled)
+
+    started = room("measure", id="small")
+    reopened = e.cmd(cmd="input", on=True, uid="al-null-1")
+    check(started.get("ok") and reopened.get("ok"), "reopen the mic during calibration", (started, reopened))
+    interrupted = result()
+    check(interrupted.get("ok") is False and room()["changes"] == unfrozen["changes"]
+          and e.cmd(cmd="status").get("inputOn"), "an input restart cancels calibration and leaves the new stream open", interrupted)
 
     bass = room("bass", **{"from": "small", "to": "large", "hz": 95})
     check(bass.get("bass") == {"from": "small", "to": "large", "hz": 95},

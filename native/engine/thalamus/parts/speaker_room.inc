@@ -100,6 +100,7 @@ static std::string speakerRoomMeasure(const Msg& m) {
             failed = target.key.id;
             auto probe = plan;
             probe.top = al::room::topHz(target.rate);
+            probe.tickRate = target.rate;
             NPW.arm(outRate, inRate, ch, std::pow(10.0, db / 20), probe, false);
             NPK.sweep(target.slot);
             for (int i = 0; i < (int)((plan.length() + 2) * 100) && !held() && !E.playing.load() && !NPW.done(); ++i) pause();
@@ -166,6 +167,7 @@ static std::string speakerRoomCmd(const Msg& m) {
         } else {
             if (NPK.calibrating.load() || E.recRun.load() || E.recArmed.load() || E.bouncing.load())
                 return "\"ok\":false,\"error\":\"speaker calibration, recording or export in progress\"";
+            if (NPK.frozen) return "\"ok\":false,\"error\":\"speaker curves are frozen\"";
             if (action == "undo") {
                 if (!NPK.canUndo) return "\"ok\":false,\"error\":\"no correction change to undo\"";
                 NPK.undo();
@@ -180,7 +182,6 @@ static std::string speakerRoomCmd(const Msg& m) {
                 ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
                 NPK.apply({}, "clear speaker correction", ids);
             } else if (action == "bass") {
-                if (NPK.frozen) return "\"ok\":false,\"error\":\"speaker curves are frozen\"";
                 const double hz = m.num("hz", 0);
                 if (!(hz == 0 || (hz >= 40 && hz <= 150))) return "\"ok\":false,\"error\":\"bass crossover is 40 to 150 Hz, or 0 to clear\"";
                 auto next = NPK.correction;

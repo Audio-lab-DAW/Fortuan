@@ -86,6 +86,7 @@ struct HearRing {
 static al::link::NetIn NETIN;                                       // sound from the network as an input (mix/np_link_audio.h)
 static double inLate() { return NETIN.on() ? NETIN.lateFrames() : (double)E.input.latencyFrames; }
 static std::atomic<uint64_t> gInputEpoch{0};
+static std::atomic<bool> gRoomOpened{false};   // the input was opened for a room measurement
 static void inStop() { gInputEpoch.fetch_add(1); NETIN.stop(); E.input.stop(); }
 static void onInput(void*, const float* const* in, int ch, int frames) {
     AL_RT_SCOPE;
@@ -309,6 +310,11 @@ static bool otherInput(const Msg& m) {
     if (u == "link" || u == "computer" || !inCard()) return u != gInUid;
     return (u.empty() ? defaultInputDevice() : deviceByUid(u)) != E.input.dev;
 }
+static bool inStart(uint32_t dev, std::string& err) {
+    gInputEpoch.fetch_add(1);
+    inAsk();
+    return E.input.start(dev, onInput, nullptr, err);
+}
 static std::string inputCmd(const Msg& m) {
     if (!m.flag("on")) {
         if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
@@ -321,9 +327,9 @@ static std::string inputCmd(const Msg& m) {
     std::string err;
     gRetroIn = false;
     { std::lock_guard<std::mutex> l(gEar.m); if (!gEarWant || gEarUid != m.str("uid") || gInUid != gEarUid) gEar.cut(); }
-    NETIN.stop();
-    if (net) { E.input.stop(); if (!netStart(err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); } }
-    else if (inAsk(), !E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
+    gRoomOpened = false;
+    if (net) { inStop(); if (!netStart(err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); } }
+    else { NETIN.stop(); if (!inStart(dev, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); } }
     gInUid = m.str("uid");
     if (gEarWant && gInUid == gEarUid) { std::lock_guard<std::mutex> l(gEar.m); if (const uint64_t c = gEar.channels()) gEar.on = gEar.set(gEar.sec, E.input.rate, c); }   // the sound from before Record goes on
     if (retroInput() && gInUid == gRetroUid) gRetroIn = NPR.set(NPR.sec(), E.input.rate);   // the sound buffer goes on, at this input's rate
@@ -444,7 +450,6 @@ static void latencyFresh() { const DeviceInfo d = outInfo(); E.outLat = (double)
 static double dbOf(double v) { return std::round(200 * std::log10(std::max(1e-6, v))) / 10; }
 static std::string roomList(const std::vector<double>& v, size_t from = 0) { std::string t = "["; for (size_t i = from; i < v.size(); i++) t += (i > from ? "," : "") + jnum(std::round(v[i] * 100) / 100); return t + "]"; }
 static void roomFree() { NPW.listens = false; if (gRoomThread.joinable()) gRoomThread.join(); }   // whoever measures next has the thread
-static std::atomic<bool> gRoomOpened{false};   // the input was opened for this
 static void roomInputBack() {   // then it closes again, unless a track listens to it by now
     while (gRoomOpened.load()) {
         std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);

@@ -39,6 +39,7 @@ struct Plan {
     // Noise in place of the sweep, for a microphone that changes its loudness by itself (phones, headsets, laptops): it would turn
     // up and down along the sweep, which bends the curve by 7 to 9 dB, and only by half a dB with a sound that has all pitches at once.
     bool noise = false;
+    double tickRate = 0;                                                      // lowest rate in the probe's path, or 0 for the local rate
     static constexpr double kTick = 0.6, kTickLen = 0.1, kLeft = 1.0;          // every time is a multiple of 0.05 s: a whole sample at any usual rate
     double start(int side) const { return kLeft + side * (seconds + 0.35); }
     double tick2() const { return start(speakers - 1) + seconds + 0.3; }
@@ -62,15 +63,15 @@ struct Plan {
         for (size_t i = 0; i < in && i < s.size(); i++) { const double w = 0.5 - 0.5 * std::cos(kPi * i / in); s[i] *= w; s[s.size() - 1 - i] *= w; }
         return s;
     }
-    static std::vector<double> tick(double rate) {                             // 1 to 8 kHz in 0.1 s
-        const size_t n = (size_t)std::llround(kTickLen * rate); std::vector<double> s(n); const double hi = std::min(8000.0, rate * 0.4);
+    static std::vector<double> tick(double rate, double limit = 0) {           // 1 to 8 kHz in 0.1 s
+        const size_t n = (size_t)std::llround(kTickLen * rate); std::vector<double> s(n); const double hi = std::min(8000.0, (limit > 0 ? std::min(rate, limit) : rate) * 0.4);
         for (size_t i = 0; i < n; i++) { const double t = i / rate; s[i] = std::sin(2 * kPi * (1000 * t + (hi - 1000) * t * t / (2 * kTickLen))) * std::pow(std::sin(kPi * i / n), 2); }
         return s;
     }
     std::vector<float> sound(double rate, int side, double level) const {      // quiet on purpose: the sums lift it out of the noise
         std::vector<float> o((size_t)std::llround(length() * rate), 0.f);
         const auto put = [&](const std::vector<double>& s, double at) { const size_t a = (size_t)std::llround(at * rate); for (size_t i = 0; i < s.size() && a + i < o.size(); i++) o[a + i] = (float)(level * s[i]); };
-        put(body(rate), start(side)); if (!side) { put(tick(rate), kTick); put(tick(rate), tick2()); }
+        put(body(rate), start(side)); if (!side) { put(tick(rate, tickRate), kTick); put(tick(rate, tickRate), tick2()); }
         return o;
     }
 };
@@ -197,7 +198,7 @@ struct Live {
         if (late < 0) {
             const double until = Plan::kTick + Plan::kTickLen + 0.3; if (now < until) return more;
             const size_t a = (size_t)(Plan::kTick * rate); double strong = 0;
-            const size_t at = detail::find(std::vector<double>(x + a, x + n), Plan::tick(rate), &strong);
+            const size_t at = detail::find(std::vector<double>(x + a, x + n), Plan::tick(rate, plan.tickRate), &strong);
             if (strong < 12 && now < Plan::kLeft + plan.seconds * 0.5) return more;
             late = strong < 12 ? 0 : at / rate;
         }
@@ -247,7 +248,7 @@ inline Spot measure(const std::vector<float>& heard, double rate, const Plan& pl
     if (full > 8) { r.fault = Fault::clipped; return r; }
     { const size_t a = (size_t)(0.05 * rate); r.noise = noiseOf(heard.data() + a, (size_t)(Plan::kTick * rate) - a, rate); }
     // ---- the ticks: when sound arrives at all, and how far the two clocks run apart
-    const std::vector<double> tick = Plan::tick(rate); std::vector<float> made; const std::vector<float>* rec = &heard;
+    const std::vector<double> tick = Plan::tick(rate, plan.tickRate); std::vector<float> made; const std::vector<float>* rec = &heard;
     const size_t t1 = (size_t)std::llround(Plan::kTick * rate), t2 = (size_t)std::llround(plan.tick2() * rate); double strong = 0;
     const size_t late = detail::find(std::vector<double>(heard.begin() + (long)t1, heard.begin() + (long)std::min(heard.size(), t1 + (size_t)(1.1 * rate))), tick, &strong);
     if (strong > 12) {
