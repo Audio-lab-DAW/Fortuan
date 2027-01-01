@@ -21,6 +21,7 @@
 #include <climits>
 #include "../../common/rt_check.h"
 #include "ears.h"   // sidechain keys and notes from other tracks
+#include "harmony.h"
 #include "seam.h"
 #include "stand_in.h"
 #include "../../dsp/al_mix.h"
@@ -524,6 +525,7 @@ struct BusGraph {
     float master = 1, masterNow = 1;         // masterNow: see BusNode::volNow
     std::vector<int> masterFxMap; std::vector<std::string> masterIds;   // masterIds: each slot's page id (as slotIds)
     RenderContext ctx;
+    magnet::Harmony harmony;
     std::vector<std::unique_ptr<AppRandom>> seeded;   // an export's own random numbers, one set per device (SceneOpts::seed)
     // task NB tempo (NP 7's 'NB needs'): the song's tempo map on the engine's line (scene 'tmap'); empty: none
     std::vector<double> tmW, tmB, tmT;

@@ -323,6 +323,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
     if (const JValue& w = s["panLaw"]; w.a.size() >= 2) { g.law.kind = (PanLaw::Kind)std::max(0, std::min(5, (int)w.a[0].num(0))); g.law.k = std::max(1.0, std::min(4.0, w.a[1].num(1))); g.law.mid = w.a.size() > 2 ? std::max(0.5, std::min(2.0, w.a[2].num(1))) : 1; }
     g.ctx.sampleRate = g.sr; g.ctx.quantum = g.quantum; g.ctx.taps = opt.taps;   // task NB FX run 47
     g.ctx.bpm = s["bpm"].num(120); g.ctx.beat0 = s["beat0"].num(0);   // the song's tempo (task NB-N3g)
+    g.harmony.read(s["harmony"]);
     // task NB tempo: the song's tempo map on the engine's line, [[line beat, song beat, bpm], ...] (w rising); not an array or
     // not usable: no map (the song plays at the line's tempo, as before)
     g.tmW.clear(); g.tmB.clear(); g.tmT.clear();

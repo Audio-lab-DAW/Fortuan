@@ -8,6 +8,7 @@
 //   build/alnotefxcheck
 #include "../engine/mix/scene_load.h"
 #include "../engine/core/song_notes.h"
+#include "key_magnet_checks.h"
 #include "../common/formula.h"
 #include <array>
 #include <cmath>
@@ -389,6 +390,22 @@ int main() {
         Formula q; q.compile("x*2"); std::string w; ok(!q.compile("x*", &w) && !w.empty() && q.run(1, 0, 0, 0, 0) == 2, "formula: a wrong one leaves the last");
     }
     // ---- the song's notes for any device (core/song_notes.h)
+    magnet::test::rules(ok);
+    {
+        SceneDoc doc;
+        std::string err;
+        size_t frames = 0;
+        auto g = std::make_unique<BusGraph>();
+        auto head = std::make_shared<JValue>();
+        doc.head = head;
+        const int major = (1 << 24) | (0x091 << 12) | 0x295; // C, C E G, plus D and A
+        const bool ready = parseJson(R"({"sr":48000,"quantum":128,"inputs":{"@master":[]},"harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,)"
+            + std::to_string(major) + ",4,0]}}", *head, err)
+            && loadScene(doc, *g, frames, {}, err);
+        const auto first = g->harmony.at(0, 120), gap = g->harmony.at(4, 120);
+        ok(ready && first.now.notes == 0x091 && first.now.colours == 0x204 && first.now.root == 0 && !gap.now.notes && gap.now.scale == 0xAB5,
+           "Key Magnet: the graph receives one chord table with the scene " + err);
+    }
     { JValue j; std::string e; parseJson("{\"src\":\"chords\",\"kp\":2741,\"kr\":0,\"tl\":[0,529,4,0,8,2180]}", j, e); Params p; p.v = j;
         auto n = std::make_unique<SongNotes>(); n->read(p);
         ok(n->root == 0 && n->at(0) == 529 && n->at(3.9) == 529 && n->at(5) == 2741 && n->at(8) == 2180 && n->at(-1) == 2741, "song notes: a chord while it lasts, the key in a gap");
