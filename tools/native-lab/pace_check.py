@@ -76,12 +76,25 @@ with open(song, "w") as f:
     json.dump({"sr": 48000, "quantum": 128, "bpm": 145, "frames": 48000 * 200, "master": 0.8, "masterFx": [],
                "nodes": [{"id": "kick", "kind": "midi", "inst": {"preset": "kick"}, "clips": [{"s": 0, "l": 400, "off": 0, "notes": notes}], "vol": 0.8, "pan": 0, "fx": []}],
                "inputs": {"@master": [{"from": "kick"}]}}, f)
+# before every update (1 Jan 2027): the test song plays at its tempo on a 48 kHz card as on a 44.1 kHz one
+o = cmd(cmd="open", uid="al-null-1", rate=48000, buffer=256)
+check(o.get("ok"), "open the null output at 48 kHz", o)
+o = cmd(cmd="project", path=song)
+check(o.get("ok"), "a song is loaded", o)
+o = cmd(cmd="play", beat=0)
+check(o.get("ok"), "it plays", o)
+s = speed()
+check(0.9 < s < 1.1, "at its own speed at 48 kHz", s)
+cmd(cmd="stop")
+time.sleep(0.3)
+
 o = cmd(cmd="open", uid="al-null-1", rate=44100, buffer=256)
 check(o.get("ok"), "open the null output at 44.1 kHz", o)
 o = cmd(cmd="project", path=song)
 check(o.get("ok"), "a song is loaded", o)
 o = cmd(cmd="play", beat=0)
 check(o.get("ok"), "it plays", o)
+time.sleep(0.5)   # the jump to beat 0 has happened: status no longer shows the first play's place
 s = speed()
 check(0.9 < s < 1.1, "at its own speed", s)
 
