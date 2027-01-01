@@ -1782,10 +1782,10 @@ void DevicesDock::magnetMenu() {
   using Choice = std::pair<const char*, const char*>;
   auto menu = [this, &settings, &track](const char* label, const char* key, const char* fallback,
                                          std::initializer_list<Choice> choices) {
-    MenuItem group;
+    ui::MenuItem group;
     group.label = label;
     for (const auto& [id, name] : choices) {
-      MenuItem row;
+      ui::MenuItem row;
       row.label = name;
       row.check = true;
       const auto current = settings.get(key).str();
