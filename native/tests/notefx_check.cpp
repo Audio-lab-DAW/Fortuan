@@ -30,6 +30,8 @@ static std::vector<Ctl> CTL;
 struct Rec : inst::Instrument {
     const std::vector<inst::ParamInfo>& params() const override { static std::vector<inst::ParamInfo> none; return none; }
     long at = 0;
+    bool chase = false;
+    bool chases() const override { return chase; }
     void onNoteOn(int p, double v) override { LOG.push_back({CLK + at, p, v, true}); }
     void onNoteOff(int p) override { LOG.push_back({CLK + at, p, 0, false}); }
     void onAllOff() override {}
@@ -71,7 +73,7 @@ static bool balanced(const std::vector<Got>& v) {   // one voice per pitch, and 
 static std::string line(const std::vector<Got>& v, size_t max = 40) { std::string s; for (size_t i = 0; i < v.size() && i < max; i++) { char b[48]; snprintf(b, sizeof b, "%s%d@%.3f", i ? " " : "", v[i].p, v[i].f / FPB); s += b; } return s; }
 static bool same(const std::vector<Got>& a, const std::vector<Got>& b, long tol) {
     if (a.size() != b.size()) return false;
-    for (size_t i = 0; i < a.size(); i++) if (a[i].p != b[i].p || std::labs(a[i].f - b[i].f) > tol || std::fabs(a[i].v - b[i].v) > 1e-9) return false;
+    for (size_t i = 0; i < a.size(); i++) if (a[i].on != b[i].on || a[i].p != b[i].p || std::labs(a[i].f - b[i].f) > tol || std::fabs(a[i].v - b[i].v) > 1e-9) return false;
     return true;
 }
 static std::string fx(const std::string& t, const std::string& p) { return "{\"id\":\"" + t + "\",\"type\":\"" + t + "\",\"on\":true,\"p\":{" + p + "}}"; }
@@ -84,6 +86,66 @@ static void magnetWired() {
     const std::string magnet = R"("kmag":{"on":true,"mode":"chord","strength":"strict","role":"melody"},)";
     const std::string raw = N(61, 0, .5) + "," + N(60, .25, 1.25) + "," + N(61, 2, .5);
     const std::string expressive = R"({"p":61,"s":0,"l":1.5,"nex":{"pp":[[0,0.5],[1,1]]}})";
+    {
+        const std::string chord = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281]},)";
+        struct Range { std::string device, notes; const char* label; };
+        const std::string phrase = N(60, 0, .25) + "," + N(62, 1, .25);
+        for (const Range& r : {
+                 Range{"", phrase, "range starts with the same pitches as continuous playback"},
+                 Range{"", R"({"p":60,"s":0,"l":0.25,"nex":{"pp":[[0,0.5]]}},
+                               {"p":62,"s":1,"l":0.25,"nex":{"pp":[[0,0.5]]}})", "range restores the expression lane's phrase"},
+                 Range{fx("mutil", "\"trans\":1"), phrase, "range restores the phrase before note effects"}}) {
+            const long from = (long)FPB, to = 2 * from;
+            auto full = load(r.device, r.notes, 128, chord, magnet);
+            LOG.clear();
+            play(*full, 0, to);
+            const auto continuous = ons(LOG, 1);
+            auto range = load(r.device, r.notes, 128, chord, magnet);
+            range->endSources(to);
+            LOG.clear();
+            range->seek(from);
+            play(*range, from, to);
+            const auto attacks = ons(LOG);
+            const int expected = r.device.empty() ? 64 : 65;
+            ok(continuous.size() == 1 && continuous[0].p == expected && same(continuous, attacks, 0), r.label);
+        }
+        auto g = load("", N(60, 0, .25) + "," + N(62, 1, 1) + "," + N(63, 1.25, .125) +
+                         "," + N(62, 1.75, .125), 128, chord, magnet);
+        static_cast<Rec&>(*g->nodes[0].inst).chase = true;
+        const long from = (long)(1.5 * FPB);
+        LOG.clear();
+        g->seek(from);
+        play(*g, from, 3 * FPB);
+        expect("seek chases the held pitch and remembers the more recent finished note",
+               ons(LOG), "64@1.500 60@1.750");
+    }
+    {
+        const std::string off = R"("kmag":{"on":false},)";
+        const std::string overlap = N(60, 0, 1, .4) + "," + N(60, .5, 1, .9);
+        auto events = [&](const std::string& settings) {
+            auto g = load("", overlap, 128, harmony, settings);
+            LOG.clear();
+            play(*g, 0, 2 * FPB);
+            return LOG;
+        };
+        const std::vector<Got> want{{0, 60, .4, true}, {12000, 60, .9, true},
+                                    {24000, 60, 0, false}, {36000, 60, 0, false}};
+        const auto absent = events("");
+        ok(same(absent, want, 0) && same(events(off), absent, 0),
+           "disabled Key Magnet keeps both attacks, velocities and scheduled releases of overlapping notes");
+
+        const std::string sharedPitch = N(61, 0, 1) + "," + N(60, .5, 1, .9);
+        auto g = load("", sharedPitch, 128, harmony, magnet);
+        auto replacement = load("", sharedPitch, 128, harmony, off);
+        auto& n = g->nodes[0];
+        LOG.clear();
+        play(*g, 0, 128);
+        n.kmag = replacement->nodes[0].kmag;
+        BusGraph::swapClips(n, &replacement->nodes[0].notes, nullptr, 128, 128, g->sr);
+        play(*g, 128, 2 * FPB);
+        const std::vector<Got> shared{{0, 60, .8, true}, {12000, 60, .9, true}, {36000, 60, 0, false}};
+        ok(same(LOG, shared, 0), "turning Key Magnet off keeps the held pitch until its shared voice ends");
+    }
     {
         auto g = load("", raw, 128, harmony, magnet);
         LOG.clear();
@@ -151,24 +213,29 @@ static void magnetWired() {
            !LOG[3].on && LOG[3].p == 60 && LOG[3].f == 3,
            "live keys retrigger a shared pitch and the pedal releases the last owner");
     }
-    for (const bool on : {true, false}) {
-        const std::string settings = on ? magnet : R"("kmag":{"on":false},)";
-        auto g = load("", N(60, 0, .5) + "," + N(60, .625, .125) + "," + N(60, .875, .125), 128, harmony, settings);
-        auto& n = g->nodes[0];
-        LOG.clear();
-        play(*g, 0, 128);
-        n.strikeKey(60, 60, 7, .8, 128, g->sr);
-        n.npOn(2, 60, .7, 128, g->sr, 15);   // falls back to the main instrument
-        n.npOff(2, 128, 20);
-        play(*g, 128, 28672);
-        n.releaseKey(60, 9, 128);
-        play(*g, 28672, 28800);
+    {
+        auto interleave = [&](const std::string& settings) {
+            auto g = load("", N(60, 0, .5) + "," + N(60, .625, .125) + "," + N(60, .875, .125), 128, harmony, settings);
+            auto& n = g->nodes[0];
+            LOG.clear();
+            play(*g, 0, 128);
+            n.strikeKey(60, 60, 7, .8, 128, g->sr);
+            n.npOn(2, 60, .7, 128, g->sr, 15);   // falls back to the main instrument
+            n.npOff(2, 128, 20);
+            play(*g, 128, 28672);
+            n.releaseKey(60, 9, 128);
+            play(*g, 28672, 28800);
+            return LOG;
+        };
+        const auto enabled = interleave(magnet);
+        const auto absent = interleave("");
+        const auto disabled = interleave(R"("kmag":{"on":false},)");
         const std::vector<std::pair<long, bool>> want{{0, true}, {135, false}, {135, true}, {143, false}, {143, true},
             {15000, false}, {15000, true}, {21000, false}, {21000, true}, {28681, false}};
         std::vector<std::pair<long, bool>> got;
-        for (const Got& e : LOG) if (e.p == 60) got.emplace_back(e.f, e.on);
-        ok(got == want && got.size() == LOG.size(), on ? "live keys and clips retrigger each other with Key Magnet on" :
-                                                       "live keys and clips retrigger each other with Key Magnet off");
+        for (const Got& e : enabled) if (e.p == 60) got.emplace_back(e.f, e.on);
+        ok(got == want && got.size() == enabled.size(), "live keys and clips retrigger each other with Key Magnet on");
+        ok(same(disabled, absent, 0), "disabled Key Magnet keeps the ordinary clip, keyboard and MPE event sequence");
     }
     {
         const std::string tempo = R"("tmap":[[0,0,120],[0.999,0.999,120],[1,1,240]],

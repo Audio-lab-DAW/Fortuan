@@ -12,12 +12,11 @@ namespace al::magnet {
 enum class Layout { Pitches, KeySteps, ChordSteps };
 
 struct TrackSettings {
-    bool present = false, on = false;
+    bool on = false;
     Settings pull;
     Layout layout = Layout::Pitches;
 
     void read(const JValue& v) {
-        present = v.t == JValue::Object;
         on = v["on"].t == JValue::Bool && v["on"].b;
         const auto& mode = v["mode"].s;
         const auto& role = v["role"].s;

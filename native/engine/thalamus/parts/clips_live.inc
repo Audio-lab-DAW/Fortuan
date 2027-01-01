@@ -248,7 +248,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
             case LV_OFF:
                 if (nd.pedal && nd.livePitch[p]) nd.pedKey[p] = 1;
                 else if (nd.releaseKey(p, off, g->quantum)) --E.liveHeldN;
-                else if (!nd.kmag.present && !nd.liveHeld[p]) nd.nOff(off, p, g->quantum);
+                else if (!nd.kmag.on && !nd.liveSounds(p) && !nd.clipOwners[p]) nd.nOff(off, p, g->quantum);
                 break;
             case LV_CC: {
                 const float v = std::max(0.f, std::min(1.f, e.v));

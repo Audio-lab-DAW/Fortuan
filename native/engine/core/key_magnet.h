@@ -161,6 +161,8 @@ inline int nearest(int p, uint16_t mask, uint16_t chord, const Settings& s, int 
     return s.preferUp ? up : down;
 }
 
+inline constexpr double phraseMemoryMs = 1000;
+
 // A null history is appropriate for a chord or unidentified voice. Simultaneous
 // attacks are never treated as a run. Repetition and steps use original keys.
 inline int decide(int p, const Source& src, const Settings& s, Time t, const History* last = nullptr,
@@ -182,7 +184,7 @@ inline int decide(int p, const Source& src, const Settings& s, Time t, const His
     const bool soft = expressive && strength != Strength::Strict;
     if (soft || s.mode == Mode::Melody) {
         if (gap <= 140 || (delta && std::abs(delta) <= 2 &&
-                           gap <= std::clamp(1.2 * beatMs(t.bpm), 600., 1000.))) return p;
+                           gap <= std::clamp(1.2 * beatMs(t.bpm), 600., phraseMemoryMs))) return p;
         if (t.fromBeatMs > 60 || (t.fromBeatMs < 0 && gap <= 300)) return p;
         if (strength == Strength::Gentle && gap <= 600) return p;
     }
@@ -193,7 +195,7 @@ inline int decide(int p, const Source& src, const Settings& s, Time t, const His
             SongNotes::in(c.notes, c.root + 4) && p % 12 == (c.root + 5) % 12) return p;
         if (strength == Strength::Gentle && SongNotes::in(src.key.notes, p)) return p;
     }
-    return nearest(p, soft && c.notes ? c.notes : mask, c.notes, s, gap <= 1000 ? delta : 0, soft, counts);
+    return nearest(p, soft && c.notes ? c.notes : mask, c.notes, s, gap <= phraseMemoryMs ? delta : 0, soft, counts);
 }
 
 // A later chord tone can confirm a short chromatic approach without delaying
