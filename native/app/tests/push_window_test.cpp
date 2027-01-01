@@ -430,6 +430,11 @@ int pushWindowChecks(const std::string& out) {
       wait(.8);
       shot("shapeshift.png");
       check(!d.learned().shapes.empty(), "shapes are found: " + std::to_string(d.learned().shapes.size()));
+      {
+        std::string drawn = q->lcd()[1] + q->lcd()[2] + q->lcd()[3];
+        const auto cells = std::count(drawn.begin(), drawn.end(), p1::kHalfGlyph) + std::count(drawn.begin(), drawn.end(), p1::kFullGlyph);
+        check(cells >= 4, "performing, the screen draws the pad shapes: " + std::to_string(cells) + " cells, " + q->lcd()[1]);
+      }
       ShapeshiftAdapt* ad = W3->adapt();
       ad->sync();
       frames(2);

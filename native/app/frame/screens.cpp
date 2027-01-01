@@ -18,6 +18,9 @@ namespace {
 constexpr const char* kOwn = "screen.own";  // {"<screen>": {"zoom": 1.875, "kind": "qdoled", "mm": 0.343, "lap": false, "told": "..."}, "last": "<screen>"}
 constexpr double kLaptop = 0.92;            // a laptop is looked at from a little nearer: Ilja's own two sizes, 185 % and 135 %, differ by this
 constexpr double kPoint = 0.24;             // millimetres a point for somebody who picked no size yet, at arm's length
+// Never tiny (Ilja, 31 Dec 2026, a 4K screen at 100 %): however a size is come by, the screen's height is never more than
+// kMostHigh points, and the usual size leaves it kUsualHigh of them (4K shown pixel by pixel: 187.5 %, Ilja's own pick).
+constexpr double kMostHigh = 1800, kUsualHigh = 1150;
 
 const char* wordOf(ScreenDots d) {
   switch (d) {
@@ -51,7 +54,13 @@ void Screens::keep(const char* what, Json v) {
 double Screens::step(double z) const {
   if (fInfo.id.empty() || fInfo.scale <= 0) return z;
   const double k = fInfo.scale * 8;
-  return std::clamp(std::round(z * k), std::ceil(ui::Window::kZoomMin * k), std::floor(ui::Window::kZoomMax * k)) / k;
+  const double top = std::floor(ui::Window::kZoomMax * k);
+  return std::clamp(std::round(z * k), std::min(top, std::ceil(smallest() * k)), top) / k;
+}
+
+double Screens::smallest() const {
+  const double z = fInfo.scale > 0 ? fInfo.high / (kMostHigh * fInfo.scale) : 0;
+  return std::clamp(z, (double)ui::Window::kZoomMin, (double)ui::Window::kZoomMax);
 }
 
 // The same real size as on the screen whose size was picked last; without one a size that can be read at arm's length.
@@ -65,20 +74,30 @@ double Screens::natural() const {
   return step(mm * (fInfo.laptop ? kLaptop : 1) * fInfo.pxPerMm / fInfo.scale);
 }
 
-// before any pick the usual size, unless it would be tiny here
+// The usual size here: the size picked on another screen, made the same real size; without one, a size that fits this screen.
 double Screens::normal() const {
-  const double z = natural();
-  return fPrefs.get(kOwn).find("last") || z > step(1) * 1.2 ? z : step(1);
+  const Json all = fPrefs.get(kOwn);
+  const Json* last = all.find("last");
+  if (last && last->str() != fInfo.id) return natural();
+  double z = natural();
+  if (z <= step(1) * 1.2) z = step(1);
+  return fInfo.high > 0 && fInfo.scale > 0 ? std::max(z, step(fInfo.high / (kUsualHigh * fInfo.scale))) : z;
 }
 
 void Screens::begin() {
   fPrefs.observe([this](const std::string& id) { changed(id); });
+  // every way of putting the size back (Default, the arrow beside it, reset all) gives this screen's usual size, not 100 %
+  fPrefs.resetsTo("look.zoom", [this] { return fInfo.id.empty() ? Json(1.0) : Json(normal()); });
   look();
 }
 
 void Screens::changed(const std::string& id) {
   if (fSwitching || fInfo.id.empty()) return;
   if (id == "look.zoom") {
+    if (fPrefs.number("look.zoom") < smallest()) {  // too small to use on this screen: the smallest that is not
+      fPrefs.set("look.zoom", Json(step(smallest())));
+      return;
+    }
     const double z = step(fPrefs.number("look.zoom"));
     keep("zoom", Json(z));
     if (fInfo.pxPerMm > 0) {
@@ -97,12 +116,14 @@ void Screens::changed(const std::string& id) {
 void Screens::look() {
   ScreenInfo s = fHost.screenInfo();
   if (s.id.empty()) return;
-  if (s.id == fInfo.id && s.scale == fInfo.scale && s.resampled == fInfo.resampled && s.pxPerMm == fInfo.pxPerMm) return;
+  if (s.id == fInfo.id && s.scale == fInfo.scale && s.high == fInfo.high && s.resampled == fInfo.resampled && s.pxPerMm == fInfo.pxPerMm) return;
   const bool first = fInfo.id.empty();
   fInfo = std::move(s);
   fFound = screenKind(fInfo);
   const Json o = own(fInfo.id), all = fPrefs.get(kOwn);
-  if (const Json* z = o.find("zoom")) {
+  if (const Json* z = o.find("zoom"); z && z->num() < smallest()) {
+    fPrefs.set("look.zoom", Json(normal()));  // a tiny size from before (Default gave 100 % here): the usual one instead
+  } else if (z) {
     fSwitching = true;
     fPrefs.set("look.zoom", Json(z->num()));
     fSwitching = false;

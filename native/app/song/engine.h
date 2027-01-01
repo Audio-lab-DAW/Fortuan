@@ -472,6 +472,9 @@ class Engine {
   using Samples = std::shared_ptr<const std::vector<float>>;
   virtual void referencePlay(Samples L, Samples R, double rate, double at) { (void)R; (void)rate; if (L) { ++refPlays; refAt = at; } else ++refStops; }
   virtual void referenceLevel(bool on, float gain) { refOn = on; refGain = gain; }
+  // the mix's listening level: the assistant's versions compared at one loudness. Heard only, never exported
+  virtual void mixTrim(float gain) { trimNow = gain; }
+  float trimNow = 1;
   int refPlays = 0, refStops = 0;
   double refAt = 0;
   bool refOn = false;
