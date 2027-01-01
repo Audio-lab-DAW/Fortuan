@@ -107,6 +107,7 @@ std::vector<std::string> SongPads::songs() const {
 void SongPads::show(bool on) {
   if (on == fOn) return;
   fOn = on;
+  fDeck->shown(on);
   if (on) {
     if (!fTold && sounds) { fTold = true; sounds(fDeck); }
     if (!ready() && !loading()) choose(fAt);
