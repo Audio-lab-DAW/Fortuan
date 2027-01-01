@@ -166,6 +166,16 @@ std::string noteShort(double beats) {
   return "";
 }
 
+double nearestNote(double beats, double lo, double hi) {
+  double best = std::clamp(beats, lo, hi), off = 1e9;
+  for (int i = 3; i <= 12; ++i)
+    for (int k = 0; k < 3; ++k) {
+      const double b = lengthBeats(i) * kKind[k], d = std::fabs(std::log(b / std::max(1e-6, beats)));
+      if (b >= lo - 1e-9 && b <= hi + 1e-9 && d < off) { off = d; best = b; }
+    }
+  return best;
+}
+
 std::string noteText(const DeviceState& s, const ParamDef& q, float t) {
   auto it = s.nl.find(q.k);
   if (it == s.nl.end() || !noteFits(q, it->second, picTempo())) return "";

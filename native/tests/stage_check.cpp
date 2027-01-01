@@ -62,6 +62,22 @@ static double clickRatio(const Buf& x, double hz, size_t from) {
     return worst;
 }
 
+// What stands further than 150 Hz from a tone, in decibels under all of it, in the worst stretch of a third of a second
+// (a four-term Blackman-Harris window). A sound that moves spreads a little round its tone (it nears and leaves its walls);
+// roughness stands further out, and clickRatio does not see it.
+static double roughDb(const Buf& x, double hz, size_t from) {
+    const size_t N = 16384; double worst = -300;
+    dsp::RealFft<double> fft((int)N); std::vector<double> in(N); std::vector<std::complex<double>> X(N / 2 + 1);
+    for (size_t s = from; s + N <= x.size(); s += N / 4) {
+        for (size_t i = 0; i < N; i++) { const double p = 2 * M_PI * (double)i / N; in[i] = x[s + i] * (0.35875 - 0.48829 * std::cos(p) + 0.14128 * std::cos(2 * p) - 0.01168 * std::cos(3 * p)); }
+        fft.forward(in.data(), X.data());
+        double all = 0, out = 0;
+        for (size_t k = 1; k < N / 2; k++) { const double e = std::norm(X[k]); all += e; if (std::fabs(k * SR / N - hz) > 150) out += e; }
+        worst = std::max(worst, db(out / std::max(all, 1e-30)));
+    }
+    return worst;
+}
+
 static std::string placeJson(int room, int wall, double x, double y, double z, int out = 0, double amt = 0, double ramt = 0, double tail = 100) {
     char b[400]; snprintf(b, sizeof b, "{\"x\":%.9g,\"y\":%.9g,\"z\":%.9g,\"w\":1,\"amt\":%.9g,\"room\":%d,\"wall\":%d,\"size\":1,\"tail\":%.9g,\"ramt\":%.9g,\"out\":%d}", x, y, z, amt, room, wall, tail, ramt, out);
     return b;
@@ -407,6 +423,16 @@ int main() {
         const double moved = std::max(clickRatio(dL, hz, 9600), clickRatio(dR, hz, 9600));
         check("a tone that stands still is a clean tone", base < 1.5, base);
         check("a tone moved round the listener stays smooth (no clicks)", moved < 3, moved);
+        for (int out = 0; out < 2; out++) for (double f : {400.0, 1000.0}) {   // as a hand drags it: 7.5 m a second, told 60 times a second
+            const Buf t = sine(f, 3, 0.4); Buf xL, xR, pL, pR; size_t next = 0;
+            Rig g(placeJson(STUDIO, WOOD, 0.5, 2, 0, out), ringJson(STUDIO, WOOD, out));
+            g.run(t, t, xL, xR, 128, [&](Rig& r, size_t i) {
+                if (i < next) return;
+                next += 800; const double ph = 3 * (double)i / SR; char b[120];
+                snprintf(b, sizeof b, "{\"x\":%.6f,\"y\":%.6f}", 2.5 * std::sin(ph), 2.5 * std::cos(ph)); r.pl->set(jv(b)); }, nullptr, &pL, &pR);
+            const double v = std::max(roughDb(pL, f, 24000), roughDb(pR, f, 24000));
+            check("a sound dragged fast round the listener does not turn rough (" + std::to_string((int)f) + " Hz, " + (out ? "headphones)" : "speakers)"), v < -44, v);
+        }
         Rig jump(placeJson(HALL, WOOD, -6, 3, 0), ringJson(HALL, WOOD));
         jump.run(a, a, oL, oR, 128, [&](Rig& g, size_t i) { if (i == 96000) g.pl->set(jv("{\"x\":6,\"y\":8,\"z\":3}")); }, &ring, &dL, &dR);
         const double jumped = std::max(clickRatio(dL, hz, 9600), clickRatio(dR, hz, 9600));

@@ -66,6 +66,7 @@
 #include "dev_bsig.h"    // Bad Signal
 #include "dev_pcard.h"   // Punch Card
 #include "dev_thrt.h"    // Throat
+#include "dev_gaia.h"    // Gaia, the Earth as an effect
 // ---- end group Time ----
 #include "dev_heat.h"    // Distort, the third way of Saturate
 #include "dev_move.h"    // Move, the third way of Shaper
@@ -76,6 +77,7 @@
 #include "dev_tala.h"    // G3 spectrum: Talavera
 #include "dev_chim.h"    // G3 spectrum: Chimera
 #include "dev_dune.h"    // G3 spectrum: Dune
+#include "dev_grid_notes.h"   // the Grid as a note effect
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -178,6 +180,7 @@ void registerCoreDevices() {
     deviceRegistry()["nbend"] = mk<midi::Bend>();
     deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
     deviceRegistry()["ncan"] = mk<midi::Canon>();   // dev_canon.h
+    deviceRegistry()["grnt"] = mk<midi::GridNotes>();   // the Grid as a note effect (dev_grid_notes.h)
     // they make their own notes (dev_notefx5.h)
     deviceRegistry()["colny"] = mk<midi::Colony>();
     deviceRegistry()["nhab"] = mk<midi::Habit>();
@@ -232,6 +235,7 @@ void registerCoreDevices() {
     deviceRegistry()["fcopy"] = mk<fcopy::Copy>();   // a copy of an effect that still turns
     deviceRegistry()["thrt"] = mk<thrtfx::Throat>();   // Throat as an effect (the instrument is native/instruments/thrt.cpp)
     // ---- end group G5 ----
+    deviceRegistry()["gaia"] = mk<gaiafx::Gaia>();    // Gaia, the Earth as an effect (the instrument is native/instruments/gaia.cpp)
     });
 }
 }  // namespace al

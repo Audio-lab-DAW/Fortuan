@@ -228,7 +228,7 @@ const BarLine kBar[] = {
     item("Proxima Centauri", "inst.acen.add"),
     item("Quasar", "inst.quasar.add"),
     item("Resonant Matter", "inst.rmat.add"),
-    item("Starlings", "inst.starl.add"), item("Butterfly", "inst.bfly.add"), item("Vocal", "inst.thrt.add"), item("Canvas", "inst.canvs.add"), item("Carousel", "inst.carou.add"), item("Rosetta", "inst.meldo.add"), item("Electrum", "inst.etrum.add"), item("Outboard", "inst.outbi.add"), item("Keys", "inst.keybd.add"), item("Cicadas", "inst.cicad.add"),
+    item("Starlings", "inst.starl.add"), item("Butterfly", "inst.bfly.add"), item("Vocal", "inst.thrt.add"), item("Canvas", "inst.canvs.add"), item("Carousel", "inst.carou.add"), item("Rosetta", "inst.meldo.add"), item("Electrum", "inst.etrum.add"), item("Outboard", "inst.outbi.add"), item("Keys", "inst.keybd.add"), item("Cicadas", "inst.cicad.add"), item("Gaia", "inst.gaia.add"),
     item("Topograph", "inst.topo.add"),
     end(),
     item("Track Presets…", "track.presets"),
@@ -492,6 +492,7 @@ const BarLine kBar[] = {
     item("Ableton Link…", "link.panel"),
 #endif
     item("MIDI Clock and Time Code…", "midi.sync"),
+    item("Audio Time Code…", "ltc.sync"),
     item("Stop All Sound", "transport.panic"),
     item("Restart Audio Engine", "audio.restart"),
 
@@ -639,7 +640,7 @@ const BarLine kBar[] = {
     line(),
     fixed("Bigger Interface", Command::ZoomIn, Key::Plus),
     fixed("Smaller Interface", Command::ZoomOut, Key::Minus),
-    fixed("Actual Size", Command::ZoomReset, Key::Num0),
+    fixed("Standard Size", Command::ZoomReset, Key::Num0),
     fixed("Full Screen", Command::FullScreen),
     line(),
     sub("Customise"),

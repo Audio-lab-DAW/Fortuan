@@ -18,6 +18,7 @@ struct Sharp {
   bool wave = true;    // waves end on whole pixels; false = a soft last pixel
   float hand = 2;      // edges of a resting dial's hand: 1 = as soft as they fall, 3 = nearly hard (core/ui/sharp_hand.h)
   bool scroll = true;  // the song scrolls by whole pixels
+  bool detail = false;  // sharp waves keep their exact height: hard sides, shaded tops (Ilja's "mix", 1 Jan 2027)
   bool operator==(const Sharp&) const = default;
 };
 inline Sharp sharp;
