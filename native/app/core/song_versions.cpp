@@ -144,7 +144,7 @@ void AppCore::wireVersions() {
   // a kept version = the song's file on the first line, then the song as text (its recordings stay in the file)
   fFrame->snapshotProject = [this]() -> std::string {
     const song::Song* s = fArr->song();
-    if (s && fAra) fAra->settle();
+    if (s && fAra && !fAra->settle()) return {};
     return s ? s->path + "\n" + fm::json::toText(versionValue(*s)) : std::string();
   };
   fFrame->restoreProject = [this](const std::string& data, const std::string& label) {
@@ -161,7 +161,7 @@ void AppCore::wireVersions() {
       fFrame->session.project = path;
     }
     song::Song& s = *fArr->song();
-    if (docs.isArr() && fAra) fAra->settle();
+    if (docs.isArr() && fAra && !fAra->settle()) { fUi.notify("Could not read current ARA edits. Try again.", 3); return; }
     const bool araChanged = restoreVersion(s, v, label, plugs, docs);
     fUi.notify("Back to “" + label + "”" + (araChanged ? "" : " (Undo returns)"), 1);
   };
@@ -305,7 +305,7 @@ void AppCore::versionsOutOfFile() {
 bool AppCore::keepVersion(const std::string& kind, const std::string& label) {
   song::Song* s = fArr->song();
   if (!s || s->empty()) return false;
-  if (fAra && (kind == "manual" || kind == "before")) fAra->settle();
+  if (fAra && (kind == "manual" || kind == "before") && !fAra->settle()) return false;
   frame::Snapshot v;
   v.kind = kind;
   v.label = label;
@@ -355,7 +355,11 @@ void AppCore::goBack(const frame::Snapshot& v, const std::string& data) {
   fm::Value w, docs;
   std::map<std::string, std::string> plugs;
   if (!s || !takeVersion(data, w, plugs, docs)) { fUi.notify("This version could not be read", 3); return; }
-  keepVersion("before", "Before going back");
+  if ((!s->empty() && !keepVersion("before", "Before going back")) ||
+      (s->empty() && docs.isArr() && fAra && !fAra->settle())) {
+    fUi.notify("Could not keep current version. Try again.", 3);
+    return;
+  }
   restoreVersion(*s, w, v.label.empty() ? "an earlier version" : v.label, plugs, docs);
   fFrame->timeMachine.setHead(v.id);
   s->versionSeq = fSeenSeq = editsOf(*s);

@@ -35,9 +35,9 @@ class AraHost {
   bool live() const { return fLive || (fCur && (!alive || alive(fCur)) && has(*fCur)); }
   // an audio track of the song carries a plug-in the scan knows as ARA
   bool has(const song::Song& s) const;
-  // asks the engine for the documents and puts them into the open song when they differ; done(changed)
+  // asks the engine for the documents and puts them into the open song when they differ; done(read successfully)
   void read(std::function<void(bool)> done = {});
-  // the same, waited for (a file is about to be written). False = the engine took too long: the song keeps what it had.
+  // the same, waited for (a file is about to be written). False = no archive could be read in time.
   bool settle(double seconds = 3);
   // the clips (their ids) selected on the track of the ARA plug-in `key`: its editor shows them
   void select(const std::string& key, const std::vector<std::string>& clips);

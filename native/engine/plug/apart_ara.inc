@@ -76,7 +76,8 @@ public:
     }
     std::string giveTo(Line& l) override {
         if (!sr) return "";
-        Proc& q = *l.proc; AraBox& b = q.ara; tellSong(q);
+        Proc& q = *l.proc; AraBox& b = q.ara;
+        if (r->araGeneration == araEpoch()) tellSong(q);
         Out o; o.v(sr).v(bpm).v((uint32_t)clips.size());
         for (const AraClip& c : clips) {
             uint32_t tag = 0, given = 0; const bool two = c.R && c.R != c.L;
@@ -120,7 +121,9 @@ public:
         const auto l = r->ln(); Proc& q = *l->proc; if (r->dead()) return;
         bool last = true; for (FarLink* o : gFarLinks) last &= o->r->ln()->proc != l->proc;
         // the last one: its process ends with it, so its edits are kept for an undo (unless another song is open since)
-        if (last && !gFarQuit && q.ara.holds == araEpoch()) { std::vector<AraArchive> a; storeOf(q, a); for (auto& x : a) araKeep(std::move(x), q.ara.holds); }
+        if (last && !gFarQuit && q.ara.holds == r->araGeneration && r->araGeneration == araEpoch()) {
+            std::vector<AraArchive> a; storeOf(q, a); for (auto& x : a) araKeep(std::move(x), r->araGeneration);
+        }
         In a; q.call(opAraUnbind, l->id, {}, a, 60);
     }
 };

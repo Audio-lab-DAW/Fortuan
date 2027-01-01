@@ -128,6 +128,11 @@ class FakeEngine : public song::Engine {
   double bpm() const override { return 120; }
   bool meters(std::vector<std::pair<std::string, song::Meter>>&) override { return false; }
   void poll() override {
+    if (!holdAraSave) {
+      auto q = std::move(fHeldAra);
+      fHeldAra.clear();
+      for (auto& d : q) d.first(d.second);
+    }
     auto q = std::move(fDue);
     fDue.clear();
     for (auto& d : q) if (d.first) d.first(d.second);  // send() may be given no callback
@@ -155,6 +160,10 @@ class FakeEngine : public song::Engine {
       const std::string act = str(line, "\"action\":\"");
       if (act == "save") a = gAraData.empty() ? R"({"re":"ara","ok":true,"docs":[]})" : R"({"re":"ara","ok":true,"docs":[{"factory":"com.cele.melo","id":"melo-archive-1","name":"Melo","data":")" + gAraData + "\"}]}";
       else a = R"({"re":"ara","ok":true})";
+      if (act == "save" && holdAraSave && done) {
+        fHeldAra.push_back({std::move(done), std::move(a)});
+        return;
+      }
       if (act == "load") {
         const auto cmd = Json::parse(line);
         const auto docs = Json::parse(cmd.get("docs"));
@@ -191,8 +200,10 @@ class FakeEngine : public song::Engine {
   std::vector<std::string> alone, proven;
   bool renews = false;  // a plug-in that stopped can be loaded again
   bool covered = false;  // something of the app lies over the plug-in's window
+  bool holdAraSave = false;
 
  private:
+  std::vector<std::pair<std::function<void(const std::string&)>, std::string>> fHeldAra;
   static std::string cmdOf(const std::string& l) { return str(l, "\"cmd\":\""); }
   static std::string str(const std::string& l, const char* k) {
     size_t i = l.find(k);
@@ -1526,7 +1537,23 @@ int main(int argc, char** argv) {
     }
     std::string emptyData;
     const bool readEmpty = frame.timeMachine.read(emptyVersion.id, &emptyData);
-    if (readEmpty) frame.timeMachineFor().restore(emptyVersion, emptyData);
+    if (readEmpty) {
+      auto* engine = static_cast<FakeEngine*>(gEngine);
+      const auto before = araDocsText(S());
+      gAraData = "SktM";
+      engine->holdAraSave = true;
+      check(!frame.keepVersion(), "ARA versions: a timed-out archive read cannot save a stale snapshot");
+      frame.timeMachineFor().restore(emptyVersion, emptyData);
+      check(gAraData == "SktM" && araDocsText(S()) == before,
+            "ARA versions: a timed-out archive read leaves the current corrections in the song and engine");
+      frame.restoreProject(file + emptyData.substr(emptyData.find('\n')), "Before corrections");
+      check(gAraData == "SktM" && araDocsText(S()) == before,
+            "ARA versions: project restore also waits for the current corrections");
+      engine->holdAraSave = false;
+      engine->poll();
+      check(araDocsText(S()).find("SktM") != std::string::npos, "ARA versions: the late reply can still store the current corrections");
+      frame.timeMachineFor().restore(emptyVersion, emptyData);
+    }
     check(readEmpty && gAraData.empty() && araDocsText(S()) == "[]", "ARA versions: restoring a snapshot before corrections clears them in the song and engine");
     check(S().save("", err), "ARA versions: save the restored song again");
     // the corrections back, so that the song has edits of its own when the next one takes the engine

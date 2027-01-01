@@ -87,7 +87,17 @@ void ara(const PluginInfo& info) {
     plugUiSync([&] { kept = araStoreArchives(); }); need(kept.size() == 1, "its edits stay for an undo");
     if (!t.open(info, true, "Voice")) return;
     t.give({a, b}); { std::string n; plugUiSync([&] { n = t.l->notesJson("c1"); }); need(n == notes, "undo: they are back"); }
-    plugUiSync([] { araSetArchives({}); }); t.close(); plugUiSync([&] { kept = araStoreArchives(); }); need(kept.empty(), "another song: they are gone");
+    // A restore can start while the old graph still owns its plug-in and that process is restarting.
+    plugUiSync([] { araSetArchives({}); });
+    endOf(apartPids().at(0));
+    for (int i = 0; i < 400 && !t.p->dead(); i++) rest(5);
+    std::string err;
+    const bool restarted = t.p->dead() && t.p->revive({}, err);
+    need(restarted, "the previous ARA process restarts before its graph is released " + err);
+    if (restarted) need(t.notes("c1").find("[[") != std::string::npos, "the previous ARA process can still analyse its clip");
+    t.close();
+    plugUiSync([&] { kept = araStoreArchives(); });
+    need(kept.empty(), "a restarted previous ARA process cannot repopulate the restored archive");
     pump();
     if (!t.open(info, true, "Long")) return;
     AraClip lo; lo.L = noise(48000L * 300, 9); lo.R = noise(48000L * 300, 10); lo.len = 48000L * 300; lo.src = "long.wav"; lo.id = "l"; double giveIn = 0, giveOut = 0; int64_t t0 = (int64_t)nowNs();

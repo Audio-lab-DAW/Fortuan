@@ -4,6 +4,8 @@
 // Fortuan Native: ARA plug-ins and the song (plugins/ara_host.h).
 #include "plugins/ara_host.h"
 
+#include <memory>
+
 #include "devices/song_link.h"
 #include "song/song.h"
 
@@ -122,15 +124,18 @@ void AraHost::read(std::function<void(bool)> done) {
   ++reads; ++fAsking;
   fH.send(c, [this, cur, load = fLoad, done](const Json& a) {
     --fAsking;
-    const bool ch = cur == fCur && load == fLoad && store(*cur, a);
-    if (done) done(ch);
+    const Json* docs = a.find("docs");
+    const bool ok = cur == fCur && load == fLoad && okOf(a) && docs && docs->type == Json::Arr;
+    if (ok) store(*cur, a);
+    if (done) done(ok);
   });
 }
 
 bool AraHost::settle(double seconds) {
   if (!fCur || fRestoring || !live() || fH.safeMode()) return true;
-  read();
-  return fH.engine().waitFor([this] { return fAsking == 0; }, seconds);
+  auto ok = std::make_shared<bool>(false);
+  read([ok](bool read) { *ok = read; });
+  return fH.engine().waitFor([this] { return fAsking == 0; }, seconds) && *ok;
 }
 
 void AraHost::select(const std::string& key, const std::vector<std::string>& clips) {
