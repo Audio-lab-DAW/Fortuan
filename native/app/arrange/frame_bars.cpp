@@ -42,6 +42,7 @@
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
 
@@ -1719,6 +1720,10 @@ void ArrangeScreen::buildFloats() {
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
   gv->setHidden(!liveParts);  // the switch is put away with its views (core/live_parts.h)
+  auto* cables = group(fModeTools, 58);
+  fTrackCableButton = cables->add<WebButton>("Cables", nullptr, [this] { showTrackCables(fTrackCables->hidden()); });
+  fTrackCableButton->grow();
+  fTrackCableButton->tip = "Show Magnet and Play cables";
   // Grid (the one snap setting)
   WebGroup* gg = group(fTools, 81);
   auto* snapB = fMagnet = gg->add<MagnetButton>("Grid");

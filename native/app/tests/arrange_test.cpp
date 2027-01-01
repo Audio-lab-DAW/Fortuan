@@ -16,6 +16,7 @@
 
 #include "core/ui/win_tab.h"
 #include "core/app_core.h"
+#include "cmds/more_commands.h"
 #include "json.h"
 #include "arrange/shapes_window.h"
 #include "arrange/auto_editor.h"
@@ -33,6 +34,7 @@
 #include "platform/fontmgr.h"
 #include "devices/dock.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fs = std::filesystem;
@@ -3187,6 +3189,70 @@ int main(int argc, char** argv) {
     A->playheadLookChanged();
     A->toggleMixer();
     settle(0.2);
+  }
+  {  // K5: pencil gesture, stored endpoints, independent keyboards and undo
+    using ui::Cable;
+    using ui::TrackCable;
+    using ui::TrackCableRail;
+    check(app.newSong(""), "new song for arrangement cables");
+    auto* testSong = A->song();
+    const int added = cmds::addInstrumentTrack(app, "keys");
+    const std::string a = added < 0 ? "" : testSong->tracks[added].id;
+    const int second = cmds::addInstrumentTrack(app, "keys");
+    const int first = testSong->trackIndex(a);
+    check(first >= 0 && second >= 0, "two instrument tracks for cables");
+    if (first >= 0 && second >= 0) {
+      const auto b = testSong->tracks[second].id;
+      auto* rail = A->trackCables();
+      auto devices = rail->keyboards;
+      rail->keyboards = [] { return std::vector<ui::CableKeyboard>{{"usb-a", "Keys A", {}}, {"usb-b", "Keys B", {}}}; };
+      A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+      A->showTrackCables(true);
+      A->scrollBy(0, -A->view().y0);
+      settle(0.3);
+      const SkRect railWin = rail->winRect(), headers = A->headers()->winRect();
+      check(railWin.right() <= headers.left() + 1 && std::abs(railWin.top() - headers.top()) < 1,
+            "cable rail opens left of headers and shares their row positions");
+      const auto plug = rail->plug(Cable::Magnet, {});
+      const SkPoint from{railWin.left() + plug.x() * rail->winScale(), railWin.top() + plug.y() * rail->winScale()};
+      const float row = A->rowTop(first) - A->view().y0 + A->rowHeight(first) * .5f;
+      const SkPoint drop{headers.centerX(), headers.top() + row * A->headers()->winScale()};
+      app.pointer({PointerEvent::Down, from.x(), from.y()});
+      app.pointer({PointerEvent::Move, railWin.centerX(), from.y() + 18});
+      app.pointer({PointerEvent::Move, railWin.centerX(), drop.y()});
+      app.pointer({PointerEvent::Up, drop.x(), drop.y()});
+      check(testSong->trackValue(first).get("kmag").get("source").str() == "song", "pencil drop connects Song harmony to its track");
+
+      const TrackCable ab{Cable::Magnet, a, b}, ba{Cable::Magnet, b, a};
+      check(rail->connect(ab) && !rail->connect(ba), "Magnet accepts a leader chain and rejects a loop");
+      check(rail->setOn(ab, false) && !rail->connect(ba) &&
+            testSong->trackValue(second).get("kmag").get("leader").str() == a, "a paused cable retains its leader and cannot hide a loop");
+      check(rail->remove(ab) && testSong->trackValue(second).get("kmag").get("leader").isNull(), "removing a Magnet clears its leader");
+
+      const TrackCable playA{Cable::Play, "usb-a", a}, playB{Cable::Play, "usb-b", b}, alsoB{Cable::Play, "usb-a", b};
+      check(!TrackCableRail::playTargets(*A, "usb-a") && rail->connect(playA) && rail->connect(playB) && rail->connect(alsoB),
+            "Play pins each keyboard independently and supports one keyboard with two tracks");
+      const auto targetsA = TrackCableRail::playTargets(*A, "usb-a"), targetsB = TrackCableRail::playTargets(*A, "usb-b");
+      check(targetsA && targetsA->size() == 2 && targetsB == std::vector<std::string>{b}, "Play resolves pins by stable source and track ids");
+      check(rail->setOn(playB, false) && TrackCableRail::playTargets(*A, "usb-b") == std::vector<std::string>{},
+            "a paused Play cable does not fall back to automatic");
+      check(A->undoRedo(false) && TrackCableRail::playTargets(*A, "usb-b") == std::vector<std::string>{b},
+            "undo enables the same Play cable again");
+
+      std::string err;
+      song::Song reopened;
+      const std::string path = out + "/cables.421";
+      check(testSong->saveCopy(path, err, false) && reopened.open(path, err) &&
+            reopened.trackValue(reopened.trackIndex(b)).get("playCables").size() == 2 &&
+            reopened.trackValue(reopened.trackIndex(a)).get("kmag").get("source").str() == "song",
+            "Play and Magnet endpoints survive a .421 round trip " + err);
+      check(rail->remove(playB) && !TrackCableRail::playTargets(*A, "usb-b"), "removing the last pin restores automatic routing");
+      const auto cleaned = TrackCableRail::cleanStroke({0, 0}, {96, 64}, {{0, 0}, {40, 0}, {40, 64}, {96, 64}});
+      check(cleaned == std::vector<SkPoint>{{0, 0}, {40, 0}, {40, 64}, {96, 64}},
+            "pencil cleanup preserves turns and uses square segments");
+      rail->keyboards = std::move(devices);
+      A->showTrackCables(false);
+    }
   }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;
