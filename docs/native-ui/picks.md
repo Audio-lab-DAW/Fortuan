@@ -13,6 +13,6 @@ Claude routine's fire address. Each message starts one Claude session.
   the field on the Picks page. The key is kept in the Keychain, never in a file or this repository.
 - On only where a key or Fortuan Link is. Everywhere else it does nothing.
 - Nothing shows while it works. A notification that stays says why a pick will not arrive: no key, key refused, no
-  connection, limit reached, or Fortuan Link off (phone picks come through Link only).
+  connection, limit reached, or Fortuan Link off (phone picks reach Fortuan through Link only).
 - Lab picks made in Fortuan may also be sent by Link: the reader takes each pick once.
 - Not proven against the real server yet: tests use a stand-in.

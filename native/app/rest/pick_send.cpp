@@ -185,7 +185,7 @@ void PickSend::judge(double now) {
     if (!hasKey()) p = "Picks are not sent: no Claude key";
     else if (!fSendError.empty()) p = "Picks are not sent: " + fSendError;
   }
-  if (p.empty() && link > kLinkOff) p = "Fortuan Link is off: phone picks do not arrive";
+  if (p.empty() && link > kLinkOff) p = "Fortuan Link is off: phone picks are not in Fortuan";
   (void)now;
   if (p == fProblem) return;
   fProblem = p;
