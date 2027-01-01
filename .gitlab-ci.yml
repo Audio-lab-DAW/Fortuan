@@ -9,6 +9,8 @@ workflow:
 
 linux:
   rules:
+    - if: $MSIX_ONLY == "1"   # the Store package alone
+      when: never
     - if: $CI_PIPELINE_SOURCE != "push"
   image: ubuntu:24.04
   tags: [saas-linux-medium-amd64]
