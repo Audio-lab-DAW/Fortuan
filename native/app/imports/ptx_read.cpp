@@ -111,12 +111,16 @@ bool readSession(const std::string& path, Project& out, std::string& err, bool d
 }  // namespace
 
 bool readProTools(const std::string& path, Project& out, std::string& err, bool deep) {
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)   // the browser build has none
   try {
     return readSession(path, out, err, deep);
   } catch (const std::exception&) {  // a damaged session asks for more than there is
     err = "is damaged";
     return false;
   }
+#else
+  return readSession(path, out, err, deep);
+#endif
 }
 
 }  // namespace fn::imports

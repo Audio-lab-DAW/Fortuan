@@ -501,7 +501,8 @@ class Section : public View {
       bool hot = false;  // the picture wakes with its row
       for (const View* q = under; q && !hot; q = q->parent()) hot = q == v;
       // the picture stands at the height of the name, also where the row is taller than one line
-      const float y = name ? name->winRect().centerY() - winRect().top() : f.centerY();
+      // in my own units: a window drawn smaller as a whole (or held while the size changes) has winScale() below or above 1
+      const float y = name ? (name->winRect().centerY() - winRect().top()) / winScale() : f.centerY();
       const bool lit = r->kind != SettingRow::Toggle || fP.flag(r->id);
       const SkRect cell = SkRect::MakeLTRB(2, y - kRowH / 2, 2 + kStripW, y + kRowH / 2);
       if (hot) c->save();

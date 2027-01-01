@@ -43,6 +43,8 @@ Crash and performance reports are read by a program that puts the same ones toge
 Your computer remembers which reports it sent, so that Fortuan can tell you when one is fixed. That is looked up on your computer; nothing is sent for it.
 An AI helps to group the answers, and one may be quoted without saying who wrote it. The page and the answers are on Cloudflare, which sees your IP address as any web host does ([its policy](https://www.cloudflare.com/privacypolicy/)).
 
+Questions about your data or this page: [hello@fortuan421.com](mailto:hello@fortuan421.com).
+
 ## Other programs and services
 
 Plug-ins you install yourself (VST3, CLAP, LV2) are other companies' programs and follow their own policies.

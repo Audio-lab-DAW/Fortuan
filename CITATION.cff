@@ -5,6 +5,9 @@ type: software
 authors:
   - family-names: "Jakovliev"
     given-names: "Ilja V."
+contact:
+  - name: "Fortuan"
+    email: "hello@fortuan421.com"
 repository-code: "https://github.com/Fortuan421/Fortuan"
 license: GPL-3.0-or-later
 date-released: "2026-12-29"
