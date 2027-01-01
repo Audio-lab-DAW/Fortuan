@@ -137,6 +137,8 @@ void ShapeshiftScene::drawPush(SkCanvas* c, const ui::Ctx& x, ShapeshiftCamera c
     if (isPad(k) && k.num >= 36 && k.num < 100) pads[(size_t)(k.num - 36)] = rectOf(k), pad0 = &k;
   const float gx = pad0 ? (pads[1].left() - pads[0].right()) : 0, gy = pad0 ? (pads[0].top() - pads[8].bottom()) : 0;
 
+  if (!thumb) fRise = rise;
+
   // the gaps of a shape fill up: a slab under its pads, joining neighbours
   for (const Slab& sl : slabs) {
     if (sl.up <= 0) continue;
@@ -295,7 +297,8 @@ const PushControl* ShapeshiftScene::hit(SkPoint p) const {
   const SkM44 m = matrix(fCam);
   const PushControl* found = nullptr;
   for (const PushControl& k : pushControls()) {  // the last one drawn there wins: nearer ones come later in a column
-    const float z = k.kind == PushControl::Knob ? kKnobH : k.kind == PushControl::Pad ? kPadH : kBtnH;
+    float z = k.kind == PushControl::Knob ? kKnobH : k.kind == PushControl::Pad ? kPadH : kBtnH;
+    if (k.kind == PushControl::Pad && k.num >= 36 && k.num < 100) z += fRise[(size_t)(k.num - 36)];
     const SkRect r = rectOf(k);
     SkPoint q[4];
     const SkPoint at[4] = {{r.left(), r.top()}, {r.right(), r.top()}, {r.right(), r.bottom()}, {r.left(), r.bottom()}};

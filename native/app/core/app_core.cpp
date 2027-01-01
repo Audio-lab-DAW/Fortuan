@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
+#include "ai/studio.h"
 #include "fn_version.h"
 #include "arrange/live_icons.h"
 #include "core/ui/anim.h"
@@ -10,6 +11,7 @@
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
+#include "ai/train.h"
 #include "cloud/cloud.h"
 #include "together/together.h"
 #include "core/app_core.h"
@@ -60,12 +62,14 @@
 #include "devices/gauge.h"
 #include "devices/preset_wheel.h"
 #include "files/audio.h"
+#include "devices/grid_front.h"
 #include "clips/clips.h"
 #include "visuals/wall.h"
 #include "copies/copies.h"
 #include "cmds/arrange_commands.h"
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
+#include "rest/device_maker.h"
 #include "rest/seal.h"
 #include "rest/clip_menu.h"
 #include "rebuild/rebuild_cmd.h"
@@ -565,13 +569,33 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       std::ofstream(std::filesystem::u8path(path), std::ios::binary) << text;
     });
   };
+  fDevices->soundOut = [this](const std::string& id) {  // a device file's sounds: lossless, as text
+    const std::string path = fArr->song() ? fArr->song()->wavPath(id) : "";
+    files::Pcm p;
+    std::string err;
+    return path.empty() || !files::readAudio(path, p, err) ? std::string() : ai::toBase64(files::encodeFlac(p, 24));
+  };
+  fDevices->soundIn = [this](const std::string& text) -> std::string {
+    song::Song* s = fArr->song();
+    if (!s) return {};
+    uint64_t h = 1469598103934665603ull;  // the same sound is in a song once
+    for (unsigned char c : text) h = (h ^ c) * 1099511628211ull;
+    char id[24];
+    std::snprintf(id, sizeof id, "d%016llx", (unsigned long long)h);
+    if (s->audio.count(id)) return id;
+    files::Pcm p;
+    std::string err;
+    return files::readAudioBytes(ai::fromBase64(text), p, err) ? s->addAudioAs(id, p.L, p.R, p.sr, err) : std::string();
+  };
   fDevices->openDevice = [this](std::function<void(const std::string&)> done) {
     fHost.openFileDialog([done = std::move(done)](std::vector<std::string> paths) {
       if (paths.empty()) return;
       std::ifstream f(std::filesystem::u8path(paths[0]), std::ios::binary);
-      std::string text(200001, '\0');  // a device file is small (grid_front.cpp takes no more)
+      f.seekg(0, std::ios::end);
+      std::string text((size_t)std::clamp<std::streamoff>(f.tellg(), 0, (std::streamoff)dev::kDeviceBytes + 1), '\0');  // grid_front.cpp takes no more
+      f.seekg(0);
       f.read(text.data(), (std::streamsize)text.size());
-      text.resize((size_t)f.gcount());
+      text.resize((size_t)std::max<std::streamsize>(0, f.gcount()));
       done(text);
     });
   };
@@ -701,6 +725,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->begin();
   fFrame->prefs.define("voice.mouthKit", frame::Json());          // the sounds the user taught the Mouth Kit (files/voice_in.h)
   fFrame->prefs.define("voice.headphonesHint", frame::Json(false));  // the headphones hint was shown
+  rest::installDeviceMaker(*this);
   fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
   fFrame->prefs.define("devices.favourites", frame::Json(std::string()));  // devices/browser.h setMarks
   fFrame->prefs.define("devices.recent", frame::Json(std::string()));
@@ -788,12 +813,17 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     frame::Prefs& P = fFrame->prefs;
     P.define("view.windowPlaces", frame::Json::object());
     P.define("performance.hudPos", frame::Json::object());
-    for (auto& [name, at] : P.get("view.windowPlaces").o)
+    for (auto& [name, at] : P.get("view.windowPlaces").o) {
       fUi.places[name] = {(float)at.getNum("x"), (float)at.getNum("y")};
+      fUi.hangs[name] = {(float)at.getNum("hx"), (float)at.getNum("hy")};
+    }
     fUi.onPlaced = [this] {
       fDevices->placed();  // a device's own window: the song keeps its place
       frame::Json all = frame::Json::object();
-      for (auto& [name, at] : fUi.places) all.set(name, frame::Json::object().set("x", (double)at.x()).set("y", (double)at.y()));
+      for (auto& [name, at] : fUi.places) {
+        const SkPoint h = fUi.hangs[name];
+        all.set(name, frame::Json::object().set("x", (double)at.x()).set("y", (double)at.y()).set("hx", (double)h.x()).set("hy", (double)h.y()));
+      }
       fFrame->prefs.set("view.windowPlaces", std::move(all));
     };
     const frame::Json h = P.get("performance.hudPos");
@@ -1194,6 +1224,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fB1->silent = [this](bool on) { if (fSound) fSound->hush(on); rest::syncHold(on); };
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  if (fArr) fArr->songHook = [this] { if (fAi) fAi->studio->songMoved(); };
   wireTraining();
   wireSinger();
   // a song file for the pads (ctl/song_maker.h): split by the app's own four-part model, which it downloads once
@@ -1328,6 +1359,14 @@ ai::SongBridge AppCore::songBridge() {
   b.playing = [this] { return fArr->playing(); };
   b.selectedTrack = [this] { return fArr->song() ? fArr->selTrack : -1; };
   b.edited = [this] { fArr->edited(true); };
+  b.compareRange = [this]() -> std::pair<double, double> {
+    song::Song* s = fArr->song();
+    if (!s) return {0, 0};
+    if (s->loopOn && s->loopB > s->loopA) return {s->loopA, std::min(s->loopB, s->loopA + 64)};
+    const double from = std::floor(fArr->beatNow() / 4) * 4;
+    return {from, from + 32};
+  };
+  b.mixTrim = [this](float g) { fArr->engine().mixTrim(g); };
   b.selectTrack = [this](int t) { if (fArr->song() && t >= 0 && t < (int)fArr->song()->tracks.size()) fArr->selectTrack(t); };
   b.selectedClips = [this] { return fArr->selected(); };
   b.markedRange = [this](song::RangeSel& r) {

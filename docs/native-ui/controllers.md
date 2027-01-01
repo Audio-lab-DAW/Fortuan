@@ -195,7 +195,8 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   sound read the same beat (`macroLight`), so a thin button does what the effect does; off = dim and still. The upper row has only red,
   amber, yellow and green: amber, and green for the dial in your hand; the lower one an effect's own colour in three strengths (`push_macro_light.h`). With both of a dial on, it turns the one switched on last.
   A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that plays variations is dark on the Push and has a small dot
-  in the app's windows, a big one when it is kept. The only frame is the one that grows from a beat before a pad is due (roast of 31 Dec 2026, in place of the hairline); a shape has one colour. The screen lists the shapes, how sure each is as a level going up; while a dial or thin button is touched, the effects.
+  in the app's windows, a big one when it is kept. The only frame is the one that grows from a beat before a pad is due (roast of 31 Dec 2026, in place of the hairline); a shape has one colour. While it learns the screen lists the shapes, how sure each is as a level going up; performing it draws each shape
+  in miniature, flashing with the song; while a dial or thin button is touched, the effects.
   Before there are shapes it draws the loop's sound (`ctl/push_wave.h`): 136 moments across (a cell's left and right half), up to
   three lines high, average strength measured between the sound's own quiet and loud moments, silence a flat line, and while it
   plays a line that moves. Over USB the screen has no upper or lower half cell and no grey.
@@ -233,8 +234,7 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - A Push that is still starting can miss what it is sent: everything is said again after 1, 3 and 6 seconds (`Surface::sayAgain`).
 - `controllers.log` in the settings folder (at most 64 KB): the ports, and what each device was started as. Look there first.
 - Settings > `midi.pushWindow` (on): the Push window opens when a Push is switched on while Fortuan runs, not when Fortuan starts with one.
-- **The picked item** in a list or a menu on the display is a lit bar over its cells, as in the old app (`p1::selBar`); `Push1::lcd()`
-  still tells it as an arrow. While an add list is open only its opener, Select and the arrows that work are lit.
+- **The picked item** in a list or a menu on the display has a triangle in front of its name (Ilja's pick, 31 Dec 2026). While an add list is open only its opener, Select and the arrows that work are lit.
 - **The Push window** is described in [push.md](push.md).
 - Closing the Mixer in the app takes the Push out of its Mixer mode.
 - **Pressure as a modulator** (`{type: "prs", p: {cv, sm, amt}}`, as in the old app's songs): how hard a pad or key of the track is

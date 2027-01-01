@@ -16,6 +16,7 @@ namespace fn::ui {
 
 struct Theme {
   std::string id = "classic", name = "Classic";
+  std::string look = "classic";  // the id with what is laid over it: what a kept picture of these colours goes by
   bool light = false;
   // surfaces
   SkColor bg, chrome, panel, panel2, strip, display, glass, line;
@@ -46,6 +47,7 @@ struct Theme {
   SkColor fill = 0, box = 0;     // onTrack, calm colours: a silent track's volume, from its left end to the handle (white: its own colours, 0 = no fill); a grey box
   bool flat = false;             // the flat design language: true in every theme but Classic
   bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (litColor too)
+  bool pure = false;             // Live: a track's colour is shown pure and bright (ThemeFlags::pure)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
   SkColor meter[4] = {0xff1d7a45, 0xff2fd06a, 0xfff2c94c, 0xffef4b4b};  // level colours: bottom, 70 %, 90 %, top
   SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it on its header, clips and notes: the tone
@@ -83,6 +85,7 @@ SkColor litColor(const Theme& t, SkColor own);
 // level amber, a time blue, a frequency or pitch violet, any other amount grey. None = the control's own colour (a lead).
 enum class ValueKind : unsigned char { None, Level, Time, Freq, Amount };
 SkColor kindColor(const Theme& t, ValueKind k);
+float contrast(SkColor a, SkColor b);         // how far apart two solid colours read, 1 to 21 (WCAG)
 SkColor inkOn(SkColor face);                  // white or black writing on a solid colour, whichever can be read there
 
 // The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:

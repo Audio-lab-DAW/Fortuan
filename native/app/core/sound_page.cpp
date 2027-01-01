@@ -262,6 +262,11 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     const frame::Json* d = ok ? j.find("devices") : nullptr;
     if (!d) return;
     std::vector<std::string> out = {"|System default"}, in = out, pairs;
+    auto lists = [] {  // what an open list shows
+      auto& c = frame::settingChoices();
+      return std::vector<std::vector<std::string>>{c["audio.output"], c["audio.input"], c["audio.outPair"], c["audio.inputChannels"], c["audio.sampleRate"]};
+    };
+    const auto was = lists();
     const std::string chosen = fFrame.prefs.text("audio.output");
     int chans = 2;
     fDevices.clear();
@@ -347,6 +352,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     if (byRank()) mergeLists();
     checkDirect();
     if (then) then();
+    if (lists() != was) ui::refreshLiveMenus();  // a list that is open shows the card that came or went at once
     ranksChanged();
     if (onVolume) onVolume();
     if (onKeys) onKeys();

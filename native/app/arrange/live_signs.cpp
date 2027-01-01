@@ -17,6 +17,7 @@
 #include "arrange/live_stage.h"
 #include "arrange/song_grid.h"
 #include "core/ui/flat.h"
+#include "core/ui/theme.h"
 #include "core/ui/win_tab.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkPathEffect.h"
@@ -30,7 +31,7 @@ namespace fn::ui {
 namespace {
 
 constexpr double kDropT = 0.45, kEdgeT = 0.65, kWordT = 1.1;
-constexpr float kStrip = 10, kThin = 3, kThick = 7, kPlateW = 52, kPlateH = 18, kLampW = 18, kLampGap = 5, kLampOff = 14;
+constexpr float kStrip = 12, kThin = 3, kThick = 7, kBar = 6, kBarThick = 10, kPlateW = 52, kPlateH = 18, kLampW = 18, kLampGap = 5, kLampOff = 14;
 
 void place(View* v, float l, float t, float r, float b, float w, float h) {  // below 0: that side is free
   YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
@@ -253,12 +254,23 @@ void LiveSigns::beatTo(double beat, bool playing) {
   const song::LivePlay& L = fS->livePlay();
   const double a = L.partStart(), z = L.partEnd();
   const float to = z > a ? (float)std::clamp((beat - a) / (z - a), 0.0, 1.0) : 0;
-  const bool runs = fS->liveLook().edge == "runs";
-  const float px = 2 * (bounds().width() + bounds().height()) * pixelScale();
-  const bool other = playing != fPlays || (runs && std::lround(to * px) != std::lround(fAt * px));
+  const std::string& e = fS->liveLook().edge;
+  const bool fills = e == "bar" || e == "low", runs = fills || e == "runs";
+  const float px = (fills ? 1 : 2) * (bounds().width() + (fills ? 0 : bounds().height())) * pixelScale();
+  int bars = 0;
+  if (const song::Song* S = fS->song(); S && z > a) bars = std::max(1, (int)std::lround((z - a) / std::max(0.25, S->sigs.pos(a + 1e-6).len)));
+  const bool other = playing != fPlays || bars != fBars || (runs && std::lround(to * px) != std::lround(fAt * px));
+  fBars = bars;
   fAt = to;
   fPlays = playing;
   if (other) moved();
+}
+
+SkRect LiveSigns::bar() const {
+  const LiveLook& how = fS->liveLook();
+  if (how.edge != "bar" && how.edge != "low") return SkRect::MakeEmpty();
+  const float h = how.thick ? kBarThick : kBar, H = bounds().height();
+  return how.edge == "low" ? SkRect::MakeLTRB(0, H - h, bounds().width(), H) : SkRect::MakeWH(bounds().width(), h);
 }
 
 void LiveSigns::drawEdge(SkCanvas* c, const Ctx& x) const {
@@ -268,6 +280,36 @@ void LiveSigns::drawEdge(SkCanvas* c, const Ctx& x) const {
   const float w = how.thick ? kThick : kThin, W = bounds().width(), H = bounds().height();
   SkPaint p = lineP(red, w);
   p.setAntiAlias(true);
+  if (how.edge == "bar" || how.edge == "low") {
+    const SkColor pure = calmC(x.th.rec);
+    const SkRRect win = SkRRect::MakeRectXY(SkRect::MakeWH(W, H), corner, corner);
+    c->save();
+    c->clipRRect(win, true);
+    // in a window: a frame of one width all the way round, corners included
+    if (corner > 0) {
+      const float in = std::max(0.f, corner - kThin);
+      SkPaint f = fillP(withAlpha(pure, fPlays ? 1.f : 0.55f));
+      f.setAntiAlias(true);
+      c->drawDRRect(win, SkRRect::MakeRectXY(SkRect::MakeWH(W, H).makeInset(kThin, kThin), in, in), f);
+    }
+    // the bar: what is left of the part is a dim track, what has played is full
+    const SkRect b = bar();
+    const float full = W * fIn;
+    c->drawRect(SkRect::MakeLTRB(0, b.top(), full, b.bottom()), fillP(mix(pure, x.th.bg, 0.3f)));
+    if (fPlays) c->drawRect(SkRect::MakeLTRB(0, b.top(), W * std::min(fIn, fAt), b.bottom()), fillP(pure));
+    // a mark at each bar line, a wider one every four bars
+    const float each = fBars > 0 ? W / (float)fBars : 0;
+    for (int i = 1; i < fBars; ++i) {
+      const bool four = i % 4 == 0;
+      if (!four && each < 8) continue;
+      const float at = std::round(each * (float)i), m = four ? 3.f : 1.f;
+      if (at <= full) c->drawRect(SkRect::MakeXYWH(at - m / 2, b.top(), m, b.height()), fillP(x.th.bg));
+    }
+    // where the song is now: a white head, so the start of the next round is seen
+    if (fPlays && fAt > 0 && fIn >= 1) c->drawRect(SkRect::MakeXYWH(std::clamp(W * fAt - 2, 0.f, W - 4), b.top(), 4, b.height()), fillP(SK_ColorWHITE));
+    c->restore();
+    return;
+  }
   if (how.edge == "top") {
     const float half = W / 2 * fIn;
     c->drawRect(SkRect::MakeLTRB(W / 2 - half, 0, W / 2 + half, w), fillP(red));

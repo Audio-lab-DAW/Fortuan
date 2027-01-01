@@ -168,7 +168,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       if (fH->hSlotRec().on(t.id, sid)) {  // the take: red, with where it is
         const SlotRec& R0 = fH->hSlotRec();
         roundRect(c, cr, cr4, fillP(flat ? mix(th.rec, th.lkLane, R0.running() ? 0.55f : 0.2f) : SkColorSetARGB(R0.running() ? 140 : 46, 230, 60, 60)));
-        roundRect(c, cr.makeInset(0.5f, 0.5f), cr4, lineP(flat ? th.rec : 0xffe64040));
+        ui::frameRR(c, SkRRect::MakeRectXY(cr.makeInset(0.5f, 0.5f), cr4, cr4), flat ? th.rec : 0xffe64040);
         c->drawCircle(cr.left() + 11, cr.top() + 12, 4, fillP(flat ? th.rec : 0xffff5a5a));
         textAt(c, x, "Recording", cr.left() + 20, cr.top() + 16, 10.5f, th.ink, false, true);
         textAt(c, x, R0.look(), cr.left() + 8, cr.bottom() - 9, 10.5f, th.ink);
@@ -211,8 +211,8 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       }
       SkColor col = clip->midi ? t.color : th.dis;
       roundRect(c, cr, 4, fillP(withAlpha(col, playing ? 0.95f : queued ? 0.6f : 0.42f)));
-      if (playing) roundRect(c, cr.makeInset(1.5f, 1.5f), 4, lineP(SK_ColorWHITE, 3));
-      if (queued) roundRect(c, cr.makeInset(1, 1), 4, lineP(withAlpha(pageC(0xffffffff), 0.8f), 1.5f));
+      if (playing) ui::frameRR(c, SkRRect::MakeRectXY(cr.makeInset(1.5f, 1.5f), 4, 4), SK_ColorWHITE, 3);
+      if (queued) ui::frameRR(c, SkRRect::MakeRectXY(cr.makeInset(1, 1), 4, 4), withAlpha(pageC(0xffffffff), 0.8f), 1.5f);
       miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 4), *clip, withAlpha(playing ? 0xff0b0c10 : pageC(0xffffffff), 0.75f));
       textAt(c, x, std::string(playing ? "■ " : "▶ ") + clipLabel(*clip), cr.left() + 6, cr.top() + 11, 10, playing ? 0xff0b0c10 : th.ink, false, true);
       if (!clip->midi) textAt(c, x, "audio", cr.right() - 34, cr.bottom() - 5, 9, th.mut);
@@ -257,7 +257,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     if (S->ses.scenes[R[r]].keep) textAt(c, x, "+", sr.right() - 14, sr.centerY() + 4, 11, th.mut);  // the other tracks play on
   }
   SkRect ns = newSceneRect();
-  roundRect(c, flat ? ns.makeInset(0.5f, 0.5f) : ns, ctlCorner(4), lineP(flat ? th.tipEdge : th.line));
+  ui::frameRR(c, SkRRect::MakeRectXY(flat ? ns.makeInset(0.5f, 0.5f) : ns, ctlCorner(4), ctlCorner(4)), flat ? th.tipEdge : th.line);
   textAt(c, x, "+ New scene", ns.left() + 12, ns.centerY() + 4, 11, flat ? th.lab : th.mut);
   c->restore();
   // header (sticky): track names and stop buttons
@@ -281,7 +281,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     if (const SkRect a = armRect((int)k); !a.isEmpty()) {
       const bool on = fH->hArmed(t.id);
       if (on) c->drawCircle(a.centerX(), a.centerY(), 5, fillP(flat ? th.rec : 0xffff4d4d));
-      else c->drawCircle(a.centerX(), a.centerY(), 4.5f, lineP(withAlpha(th.ink, 0.45f), 1.3f));
+      else c->drawCircle(a.centerX(), a.centerY(), 4.5f, ui::curveP(withAlpha(th.ink, 0.45f), 1.3f));
     }
     SkRect sr = stopRect((int)k);
     if (flat) lit.button(sr, {});
