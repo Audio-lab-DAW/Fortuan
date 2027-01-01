@@ -487,6 +487,7 @@ struct Reader {
       if (const Obj* q = l->obj(2450)) { k.loopA = q->num(687); k.loopB = k.loopA + q->num(38); }
       if (const Obj* q = l->obj(2444)) k.off = q->num(687);
     }
+    if (!(k.loopB > k.loopA)) k.loop = false;
     const Obj* lanes = look ? look->obj(1180) : nullptr;
     if (!lanes) return;
     if (c.cls != 238) {
@@ -531,23 +532,40 @@ struct Reader {
       const int mode = (int)w->num(1200, 1);
       q.warpMode = mode == 3 ? "cx" : "";
       const double efi = e.o->num(4697), efo = e.o->num(4698);       // the recording's own fades, inside the clip
+      if (k.loop && scene < 0) {
+        double at = k.start, from = k.firstLoopOffset();
+        if (ev.size() == 1 && efi <= 0 && efo <= 0 && e.at <= std::min(k.loopA, from) &&
+            e.at + e.len >= k.loopB) {
+          made.push_back(std::move(q));  // the builder can split a continuous recording on the song's tempo map
+          continue;
+        }
+        const double end = k.start + k.len;
+        for (int r = 0; at < end - 1e-6 && r < 1024; ++r) {
+          const double n = std::min(end - at, k.loopB - from);
+          const double x = std::max(e.at, from), y = std::min(e.at + e.len, from + n);
+          if (y - x > 1e-6) {
+            FClip z = q;
+            z.loop = false;
+            z.start = at + x - from;
+            z.len = y - x;
+            z.off = x;
+            const double fi = z.start <= k.start + 1e-6 ? k.fi : 0;
+            const double fo = z.start + z.len >= end - 1e-6 ? k.fo : 0;
+            z.fi = std::clamp(std::max(fi, x <= e.at + 1e-6 ? efi : 0), 0.0, z.len);
+            z.fo = std::clamp(std::max(fo, y >= e.at + e.len - 1e-6 ? efo : 0), 0.0, z.len);
+            made.push_back(std::move(z));
+          }
+          at += n;
+          from = k.loopA;
+        }
+        continue;
+      }
       // the stretch of the clip this one fills
       const double whole = k.loop ? k.loopB - k.loopA : k.len;
       const double a = std::max(e.at, k.loop ? k.loopA : k.off), b = std::min(e.at + e.len, k.loop ? k.loopB : k.off + k.len);
       if (b - a < 1e-6) continue;
       const bool head = std::fabs(a - e.at) < 1e-6, tail = std::fabs(b - e.at - e.len) < 1e-6;
       if (std::fabs(b - a - whole) < 0.01 && ev.size() == 1) { if (head) q.fi = std::max(q.fi, efi); if (tail) q.fo = std::max(q.fo, efo); made.push_back(std::move(q)); continue; }
-      if (k.loop && scene < 0) {                                     // it goes round: once for each round
-        double at = k.start, from = std::clamp(k.off, k.loopA, k.loopB - 1e-9);
-        const double end = k.start + k.len;
-        for (int r = 0; at < end - 1e-6 && r < 1024; ++r) {
-          const double n = std::min(end - at, k.loopB - from), x = std::max(a, from), y = std::min(b, from + n);
-          if (y - x > 1e-6) { FClip z = q; z.loop = false; z.start = at + x - from; z.len = y - x; z.off = x; z.fi = z.fo = 0; made.push_back(std::move(z)); }
-          at += n;
-          from = k.loopA;
-        }
-        continue;
-      }
       if (k.loop) { made.push_back(std::move(q)); continue; }
       q.start = k.start + a - k.off;
       q.len = b - a;

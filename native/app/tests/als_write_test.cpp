@@ -515,6 +515,39 @@ void aSong(const fs::path& out) {
   check(nearly(q.L[500], 0.7 * 0.75, 1e-5) && nearly(q.R[500], 0.7, 1e-5) && two.key() != lev.key(), "and by the law of the program the song came from");
   check(levelOf(s, "nobody").track.empty() && lev.key() == levelOf(s, "t1").key() && lev.key() != levelOf(s, "t4").key(), "no track, no level; each level has its name");
 }
+void exportNamesAndGroups(const fs::path& out) {
+  const std::string name = "Written by Fortuan (v1)";
+  Project p;
+  p.tracks.push_back(track(FTrack::Midi, name, 0, "name"));
+  const fs::path to = out / "Annotation-like Name.als";
+  std::ofstream(to, std::ios::binary) << abletonFile(p, out.string(), nullptr);
+  std::string xml, err;
+  XmlNode root;
+  Project back;
+  check(abletonXml(to.string(), xml, err) && rest::parseXml(xml, root, err) && asWeWroteIt(xml),
+        "a track name cannot replace the Live Set annotation");
+  check(readAbleton(to.string(), back, err) && back.tracks.size() == 1 && back.tracks[0].name == name,
+        "the track name survives .als export");
+
+  const fs::path cyclic = out / "Cyclic Groups.als";
+  std::ofstream(cyclic, std::ios::binary) << R"(<?xml version="1.0"?><Ableton><LiveSet><Tracks>
+<GroupTrack Id="8"><TrackGroupId Value="9"/></GroupTrack>
+<GroupTrack Id="9"><TrackGroupId Value="8"/></GroupTrack>
+<MidiTrack Id="10"><TrackGroupId Value="8"/></MidiTrack>
+</Tracks></LiveSet></Ableton>)";
+  check(readAbleton(cyclic.string(), back, err) && back.tracks.size() == 3 && back.tracks[0].parent == 1 &&
+        back.tracks[1].parent == -1 && back.tracks[2].parent == 0, "Live Set import breaks a group cycle and keeps its child");
+
+  p.tracks = {track(FTrack::Group, "A", 0, "a"), track(FTrack::Group, "B", 0, "b"),
+              track(FTrack::Midi, "Child", 0, "c")};
+  p.tracks[0].parent = 1;
+  p.tracks[1].parent = 0;
+  p.tracks[2].parent = 0;
+  std::ofstream(to, std::ios::binary) << abletonFile(p, out.string(), nullptr);
+  check(readAbleton(to.string(), back, err) && back.tracks.size() == 3 && back.tracks[0].name == "B" &&
+        back.tracks[0].parent == -1 && back.tracks[1].name == "A" && back.tracks[1].parent == 0 &&
+        back.tracks[2].name == "Child" && back.tracks[2].parent == 1, "Live Set export keeps cyclic groups and their child");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -529,6 +562,7 @@ int main(int argc, char** argv) {
   never(out / "work");
   odd(out / "work");
   aSong(out / "work");
+  exportNamesAndGroups(out / "work");
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }
