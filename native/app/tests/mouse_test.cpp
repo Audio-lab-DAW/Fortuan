@@ -29,6 +29,7 @@
 #include "json.h"
 #include "mice/hands.h"
 #include "mice/mice.h"
+#include "setup/items.h"
 #include "pianoroll/piano_roll.h"
 #include "picker/picker.h"
 #include "platform/fontmgr.h"
@@ -1538,6 +1539,10 @@ void testHands(Rig& R) {
   R.settle(.3);
   check(!P().open() && R.A->tool == ui::ArrangeScreen::Tool::Pencil, "Hands: slid there and let go: that tool is picked");
 
+  auto opensWith = [&] { std::string s; for (auto& o : setup::optionsOf(*R.app, setup::item("trigger"))) s += o.value + "=" + o.label + ";"; return s; };
+  check(opensWith() == "key=Hold Q;" && setup::defOf(setup::item("trigger")) == "key", "Hands: setup offers a laptop only Hold Q: " + opensWith());
+  look({{0x046d, 0xb034, "MX Master 3S"}});
+  check(opensWith() == "middle=Middle button;side=Back button;key=Hold Q;", "Hands: setup names the mouse's own button: " + opensWith());
   look({{0x05ac, 0x030a, "Apple Internal Keyboard / Trackpad"}, {0x046d, 0xb034, "MX Master 3S"}});
   check(!hands::current().padOnly() && opens() == ui::MouseTrigger{0, 2}, "Hands: a mouse plugged into the laptop: the wheel button again");
   look({});

@@ -12,6 +12,10 @@
 
 #include "platform/platform.h"
 
+namespace fn::mice {
+struct Model;
+}
+
 namespace fn::frame {
 class Prefs;
 }
@@ -20,7 +24,9 @@ namespace fn::hands {
 
 struct Hands {
   bool mouse = false, pad = false;   // both false: the computer does not say (tests, the browser build)
-  int extra = 0;                     // buttons of the mouse beside left, right and the wheel
+  int extra = 0;                     // buttons of the mouse beside left, right and the wheel; -1: a mouse nobody knows
+  const mice::Model* model = nullptr;  // the picture of the mouse, or of the trackpad where there is no mouse
+  std::vector<int> at;               // the picture's extra buttons (for lighting them)
   std::string name;                  // "Logitech MX Master 3 and 3S"; empty without a mouse
   std::map<int, std::string> names;  // by PointerEvent::button, from 3 on: "Back button", "Side button 4"
   bool told() const { return mouse || pad; }
