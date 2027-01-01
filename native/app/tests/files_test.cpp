@@ -30,6 +30,7 @@
 #include "devices/mouth_kit.h"
 #include "devices/song_link.h"
 #include "core/ui/live_sign.h"
+#include "core/ui/widgets.h"
 #include "files/files.h"
 #include "files/take_safe.h"
 #include "files/voice_in.h"
@@ -60,6 +61,8 @@ void check(bool ok, const std::string& what) {
 }
 struct TestHost : Host {
   std::string dir, nextSave;
+  bool deferSave = false;
+  std::function<void(std::string)> pendingSave;
   std::vector<std::string> nextOpen;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
   void requestFrame() override {}
@@ -67,6 +70,7 @@ struct TestHost : Host {
   std::string clipboardText() override { return {}; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(nextOpen); }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
+    if (deferSave) { pendingSave = std::move(done); return; }
     done(nextSave.empty() ? dir + "/" + fs::path(suggested).filename().string() : nextSave);
   }
   void toggleFullScreen() override {}
@@ -701,7 +705,7 @@ int main(int argc, char** argv) {
   host.nextSave = out + "/Stems.wav";
   fr.cmds.run("file.exportStems");
   settle(0.2);
-  ui::View* isrc = findAny("BE-ABC-27-00001");
+  auto* isrc = static_cast<ui::TextField*>(findAny("BE-ABC-27-00001"));
   check(isrc != nullptr, "WAV export has a song ISRC field");
   if (isrc) {
     click(isrc);
@@ -712,6 +716,20 @@ int main(int argc, char** argv) {
     click(isrc);
     app->key({true, false, Key::A, kPrimary});
     app->text({"ISRC be-abc-27-00001"});
+    fr.cmds.run("edit.undo");
+    check(isrc->value().empty() && S->value().get("info").get("isrc").str().empty(), "undo clears the ISRC in the song and Export field");
+    fr.cmds.run("edit.redo");
+    check(isrc->value() == "BEABC2700001" && S->value().get("info").get("isrc").str() == "BEABC2700001",
+          "redo restores the ISRC in the song and Export field");
+    click(isrc);
+    app->key({true, false, Key::A, kPrimary});
+    app->text({"x", true});
+    const bool composingKeptIsrc = S->value().get("info").get("isrc").str() == "BEABC2700001";
+    app->text({"", true});
+    check(composingKeptIsrc && isrc->value() == "BEABC2700001" && S->value().get("info").get("isrc").str() == "BEABC2700001",
+          "starting and cancelling IME composition keeps the saved ISRC");
+    app->key({true, false, Key::A, kPrimary});
+    app->text({"BEABC2700001"});
   }
   if (ui::View* g = findAny("Export…")) click(g);
   ex = FS.exporter();
@@ -763,6 +781,29 @@ int main(int argc, char** argv) {
   }
   if (ui::View* c = findAny("Close")) click(c);
   settle(0.2);
+
+  {
+    fr.cmds.run("file.export");
+    settle(0.2);
+    host.deferSave = true;
+    if (ui::View* g = findAny("Export…")) click(g);
+    host.deferSave = false;
+    ui::View* panel = findAny("BE-ABC-27-00001");
+    while (panel && !app->ui().hasLayer(panel)) panel = panel->parent();
+    check(panel && host.pendingSave, "the native save dialog can answer after Export closes");
+    if (panel && host.pendingSave) {
+      app->ui().closeLayer(panel);
+      auto reply = std::move(host.pendingSave);
+      const std::string late = out + "/Late.wav";
+      reply(late);  // the closed panel is still in the window's graveyard until the next frame
+      ex = FS.exporter();
+      check(ex && !ex->busy() && !fs::exists(late), "a late save reply cannot start an export from a closed panel");
+      if (ex && ex->busy()) {
+        ex->cancel();
+        until([&] { ex->poll(); return !ex->busy(); }, 20);
+      }
+    }
+  }
 
   // Quick export: no window of choices, but it says how far it is, and it ends
   {

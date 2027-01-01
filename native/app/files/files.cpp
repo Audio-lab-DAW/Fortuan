@@ -931,10 +931,10 @@ class ImprovePanel : public Box {
 
 class ExportPanel : public Box {
  public:
-  ExportPanel(FileServices& fsv, frame::AppFrame& fr, Exporter& ex, bool stemsOnly, std::function<void(ExportPanel*)> go,
-              std::function<std::vector<std::string>()> look, std::string again, const std::string& isrc,
+  ExportPanel(FileServices& fsv, frame::AppFrame& fr, ui::ArrangeScreen* arr, Exporter& ex, bool stemsOnly, std::function<void(ExportPanel*)> go,
+              std::function<std::vector<std::string>()> look, std::string again, const song::Song& song,
               std::function<void(const std::string&)> setIsrc)
-      : Box(Box::Panel2, 8, true), fFr(fr), fEx(ex), fGo(std::move(go)), fLook(std::move(look)) {
+      : Box(Box::Panel2, 8, true), fFr(fr), fEx(ex), fGo(std::move(go)), fLook(std::move(look)), fArr(arr), fSong(&song) {
     width(560).padding(14).gap(8);
     outset = 14;
     View* top = add<View>();
@@ -968,15 +968,19 @@ class ExportPanel : public Box {
       fIsrcRow = add<View>();
       fIsrcRow->row().alignItems(1).gap(8);
       fIsrcRow->add<Label>("ISRC", 2, Label::Lab);
-      auto* field = fIsrcRow->add<TextField>(isrc, "BE-ABC-27-00001", 170);
-      field->tip = "Optional. Saved with this song for WAV mix exports";
+      fSavedIsrc = song.value().get("info").get("isrc").str();
+      fIsrcField = fIsrcRow->add<TextField>(fSavedIsrc, "BE-ABC-27-00001", 170);
+      fIsrcField->tip = "Optional. Saved with this song for WAV mix exports";
       fIsrcError = fIsrcRow->add<Label>("Use a 12-character ISRC", 2, Label::Ink);
-      fIsrcError->setHidden(normalizeIsrc(isrc).has_value());
-      field->onChange = [this, setIsrc = std::move(setIsrc)](const std::string& raw) {
+      fIsrcError->setHidden(normalizeIsrc(fSavedIsrc).has_value());
+      fIsrcField->onChange = [this, setIsrc = std::move(setIsrc)](const std::string& raw) {
         const auto code = normalizeIsrc(raw);
         fIsrcError->setHidden(code.has_value());
         syncIsrcButtons();
-        if (code) setIsrc(*code);
+        if (code) {
+          fSavedIsrc = *code;
+          setIsrc(*code);
+        }
       };
       fIsrcRow->setHidden(ExportSettings::fromPrefs(fr.prefs).format != Format::Wav);
     }
@@ -1017,8 +1021,12 @@ class ExportPanel : public Box {
       fPathView->look();
       if (!fEx.busy()) lookNow();
     });
+    if (fIsrcField) fArr->liveWatch[this] = [this] { if (window()) syncIsrc(); };
   }
-  ~ExportPanel() override { fFr.prefs.unobserve(fObs); }
+  ~ExportPanel() override {
+    if (fIsrcField && ui::View::alive(fArr)) fArr->liveWatch.erase(this);
+    fFr.prefs.unobserve(fObs);
+  }
   // the short check: what this export would do that may not be meant
   void lookNow() {
     fCheck->clearChildren();
@@ -1057,8 +1065,22 @@ class ExportPanel : public Box {
   }
   Label* status() const { return fStatus; }
   bool isrcReady() const { return !fIsrcRow || fIsrcRow->hidden() || fIsrcError->hidden(); }
-
+  std::weak_ptr<int> saveRequest() {
+    fSaveRequest = std::make_shared<int>();
+    return fSaveRequest;
+  }
  private:
+  void syncIsrc() {
+    if (fArr->song() != fSong) return;
+    const fm::Value info = fSong->value().get("info");
+    const auto code = info.get("isrc").str();
+    if (fSavedIsrc == code) return;
+    fSavedIsrc = code;
+    fIsrcField->setValue(fSavedIsrc);
+    fIsrcError->setHidden(normalizeIsrc(fSavedIsrc).has_value());
+    syncIsrcButtons();
+  }
+
   void syncIsrcButtons() {
     fStart->setEnabled(isrcReady());
     fAgain->setEnabled(isrcReady());
@@ -1067,9 +1089,14 @@ class ExportPanel : public Box {
   Exporter& fEx;
   std::function<void(ExportPanel*)> fGo;
   std::function<std::vector<std::string>()> fLook;
+  ui::ArrangeScreen* fArr;
+  const song::Song* fSong;
+  std::string fSavedIsrc;
+  std::shared_ptr<int> fSaveRequest;
   std::vector<BigChoice*> fBig;
   RenderPath* fPathView = nullptr;
   View* fIsrcRow = nullptr;
+  TextField* fIsrcField = nullptr;
   Label* fIsrcError = nullptr;
   int fObs = 0;
   View* fCheck;
@@ -1284,21 +1311,21 @@ void FileServices::openExport(bool stems, bool only) {
     song->setSongKey("info", info, "ISRC");
     fArr->edited(false);
   };
-  const std::string isrc(s.value().get("info").get("isrc").str());
-  auto panel = std::make_unique<ExportPanel>(*this, fFrame, *ex, only, [this, ex, only, settings](ExportPanel* p) {
+  auto panel = std::make_unique<ExportPanel>(*this, fFrame, fArr, *ex, only, [this, ex, only, settings, song = &s](ExportPanel* p) {
+    if (fArr->song() != song) return;
     ExportSettings es = settings();
-    song::Song& s = *fArr->song();
-    std::string name = exportFileName(es.fileName, s.name) + formatExt(es.format);
-    std::string dir = s.path.empty() ? "" : fs::path(s.path).parent_path().string();
-    fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this, ex, p, es, only](std::string out) {
-      if (!out.empty() && fExp.get() == ex && fPanel == p && ui::View::alive(p)) runExport(ex, p, es, out, only);
+    std::string name = exportFileName(es.fileName, song->name) + formatExt(es.format);
+    std::string dir = song->path.empty() ? "" : fs::path(song->path).parent_path().string();
+    fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this, ex, p, es, only, song, request = p->saveRequest()](std::string out) {
+      if (!out.empty() && !request.expired() && fArr->song() == song && fExp.get() == ex && fPanel == p && fWin.hasLayer(p))
+        runExport(ex, p, es, out, only);
     });
   }, [this, settings]() -> std::vector<std::string> {
     if (!fArr->song()) return {};
     const std::string last = lastExport(), dir = !last.empty() ? last : fArr->song()->path;
     return exportCheck(*fArr->song(), settings(), fArr->cursor(), dir.empty() ? "" : fs::path(dir).parent_path().string());
   }, [this] { const std::string l = lastExport(); return l.empty() ? l : "“" + fs::path(nextVersion(l)).filename().string() + "”"; }(),
-  isrc, std::move(setIsrc));
+  s, std::move(setIsrc));
   fPanel = fWin.openLayer(std::move(panel), {0, 0}, true);
 }
 
