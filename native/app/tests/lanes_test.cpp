@@ -232,6 +232,21 @@ int main(int argc, char** argv) {
       for (int x = int(X(o + 40) * 2); x < int(X(o + 56) * 2); ++x)
         for (int y = int(t0 * 2); y < int(t1 * 2); ++y) { plain += pm.getColor(x, y) == cp; farLit += pm.getColor(x, y) == lit; }
       check(plain == 0 && farLit > 0, "folded: bright and faint along the whole track (" + std::to_string(farLit) + " bright pixels further on)");
+      // a click on the line opens its lane, only that one; a drag does not
+      {
+        auto lanesNow = [&] { std::string s; for (auto& l : S->tracks[pad].lanes) s += l.key + " "; return s; };
+        move(X(o + 3), a[0] / 2.f + 1);
+        click(X(o + 3), a[0] / 2.f + 1);
+        settle(0.4);
+        check(lanesNow() == key + " ", "folded: a click on a line opens that lane only (" + lanesNow() + ")");
+        S->setLanes(pad, {});
+        A->edited(false);
+        settle(0.4);
+        move(X(o + 3), t1 - 12);
+        click(X(o + 3), t1 - 12);
+        settle(0.6);
+        check(S->tracks[pad].lanes.empty(), "folded: a click away from the lines opens nothing (" + lanesNow() + ")");
+      }
       move(X(o + 3), t1 - 12);
       shot2("own-colours-folded-between");
       check(hand.nearKey().empty() && rows(3, t0, t1, lit).empty() && rows(44, t0, t1, cp).size() == 1, "folded: away from the lines they are all as before (" + hand.nearKey() + ")");

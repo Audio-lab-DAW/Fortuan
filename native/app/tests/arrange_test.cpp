@@ -1635,9 +1635,9 @@ int main(int argc, char** argv) {
   A->viewChanged();
   frame();
   SkRect cr = clipWin(pad, 0);
-  // click selects
-  press(cr.centerX(), cr.centerY());
-  release(cr.centerX(), cr.centerY());
+  // click selects (on the name row: a click on a folded automation line opens its lane, lanes_test.cpp)
+  press(cr.centerX(), cr.top() + 5);
+  release(cr.centerX(), cr.top() + 5);
   check(A->sel.size() == 1 && A->sel.count(pid), "a click selects the clip");
   // ---- the tools of the two mouse buttons and the drag modes (tools.cpp), on empty beats after the song
   {

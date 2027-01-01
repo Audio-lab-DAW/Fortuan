@@ -7,6 +7,7 @@
 // saved .421, the Export window driven with pointer clicks (test clock: the engine's bounce writes a tone), stems, Save
 // As, recording (test clock takes), the Electron hand-over folder. Builds with FN_ENGINE also render Fractals through
 // the linked 421Thalamus (--engine).
+#include "imports/unbuild.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1678,6 +1679,22 @@ int main(int argc, char** argv) {
     ok = x.start(es, out + "/Only stems.wav", 0, err);
     for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
     check(ok && x.ok() && !fs::exists(out + "/Only stems.wav") && x.written().size() > 1, "Stems alone: one file per track, no mix (" + std::to_string(x.written().size()) + " files)");
+    {
+      // Returns: in each stem (as before), separate stems, both
+      const size_t plain = x.written().size();
+      s.setSend(0, s.addReturn(fm::Value(), -1), 0.5);
+      auto stems = [&](const char* mode, const char* name) {
+        es.returnsMode = mode;
+        ok = x.start(es, out + "/" + name + ".wav", 0, err);
+        for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+        return ok && x.ok() ? x.written().size() : 0;
+      };
+      const size_t each = stems("each", "Each"), separate = stems("separate", "Separate"), both = stems("both", "Both");
+      const size_t returns = imports::returnsFor(s).size();
+      check(each == plain && returns > 0 && separate == plain + returns && both == plain + returns,
+            "Returns in each stem add no file; separate and both add one per return (" + std::to_string(plain) + ", " + std::to_string(each) + ", " + std::to_string(separate) + ", " + std::to_string(both) + ")");
+      es.returnsMode = "each";
+    }
 #ifndef _WIN32
     // Capture's sound buffer in the engine: what plays, at the beat it was heard; it stands still in silence; the input too
     {

@@ -511,6 +511,8 @@ struct MenuItem {
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
+// the same, standing on `foot` (the top left of its button). Every menu is held inside the window, whatever `at` says
+View* openMenuAbove(Window& w, std::vector<MenuItem> items, SkPoint foot, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
 class ScrollView : public View {

@@ -47,6 +47,10 @@ std::map<std::string, std::function<std::string()>>& settingNotes() {
   return n;
 }
 std::map<std::string, SettingLive>& settingLive() { static std::map<std::string, SettingLive> m; return m; }
+std::function<std::string(const std::string&)>& settingKeys() {
+  static std::function<std::string(const std::string&)> f;
+  return f;
+}
 std::function<void()>& settingsClosed() { static std::function<void()> f; return f; }
 std::map<std::string, std::function<void(ui::View*)>>& settingsTop() { static std::map<std::string, std::function<void(ui::View*)>> m; return m; }
 std::map<std::string, std::function<void(ui::View*)>>& settingsExtra() { static std::map<std::string, std::function<void(ui::View*)>> m; return m; }
@@ -245,10 +249,16 @@ class RowView : public View {
         };
         fSlider->format = [this](float v) { return valueText(fRow, Json(sliderAt(v))); };  // what can be typed
         if (r.id == "look.zoom") {
+          // everything behind takes the size while the knob moves; this window only when the hand lets go (Ilja, 31 Dec 2026)
           fSlider->onRelease = true;
-          fSlider->onDrag = [this](float v) { fSlider->setRead(valueText(fRow, Json(sliderAt(v)))); };
+          fSlider->onDrag = [this](float v) {
+            if (fSlider->dragging() && window()) window()->holdSize(this, true);
+            fPrefs.set(fRow.id, Json(sliderAt(v)));
+            fSlider->setRead(valueText(fRow, fPrefs.get(fRow.id)));
+          };
+          fSlider->onLetGo = [this] { if (window()) window()->holdSize(this, false); };
         }
-        fSlider->defaultValue = (float)((r.def.num() - r.lo) / (r.hi - r.lo));
+        fSlider->defaultValue = (float)((fPrefs.resetValue(r.id).num() - r.lo) / (r.hi - r.lo));  // double-click
         break;
       case SettingRow::Number:
         fNumber = ctl->add<NumberField>(r.def.num(), r.lo, r.hi, r.unit, fabs(r.step - std::round(r.step)) < 1e-9 ? 0 : 2);
@@ -275,6 +285,7 @@ class RowView : public View {
         break;
       default: break;
     }
+    if (const std::string keys = settingKeys() ? settingKeys()(r.id) : std::string(); !keys.empty()) ctl->add<Label>(keys, 1, Label::Mut)->oneLine();
     if (told) {
       View* tail = add<View>();
       tail->grow().shrink(1);
@@ -326,10 +337,16 @@ class RowView : public View {
         };
         fSlider->format = [this](float v) { return valueText(fRow, Json(sliderAt(v))); };  // what can be typed
         if (r.id == "look.zoom") {  // Ilja 22 Dec 2026: sized live, the slider moves away under the mouse
+          // everything behind takes the size while the knob moves; this window only when the hand lets go (Ilja, 31 Dec 2026)
           fSlider->onRelease = true;
-          fSlider->onDrag = [this](float v) { fValue->setText(valueText(fRow, Json(sliderAt(v)))); };
+          fSlider->onDrag = [this](float v) {
+            if (fSlider->dragging() && window()) window()->holdSize(this, true);
+            fPrefs.set(fRow.id, Json(sliderAt(v)));
+            fValue->setText(valueText(fRow, fPrefs.get(fRow.id)));
+          };
+          fSlider->onLetGo = [this] { if (window()) window()->holdSize(this, false); };
         }
-        fSlider->defaultValue = (float)((r.def.num() - r.lo) / (r.hi - r.lo));
+        fSlider->defaultValue = (float)((fPrefs.resetValue(r.id).num() - r.lo) / (r.hi - r.lo));  // double-click
         fValue = ctl->add<Label>("", 2, Label::Unit);
         fValue->mono();
         fValue->width(92);
@@ -379,7 +396,7 @@ class RowView : public View {
     if (id == "export.normalize") return fPrefs.text("export.loudness") != "off";
     if (id == "export.ceiling") return !fPrefs.flag("export.truePeak") && fPrefs.text("export.loudness") == "off";
     if (id == "export.seed") return !fPrefs.flag("export.seedOn");
-    if (id == "export.stemsByGroup") return !fPrefs.flag("export.stems");
+    if (id == "export.stemsByGroup" || id == "export.returns") return !fPrefs.flag("export.stems");
     return false;
   }
   bool onlyUsed = false;  // the pages and the Export window; a search finds every row
@@ -845,7 +862,7 @@ class SettingsView : public Box {
     if (auto it = settingLive().find(r->id); it != settingLive().end() && it->second.hint) text = it->second.hint();
     if (!option.empty())
       for (auto& o : choices(*r)) if (o.first == option) name += ": " + o.second;
-    if (hasValue(*r)) sub = fPrefs.isDefault(r->id) ? "Default" : "↺ back to " + settingText(r->id, r->def);
+    if (hasValue(*r)) sub = fPrefs.isDefault(r->id) ? "Default" : "↺ back to " + settingText(r->id, fPrefs.resetValue(r->id));
     if (r->restart) sub += (sub.empty() ? "" : " · ") + std::string("from the next start");
     fInfo->set(std::move(name), std::move(sub), std::move(text));
   }

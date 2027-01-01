@@ -145,7 +145,8 @@ def look_at_the_day(res, world, rel):
     if local.hour < DUE_HOUR:
         return
     today_noon = local.replace(hour=12, minute=0, second=0, microsecond=0)
-    if when(rel['published_at']) >= today_noon - timedelta(hours=12):
+    # only a release made after today's cut-off can hold today's work; yesterday's update, out after midnight, does not
+    if when(rel['published_at']) >= today_noon:
         return
     waiting = world.waiting(rel['tag_name'], today_noon)
     if waiting:

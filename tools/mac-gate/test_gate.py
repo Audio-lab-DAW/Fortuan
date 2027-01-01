@@ -80,6 +80,10 @@ try:
     set_(); ok("Ilja leaves: it goes on", until(lambda: beat() or running() == 3))
     subprocess.run(G + ["pause", "1"], stdout=subprocess.DEVNULL); ok("Ilja's pause holds it, away or not", until(lambda: beat() or running() == 0))
     subprocess.run(G + ["go"], stdout=subprocess.DEVNULL); ok("and 'go' lets it on", until(lambda: beat() or running() == 3)); c.terminate(); c.wait(20)
+    set_(idle=1); beat(); subprocess.run(G + ["away"], stdout=subprocess.DEVNULL, check=True); beat()
+    ok("'away' starts analysis at once, keys or not", gate.room()[2])
+    os.utime(gate.LEAVING, (time.time() - 200,) * 2); beat(); ok("first input after 3 minutes ends it", not gate.room()[2] and not os.path.exists(gate.LEAVING))
+    set_(level=40); beat(); ok("analysis starts at 40 % free with nobody there, a build does not", not gate.why_not(True) and gate.why_not(False))
     x = subprocess.Popen(["/usr/bin/python3", "-c", "import time; time.sleep(20)"], cwd=T); time.sleep(1); ps = gate.procs()
     ok("Apple's Python is a program, not an app", not gate.app(ps[x.pid])); x.kill(); x.wait()
     # a program that never asked the gate, with a made-up size

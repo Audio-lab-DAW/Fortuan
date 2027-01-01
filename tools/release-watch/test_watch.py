@@ -69,6 +69,13 @@ class Tests(unittest.TestCase):
         w.files.remove('Fortuan-OS-MacBook.pkg')
         self.assertEqual(watch.look(w).actions, [('dispatch', 'own-system-mac-app.yml', {'release_tag': 'fortuan-1.871-build9'})])
 
+    def test_yesterdays_update_out_after_midnight_does_not_count_for_today(self):
+        w = World()
+        w.now = datetime(2026, 12, 31, 20, 0, tzinfo=timezone.utc)
+        w.published = datetime(2026, 12, 31, 0, 50, tzinfo=timezone.utc)
+        w.queued = 3
+        self.assertTrue(watch.look(w).problems[-1].startswith('No update today'))
+
     def test_wrong_zip(self):
         w = World()
         w.zips[ZIPS[1]] = {'size': 5, 'digest': 'sha256:bb'}

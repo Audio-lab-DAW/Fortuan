@@ -19,6 +19,9 @@
 #include "frame/panels.h"
 #include "frame/perf.h"
 #include "frame/settings.h"
+#include <memory>
+
+#include "frame/lab_record.h"
 #include "frame/screens.h"
 #include "frame/store.h"
 #include "frame/updater.h"
@@ -57,6 +60,7 @@ class AppFrame {
   PerfRecorder perf;
   Notices notices;
   Screens screens;  // which screen this is, and what belongs to it
+  std::unique_ptr<LabRecord> labs;  // Lab picks and clicks in a file, only where a marker asks for it
   Updater updater;
   TimeMachine timeMachine;
   FrameInfo info;
@@ -72,6 +76,7 @@ class AppFrame {
   std::function<bool(const std::string& body, std::function<void(int)> done)> askCrash;
   std::function<void()> started;      // the start is done, the songs of the last time are back
   std::function<void()> sendWaiting;  // the start is done: a crash report that could not be sent last time
+  std::function<void(const std::string& version)> updateMark;  // a new version is out: the app shows its button
   std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file
