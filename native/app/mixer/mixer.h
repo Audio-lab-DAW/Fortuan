@@ -40,6 +40,7 @@ class FocusPane;
 class StagePane;
 class StagePanel;
 class MixerPanel;
+class BlindCover;
 
 struct MixerOpts {
   // The views of the Mixer, chosen on its pill (docs/native-ui/mixer.md, "The Focus view"). kViews is how many the pill
@@ -160,7 +161,6 @@ std::string dbText(double gain);
 // without the effects' settings (p), for the Mixer's history
 fm::Value mixCapture(song::Song* S, bool settings = true);
 std::unique_ptr<View> makeCompareBar(MixerPanel* p);  // mixer/compare.cpp
-std::unique_ptr<View> makeBlindCover(MixerPanel* p);
 
 
 class MixerStrip : public View {
@@ -642,7 +642,7 @@ class MixerPanel : public View {
   std::function<void(bool)> onBlind;                // AppCore: the Blind test went on or off (the strip beside the devices covers itself)
   std::function<void()> onRecall;                   // AppCore: a whole mix was put back (a switch, a line of the history): the strip beside the devices reads its track again
   std::function<bool()> sendListen;                 // AppCore: tells the engine's listening stage (it reads matchDb()); false = it may not turn down
-  View* blindCover() const { return fBlindView; }   // what stands in the channels' place meanwhile
+  View* blindCover() const;   // what stands in the channels' place meanwhile
   bool blind() const { return fBlind; }             // Blind test: the two buttons are 1 and 2 in an order nobody knows, the channels are covered
   void setBlind(bool on);
   int blindMix(int pos) const { return fBlindSwap ? 1 - pos : pos; }  // tests: the mix behind button 1 or 2
@@ -849,7 +849,19 @@ class MixerPanel : public View {
   float focusWidth() const;                  // the panel's width, 0 = it is not shown
   // compare (mixer/compare.cpp)
   bool fCmpOpen = false, fMatch = true, fBlind = false, fBlindSwap = false, fOnBar = false;
-  View *fCmpBar = nullptr, *fBlindView = nullptr, *fTextPop = nullptr;
+  View *fCmpBar = nullptr, *fTextPop = nullptr;
+  BlindCover* fBlindView = nullptr;
+  friend class BlindCover;
+  void addBlindCover();
+  void showBlindCover(bool show);
+  void resetBlindScore();
+  void syncBlindScore(bool force = true);
+  void playBlindX();
+  void guessBlindX(int pos);
+  bool blindMatchReady() const;
+  int fBlindAnswer = -1;
+  unsigned fBlindCorrect = 0, fBlindTrials = 0;
+  bool fBlindXPlaying = false, fBlindAnswered = false;
   std::vector<int> fPickedSeen;  // the channels the frame was last drawn around
   int fWaitMix = -1, fMixSeen = 0, fDifferSeen = -1;
   double fWaitBeat = 0, fWaitLast = 0;

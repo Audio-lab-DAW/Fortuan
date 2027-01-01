@@ -397,15 +397,19 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the titl
   behind the Master, so nothing is turned down (`matchCan`).
 - **Blind test**: A and B become 1 and 2 in an order drawn by chance, the channels are covered (`BlindCover`), the bar and
   the ⚙ menu stop saying which mix is on, and the notices too. Switching it off (or closing the bar, or the Mixer) says
-  which was which.
+  which was which. For a scored trial, play the same passage in both mixes until their loudness is measured. With **Match
+  loudness** on, press **Play X** during playback. X plays one of the two mixes at random, with the same listening trim as
+  its numbered button. Switch between 1, 2 and X, then choose **X is 1** or **X is 2**. The score counts correct answers
+  and completed trials. **Next X** draws again. The score resets when the blind test ends. Scoring waits if loudness
+  matching is unavailable or if the measured difference exceeds the 12 dB trim. Switches are immediate during a trial.
   Nothing outside the Mixer may tell them apart either (found by hand in 1.845: the track headers showed the volumes):
   while it runs, `ui::mixHidden()` (`mixer/blind.h`, one flag for the window, set in `setBlind`) makes the track headers
   (`ArrHeaders::paint`) and the strip beside the devices (`dev::TrackStrip::paint`, told by `MixerPanel::onBlind`) draw a
   cover with only the track's name, hides their meters, takes no presses there, and the arrangement, the clip tabs and
   the song overview draw the clips of muted tracks like the others. The tips of 1 and 2 stop naming a mix, and the tip of
-  Match loudness stops saying that the mix that is on is the louder one. Not covered: the Map, the Track controls
-  window, a Push's display, and the Master's level and loudness in the transport bar (Match loudness turns down behind
-  the meters, so they still show the louder mix as louder). A new thing that shows volume, pan, mute or solo outside the
+  Match loudness stops saying that the mix that is on is the louder one. The transport's master level, loudness and
+  spectrum also blank out. Use the Mixer alone for a trial. The Map, Track controls, separate meter windows and Push
+  can still show mix information. A new thing that shows volume, pan, mute or solo outside the
   Mixer must ask `mixHidden()`; mixer_test compares the window's pixels outside the Mixer across a switch.
 - **Switch on the bar**: while the song plays, a switch waits for the next bar line (`Song::sigs.barEnd`); the waiting
   mix has a dashed outline. The mix that is on is solid in the accent, the three settings are tick boxes. It also comes when the song stops or jumps back. A click on the mix that is on calls it off.

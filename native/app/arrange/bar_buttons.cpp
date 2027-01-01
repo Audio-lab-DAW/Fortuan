@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "mixer/blind.h"
 #include "arrange/bar_buttons.h"
 
 #include <algorithm>
@@ -134,6 +135,7 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
 }
 
 void MixerButton::paint(SkCanvas* c, const Ctx& x) {
+  if (mixHidden()) { WebButton::paint(c, x); return; }
   SkAutoCanvasRestore ar(c, true);
   if (fPressed && hovered()) c->translate(0, kPress);
   if (shown() == Look::Skyline) skyline(c, x); else face(c, x);

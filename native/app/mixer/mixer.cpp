@@ -2048,8 +2048,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fPane->setHidden(true);
   fSide = fBody->add<StagePanel>(this, fStage);
   fSide->setHidden(true);
-  fBlindView = addChild(makeBlindCover(this));  // in the channels' place during a blind test
-  fBlindView->setHidden(true);
+  addBlindCover();
   fLane = add<CableLane>(this);
   fLane->setHidden(true);
   add<View>()->height(8);  // the bottom border: drag it to resize
@@ -2141,7 +2140,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     ab.wide = 20;
     ab.lamp = 0xff4f8ef7;  // both in the accent's blue: one colour says what is chosen
     ab.live = [this, k] { return std::string(fBlind ? (k ? "2" : "1") : (k ? "B" : "A")); };
-    ab.lit = [this, k] { return (fBlind ? blindMix(k) : k) == mixAB(); };
+    ab.lit = [this, k] { return !fBlindXPlaying && (fBlind ? blindMix(k) : k) == mixAB(); };
     ab.run = [this, k] { pickMix(k); };
     ab.tip = k ? "Mix B: a second mix of the same song (volume, pan, mute, solo). The mix you leave keeps its settings."
                : "Mix A: the first of two mixes to compare (volume, pan, mute, solo). The mix you leave keeps its settings.";
