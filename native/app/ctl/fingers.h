@@ -57,13 +57,6 @@ class Fingers {
     if (channels()) return (ch != fMaster || c == 0xE0) && finger(ch, c, d1, d2, v, fine);
     return names() && readNamed(ch, c, d1, d2, v);
   }
-  bool releaseNamed(int ch, int note) {
-    if (!names()) return false;
-    const int i = holder(ch, note);
-    if (i < 0) return false;
-    end(i);
-    return true;
-  }
   void letGo() { for (int i = 0; i < 16; ++i) end(i); fNext.clear(); }
 
  protected:
@@ -129,6 +122,13 @@ class Fingers {
   float fNoteRange = 48;  // semitones: MIDI 2.0, one note's own bend
 
  private:
+  bool releaseNamed(int ch, int note) {
+    const int i = holder(ch, note);
+    if (i < 0) return false;
+    end(i);
+    return true;
+  }
+
   // MIDI 2.0: the notes of one channel, each with a finger of its own
   bool readNamed(int ch, int c, int d1, int d2, float v) {
     if (c == 0xE0) { hand(v); return false; }

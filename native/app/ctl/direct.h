@@ -30,6 +30,7 @@ struct DirectRoute {
   std::shared_ptr<const std::array<float, 128>> vel;  // the strength of a pad's hit; null: as played
   bool cc = false, pressure = false;
   bool named = false;  // generic keyboards can play MIDI 2.0 named notes
+  bool learnNotes = false;  // note-ons are for MIDI learn
   enum Wheel : uint8_t { None, Bend, Mod } wheel = None;  // what the pitch wheel or a touch strip moves
   Mpe mpe;                      // keyboards
   std::shared_ptr<perform::Deck> song;  // a song is played from the pads (ctl/song_pads.h): a hit is only that

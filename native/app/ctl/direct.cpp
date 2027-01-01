@@ -85,8 +85,13 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
       const auto h = p.held.find(key);
       const bool held = h != p.held.end();
       if (held) lift(p, h);
-      if (p.releaseNamed(ch, d1) || held) return;
+      if (p.names()) {
+        p.read(ch, c, d1, d2, 0, fine.on);
+        return;
+      }
+      if (held) return;
     }
+    if (r.learnNotes && c == 0x90 && d2) return;
     if (std::find(r.linked.begin(), r.linked.end(), DirectRoute::control(b[0], d1)) != r.linked.end()) return;
     const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)((d2 << 7 | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
     if (!r.pads && p.read(ch, c, d1, d2, v, fine.on)) return;

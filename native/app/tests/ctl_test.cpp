@@ -870,6 +870,51 @@ void directNamedChecks() {
   check(model.direct == V{"t1 f-on 62", "t1 f-off 62"}, "MIDI 2.0 unplug releases a held note from the direct route");
 }
 
+void namedReleaseChecks() {
+  using V = std::vector<std::string>;
+  Fake model;
+  model.engine = true;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& midi = *vm;
+  Hub hub(std::move(vm), model, nullptr, [] { return 10.; });
+  const std::string port = "in:ump";
+  midi.plug({port, "Fine Keys", "Someone", true, false}, {});
+  auto send = [&](std::vector<uint32_t> words) { midi.injectUmp(port, words); };
+
+  send({0x40903C00, 0xFFFF0000});  // plain C on channel 1
+  model.sel = 2;
+  hub.appChanged();
+  send({0x40613C00, 0x80000000, 0x40913C00, 0xFFFF0000});  // named C on channel 2, on a different track
+  model.direct.clear();
+  model.notes.clear();
+  send({0x40813C00, 0});
+  check(model.notes.empty() && model.direct == V{"t2 f-off 60"},
+        "releasing a named note leaves a plain note of the same pitch on another channel held");
+  model.direct.clear();
+  send({0x40803C00, 0});
+  check(model.notes.size() == 1 && !model.notes[0].on && model.notes[0].t == 0 && model.direct == V{"t0 off 60"},
+        "the plain note is recorded as released on its original track when its own channel lets go");
+
+  send({0x40923E00, 0xFFFF0000, 0x40E20000, 0xA0000000});  // channel 3 holds D and bends
+  model.direct.clear();
+  send({0x40E10000, 0x60000000});  // the released channel 2 bends differently
+  check(model.direct == V{"t2 f-bend 62", "t2 bend 0"},
+        "a released named note cannot make channel bends switch the direct route to MPE and cut off the held note");
+  send({0x40823E00, 0});
+
+  midi.unplug("Fine Keys");
+  midi.plug({port, "Fine Keys", "Someone", true, false}, {});
+  send({0x40604000, 0x80000000});  // enable named notes on a fresh route
+  hub.maps().learnOne("hd:t2");
+  send({0x40904100, 0xFFFF0000});  // learn F and keep that key down
+  const int heard = model.fingersAlready;
+  model.direct.clear();
+  send({0x40904300, 0xFFFF0000, 0x40804300, 0});  // play and release G before releasing F
+  check(model.direct == V{"t2 f-on 67", "t2 f-off 67"} && model.fingersAlready == heard + 2,
+        "a note used by MIDI learn leaves the direct and recording finger slots in sync");
+  send({0x40804100, 0});
+}
+
 // the computer's keys: the thread that reads them and the window say the same key, in either order
 void quickKeyChecks() {
   ui::QuickKeys q;
@@ -1996,6 +2041,7 @@ int main(int argc, char** argv) {
   twoKeyboardChecks();
   directMoveChecks();
   directNamedChecks();
+  namedReleaseChecks();
   quickKeyChecks();
   mpeChecks(out);
   gFails += pushAppChecks(out + "/app");

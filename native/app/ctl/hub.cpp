@@ -85,7 +85,7 @@ class Generic : public Surface, Fingers<int> {
   void attach() override {}
   bool fingers() const override { return channels() || names(); }
   void detach() override {
-    for (auto& [p, t] : fOn) fHub.model().note(t, false, p, 0);
+    for (const auto& note : fOn) fHub.model().note(note.track, false, note.pitch, 0);
     fOn.clear();
     for (int t : fPedal) fHub.model().cc(t, 64, 0);
     fPedal.clear();
@@ -120,6 +120,7 @@ class Generic : public Surface, Fingers<int> {
     }
     if (n < 2 || b[0] >= 0xF0) return false;
     const int c = b[0] & 0xF0, d1 = b[1], d2 = n > 2 ? b[2] : 0;
+    const int ch = b[0] & 15;
     const MidiFine fine = midiFine();
     const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)(((d2 << 7) | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
     look();
@@ -127,13 +128,13 @@ class Generic : public Surface, Fingers<int> {
     const bool off = c == 0x80 || (c == 0x90 && !d2);
     if (off) {
       for (auto it = fOn.begin(); it != fOn.end();)
-        if (it->first == d1) { m.note(it->second, false, d1, 0); it = fOn.erase(it); } else ++it;
+        if (it->ch == ch && it->pitch == d1) { m.note(it->track, false, d1, 0); it = fOn.erase(it); } else ++it;
     }
-    if (read(b[0] & 15, c, d1, d2, v, fine.on)) return true;
+    if (read(ch, c, d1, d2, v, fine.on)) return true;
     if (off || ((c == 0xA0 || c == 0xD0) && !mpe.pressure)) return true;
     auto tracks = targets();
     if (c == 0x90 && d2 > 0) {
-      for (int t : tracks) m.note(t, true, d1, v), fOn.emplace_back(d1, t);  // every one of them lets go later
+      for (int t : tracks) m.note(t, true, d1, v), fOn.push_back({ch, d1, t});  // every one of them lets go later
       return true;
     }
     if (c == 0xE0) { for (int t : tracks) m.bend(t, v); return true; }
@@ -158,7 +159,7 @@ class Generic : public Surface, Fingers<int> {
   void sound(const int& t, const song::LiveEvent& e) override { fHub.model().mpe(t, e); }
   void begins(const std::vector<int>& tracks) override { fHub.model().mpeTracks(tracks); }
   void switched() override {
-    for (auto& [p, t] : fOn) fHub.model().note(t, false, p, 0);
+    for (const auto& note : fOn) fHub.model().note(note.track, false, note.pitch, 0);
     fOn.clear();
     letGo();
     refresh();
@@ -166,7 +167,8 @@ class Generic : public Surface, Fingers<int> {
   std::vector<int> targets() override { return fHub.keyboardPlays(fBox); }  // armed instrument tracks, else the selected one
   Hub& fHub;
   std::string fDev, fBox;
-  std::vector<std::pair<int, int>> fOn;  // pitch, track
+  struct HeldNote { int ch, pitch, track; };
+  std::vector<HeldNote> fOn;
   std::set<int> fPedal;  // the tracks whose sustain pedal is down
   bool fKnown = false;  // it plays MPE by its name
   bool fMpe = false;
@@ -672,10 +674,12 @@ void Hub::routeKeys() {
   if (!fMidi) return;
   DirectNotes::Routes r;
   const bool plays = !fStopped && !fMaps.learnOn() && fMaps.relearning().empty();
+  const bool learnNotes = (fMaps.learnOn() && !fMaps.picked().empty()) || !fMaps.relearning().empty();
   for (auto& d : fDevs) {
     if (!d->s) continue;
     DirectRoute& to = r[d->inId];
     d->s->direct(to);
+    to.learnNotes = to.named && learnNotes;
     to.lightOut = d->outId;
     if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) { to.tracks.clear(); to.song.reset(); }
     for (auto& m : fMaps.all())
