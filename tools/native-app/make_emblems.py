@@ -249,6 +249,11 @@ emblem("canvs", "Canvas", "#c8761c", "#ffe9b0", glow(.4),   # a stroke of the br
        ("S1.7", "M46 6V38"), ("F", "M54 11a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0Z"))
 
 # ------------------------------------------------------------------------------------------------- Physical (golds)
+emblem("gaia", "Gaia", "#1f62c4", "#8fe0a0", glow(.4),   # the Earth: its disc, land on it, the night on its right side, a ring about it
+       ("F@.9", circ(34, 20, 14)),
+       ("Fa", "M27 11C31 9 36 10 35 13C34 16 29 15 29 18C29 21 34 21 33 25C32 29 28 31 26 28C24 25 22 22 22 19C22 15 24 13 27 11Z"),
+       ("Fk@.55", "M34 6C42 6 48 12 48 20C48 28 42 34 34 34C39 30 42 25 42 20C42 15 39 10 34 6Z"),
+       ("S1.6@.6", "M14 27C18 35 50 33 56 15"))
 emblem("cicad", "Cicadas", "#5f8a35", "#ffd98a", glow(.4),   # a cicada from above: two long wings, its body, its eyes
        ("Fa", "M31 11C20 12 10 22 7 35C17 35 27 27 32 17ZM37 11C48 12 58 22 61 35C51 35 41 27 36 17Z"),
        ("F", "M34 6C38 6 40 9 40 13C40 21 37 30 34 36C31 30 28 21 28 13C28 9 30 6 34 6Z"),
