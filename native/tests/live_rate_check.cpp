@@ -45,6 +45,44 @@ int main() {
         u.begin(2, 512); check("off after begin() without ask()", !u.on(), 0);
         u.ask(4, HqPreset::reference); check("ask() alone changes nothing", !u.on(), 0);
     }
+    {
+        constexpr int f = 8;
+        const auto preset = HqPreset::extreme;
+        UpStage u;
+        u.ask(f, preset);
+        u.begin(2, 777);
+        check("Extreme: active on the monitor output", u.on() && u.factor() == f, u.factor());
+        if (u.on()) {
+            al::dsp::HqUpsampler direct;
+            direct.prepare(f, preset, 777);
+            const int second = direct.tailFrames() + 2048;
+            const int frames = second + direct.tailFrames();
+            Song s;
+            s.l.resize((size_t)frames);
+            std::copy_n(noise.l.begin(), 700, s.l.begin());
+            s.l[(size_t)second] = 0.5f;
+            bool one = true;
+            long allocations = 0, engineFrames = 0;
+            const auto heard = play(u, s, 0, 2, [&] { one = !one; return one ? 1 : 777; },
+                                    (long)frames * f, &engineFrames, &allocations);
+            std::vector<float> expected(heard.size());
+            for (int at = 0; at < frames; at += 777)
+                direct.process(s.l.data() + at, expected.data() + (size_t)at * f, std::min(frames - at, 777));
+            double error = 0;
+            for (size_t i = 0; i < heard.size(); i++)
+                error = std::max(error, (double)std::fabs(heard[i] - expected[i] * u.gain()));
+            check("Extreme: irregular callbacks preserve the filtered signal and its tail", error < 1e-7, error);
+            const float peak = heard[(size_t)second * f + u.latency()];
+            check("Extreme: an impulse after a long pause resumes at the same delay", std::fabs(peak - 0.5 * u.gain()) < 2e-4, peak);
+            check("Extreme: device callbacks allocate nothing", allocations == 0, allocations);
+            check("Extreme: latency is reported in device frames", u.latency() == direct.latency() && u.latency() > 48000 * f / 2, u.latency());
+            check("Extreme: engine frame count", engineFrames == frames, engineFrames);
+        }
+        u.ask(1, preset);
+        u.begin(2, 777);
+        check("Extreme: bypass restores the native rate, unity gain and zero delay",
+              !u.on() && u.factor() == 1 && u.gain() == 1.f && u.latency() == 0, u.latency());
+    }
     for (int f : {2, 4, 8}) for (HqPreset p : LIVE) {
         const std::string name = std::string(al::dsp::hqPresetInfo(p).id) + " " + std::to_string(f) + "x: ";
         const long total = 20000L * f; long eng = 0, made = 0;

@@ -76,6 +76,11 @@ jobs:
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
           cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
+      - name: Monitor and export resampling
+        run: |
+          cmake --build build --target alhqsrccheck alliveratecheck
+          build/engine-lab/alhqsrccheck quick
+          build/engine-lab/alliveratecheck
       - name: A CLAP plug-in computes on our own threads
         run: python3 tools/native-lab/clap_pool_check.py build/engine-lab/alengine "build/CLAP/Fortuan Test.clap"
       - name: App icon files

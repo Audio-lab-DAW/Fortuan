@@ -21,7 +21,7 @@ public:
     void ask(int factor, dsp::HqPreset p) { ask_ = factor; preset_ = p; }
     // most: the frames of the largest callback of the device
     void begin(int outs, int most) {
-        live_ = false; over = 0;
+        live_ = false; over = 0; discard_ = false;
         if (ask_ < 2) { lines_.clear(); lines_.shrink_to_fit(); in_[0] = in_[1] = std::vector<float>(); latency_ = 0; return; }
         f_ = ask_; most_ = std::max(most, f_); have_ = taken_ = 0;
         // headroom: the steps in between rise above the samples, most with a filter that moves the phase (a loud master, measured: +0.8 dB
@@ -33,7 +33,7 @@ public:
         lines_.clear(); lines_.resize((size_t)std::min(std::max(outs, 2), (int)OUTS));
         for (Line& l : lines_) { if (!l.up.prepare(f_, preset_, rows)) { lines_.clear(); latency_ = 0; return; } l.out.assign((size_t)(rows + 1) * f_, 0.f); }
         latency_ = lines_[0].up.latency();
-        still_ = (int)dsp::HqFilter::get(preset_)->taps().size() / 2 + dsp::hq::kShort;
+        still_ = lines_[0].up.tailFrames();
         for (Line& l : lines_) l.quiet = still_;
         live_.store(true, std::memory_order_release);
     }
@@ -44,6 +44,7 @@ public:
     int latency() const { return on() ? latency_ : 0; }      // the filter's delay in frames of the device
     dsp::HqPreset preset() const { return preset_; }
     float gain() const { return on() ? gain_ : 1.f; }        // the headroom
+    void discardPending() { discard_.store(true, std::memory_order_relaxed); }   // panic: the output thread owns the filter state
     std::atomic<uint64_t> over{0};                           // samples the filter lifted over full scale, held there
 
     // ---- the device's thread, in this order, for N frames of the device (at most most())
@@ -55,6 +56,13 @@ public:
     float** input() { return ptr_; }                         // left and right of the engine
     // from(c): the n samples of output c at the engine's rate, nullptr = silence
     template <class From> void run(int N, int n, From&& from) {
+        if (discard_.exchange(false, std::memory_order_relaxed)) {
+            for (Line& l : lines_) {
+                l.up.reset();
+                l.quiet = still_;
+                std::fill_n(l.out.data(), have_, 0.f);
+            }
+        }
         uint64_t held = 0;
         for (size_t c = 0; n > 0 && c < lines_.size(); c++) {
             Line& l = lines_[c]; const float* x = from((int)c); float* o = l.out.data() + have_; const int m = n * f_;
@@ -74,6 +82,7 @@ private:
     static constexpr int ZEROS = 64;
     struct Line { dsp::HqUpsampler up; std::vector<float> out; int quiet = 0; };   // quiet: frames of silence that went in
     std::atomic<bool> live_{false};
+    std::atomic<bool> discard_{false};
     int ask_ = 1, f_ = 1, most_ = 0, latency_ = 0, have_ = 0, taken_ = 0, still_ = 0;   // have_: samples in out, of which taken_ went to the device
     float gain_ = 1.f;
     dsp::HqPreset preset_ = dsp::HqPreset::reference;

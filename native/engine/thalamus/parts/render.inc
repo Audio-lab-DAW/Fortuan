@@ -210,6 +210,7 @@ static void renderProject(float* L, float* R, int frames) {
     }
     if (E.hushPend && !E.playing.load() && E.fade == 0) {   // the notes, held keys, pedal and delay lines end; the live gain fades in 64 samples
         E.hushPend = false; E.liveIdle = 0; E.liveStopped = true;
+        if (E.stream.up.on()) E.stream.up.discardPending();
         if (g) {
             for (auto& n : g->nodes) if (n.inst) {
                 E.liveHeldN -= n.npClear();
