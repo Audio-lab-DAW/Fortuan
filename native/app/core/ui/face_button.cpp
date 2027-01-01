@@ -71,7 +71,7 @@ void FaceButton::room() {
 SkColor FaceButton::ink(const Theme& t) const {
   if (!enabled()) return t.dis;
   if (!flatNow()) return fOn ? SK_ColorWHITE : t.btnInk;
-  if (fFace == Main || (fOn && fFace == Drop)) return t.onAccent;
+  if (fFace == Main || (fOn && fFace == Drop)) return t.onAccent;  // (disabled has returned above)
   return fOn || fFace == Drop ? t.ink : t.lab;
 }
 
@@ -88,9 +88,9 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
   const float rad = t.radius + 1;
   // on = a lamp, where on fills its face (a tab has a line, a tick box its tick). Main is always blue: an action, not a state
-  const bool chip = (fFace == Tick || fFace == Switch) && fBrief;
+  const bool chip = (fFace == Tick || fFace == Switch) && fBrief, live = enabled();
   Lit lit(this, c, x);
-  if (fOn && (chip || fFace == Drop)) lit.lamp(chip ? b.makeInset(2, 2) : b, t.accentFill);
+  if (fOn && live && (chip || fFace == Drop)) lit.lamp(chip ? b.makeInset(2, 2) : b, t.accentFill);
   lit.ready();
   switch (fFace) {
     case Tab:
@@ -103,23 +103,23 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
       } else if (hot) box(c, b, rad, withAlpha(t.ink, down ? 0.1f : 0.06f));
       break;
     case Choice:
-      drawChoiceCell(c, t, b.makeInset(2, 2), t.accent, fOn, hot);
+      drawChoiceCell(c, t, b.makeInset(2, 2), live ? t.accent : t.dis, fOn, hot);
       break;
     case Tick:
     case Switch:
       if (fBrief) {  // no room for the box: the picture on the chosen colour
-        if (fOn) box(c, b.makeInset(2, 2), t.radius, hot ? mix(t.accentFill, SK_ColorWHITE, 0.92f) : t.accentFill);
+        if (fOn) box(c, b.makeInset(2, 2), t.radius, !live ? t.dis : hot ? mix(t.accentFill, SK_ColorWHITE, 0.92f) : t.accentFill);
         else if (hot) box(c, b.makeInset(2, 2), t.radius, withAlpha(t.ink, down ? 0.12f : 0.07f));
-        if (fOn) lit.edge(b.makeInset(2, 2), t.radius, true);
-        picture(c, {cx, b.centerY()}, fOn ? t.onAccent : ink(t));
+        if (fOn && live) lit.edge(b.makeInset(2, 2), t.radius, true);
+        picture(c, {cx, b.centerY()}, !fOn ? ink(t) : live ? t.onAccent : t.well);
         return;
       }
-      if (fFace == Switch) drawSwitch(c, t, SkRect::MakeXYWH(7, std::round(b.centerY() - kSwitchH / 2), kSwitchW, kSwitchH), fOn, hot);
-      else drawTick(c, t, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), fOn ? 1 : 0, hot);
+      if (fFace == Switch) drawSwitch(c, t, SkRect::MakeXYWH(7, std::round(b.centerY() - kSwitchH / 2), kSwitchW, kSwitchH), fOn, hot, live);
+      else drawTick(c, t, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), fOn ? 1 : 0, hot, live);
       return;
     case Main:
     case Drop: {
-      const bool blue = fFace == Main || fOn;
+      const bool blue = (fFace == Main || fOn) && live;  // a blue face that cannot be pressed would look ready
       box(c, b, rad, mix(blue ? t.accentFill : t.strip, down ? SK_ColorBLACK : SK_ColorWHITE, down ? 0.88f : hot ? 0.93f : 1.f));
       lit.edge(b, rad, blue);
       break;
@@ -134,7 +134,7 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
     a.moveTo(ax - 3, ay - 3);
     a.lineTo(ax, ay);
     a.lineTo(ax + 3, ay - 3);
-    SkPaint p = solid(fOn ? t.onAccent : t.lab);
+    SkPaint p = solid(!live ? t.dis : fOn ? t.onAccent : t.lab);
     p.setStyle(SkPaint::kStroke_Style);
     p.setStrokeWidth(1.4f);
     c->drawPath(a.detach(), p);

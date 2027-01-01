@@ -142,6 +142,7 @@ class LoopButton;
 class PlayStop;
 class RecordButton;
 class MixerPanel;
+class TrackCableRail;
 class CaptureButton;
 class ShelfButton;
 class HistoryButton;
@@ -262,6 +263,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void togglePlay();
   void play(double beat);
   void stop();
+  void engineStarted();  // the engine started by itself (the DAW Fortuan sits in did): Play shows as pressed
   void home();       // Go to start: the playhead and the view
   void stopPress();  // the Stop button and its key: stops; stopped already, twice quickly: back to the start
   void toggleLoop();
@@ -270,6 +272,7 @@ class ArrangeScreen : public View, public ClipsHost {
   struct SmartMark { double at; int bars; double seam; bool best; };
   const std::vector<SmartMark>& smartMarkList() const { return fSmart.marks; }  // tests
   void smartNext();          // the next best ones
+  void smartAgain() { smartTake(0); }  // the best bars at the playhead again, whatever the loop is (tutorials)
   void smartLeave(double beat);  // the playhead was put there: outside a loop that L made, the loop is off
   void smartHint(int bars);  // the ruler shows what L would take (0 = best fit), -1 = no longer
   bool smartLoopOn() const;
@@ -997,6 +1000,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
+  int trackRowOf(const std::string& id) const {
+    const auto it = fTrackIndex.find(id);
+    return it == fTrackIndex.end() ? -1 : it->second;
+  }
   // while a track is dragged: how far each row is drawn from its place, and the dragged rows, which are drawn last
   std::vector<float> rowShift;
   int heldRow = -1, heldRows = 0;
@@ -1098,6 +1105,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string&, const std::vector<double>&, SkPoint)> onKinds;  // the card with the kinds of stretching (rest/warp_kinds.h)
   std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
+  std::function<void(const fm::Value&, const fm::Value&)> onSongUndo;
   std::function<void(bool otherSong)> onBeforeLoad;
   std::function<void()> songHook;  // every change of the song (the assistant's level match ends with it) // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
@@ -1416,6 +1424,8 @@ class ArrangeScreen : public View, public ClipsHost {
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
+  TrackCableRail* trackCables() const { return fTrackCables; }
+  void showTrackCables(bool on);
   HintLine* hintLine() const { return fStatus; }
   ArrRuler* ruler() const { return fRuler; }
   ArrOverview* overview() const { return fOverview; }
@@ -1540,6 +1550,8 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveView* live() const { return fLive; }
   int latency = 0;                          // 0 off, 1 auto, 2 on
   bool latencyActive() const { return latency == 2 || (liveLow && fPartPlay.on()) || (latency == 1 && (fMode != Mode::Arrangement || fLaunch.anyPlaying() || fPartPlay.on())); }
+  // Low latency leaves the clips bare to save work, but never in Live: on stage the notes and waves say where you are (Ilja, 31 Dec 2026)
+  bool clipsBare() const { return latencyActive() && !fPartPlay.on(); }
   void setLatency(int m);
   void latencyText();
   // ClipsHost
@@ -1673,6 +1685,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrTimeline* fTimeline = nullptr;
   std::string fMarkTrack;
   ArrHeaders* fHeaders = nullptr;
+  TrackCableRail* fTrackCables = nullptr;
+  Button* fTrackCableButton = nullptr;
   ArrRuler* fRuler = nullptr;
   ArrOverview* fOverview = nullptr;        // mapPanel()'s picture of the song
   std::vector<ArrOverview*> fOverviews;    // and those of the other Maps
@@ -1706,7 +1720,7 @@ class ArrangeScreen : public View, public ClipsHost {
   AskButton* fAsk = nullptr;
   const void* fSeqOf = nullptr;  // the song and the state of its history the Time Machine's hands were last turned for
   uint64_t fSeqSeen = 0;
-  double fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
+  double fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
   uint32_t fChance = 0x2f6fe6;
   void historySeen();
   song::Launcher fLaunch;

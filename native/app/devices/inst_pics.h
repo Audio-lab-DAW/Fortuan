@@ -139,6 +139,7 @@ void addPics9(std::map<std::string, InstPic>& o);  // Carousel (inst_pics9.cpp)
 void addPicsMeldo(std::map<std::string, InstPic>& o);  // the two-part synth (inst_pics_meldo.cpp)
 void addPicsEtrum(std::map<std::string, InstPic>& o);  // Electrum (inst_pics_etrum.cpp)
 void addPicsCicadas(std::map<std::string, InstPic>& o);   // Cicadas (inst_pics_cicad.cpp)
+void addPicsGaia(std::map<std::string, InstPic>& o);      // Gaia, the Earth (inst_pics_gaia.cpp)
 void addPicsKeys(std::map<std::string, InstPic>& o);   // Keys (inst_pics_keybd.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
@@ -181,6 +182,7 @@ void setPicModel(std::function<std::string(const std::string& id)> name);
 std::string builtInTableName(bool venom, const std::string& id);  // Wavetable's by key ("basic"), Ballistic's by number ("3", "-2")
 // the song's own audio as low / high pairs (the Sampler's picture); null: no such audio
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string& id)> f);
+std::vector<float> songWave(const std::string& id, int cols);  // that as one low / high pair a column, -1..1; 0: no such audio
 // the same audio itself, one channel; empty: no such audio
 double picSeconds(const std::string& id);  // how long a sample is, 0 = unknown
 void setPicAudio(std::function<std::vector<float>(const std::string& id, double& sr)> f);

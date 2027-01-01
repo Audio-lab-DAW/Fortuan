@@ -24,10 +24,14 @@
 #include "core/lang.h"
 #include "arrange/hdr_layout.h"
 #include "core/app_core.h"
+#include "core/place_link.h"
+#include "bench/b1.h"
+#include "ctl/push_view.h"
 #include "frame/start_sound.h"
 #include "core/track_presets.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
+#include "core/ui/win_tab.h"
 #include "files/audio.h"
 #include "files/files.h"
 #include "zip.h"
@@ -105,10 +109,10 @@ struct Rig {
   std::string out;
   double now = 0;
   int W = 1280, H = 800;
-  Rig(const std::string& dir, const std::string& outDir) : out(outDir) {
+  Rig(const std::string& dir, const std::string& outDir, bool startup = false) : out(outDir) {
     fs::create_directories(dir);
     host.dir = dir;
-    app = std::make_unique<AppCore>(host, 200, false);
+    app = std::make_unique<AppCore>(host, 200, startup);
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
   }
   ui::Window& win() { return app->ui(); }
@@ -165,6 +169,117 @@ const SettingRow* byLabel(const std::string& tab, const std::string& label) {
   for (auto& t : settingsSchema())
     if (t.id == tab) for (auto& r : t.rows) if (r.label == label) return &r;
   return nullptr;
+}
+
+void testPlaceLinks(const std::string& out) {
+  check(parsePlaceLink("FORTUAN://GO/settings").place == LinkPlace::Settings, "Link parser: scheme and host ignore case");
+  const auto rowLink = parsePlaceLink("fortuan://go/settings/help.heatTest");
+  check(rowLink.place == LinkPlace::Settings && rowLink.setting == "help.heatTest", "Link parser: exact Settings row id");
+  check(parsePlaceLink("fortuan://go/help/performance").place == LinkPlace::Performance, "Link parser: Performance");
+  check(parsePlaceLink("fortuan://go/push").place == LinkPlace::Push, "Link parser: Push");
+  check(parsePlaceLink("fortuan://go/mixer").place == LinkPlace::Mixer, "Link parser: Mixer");
+  check(parsePlaceLink("fortuan://go/browser").place == LinkPlace::Browser, "Link parser: Browser");
+  for (const char* url : {"fortuan://go/", "https://go/mixer", "fortuan://go:1/mixer", "fortuan://go@elsewhere/mixer",
+                         "fortuan://go/settings/", "fortuan://go/settings/../transport.record",
+                         "fortuan://go/settings/help%2eheatTest", "fortuan://go/settings/help.heatTest#run",
+                         "fortuan://go/browser?file=song.421", "fortuan://go/help/heatTest", "fortuan://go/transport.record"})
+    check(parsePlaceLink(url).place == LinkPlace::Unknown, std::string("Link parser refuses ") + url);
+  check(parsePlaceLink("fortuan://go/settings/" + std::string(kPlaceLinkMax, 'a')).place == LinkPlace::Unknown,
+        "Link parser refuses an oversized URL");
+  static constexpr char embeddedNul[] = "fortuan://go/mixer\0/extra";
+  check(parsePlaceLink({embeddedNul, sizeof(embeddedNul) - 1}).place == LinkPlace::Unknown, "Link parser refuses an embedded NUL");
+
+  const auto dir = out + "/place-link-prefs";
+  fs::create_directories(dir);
+  std::ofstream(dir + "/crash-count.txt") << "0";
+  std::ofstream(dir + "/running.lock") << "running";
+  int actions = 0;
+  Rig r(dir, out, true);
+  r.fr().prefs.set("setup.done", Json("done"));
+  r.fr().prefs.set("general.startScreen", Json(false));
+  r.fr().prefs.set("general.splash", Json(true));
+  r.fr().prefs.set("general.startSound", Json(false));
+  r.fr().prefs.set("general.restoreSession", Json(false));
+  auto layer = [&](const std::string& id) -> View* {
+    for (View* v : r.win().layers()) if (v->winId == id) return v;
+    return nullptr;
+  };
+  auto send = [&](const char* url) { r.app->openPlaceLink(url); r.settle(0.25); };
+  auto fold = [](View* v) {
+    if (!v) return false;
+    if (v->foldTo == 0)
+      if (auto* tab = ui::winTabOf(v)) tab->putAway();
+    return v->foldTo > 0;
+  };
+  send("fortuan://go/settings");
+  check(r.findAny("Start in safe mode?") && !layer("settings"), "Cold link waits for the recovery answer");
+  r.click(r.findAny("Start normally"));
+  check(r.findAny("Splash") && !layer("settings"), "Cold link waits for the splash");
+  r.settle(3);
+  View* settings = layer("settings");
+  check(settings != nullptr, "Cold Settings link opens after start-up");
+  check(fold(settings), "Settings can be folded before following its link");
+  send("fortuan://go/settings");
+  check(settings && settings == layer("settings") && settings->foldTo == 0,
+        "Running Settings link unfolds the same window");
+  settings = layer("settings");
+
+  const bool heat = findSetting("help.heatTest") != nullptr;
+  const char* settingId = heat ? "help.heatTest" : "help.benchmark";
+  const SettingRow* row = findSetting(settingId);
+  r.fr().cmds.add({settingId, "Linked test action", "Help", "", Key::Unknown, 0, [&] { ++actions; }});
+  const std::string url = std::string("fortuan://go/settings/") + settingId;
+  check(fold(settings), "Settings can be folded before following a row link");
+  send(url.c_str());
+  settings = layer("settings");
+  check(settings && settings->foldTo == 0, "Settings row link unfolds its window");
+  View* marked = row && settings ? r.find(settings, row->label) : nullptr;
+  bool visible = marked != nullptr;
+  for (View* p = marked ? marked->parent() : nullptr; p; p = p->parent())
+    if (p->clips) visible &= p->winRect().contains(marked->winRect());
+  check(visible, "Settings link scrolls the exact row into view");
+  bool described = false;
+  if (row && settings) {
+    const std::string about = "About: " + row->label;
+    for (const auto& child : settings->children()) {
+      if (r.find(child.get(), about) || r.find(child.get(), about + " · " + row->hint)) described = true;
+    }
+  }
+  check(described, "Settings link points the foot of the window at its row");
+  check(actions == 0, "Settings link does not press the linked action");
+  r.fr().prefs.set("performance.more", Json(false));
+  send("fortuan://go/settings/performance.frameLimit");
+  const SettingRow* frameLimit = findSetting("performance.frameLimit");
+  check(frameLimit && r.findAny(frameLimit->label) && !r.fr().prefs.flag("performance.more"),
+        "Settings link reveals a row under More without changing the preference");
+  r.closeAll();
+
+  send("fortuan://go/help/performance");
+  check(layer("performance") && actions == 0 && !r.app->bench().running(), "Performance link shows the report without running a test");
+  View* performance = layer("performance");
+  check(fold(performance), "Performance can be folded before following its link");
+  send("fortuan://go/help/performance");
+  check(performance && performance == layer("performance") && performance->foldTo == 0,
+        "Performance link unfolds the same window");
+  r.closeAll();
+  send("fortuan://go/push");
+  auto* push = ctl::pushWindow(r.win());
+  check(push != nullptr, "Push link shows the Push window");
+  check(fold(push), "Push can be folded before following its link");
+  send("fortuan://go/push");
+  check(push && push == ctl::pushWindow(r.win()) && push->foldTo == 0, "Push link unfolds the same window");
+  r.closeAll();
+  send("fortuan://go/mixer");
+  send("fortuan://go/mixer");
+  check(!r.app->arrangement()->mixer()->hidden(), "Mixer link opens Mixer and leaves it open when repeated");
+  send("fortuan://go/browser");
+  send("fortuan://go/browser");
+  check(r.app->devicesDock()->browserShows(), "Browser link opens Browser and leaves it open when repeated");
+  send("fortuan://go/settings/transport.record");
+  check(r.findAny("Setting in link unavailable") && !layer("settings") && !r.app->fileServices().recording(),
+        "A command id outside Settings shows a notice without starting recording");
+  send("fortuan://go/transport.record");
+  check(r.findAny("Unknown Fortuan link") && !r.app->fileServices().recording(), "Unknown place shows a notice without running a command");
 }
 
 // a value other than the default, of the row's kind
@@ -1893,13 +2008,20 @@ void testWindows(const std::string& out) {
     check(sl != nullptr, "Interface size: has a slider");
     if (sl) {
       SkRect b = sl->winRect();
+      const SkRect wasSv = sv->winRect();
       auto ev = [&](PointerEvent::Kind k, float x) { r.app->pointer({k, x, b.centerY(), 0, 1, 0}); r.settle(0.05); };
-      ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 3);
-      check(r.win().zoom() == 1 && P.number("look.zoom") == 1 && sl->winRect() == b && sl->read() == "2.00 ×", "Interface size: dragging shows the number and moves nothing");
-      ev(PointerEvent::Up, b.right() - 3);
-      check(r.win().zoom() == 2 && P.number("look.zoom") == 2, "Interface size: 200 % when the mouse lets go");
+      ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 1);
+      // in device pixels: the window stays put under the hand while everything behind it is sized
+      auto px = [&](View* v) { const SkRect q = v->winRect(); const float z = r.win().zoom(); return SkRect::MakeLTRB(q.left() * z, q.top() * z, q.right() * z, q.bottom() * z); };
+      auto closeTo = [](const SkRect& a, const SkRect& c) { return std::fabs(a.left() - c.left()) < 2 && std::fabs(a.top() - c.top()) < 2 && std::fabs(a.width() - c.width()) < 2 && std::fabs(a.height() - c.height()) < 2; };
+      check(r.win().zoom() > 2.5 && P.number("look.zoom") == 3 && sl->read() == "3.00 ×", "Interface size: everything behind is sized while the knob moves");
+      check(closeTo(px(sv), SkRect::MakeLTRB(wasSv.left(), wasSv.top(), wasSv.right(), wasSv.bottom())) && closeTo(px(sl), b), "Interface size: Settings and its slider stay as they were");
+      r.shot("settings-size-held");
+      ev(PointerEvent::Up, b.right() - 1);
+      r.settle(0.3);
+      check(P.number("look.zoom") == 3 && !closeTo(px(sl), b), "Interface size: Settings takes the size when the mouse lets go");
     }
-    for (double z : {0.5, 1.0, 1.5, 2.0}) {
+    for (double z : {0.5, 1.0, 1.5, 2.0, 3.0}) {
       P.set("look.zoom", Json(z));
       r.settle(0.3);
       SkRect w = sv->winRect();
@@ -1914,7 +2036,7 @@ void testWindows(const std::string& out) {
     check(r.win().zoom() < 2 && r.win().size().width() >= 479, "A small window takes less than the size asked for");
     r.W = W0; r.H = H0;
     r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
-    check(r.win().zoom() == 2, "A bigger window takes it again");
+    check(r.win().zoom() > 2.5, "A bigger window takes it again");
     P.reset("look.zoom");
     r.closeAll();
   }
@@ -2754,7 +2876,13 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   out = fs::absolute(out).string();
   if (askOnly) { testComesBack(out); testTabs(out); testAskSave(out); testNeverLost(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
-  if (controlsOnly) { testEveryControl(out); if (!std::getenv("FORTUAN_SYSTEM")) testLive(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
+  if (controlsOnly) {
+    testEveryControl(out);
+    if (std::getenv("FORTUAN_SYSTEM")) testPlaceLinks(out);
+    else testLive(out);
+    std::printf("%d failed\n", gFails);
+    return gFails ? 1 : 0;
+  }
   if (newsOnly) { testNotesAndKeys(); testHowItWorks(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   if (pagesOnly) { testPages(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   testSchema(out);
@@ -2771,6 +2899,7 @@ int main(int argc, char** argv) {
   testNotesAndKeys();
   testHowItWorks(out);
   testWindows(out);
+  testPlaceLinks(out);
   testHoverOfReusedView(out);
   testTools(out);
   testLastPage(out);

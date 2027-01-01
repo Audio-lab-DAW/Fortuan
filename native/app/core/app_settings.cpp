@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <thread>
 
+#include "devices/gaia_time.h"
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
@@ -204,18 +205,40 @@ void AppCore::sendListen() {
   if (fRoom) fRoom->send();
 }
 
-void AppCore::openAudioDevice(bool say) {
+static double steadyNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+// A card that has just come may be held by the system for a moment, and the computer's own sound may still point at the one that left
+// (Linux without a sound server, Fortuan OS): an open that failed is tried again, by itself. Seldom while another output plays, because
+// each try interrupts it, and not then after a choice made by hand.
+void AppCore::openAudioDevice(bool say, bool again) {
   auto& p = fFrame->prefs;
+  if (!again) { fOutTries = 0; fOutByHand = say; }
+  fOutDue = -1;
+  const int turn = ++fOutTurn;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
-  fArr->engine().outputUpsample = fSound ? fSound->wantedUpsample() : 0;
-  fArr->engine().outputDirect = fSound ? fSound->wantedDirect() : 0;
+  const bool daw = fArr->engine().dawNow().there;  // Fortuan sits in another DAW: that is the output, the chosen one is kept
+  fArr->engine().outputUpsample = fSound && !daw ? fSound->wantedUpsample() : 0;
+  fArr->engine().outputDirect = fSound && !daw ? fSound->wantedDirect() : 0;
   fArr->engine().outputUpsampleFilter = p.text("audio.upsampleFilter");
-  fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
-                           [this, say](bool ok, std::string) {
+  fArr->engine().setOutput(daw ? std::string(fArr->engine().dawUid()) : p.text("audio.output"), daw ? 0 : fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
+                           [this, say, turn](bool ok, std::string) {
+    if (turn != fOutTurn) return;  // another open is on its way
+    const bool plays = fArr->engine().outputPlays;
+    const int most = plays ? (fOutByHand || (fSound && fSound->taking && fSound->taking()) ? 0 : 3) : 8;
+    if (!ok && fSound && fSound->outputHere() && fOutTries < most) {
+      const double in = plays ? 1 << fOutTries : 0.5 + 0.5 * fOutTries;
+      ++fOutTries;
+      fOutDue = steadyNow() + in;
+      fHost.callLater(in);
+      if (!plays || !fOutByHand) return;
+    }
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
     else if (say) fUi.notify("Audio output changed", 1);
     if (fSound) fSound->opened();
   });
+}
+
+void AppCore::outputTimeUp() {
+  if (fOutDue > 0 && steadyNow() >= fOutDue - 0.02) openAudioDevice(false, true);
 }
 
 // how often meters, pictures and frames are drawn: the rows of Settings > Performance together
@@ -904,12 +927,18 @@ void AppCore::wireSettings() {
     if (!s) return "No song is open";
     return "“" + s->name + "”  ·  " + (s->path.empty() ? "not saved to a file yet" : s->path) + (s->dirty() ? "  ·  unsaved changes" : "  ·  saved");
   };
+  song::Song::atSave = [this](song::Song& s) {
+    if (&s != fArr->song() || dev::earthSavedSong(s.value()).sameNode(s.value())) return;
+    s.layIn(dev::earthSavedSong);   // under the history: Undo takes back one's own work, not the time
+    fArr->edited(true);
+  };
   song::Song::beforeSave = [this](const std::string& path) {
     copies::follow(*this);
     versionsOutOfFile();
     backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
   };
   song::Song::afterSave = [this](const song::Song& s) {
+    if (&s == fArr->song()) magnetProject(&s, true);
     if (fSealer) fSealer->look();
     dropKept(s);  // the song's own file is newer now
     copyBackup(s.path);

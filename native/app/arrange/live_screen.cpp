@@ -195,7 +195,7 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
     v.push_back(headRow("Window edge"));
     MenuItem e = entry("Window edge", {});
     e.chips = true;
-    for (auto& [id, label] : {std::pair<const char*, const char*>{"runs", "Runs with part"}, {"line", "Line"}, {"corners", "Corners"}, {"top", "Top"}, {"none", "None"}})
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"bar", "Bar on Top"}, {"low", "Bar Below"}, {"runs", "Runs with Part"}, {"line", "Line"}, {"corners", "Corners"}, {"top", "Top"}, {"none", "None"}})
       e.kids.push_back(choice(label, fLiveLook.edge == id, [this, w = std::string(id)] { if (onPref) onPref("live.edge", w); }));
     v.push_back(std::move(e));
     v.push_back(headRow("Look while Live is on"));
