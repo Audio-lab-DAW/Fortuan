@@ -496,6 +496,8 @@ const std::map<std::string, Entry>& table() {
       {"live.zoom", {"Zoom to part", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
       {"live.lowLatency", {"Low latency", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-19 + i * 8, -5, 6, 10, i == 1 ? p.org : p.lo); p.poly({{13, -9}, {8, 1}, {12, 1}, {10, 9}, {17, -2}, {13, -2}, {15, -9}}, p.acc, 1, true, true); }}},
       {"room.on", {"Room correction", [](const P& p) { p.line(-19, 9, 19, 9, p.lo); p.line(-19, 9, -19, -9, p.lo); p.line(19, 9, 19, -9, p.lo); p.box(-14, -9, 6, 8, p.acc); p.box(8, -9, 6, 8, p.acc); p.arc(-11, 0, 5, 30, 100, p.acc); p.arc(11, 0, 5, 50, 100, p.acc); p.dot(0, 3, 2.6f, p.hi); p.line(0, 5, 0, 9, p.hi); }}},
+      {"live.edge=bar", {"Bar on top", [](const P& p) { liveEdge(p, 3, 3.4f); }}},
+      {"live.edge=low", {"Bar below", [](const P& p) { p.box(-18, 8, 36, 4, p.org, 1); }}},
       {"live.edge=runs", {"Runs with part", [](const P& p) { liveEdge(p, 1, 1.6f); }}},
       {"live.edge=line", {"Thin line", [](const P& p) { liveEdge(p, 0, 1.6f); }}},
       {"live.edge=corners", {"Corners", [](const P& p) { liveEdge(p, 2, 1.6f); }}},
@@ -507,6 +509,7 @@ const std::map<std::string, Entry>& table() {
       {"live.light=dark", {"Dark", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-11, -3, 22, 5, p.org, 1); }}},
       {"live.light=light", {"Light", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorWHITE, 2); p.box(-11, -3, 22, 5, p.org, 1); }}},
       {"live.light=amber", {"Amber", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1d150a, 2); p.box(-11, -3, 22, 5, 0xffe0a92e, 1); }}},  // colour: the picture shows that very ground, whatever the theme
+      {"live.ground=same", {"As your theme", [](const P& p) { p.box(-17, -11, 34, 22, p.lo, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},
       {"live.ground=black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},
       {"live.ground=near", {"Near black", [](const P& p) { p.box(-17, -11, 34, 22, 0xff0e0f11, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},  // colour: the picture shows that very ground, whatever the theme
       {"live.ground=grey", {"Dark grey", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1b1c1f, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},  // colour: the picture shows that very ground, whatever the theme

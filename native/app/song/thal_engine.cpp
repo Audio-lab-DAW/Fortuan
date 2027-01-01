@@ -219,6 +219,21 @@ class ThalEngine : public Engine {
     for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
     return n;
   }
+  void ltcSet(const LtcWant& w) override {
+    thal::LtcWant t;
+    t.send = w.send; t.out = w.out; t.rate = w.rate; t.levelDb = w.levelDb; t.startSec = w.startSec; t.sendLateMs = w.sendLateMs;
+    t.followLateMs = w.followLateMs; t.follow = w.follow; t.inUid = w.inUid; t.in = w.in; t.freewheelMs = w.freewheelMs;
+    post([this, t] { const std::string why = thal::ltcSet(t); std::lock_guard<std::mutex> g(ltcWhyM); ltcWhy = why; });
+  }
+  LtcNow ltcNow() override {
+    const thal::LtcNow n = thal::ltcNow();
+    LtcNow r;
+    r.sending = n.sending; r.following = n.following; r.locked = n.locked; r.inputOpen = n.inputOpen; r.sendSec = n.sendSec;
+    r.heardSec = n.heardSec; r.errMs = n.errMs; r.heardRate = n.heardRate; r.outChannels = n.outChannels; r.inChannels = n.inChannels; r.inPeak = n.inPeak;
+    { std::lock_guard<std::mutex> g(ltcWhyM); r.why = ltcWhy; }
+    return r;
+  }
+  std::mutex ltcWhyM; std::string ltcWhy;
   size_t hardwareDrain(std::vector<HardwareNote>& out) override {
     std::vector<thal::HardwareNote> v;
     thal::hardwareDrain(v);

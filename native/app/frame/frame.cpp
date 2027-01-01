@@ -122,6 +122,16 @@ void AppFrame::begin() {
   fNewcomer = !found && !prefs.changedCount();
   perf.setDisplayHz(fHost.displayHz());
   screens.begin();
+  labs = std::make_unique<LabRecord>(prefs, fHost.settingsDir(), LabRecord::usualDir());
+  if (labs->on())
+    fWin.onLayerPress = [this](const View& layer, const View& hit) {
+      // only presses inside a Lab's own window, by what was pressed
+      const std::string& id = layer.winId;
+      if (id != "scalelab" && id != "view.nameLab" && id != "sound lab") return;
+      std::string what;  // the nearest named thing under the pointer
+      for (const View* v = &hit; v && what.empty() && v != &layer; v = v->parent()) what = v->describe();
+      labs->note(id, "press " + what);
+    };
   if (fSafe) fWin.setTheme(Theme::kDefault);
   else applyLook();
   prefs.observe([this](const std::string& id) {
@@ -202,13 +212,14 @@ void AppFrame::followDay(bool now) {
 // The look of Live (Ilja, 30 Dec 2026): dark or light, how dark the ground is, and stronger clip colours (CL1: the theme's
 // vivid clips and full track colours)
 std::string AppFrame::stageTheme() const {
-  const bool clips = prefs.flag("live.clips");
-  if (prefs.text("live.light") == "light") return clips ? "FT-100.80.0.100.262.4" : "light";
-  if (prefs.text("live.light") == "amber") return clips ? "FT-17.40.75.60.60" : "FT-17.32.75.45.60";  // warm, not red: all still reads
+    if (prefs.text("live.light") == "light") return "light";
+  if (prefs.text("live.light") == "amber") return "FT-17.32.75.45.60";  // warm, not red: all still reads
   const std::string g = prefs.text("live.ground");
-  const int b = g == "black" ? 0 : g == "near" ? 17 : 25;
-  if (!clips && b == 0) return "stage";
-  return "FT-" + std::to_string(b) + ".32.0." + (clips ? "100.262.4" : "52.262");
+  // As standard Live keeps your own theme: nothing turns darker or harsher when it goes on (Ilja, 31 Dec 2026)
+  if (g == "black") return "stage";
+  if (g == "near") return "FT-17.32.0.100.262";
+  if (g == "grey") return "FT-25.32.0.100.262";
+  return prefs.text("look.theme");
 }
 
 void AppFrame::applyLook() {
@@ -216,7 +227,7 @@ void AppFrame::applyLook() {
   std::string id = prefs.text("look.theme");
   if (!fLiveOwn && fLive && prefs.flag("look.stageLive")) id = "stage";
   if (!fLiveOwn && fParts && prefs.flag("live.black")) id = stageTheme();
-  const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1, (int)std::lround(prefs.number("look.shade")), prefs.text("look.trackHues") != "theme"};
+  const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1, (int)std::lround(prefs.number("look.shade")), prefs.text("look.trackHues") != "theme", fParts && prefs.flag("live.clips")};
   if (id != fWin.theme().id || !(f == themeFlags)) {
     themeFlags = f;
     fWin.setTheme(id);
@@ -236,7 +247,7 @@ void AppFrame::partsLive(bool on) {
   if (on == fParts) return;
   fParts = on;
   fLiveOwn = false;
-  if (prefs.flag("live.black")) applyLook();
+  applyLook();
 }
 
 void AppFrame::trackColor(uint32_t color) {

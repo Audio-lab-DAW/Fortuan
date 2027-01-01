@@ -19,6 +19,9 @@
 #include "frame/panels.h"
 #include "frame/perf.h"
 #include "frame/settings.h"
+#include <memory>
+
+#include "frame/lab_record.h"
 #include "frame/screens.h"
 #include "frame/store.h"
 #include "frame/updater.h"
@@ -57,6 +60,7 @@ class AppFrame {
   PerfRecorder perf;
   Notices notices;
   Screens screens;  // which screen this is, and what belongs to it
+  std::unique_ptr<LabRecord> labs;  // Lab picks and clicks in a file, only where a marker asks for it
   Updater updater;
   TimeMachine timeMachine;
   FrameInfo info;

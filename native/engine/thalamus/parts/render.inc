@@ -374,7 +374,7 @@ static void renderBlock(float** out, int frames) {
     outb::hub().begin(frames, askedNs, E.rate.load(std::memory_order_relaxed), E.monWant.load(std::memory_order_relaxed) ? E.monRing.data() : nullptr, Eng::MONCAP, Eng::MONS, E.monCh.load(std::memory_order_relaxed), E.monW.load(std::memory_order_acquire));   // Outboards (core/dev_outboard.h)
     NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output
     { const int64_t ns = askedNs; E.cbInNs.store(ns, std::memory_order_relaxed); E.cbAtNs.store(ns, std::memory_order_relaxed); E.cbFrames.store(frames, std::memory_order_relaxed); }   // task OVS: the watchdog's 'ping' sees a callback that never ends
-    E.inRender.store(1);
+    E.inRender.store(1); gLtcStamp = LtcStamp(); gLtcStamp.askedNs = askedNs;
     int src = E.source.load(); bool cut = false;
     if (src == 0 && E.stSwap.load()) {   // task SM: a reload is swapping the graph in: wait for it (at most 5 ms, with a big buffer a quarter of it: a gap would be as long as the buffer), then play on
         E.inSpin.store(1);
@@ -406,8 +406,10 @@ static void renderBlock(float** out, int frames) {
     } else if (src == 4) {
         E.startOff = -1;
         const auto t0 = std::chrono::steady_clock::now(); const uint64_t pa0 = E.parApplied.load(std::memory_order_relaxed), as0 = E.autoSets.load(std::memory_order_relaxed), lv0 = E.liveApplied.load(std::memory_order_relaxed);
-        BusGraph* const sg = E.graph; NPB.begin(sg, E.loads, frames + (link ? LINK_MOST : 0)); LKB.begin(sg, E.loads, frames + (link ? LINK_MOST : 0));   // a track or group to speakers of its own (np_buses.h)
-        if (link) linkRender(sg, out, frames); else renderProject(out[0], out[1], frames);
+        const bool song = E.playing.load(std::memory_order_relaxed) && E.seekReq.load(std::memory_order_relaxed) < 0 && E.fade == 0 && !E.stopReq.load(std::memory_order_relaxed);
+        const int chase = link ? 0 : ltcSlip(frames, song && E.waitFrames.load(std::memory_order_relaxed) <= 0 && !E.recArmed.load() && !E.recOn.load());
+        BusGraph* const sg = E.graph; NPB.begin(sg, E.loads, frames + (link || chase ? LINK_MOST : 0)); LKB.begin(sg, E.loads, frames + (link || chase ? LINK_MOST : 0));   // a track or group to speakers of its own (np_buses.h)
+        if (link) linkRender(sg, out, frames); else if (chase) slipRender(out, frames, frames + chase); else renderProject(out[0], out[1], frames);
         NPB.end(sg); LKB.end(sg);
         slowNote(t0, frames, pa0, as0, lv0);
     } else { memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames); }
@@ -441,6 +443,11 @@ static void renderBlock(float** out, int frames) {
         PWK.mix(out[0], out[1], frames, rolls);   // task PW 5: the click, past the meters and the listening stage (as the web click)
         NPC.mix(out[0], out[1], frames, rolls);   // task NP 29: the count-in's clicks, at the same point
     }
+    if (src == 4 && E.playing.load(std::memory_order_relaxed)) {   // audio time code: where this block stands in the song
+        long long f0 = E.outPub.load(std::memory_order_relaxed); if (E.startOff >= 0) { gLtcStamp.k = E.startOff; f0 = E.startFrame; }
+        if (f0 >= 0) { gLtcStamp.playing = true; gLtcStamp.f0 = f0 - (long long)std::llround(E.graphLead.load(std::memory_order_relaxed)); }
+    }
+    ltcMeasure(gLtcStamp, (double)gLtcStamp.f0, E.outLat.load(std::memory_order_relaxed), E.rate.load(std::memory_order_relaxed), frames);
     if (NPS.on.load(std::memory_order_relaxed)) {   // task NGP8: MIDI clock and time code, at their samples in this block
         SyncOutRing& Q = NPS; const int gen = Q.gen.load(std::memory_order_relaxed);
         if (Q.seen != gen) { Q.seen = gen; Q.g.clock = Q.clock.load(); Q.g.mtc = Q.mtc.load(); Q.g.fps = Q.fps.load(); Q.g.was = false; }   // new settings: position again

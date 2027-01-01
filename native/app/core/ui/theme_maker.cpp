@@ -103,7 +103,7 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   Theme t;
   t.id = t.name = printThemeCode(code);
   const int shade = std::clamp(flags.shade, -ThemeFlags::kShadeSteps, ThemeFlags::kShadeSteps);
-  t.look = t.id + (flags.fullTracks ? " full " : " own ") + std::to_string(shade);
+  t.look = t.id + (flags.fullTracks ? " full " : " own ") + std::to_string(shade) + (flags.pure ? " pure" : "");
   const int colour = flags.fullTracks ? 100 : code.k;
   t.light = code.light();
   t.flat = t.lk = true;

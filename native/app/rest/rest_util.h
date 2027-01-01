@@ -96,6 +96,7 @@ void installSampled(AppCore& app, Reg& C);  // sampled_window.cpp: SoundFont and
 void installVoices(AppCore& app, Reg& C);   // voice_window.cpp: one track per voice of the selected clips
 void installTake(AppCore& app, Reg& C);     // take_window.cpp: plug-ins and songs for Fortuan OS
 void installSync(AppCore& app, Reg& C);
+void installLtc(AppCore& app, Reg& C);   // ltc_sync.cpp: audio time code (LTC)
 void installCatchOut(AppCore& app);   // catch_out.cpp
 void installHardwareNotes(AppCore& app);   // hardware_notes.cpp: Outboard's notes to MIDI outputs
 void installLink(AppCore& app, Reg& C);   // link_sync.cpp: Ableton Link
