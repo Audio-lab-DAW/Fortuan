@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the card of the setup, what it covers and what it points at (setup.h).
+#include "mice/hands.h"
 #include "setup/setup.h"
 
 #include <algorithm>
@@ -461,6 +462,7 @@ Setup::Setup(AppCore& app, bool first) : fApp(app), fFirst(first), fStep(first ?
   onTop = stays = true;
   outset = 0;
   winId = "setup";
+  hands::refresh(app.host(), app.frame().prefs);  // the choices and drawings fit this mouse or trackpad
   add<Veil>(this);
   fCard = add<Box>(Box::Panel2, kWindowCorner, true);
   fCard->width(kCard).padding(kPad).gap(9);
@@ -678,7 +680,7 @@ void Setup::buildStep() {
       if (ch.id != chapter) continue;
       std::vector<std::string> in;
       for (auto& id : ch.items) if (counts(fApp, item(id))) in.push_back(id);
-      if (!in.empty()) groups.push_back({ch.name, std::move(in)});
+      if (!in.empty()) groups.push_back({std::string(ch.id) == "mouse" && hands::current().padOnly() ? "Trackpad" : ch.name, std::move(in)});
     }
   if (groups.empty()) return;
   fChapter = std::clamp(fChapter, 0, (int)groups.size() - 1);
@@ -707,7 +709,7 @@ void Setup::buildAgain() {
     View* r = list->add<View>();
     r->row().alignItems(1).gap(8);
     r->add<Label>(i.name, 2, Label::Ink, 600)->lines(2).width(kName);
-    const std::string mine = valueOf(fApp, i), theirs = i.def;
+    const std::string mine = valueOf(fApp, i), theirs = defOf(i);
     std::vector<Option> two = {{mine, labelOf(fApp, i, mine), {}}, {theirs, labelOf(fApp, i, theirs), {}}};
     Tiles* k = r->add<Tiles>(id, two, 2, [this, id, mine, theirs] { return keeps(id) ? mine : theirs; },
                              [this, id, mine](const std::string& v) { keep(id, v == mine); });

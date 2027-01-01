@@ -35,20 +35,31 @@ std::string asButton(const std::string& name) {
 
 Hands handsOf(Host& host, const frame::Prefs& p) {
   Hands h;
-  for (const MouseDevice& d : host.mice()) (isPad(d) ? h.pad : h.mouse) = true;
-  if (!h.mouse) return h;
+  for (const MouseDevice& d : host.mice()) {
+    const bool pad = isPad(d);
+    (pad ? h.pad : h.mouse) = true;
+    if (pad && !h.model) h.model = mice::modelOf(d);
+  }
+  if (!h.mouse) {
+    if (h.pad && !h.model) h.model = mice::model("generic-pad");
+    return h;
+  }
+  h.model = nullptr;
   const frame::MouseNow now = frame::mouseNow(host, p);
   if (!now.model || std::string(now.model->id).find("pad") != std::string::npos) return h;
+  h.model = now.model;
   h.name = now.name;
   const std::map<int, int> map = frame::readButtonMap(p.text(now.map));
   for (int i = 0; i < (int)now.model->buttons.size(); ++i) {
     const mice::Button& b = now.model->buttons[(size_t)i];
     if (i < 3 || !*b.name) continue;
     ++h.extra;
+    h.at.push_back(i);
     const auto own = map.find(i);
     const int code = own != map.end() ? own->second : b.code;
     if (code > 2) h.names.emplace(code, asButton(b.name));
   }
+  if (now.unknown) h.extra = -1;  // the plain picture stands in: how many buttons it has is not known
   return h;
 }
 
