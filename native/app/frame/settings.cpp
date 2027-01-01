@@ -637,6 +637,8 @@ class TabItem : public View {
     fL = add<Label>(std::move(title), 3, Label::Lab);
     row().alignItems(1);
     fL->grow().shrink(1);
+    if (fId == "developer") fL->colorFn = [this](const Theme& t) { return ink(t); };
+    if (fL->colorFn) fL->setRole(Label::Custom);
     fN = add<Label>("", 1, Label::Accent);
     fN->setHidden(true);
     clips = false;
@@ -648,7 +650,7 @@ class TabItem : public View {
     fN->setHidden(!n);
     tip = n ? t + (n == 1 ? " setting on this page differs" : " settings on this page differ") + " from the default" : "";
   }
-  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
+  void setOn(bool on) { if (on != fOn) { fOn = on; if (fL->colorFn) fL->refresh(); else fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fOn || hovered()) {
       SkPaint p;
@@ -656,7 +658,10 @@ class TabItem : public View {
       p.setColor(fOn ? x.th.accentFill : ui::faceBody(withAlpha(x.th.accentFill, 0.35f)));
       c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
     }
-    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), fOn ? x.th.onAccent : tabColor(fId, x.th));
+    const bool quiet = fL->colorFn != nullptr;
+    if (quiet && hovered() != fLit) { fLit = hovered(); fL->refresh(); }
+    const SkColor icon = quiet ? ink(x.th) : fOn ? x.th.onAccent : tabColor(fId, x.th);
+    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), icon);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && e.button == 0) { fClick(); return true; }
@@ -665,10 +670,21 @@ class TabItem : public View {
   std::string describe() const override { return fL->text(); }
 
  private:
+  // Developer sits almost in the background (Ilja, 1 Jan 2027: "barely readable, but still readable"): a grey worked
+  // out from each theme's own window colour, the plain label colour under the pointer, the usual one when open.
+  SkColor ink(const Theme& t) const {
+    if (fOn) return t.onAccent;
+    if (hovered()) return t.lab;
+    const SkColor ground = t.flat ? t.panel : t.panel2;  // what the Settings window is filled with
+    float share = 0.2f;
+    while (share < 1 && ui::contrast(ui::mix(t.lab, ground, share), ground) < 2.2f) share += 0.02f;
+    return ui::mix(t.lab, ground, share);
+  }
+
   std::function<void()> fClick;
   std::string fId;
   Label *fL, *fN;
-  bool fOn = false;
+  bool fOn = false, fLit = false;
 };
 
 // The foot of the window says in words what the row under the pointer does: its name and default at the left, the
