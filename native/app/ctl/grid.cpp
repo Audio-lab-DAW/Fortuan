@@ -325,6 +325,11 @@ void Grid::direct(DirectRoute& r) {
   r.hit = std::move(lights);
 }
 
+void Grid::directPadLit(uint8_t note) {
+  fDirectLights.set(note);
+  soon();
+}
+
 std::string Grid::faderId(int i) {
   if (i == 8) return "ms";
   if (fFaders == 'd') {
@@ -364,7 +369,6 @@ bool Grid::message(const uint8_t* b, size_t len) {
   if (fG->launchpad) {
     if (note) {
       if (!cellOf(n, &x, &r)) return true;
-      if (on && midiSounded() && midiSounded()->padLit) fDirectLights.set((size_t)n);
       if (fMode != Mode::Session) play(x, r, on ? v : 0);
       else if (on) launchPad(x, r);
     } else if (c == 0xB0 && on) {

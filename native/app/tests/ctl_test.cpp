@@ -846,6 +846,20 @@ void directMoveChecks() {
     }), "a quick Launchpad tap restores the resting light");
   }
   send("in:lp", {0xB0, 96, 127});  // Drums
+  now += .1;
+  hub.tick();
+  // Pad 12 was just painted in the track colour. The same incoming value is caught by the echo guard.
+  const std::vector<uint8_t> drumRest{0x90, 12, grid->lightAt(1, 7)};
+  m.sent.clear();
+  is(send("in:lp", drumRest), {"t0 on 37"}, "a hit matching the paint bytes still reaches the engine");
+  check(model.notes.empty() && m.sent.size() == 1 && m.sent.front().b == std::vector<uint8_t>{0x90, 12, hit},
+        "the MIDI echo guard can drop the app message after the hit light went out");
+  m.sent.clear();
+  now += .1;
+  hub.tick();
+  check(std::any_of(m.sent.begin(), m.sent.end(), [&](const auto& msg) { return msg.port == "out:lp" && msg.b == drumRest; }),
+        "a filtered hit still restores the resting light before release");
+  send("in:lp", {0x80, 12, 0});
   m.sent.clear();
   beforeApp = false;
   check(send("in:lp", {0x90, 88, 100}).empty() && !beforeApp && m.sent.empty(), "Launchpad Drums leaves unused pads dark");

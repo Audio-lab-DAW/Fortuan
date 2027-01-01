@@ -598,6 +598,12 @@ Grid* Hub::grid() {
 void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
   for (auto& d : fDevs) {
     if (d->inId != inId || !d->s) continue;
+    // The light already went out, even if the guard or MIDI learn takes the message.
+    const std::string profile = d->s->profile();
+    if (midiSounded() && midiSounded()->padLit && profile == "grid") {
+      static_cast<Grid&>(*d->s).directPadLit(b[1]);
+      rewake();
+    }
     if (guard(*d, b, n)) return;
     if (n >= 2 && b[0] < 0xF0) {
       const int c = b[0] & 0xF0, d2 = n > 2 ? b[2] : 0;
@@ -608,7 +614,6 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
       if (onMidi) onMidi(false);
       // the touch notes of a Push knob say nothing to MIDI learn: the turn does
       // (nor a motor fader's, nor how a HUI numbers its buttons)
-      const std::string profile = d->s->profile();
       const bool touch = (type == 'n' && ((b[1] < 36 && profile == "push1") || (b[1] >= 104 && profile == "mcu") || profile == "hui")) ||
                          (type == 'c' && profile == "hui" && (b[1] == 0x0F || b[1] == 0x2F));
       const bool done = fMaps.learnOn() && type == 'c' && profile == "push1" && b[1] == p1::User;  // the button that ends MIDI learn

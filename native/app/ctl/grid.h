@@ -32,6 +32,7 @@ class Grid : public Surface {
   double nextDue() const override { return fPaintAt; }
   void refresh() override { soon(); }
   void direct(DirectRoute& r) override;
+  void directPadLit(uint8_t note);
   enum class Mode : uint8_t { Session, Keys, Drums };
   Mode mode() const { return fMode; }
 

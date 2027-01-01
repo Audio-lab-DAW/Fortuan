@@ -68,7 +68,7 @@ class WinMidi : public MidiSystem {
     fNew = std::make_unique<wms::Services>(
         [this](const std::string& id, std::vector<MidiIn>& in, int64_t at) { for (MidiIn& m : in) queue(id, std::move(m), at); },
         [w = fWnd] { PostMessageW(w, kServices, 0, 0); });
-    fLights = std::make_unique<PadLightSender>([this](const std::string& id, const uint8_t* b, size_t n) { send(id, b, n); });
+    fLights = std::make_unique<PadLightSender>([this](const std::string& id, const uint8_t* b, size_t n) { write(id, b, n, true); });
   }
   ~WinMidi() override {
     direct->lamp(nullptr);
@@ -102,7 +102,10 @@ class WinMidi : public MidiSystem {
   bool sendAt(const std::string& outId, const uint8_t* b, size_t n, int64_t atNs) override { return fNew->has(outId) && fNew->send(outId, b, n, atNs); }
   void sendPadLight(const std::string& outId, const uint8_t* b, size_t n) override { fLights->push(outId, b, n); }
   void flushPadLights() override { fLights->flush(); }
-  bool send(const std::string& outId, const uint8_t* b, size_t n) override {
+  bool send(const std::string& outId, const uint8_t* b, size_t n) override { return write(outId, b, n, false); }
+
+ private:
+  bool write(const std::string& outId, const uint8_t* b, size_t n, bool hitLight) {
     if (fNew->has(outId)) return fNew->send(outId, b, n, 0);
     std::lock_guard<std::mutex> g(fOutM);
     auto it = fOut.find(outId);
@@ -113,7 +116,8 @@ class WinMidi : public MidiSystem {
       return midiOutShortMsg(out.handle, m) == MMSYSERR_NOERROR;
     }
     reap(out);
-    if (out.pending.size() >= 64) return false;  // bound a stalled driver's SysEx backlog
+    // Drop optional hit lights under load. A normal paint caches its output and only sends changes.
+    if (hitLight && out.pending.size() >= 64) return false;
     auto packet = std::make_unique<SysEx>();
     packet->bytes.assign(b, b + n);
     MIDIHDR& h = packet->header;
@@ -130,7 +134,6 @@ class WinMidi : public MidiSystem {
     return ok;
   }
 
- private:
   struct SysEx { std::vector<char> bytes; MIDIHDR header{}; };
   struct Out { HMIDIOUT handle = nullptr; std::vector<std::unique_ptr<SysEx>> pending; };
   static void reap(Out& out) {
