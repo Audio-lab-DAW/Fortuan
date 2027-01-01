@@ -315,7 +315,7 @@ test('the button leads to the app on the same computer and signs it in, once', a
   const html = JSON.parse(body).Content.Simple.Body.Html.Data;
   assert(html.indexOf('Sign in to Fortuan</a>') < html.indexOf('Button not working? Type this code in Fortuan'));
   // A scanner may open it as often as it likes.
-  for (let i = 0; i < 3; i++) assert((await (await call('GET', '/o/' + t)).text()).includes('http://127.0.0.1:51234/signin?t=' + t));
+  for (let i = 0; i < 3; i++) assert.equal((await call('GET', '/o/' + t)).headers.get('location'), 'http://127.0.0.1:51234/signin?t=' + t);
   assert.equal((await wait(r)).state, 'waiting');
   assert.equal((await press(r, t)).status, 200);
   assert.equal((await press(r, t)).status, 410);
@@ -332,17 +332,20 @@ test('a tricked press lets nobody else in', async () => {
   assert.equal((await wait(attacker)).state, 'waiting');
   assert.equal((await press(attacker, t)).status, 200);
 });
-test('mail button offers loopback without storing a network address', async () => {
+test('pressed elsewhere, or with Fortuan closed, the button shows our page', async () => {
   const from = ip => ({ 'cf-connecting-ip': ip });
-  await call('POST', '/api/start', { computer: 'MacBook', port: 51234 }, from('203.0.113.5'))
-    .then(r => r.json()).then(r => ask(r, 'person@example.test'));
-  const t = button();
-  for (const ip of ['203.0.113.5', '198.51.100.9', '2001:db8::1']) {
-    const response = await call('GET', '/o/' + t, null, from(ip));
-    assert.equal(response.status, 200);
-    assert((await response.text()).includes('http://127.0.0.1:51234/signin?t=' + t));
-  }
-  assert(!('ip' in await q('SELECT * FROM requests').first()));
+  const r = await (await call('POST', '/api/start', { computer: 'MacBook', port: 51234 }, from('203.0.113.5'))).json(); await ask(r, 'a@b.co');
+  assert(!JSON.stringify(await ENV.DB.prepare('SELECT * FROM requests').first()).includes('203.0.113'));
+  const t = button(), open = headers => call('GET', '/o/' + t, null, headers);
+  const other = await open(from('198.51.100.9')), text = await other.text();
+  assert.equal(other.status, 200); assert(text.includes('in Fortuan on MacBook')); assert(text.includes('http://127.0.0.1:51234/signin?t=' + t));
+  // The same address, or one of the other kind, goes straight on.
+  assert.equal((await open(from('203.0.113.5'))).status, 302);
+  assert.equal((await open(from('2001:db8::1'))).status, 302);
+  await ENV.DB.prepare('UPDATE requests SET polled = ?').bind(Date.now() - 120e3).run();
+  assert.equal((await open(from('203.0.113.5'))).status, 200);
+  await wait(r);
+  assert.equal((await open(from('203.0.113.5'))).status, 302);
 });
 test('on a phone the button says to use the code, and a bad port gives no button', async () => {
   const r = await startAt(51234); await ask(r, 'a@b.co');
@@ -549,7 +552,7 @@ test('the opt-in daily endpoint only keeps a day and total and rejects identifyi
   assert.deepEqual({ ...await q('SELECT * FROM daily_runs').first() }, { day: new Date().toISOString().slice(0, 10), total: 2 });
 });
 
-test('Users migration keeps accounts, sign-in times and pending mail and drops the former IP field', async () => {
+test('Users migration keeps accounts, sign-in times and pending mail and blanks the former IP field', async () => {
   const { DatabaseSync } = await import('node:sqlite');
   const old = new DatabaseSync(':memory:');
   try {
@@ -568,7 +571,7 @@ test('Users migration keeps accounts, sign-in times and pending mail and drops t
     assert.equal(old.prepare("SELECT last_seen FROM accounts WHERE id = 'legacy'").get().last_seen, now);
     assert.deepEqual({ ...old.prepare('SELECT * FROM signins').get() },
       { account: 'legacy', at: now - 100, method: null, computer: 'Test computer' });
-    assert(!('ip' in old.prepare('SELECT * FROM requests').get()));
+    assert.equal(old.prepare('SELECT ip FROM requests').get().ip, null);
     assert.deepEqual({ ...old.prepare('SELECT request, email, at FROM signin_mail').get() },
       { request: 'old', email: 'legacy@example.test', at: now - 180000 });
   } finally { old.close(); }

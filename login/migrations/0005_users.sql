@@ -1,5 +1,6 @@
 -- Account support and owner access. Raw network addresses are not kept.
-ALTER TABLE requests DROP COLUMN ip;
+-- From now on a hash tied to the sign-in, never the address.
+UPDATE requests SET ip = NULL;
 ALTER TABLE requests ADD COLUMN country TEXT;
 ALTER TABLE requests ADD COLUMN version TEXT;
 ALTER TABLE requests ADD COLUMN system TEXT;

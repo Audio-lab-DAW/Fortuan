@@ -77,14 +77,22 @@ async function out(env, t, press) {
   return page('Signed out', '<p>That computer is signed out.</p>');
 }
 
+// The network a call comes from (the IPv4 address, or an IPv6 /64), kept only as a hash tied to one sign-in.
+async function net(req, request) {
+  const a = req.headers.get('cf-connecting-ip') || '';
+  if (!a) return null;
+  const six = a.includes(':');
+  return (six ? '6:' : '4:') + await sha(request + ':' + (six ? a.split('::')[0].split(':').slice(0, 4).join(':') : a));
+}
+
 // ---- the app ----
 
 async function start(env, req) {
   const b = await input(req), computer = str(b.computer, 40) || 'Computer', s = await session(env, req);
   if (!s && req.headers.has('authorization')) return json({ error: 'Not signed in' }, 401);
-  const id = random(), wait = random(), number = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
+  const id = random(), hashed = await sha(id), wait = random(), number = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
   const port = Number.isInteger(b.port) && b.port >= 1024 && b.port <= 65535 ? b.port : null;
-  await sql(env, 'INSERT INTO requests (id, wait, number, computer, until, adding, port, country, version, system) VALUES (?,?,?,?,?,?,?,?,?,?)', await sha(id), await sha(wait), number, computer, Date.now() + LIFE, s?.account || null, port, ...details(b)).run();
+  await sql(env, 'INSERT INTO requests (id, wait, number, computer, until, adding, port, country, version, system, ip, polled) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', hashed, await sha(wait), number, computer, Date.now() + LIFE, s?.account || null, port, ...details(b), await net(req, hashed), Date.now()).run();
   return json({ id, wait, number, open: `${origin(env, req)}/in?r=${id}` });
 }
 
@@ -92,6 +100,8 @@ async function waiting(env, req) {
   const k = /^Bearer ([\w-]{43})$/.exec(req.headers.get('authorization') || '')?.[1];
   const r = k && await sql(env, 'SELECT * FROM requests WHERE wait = ? AND until > ?', await sha(k), Date.now()).first();
   if (!r) return json({ state: 'gone' }, 410);
+  // Written at most every 20 s, though the app asks every 2 s.
+  await sql(env, 'UPDATE requests SET polled = ?1 WHERE id = ?2 AND polled < ?1 - 20000', Date.now(), r.id).run();
   if (!r.approved) return json({ state: 'waiting', mail: await chase(env, req, r) });
   const key = random(), hash = await sha(key), now = Date.now();
   const [made, , , , took] = await env.DB.batch([
@@ -145,10 +155,14 @@ async function signInMail(env, req, r, to, how) {
 // Opening the button's page changes nothing, so a mail scanner cannot use it up.
 async function openApp(env, req, t) {
   const k = await find(env, t, 'open'); if (!k) return gone();
-  const r = await sql(env, 'SELECT port, computer FROM requests WHERE id = ? AND until > ? AND approved IS NULL', k.request, Date.now()).first(); if (!r?.port) return gone();
+  const r = await sql(env, 'SELECT port, computer, ip, polled FROM requests WHERE id = ? AND until > ? AND approved IS NULL', k.request, Date.now()).first(); if (!r?.port) return gone();
   const app = `http://127.0.0.1:${r.port}/signin?t=${t}`, on = esc(r.computer), say = `<p>Type the code from the mail in Fortuan on ${on}.</p>`;
   if (/Android|iPhone|iPad|Mobile/i.test(req.headers.get('user-agent') || '')) return page('Use the code', say);
-  return page('Sign in to Fortuan', `${say}<p class="q"><a class="b" href="${esc(app)}">Open Fortuan on this computer</a></p>`);
+  // Sent on blindly, another computer or a closed app would show the browser's own error page. Only the same kind of
+  // address is compared, and the link stays: a wrong guess costs one press, never the way in.
+  const here = await net(req, k.request), elsewhere = here && r.ip && here[0] === r.ip[0] && here !== r.ip;
+  if (elsewhere || Date.now() - r.polled > 60e3) return page('Use the code', `${say}<p class="q"><a class="b" href="${esc(app)}">On ${on}, Fortuan open? Sign in</a></p>`);
+  return new Response(null, { status: 302, headers: { location: app, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
 }
 
 // Fortuan, having received the button's key: both keys must belong to the same sign-in.
