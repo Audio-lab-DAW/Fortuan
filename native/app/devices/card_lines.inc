@@ -63,6 +63,7 @@
 {false, "nmet", "Map of rhythms"},
 {false, "nffl", "Swarm of notes"},
 {false, "nans", "Answers you"},
+{false, "grnt", "Own note effect"},
 {false, "tuner", "Tunes your sound"},
 {false, "util", "Gain, pan, width"},
 {false, "imager", "Width per band"},

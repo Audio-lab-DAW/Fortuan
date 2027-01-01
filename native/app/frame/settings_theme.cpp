@@ -161,7 +161,7 @@ class ThemeChip : public View {
     fPanel = t.panel;
     fGround = t.bg;
     fAccent = t.accent;
-    add<Label>(fName, 2, Label::Ink)->oneLine();
+    add<Label>(fName, 2, Label::Ink)->typed().oneLine();
   }
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }
@@ -229,18 +229,20 @@ class ThemeChip : public View {
 // the bar: a light frame with a dark line around it, seen on every colour in every theme, with the picked place inside.
 class ThemeSlider : public View {
  public:
-  enum Kind { Bright, Contrast, Warm, Colour, Accent };
+  enum Kind { Bright, Contrast, Warm, Colour, Accent, Shade };  // Shade: Theme brightness, its steps kept in ThemeCode::b
   ThemeSlider(Kind k, std::string name, std::string hint, std::function<ThemeCode()> get, std::function<void(ThemeCode)> set, std::function<ThemeCode()> back)
       : fKind(k), fName(std::move(name)), fHint(std::move(hint)), fGet(std::move(get)), fSet(std::move(set)), fBack(std::move(back)) {
     height(26);
     cursor = Cursor::Point;
   }
-  static int lo(Kind k) { return k == Warm ? -100 : 0; }
-  static int hi(Kind k) { return k == Accent ? 360 : 100; }
-  static int& part(ThemeCode& c, Kind k) { return k == Bright ? c.b : k == Contrast ? c.c : k == Warm ? c.w : k == Colour ? c.k : c.a; }
-  int value() const { ThemeCode c = fGet(); return part(c, fKind); }
+  static int lo(Kind k) { return k == Warm ? -100 : k == Shade ? -ThemeFlags::kShadeSteps : 0; }
+  static int hi(Kind k) { return k == Accent ? 360 : k == Shade ? ThemeFlags::kShadeSteps : 100; }
+  static int& part(ThemeCode& c, Kind k) { return k == Bright || k == Shade ? c.b : k == Contrast ? c.c : k == Warm ? c.w : k == Colour ? c.k : c.a; }
+  // what the slider stands for now: with full track colours the Colour slider stands at its end
+  ThemeCode shownCode() const { ThemeCode c = fGet(); if (fKind == Colour && themeFlags.fullTracks) c.k = 100; return c; }
+  int value() const { ThemeCode c = shownCode(); return part(c, fKind); }
   void setValue(int v) {
-    ThemeCode c = fGet();
+    ThemeCode c = shownCode();
     v = std::clamp(v, lo(fKind), hi(fKind));
     if (part(c, fKind) == v && !(fKind == Accent && c.x == kGroundInk)) return;
     part(c, fKind) = v;
@@ -248,7 +250,7 @@ class ThemeSlider : public View {
     fSet(c);
   }
   bool canFocus() const override { return true; }
-  std::string describe() const override { return "Theme slider " + fName; }
+  std::string describe() const override { return fKind == Shade ? "Theme brightness: " + std::to_string(value()) : "Theme slider " + fName; }
   std::string hintAt(SkPoint) const override { return fName + " · " + fHint + ". Double-click puts it back"; }
   void hoverChanged() override { invalidate(); }
   SkRect bar() const { const SkRect b = bounds(); return SkRect::MakeLTRB(84, b.centerY() - 6, b.right() - 46, b.centerY() + 6); }
@@ -256,7 +258,7 @@ class ThemeSlider : public View {
     const Theme& t = x.th;
     const SkRect b = bounds(), r = bar();
     lookText(c, x, fName, 0, b.centerY() + 4, 12, t.ink, 80);
-    const ThemeCode now = fGet();
+    const ThemeCode now = shownCode();
     const float rad = ctlCorner(3);
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(r, rad, rad), true);
@@ -269,6 +271,8 @@ class ThemeSlider : public View {
       const float mx = placeOf(fKind == Warm ? 0.f : 54.5f);
       c->drawRect(SkRect::MakeLTRB(mx - 0.75f, r.bottom() + 2, mx + 0.75f, r.bottom() + 6), fillOf(t.lab));
     }
+    if (fKind == Shade)  // a mark under every step, the theme as it is made the longest
+      for (int i = lo(fKind); i <= hi(fKind); ++i) c->drawRect(SkRect::MakeLTRB(placeOf((float)i) - 0.75f, r.bottom() + 2, placeOf((float)i) + 0.75f, r.bottom() + (i ? 4 : 7)), fillOf(i ? t.mut : t.lab));
 
     ThemeCode at = now;
     const float px = placeOf((float)part(at, fKind)), k = (px - r.left()) / r.width();
@@ -279,7 +283,7 @@ class ThemeSlider : public View {
     c->drawRect(in, fillOf(fKind == Accent && now.x == kGroundInk ? fromOklch(0.6f, 0, 0) : shown(k, now, 1)));
     if (fKind == Contrast) c->drawRect(middle(in), fillOf(shown(k, now, -1)));
     const int num = part(at, fKind);
-    const std::string s = fKind == Accent ? (now.x == kGroundInk ? std::string("none") : std::to_string(num) + "°") : (fKind == Warm && num > 0 ? "+" : "") + std::to_string(num);
+    const std::string s = fKind == Accent ? (now.x == kGroundInk ? std::string("none") : std::to_string(num) + "°") : ((fKind == Warm || fKind == Shade) && num > 0 ? "+" : "") + std::to_string(num);
     lookText(c, x, s, b.right() - 38, b.centerY() + 4, 12, hovered() || fDrag ? t.ink : t.lab, 38);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
@@ -313,6 +317,7 @@ class ThemeSlider : public View {
   // what the bar shows at k (0..1): steps the eye sees as even. side: the lighter (1) or darker (-1) tone of Contrast
   SkColor shown(float k, const ThemeCode& now, int side) const {
     switch (fKind) {
+      case Shade: return fromOklch(0.16f + 0.5f * k, 0, 0);
       case Bright: return fromOklch(0.1f + 0.87f * k, 0, 0);
       case Contrast: return fromOklch(side > 0 ? 0.5f + 0.46f * k : 0.5f - 0.38f * k, 0, 0);
       case Warm: return fromOklch(0.68f, std::fabs(k - 0.5f) * 0.18f, k < 0.5f ? 255.f : 70.f);
@@ -351,12 +356,20 @@ class ThemePage : public View {
     fChips->gap(7);
     fillChips();
 
+    // ---- over whatever theme is picked: a few steps darker or brighter, and whose track colours
+    auto shadeGet = [this] { ThemeCode c; c.b = (int)std::lround(fP.number("look.shade")); return c; };
+    auto shadeSet = [this](ThemeCode c) { fP.set("look.shade", Json((double)c.b)); };
+    auto shadeBack = [] { ThemeCode c; c.b = 0; return c; };
+    fSliders.push_back(saved->add<ThemeSlider>(ThemeSlider::Shade, "Brightness", "this theme, a few steps darker or brighter", shadeGet, shadeSet, shadeBack));
+    if (const SettingRow* r = findSetting("look.trackHues")) addRow(saved, *r);
+
     // ---- the five sliders
     View* own = add<View>();
     own->gap(4);
     lookHead(own, "Make it yours", [] { return std::string("Whole app follows while you drag"); }, true);
     auto get = [this] { return themeCodeOf(fP.text("look.theme")); };
     auto set = [this](ThemeCode c) {
+      if (c.k != themeCodeOf(fP.text("look.theme")).k) fP.set("look.trackHues", Json("theme"));  // the Colour slider in the hand: its own say counts
       fMine = true;  // the sliders keep the saved theme they started from: its places are where a double-click goes back to
       fP.set("look.theme", Json(printThemeCode(c)));
       fMine = false;
@@ -366,10 +379,10 @@ class ThemePage : public View {
     rows->gap(2);
     using S = ThemeSlider;
     const struct { S::Kind k; const char* name; const char* hint; } five[] = {
-        {S::Bright, "Brightness", "from black to paper. The right half makes a light theme"},
+        {S::Bright, "Dark-Light", "from black to paper. The right half makes a light theme"},
         {S::Contrast, "Contrast", "how far panels, lines and writing stand apart"},
         {S::Warm, "Warmth", "greys with a hint of blue left, of amber right"},
-        {S::Colour, "Colour", "how vivid the track colours are. 100 shows them as they are in the song"},
+        {S::Colour, "Colour", "how vivid the track colours are. 100 shows them as they are in the song. Moving it picks Theme's own"},
         {S::Accent, "Accent", "the one colour of values and lit buttons"}};
     for (auto& f : five) fSliders.push_back(rows->add<S>(f.k, f.name, f.hint, get, set, back));
 
@@ -419,6 +432,7 @@ class ThemePage : public View {
         sync();
       }
       if (fStale) animate();  // a chip's own menu may have asked for it: the chips are made again on the next frame
+      if (id == "look.shade") for (ThemeSlider* s : fSliders) s->invalidate();
       if (id.rfind("look.", 0) == 0) invalidate();
     });
     sync();

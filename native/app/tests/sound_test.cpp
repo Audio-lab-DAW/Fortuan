@@ -409,11 +409,30 @@ int main(int argc, char** argv) {
   const bool known = r.until(3, [&] { return text("audio.nowRate").find("kHz") != std::string::npos; });
   check(known, "Running now: " + text("audio.nowDevice") + "; " + text("audio.nowRate") + "; delay " + text("audio.nowDelay") + "; dropouts " + text("audio.nowDrops"));
   check(r.named(text("audio.nowRate")) != nullptr, "Running now: the page shows it");
+  check(r.named("delay now") && r.named(text("audio.nowDelay")) && r.named(text("audio.nowDelay"))->winRect().height() > 35, "The delay stands large at the top");
   check(settingChoices()["audio.output"].size() == 3 && settingChoices()["audio.outPair"].size() == 2, "The lists hold 2 outputs and the pairs 1 + 2 and 3 + 4");
   r.shot(out + "/audio.png");
   const long long d0 = drawn();
   r.run(2);
   check(drawn() - d0 <= rest + 8, "The page rests between its read-outs (" + std::to_string(drawn() - d0) + " drawn frames in 2 s, " + std::to_string(rest) + " without it)");
+
+  // an open list follows the cards: one pulled goes, one plugged in (or a virtual one starting) shows, the choice stays
+  {
+    const std::string two = settingChoices()["audio.output"][2];
+    const std::string name = two.substr(two.find('|') + 1);
+    const std::string chosen = r.app->frame().prefs.text("audio.output");
+    const auto card = [&](const char* what) { r.ask("{\"cmd\":\"null\",\"change\":\"" + std::string(what) + "\",\"id\":2}"); };
+    r.click(r.rowButton("Output device"));
+    check(r.until(2, [&] { return r.named(name) != nullptr; }), "Open list: both outputs are in it");
+    const size_t layers = r.app->ui().layers().size();
+    card("unplug");
+    check(r.until(4, [&] { return !r.named(name); }) && r.named("System default"), "Open list: a pulled card leaves it, without Look");
+    card("plug");
+    check(r.until(4, [&] { return r.named(name) != nullptr; }), "Open list: plugged in again, it is there at once");
+    check(r.app->ui().layers().size() == layers && r.app->frame().prefs.text("audio.output") == chosen, "Open list: it stayed open and the output did not change");
+    r.shot(out + "/audio-list-live.png");
+    r.app->ui().closeLayersAbove(r.app->ui().layers()[r.app->ui().layers().size() - 2]);
+  }
 
   // the test tone: a click plays it, its rows change it, closing the window ends it
   check(r.click(r.rowButton("Test tone")) && r.app->sound()->tone(), "Test tone: a click on Play plays it");

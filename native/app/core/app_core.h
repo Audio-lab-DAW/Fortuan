@@ -7,17 +7,21 @@
 #pragma once
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/ui/hdr.h"
 #include "core/comfort.h"
 #include "core/energy.h"
 #include "core/hud.h"
+#include "core/magnet_learning.h"
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
+#include "mixer/cables.h"
 #include "keyboard/key_piano.h"
 #include "devices/dock.h"
 #include "ctl/controllers.h"
@@ -143,6 +147,7 @@ class AppCore {
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked(bool system = false) { return mayQuit(system); }  // system: the computer logs off or shuts down, so nothing is asked
   void takesBack(bool start);  // recordings a crash or a power cut left behind go back into their songs
+  void noteEditsNow() { noteEdits(); }  // (tests)
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
   // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
@@ -170,6 +175,7 @@ class AppCore {
   bool hudSimple() const { return fFrame->prefs.text("performance.hudStyle") == "simple"; }
   SkRect hudBox() const;  // where it is drawn, platform points
   frame::AppFrame& frame() { return *fFrame; }
+  void openPlaceLink(std::string_view url);  // on the UI thread, from the system
   const std::string& typed() const { static const std::string none; return fG.name ? fG.name->value() : none; }  // the gallery's Name field
   const std::vector<std::string>& files() const { return fFiles; }
   int shapeCount() const { return fG.shapes ? fG.shapes->scene().count() : 0; }
@@ -254,6 +260,8 @@ class AppCore {
   std::vector<Missing> missingSounds() const;
   void collectSamples();
   void findMissing();
+  void huntMissing(std::vector<std::string> known, std::vector<std::string> roots, double seconds);  // looks, then asks
+  void askForMissing();
   void foundSounds(const std::vector<std::string>& paths);
   bool newDefault();  // the template picked for new songs (Start screen, right-click), else the plain one
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
@@ -284,6 +292,8 @@ class AppCore {
   void setDesktops(std::unique_ptr<DeskSystem> s);
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
+  void openAudioDevice(bool say, bool again = false);  // the output of Settings > Sound, or the DAW Fortuan sits in
+
  private:
   decks::Actions::App actionApp();  // what a macro key or a slot of the Tool Picker works on
   void pickerMods(uint32_t mods);
@@ -300,12 +310,17 @@ class AppCore {
   void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
-  void openAudioDevice(bool say);
+  void outputTimeUp();
+  double fOutDue = -1;        // when an output that did not open is tried again (steady clock, timeUp), -1 = not
+  int fOutTries = 0, fOutTurn = 0;
+  bool fOutByHand = false;
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
   double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for
   void keepLater(double s);
   void keepTimeUp();
+  void noteEdits();
+  void editsBack(std::vector<files::EditSafe::Back> songs, bool opens = true);  // opens: the tabs are read after this
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
@@ -317,6 +332,7 @@ class AppCore {
     std::string name, path, kept;      // kept: its copy in the autosave folder (unsaved work)
     bool dirty = false, blank = false, look = false;  // blank: a new song nobody touched
     ui::ArrView view;
+    ui::TrackCableRail::Bends cableBends;
     double cursor = 0;
     int track = 0;
     int uid = nextTab();               // the same tab wherever it stands (a question about it may wait)
@@ -336,7 +352,8 @@ class AppCore {
   void wireTabs();
   void noteTab();
   void showTabs();
-  void lookBack(const SongTab& t, bool place = true);  // place: the playhead too
+  void parkTab(SongTab& t, std::unique_ptr<song::Song> s);
+  void lookBack(SongTab& t, bool place = true);  // place: the playhead too
   friend class SetList;
   friend class cloud::Cloud;
   std::unique_ptr<cloud::Cloud> fCloud;  // songs in the user's own cloud (cloud/); null in the web build and while the app closes
@@ -495,6 +512,14 @@ class AppCore {
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   void feedNotes();
+  dev::DevicesDock::MagnetLearned magnetLearned(const std::string& track);
+  void magnetUndo(const fm::Value& before, const fm::Value& after);
+  void keepMagnetLearning(const song::MagnetLearning::Key& key);
+  void magnetProject(const song::Song* s, bool saved = false);
+  song::MagnetLearning fMagnetLearning;
+  std::string fMagnetProject, fMagnetSession;
+  std::map<std::string, song::MagnetInput> fMagnetInputs;
+  uint16_t fMagnetBypassGesture = 0;
   std::string fNotesOf;     // the track whose notes the engine writes down for its picture
   bool fNotesPlay = false;
   bench::B1Runner* fB1 = nullptr;
@@ -584,6 +609,8 @@ class AppCore {
   std::unique_ptr<picker::System> fPicker;  // as the macro devices
   std::unique_ptr<tbar::Bar> fBar;         // the touch strip above the keyboard
   bool fStartup = false;
+  std::optional<std::string> fPlaceLink;  // the latest destination while the app starts
+  void showPlaceLink();
   FrameStats fStats;
   std::vector<std::string> fFiles;
   rest::Sealer* fSealer = nullptr;      // Settings > Project: Sound seal

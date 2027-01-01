@@ -4,6 +4,7 @@
 // Fortuan Native: the one update window (Ilja, 28 Dec 2026): it keeps its size and place while the steps come and go in it: a new
 // version found, downloaded, installed, and after the restart what is new in it. Help > What Is New is the same window.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -21,6 +22,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "include/effects/SkGradientShader.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -209,37 +211,47 @@ class LogoView : public View {
   SignRun fPhase;
 };
 
-// a sunk-in box with a name and a value; its walls catch the light of the lit button near it
-class FactBox : public View {
+// only writing in the accent, as on the About page
+class LinkButton : public Button {
  public:
-  FactBox(const std::string& name) {
-    padding(9, 12).gap(3);
-    grow().shrink(1);
-    width(0);
-    add<Label>(name, 1, Label::Mut)->oneLine();
-    fV = add<Label>("", 3, Label::Ink, 600);
-    fV->oneLine();
-    fS = add<Label>("", 1, Label::Mut);
-    fS->oneLine();
+  LinkButton(std::string text, std::function<void()> click) : Button(std::move(text), std::move(click)) {
+    glows = false;
+    padding(3, 0);
+    label()->colorFn = [this](const Theme& t) { return hovered() ? t.ink : t.accent; };
   }
-  void set(const std::string& v, const std::string& s, bool lit = false) {
-    if (v != fV->text()) fV->setText(v);
-    if (s != fS->text()) fS->setText(s);
-    fV->setRole(lit ? Label::Accent : Label::Ink);
-  }
-  bool hitSelf(SkPoint) const override { return false; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    Lit lit(this, c, x);
-    lit.ready();
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(7), ui::cardCorner(7)), p);
-    lit.screen(bounds(), ui::ctlCorner(7));
-  }
+  void paint(SkCanvas*, const Ctx&) override {}
+  void hoverChanged() override { label()->refresh(); invalidate(); }
+};
 
- private:
-  Label *fV, *fS;
+// the news: where lines go on beyond an edge they fade into the window instead of being cut through
+class SoftScroll : public ScrollView {
+ public:
+  void paintOver(SkCanvas* c, const Ctx& x) override {
+    const float h = bounds().height(), w = bounds().width() - 10, more = content()->frame().height() - h - offset();
+    const SkColor body = winBody(x.th.panel2);
+    auto soft = [&](float edge, float inner, float amount) {
+      if (amount <= 0.5f) return;
+      const float k = std::min(1.f, amount / 24);
+      SkPaint p;
+      if (SkColorGetA(body) == 0) {  // glass: a hair line says where the list goes on
+        p.setColor(withAlpha(x.th.line, k));
+        c->drawRect(SkRect::MakeXYWH(0, std::min(edge, edge + (inner > edge ? 0.f : -1.f)), w, 1), p);
+        return;
+      }
+      const SkPoint ends[2] = {{0, edge}, {0, inner}};
+      const SkColor cols[2] = {withAlpha(body, k), withAlpha(body, 0.f)};
+      p.setShader(SkGradientShader::MakeLinear(ends, cols, nullptr, 2, SkTileMode::kClamp));
+      c->drawRect(SkRect::MakeLTRB(0, std::min(edge, inner), w, std::max(edge, inner)), p);
+    };
+    soft(0, 28, offset());
+    soft(h, h - 28, more);
+    ScrollView::paintOver(c, x);
+  }
+  bool scroll(const ScrollEvent& e, SkPoint p) override {
+    const bool used = ScrollView::scroll(e, p);
+    if (used) invalidate();
+    return used;
+  }
 };
 
 // a line of the version menu: number, day, and the first thing that was new in it
@@ -296,24 +308,19 @@ class UpdateView : public Box {
     outset = 14;
     addFloatPill(this, "Updates", [this] { later(); });
     View* top = add<View>();
-    top->row().gap(12).alignItems(1);
+    top->row().gap(16).alignItems(1);
     top->height(66).shrink(0);
+    fLogo = top->add<LogoView>();
     View* words = top->add<View>();
     words->grow().shrink(1).gap(5);
     words->width(0);
     fTitle = words->add<Label>("", 4, Label::Ink, 600);
     fBody = words->add<Label>("", 2, Label::Lab);
     fBody->lines(3);
-    fLogo = top->add<LogoView>();
     fSteps = add<StepStrip>();
-    fFacts = add<View>();
-    fFacts->row().gap(8).shrink(0);
-    fInstalled = fFacts->add<FactBox>("Installed");
-    fNewest = fFacts->add<FactBox>("Newest");
-    View* apart = fFacts->add<View>();  // the time stands on its own
-    apart->width(8);
-    fChecked = fFacts->add<FactBox>("Last checked");
-    fNews = add<ScrollView>();
+    fHave = add<Label>("", 1, Label::Mut);
+    fHave->oneLine().shrink(0);
+    fNews = add<SoftScroll>();
     fNews->grow().shrink(1);
     fNews->height(0);
     YGNodeStyleSetPadding(fNews->content()->node(), YGEdgeRight, 12);  // the scroll bar stands beside the rows
@@ -324,23 +331,24 @@ class UpdateView : public Box {
     fPicked->gap(5);
     fPicked->height(98);  // always the same, so the list stays under the pointer when another line is picked
     fPicked->grow();
-    View* foot = add<View>();
-    foot->row().alignItems(1).gap(8).shrink(0);
-    fSizes = foot->add<Label>("", 1, Label::Mut);
-    fSizes->oneLine();
-    foot->add<View>()->grow();
-    fAuto = foot->add<QuietButton>("Turn on automatic updates", [this] { fU.setAutomatic(!fU.automatic()); fAutoSaid = true; refresh(); });
+    View* quiet = add<View>();
+    quiet->row().justify(2).shrink(0);
+    fAuto = quiet->add<QuietButton>("Turn on automatic updates", [this] { fU.setAutomatic(!fU.automatic()); fAutoSaid = true; refresh(); });
     fAuto->tip = "New versions install when you close Fortuan";
+    View* hair = add<Box>(Box::Line);
+    hair->height(1).shrink(0);
     View* row = add<View>();
-    row->row().gap(8).justify(2).shrink(0);
-    fOlder = row->add<Button>("Revert to older version…", [this] { showOlder(true); });
+    row->row().gap(16).alignItems(1).shrink(0);
+    fBack = row->add<LinkButton>("‹ Back", [this] { turn(Front); });
+    fAll = row->add<LinkButton>("All changes ›", [this] { turn(All); });
+    fOlder = row->add<LinkButton>("Revert to older version…", [this] { showOlder(true); });
+    row->add<View>()->grow();
     fCopy = row->add<Button>("Copy", [this] {
       std::string all;
       for (auto& n : fLines) all += n.version + "  " + n.text + "\n";
       window()->host().setClipboardText(all);
       window()->notify("Copied", 1);
     });
-    row->add<View>()->grow();
     fLater = row->add<Button>("Later", [this] { later(); });
     fGo = row->add<Button>("Update and restart", [this] { act(); });
     fGo->setOn(true);
@@ -352,7 +360,11 @@ class UpdateView : public Box {
   ~UpdateView() override { if (fU.view == this) { fU.view = nullptr; fU.onChange = nullptr; } }
   std::string describe() const override { return "updates"; }
   bool key(const KeyEvent& e) override {
-    if (e.key == Key::Escape) { later(); return true; }
+    if (e.key == Key::Escape) {
+      if (fPage != Older && fSub != Front) turn(Front);
+      else later();
+      return true;
+    }
     if (fPage == Older) {
       if (e.key == Key::Up || e.key == Key::Down) pick(fPick + (e.key == Key::Down ? 1 : -1));
       else if (e.key == Key::Enter) act();
@@ -364,6 +376,7 @@ class UpdateView : public Box {
 
   // the window is open already: the menu bar can still switch it to another page
   void show(Page p) {
+    fSub = Front;
     if (p == Older) showOlder(true, true);
     else { fPage = p; refresh(); }
   }
@@ -377,6 +390,12 @@ class UpdateView : public Box {
   }
 
  private:
+  enum Sub { Front, All, One };  // the news: the big changes, the whole list, one big change
+  void turn(Sub s) {
+    fSub = s;
+    refresh();
+    relayout();
+  }
   bool busy() const { return fU.state() == Updater::Downloading || fU.state() == Updater::Preparing; }
   bool telling() const { return fPage == Changes || fPage == Updated; }
   bool canRevert() const { return !busy() && fU.state() != Updater::Checking && fPick < (int)fU.older().size() && fU.whyNot().empty(); }
@@ -454,9 +473,8 @@ class UpdateView : public Box {
               " may not open completely in it.";
     fTitle->setText("Revert to older version");
     fBody->setText(b);
-    for (View* v : {(View*)fFacts, (View*)fNews, (View*)fSteps, (View*)fOlder, (View*)fCopy, (View*)fAuto}) v->setHidden(true);
+    for (View* v : {(View*)fHave, (View*)fNews, (View*)fSteps, (View*)fOlder, (View*)fCopy, (View*)fAuto, (View*)fBack, (View*)fAll}) v->setHidden(true);
     fLogo->work(false);
-    fSizes->setText("");
     const bool any = st == Updater::Listed && !fU.older().empty();
     fGo->setHidden(!any);
     fGo->setEnabled(canRevert());
@@ -472,56 +490,60 @@ class UpdateView : public Box {
   void fillNews() {
     const bool coming = fPage == Now && fU.manifest().valid && !fU.reverting() && fU.state() >= Updater::Available && fU.newer(fU.manifest());
     const std::string key = coming ? fU.manifest().label() : fPage == Now ? "own" : fPage == Changes ? "menu" : "updated";
-    if (key == fNewsOf) return;
-    fNewsOf = key;
-    fNews->scrollTo(0);
-    if (coming) {
-      std::string all;
-      for (auto& l : fU.newSince()) all += l + "\n";
-      fLines = parseUpdateNotes(all);
-    } else {
-      const auto own = parseUpdateNotes(embeddedUpdateNotes());
-      if (fPage == Updated && !fSince.empty()) fLines = notesBetween(own, fSince, fU.current());
-      else {
-        fLines.clear();
-        for (auto& n : own) if (compareVersions(n.version, fU.current()) == 0) fLines.push_back(n);
-      }
-      if (fPage == Changes) {
+    if (key != fNewsOf) {
+      fNewsOf = key;
+      fSub = Front;
+      fShownSub = -1;
+      fFrom = fU.current();
+      if (coming) {
+        std::string all;
+        for (auto& l : fU.newSince()) all += l + "\n";
+        fLines = forThisSystem(parseUpdateNotes(all));
+      } else {
+        const auto own = forThisSystem(parseUpdateNotes(embeddedUpdateNotes()));
+        if (fPage == Updated && !fSince.empty()) fLines = notesBetween(own, fSince, fU.current());
+        else {
+          fLines.clear();
+          for (auto& n : own) if (compareVersions(n.version, fU.current()) == 0) fLines.push_back(n);
+        }
         // a version without notes of its own: the newest one that has some
-        std::string from = fU.current();
-        if (fLines.empty() && !own.empty()) { from = own[0].version; for (auto& n : own) if (n.version == from) fLines.push_back(n); }
-        fFrom = from;
-        View* c = fNews->content();
-        c->clearChildren();
-        c->gap(10);
-        fillChanges(c->add<View>(), fLines);
-        addEarlier(c, own, from);
-        relayout();
-        return;
+        if (fPage == Changes && fLines.empty() && !own.empty()) { fFrom = own[0].version; for (auto& n : own) if (n.version == fFrom) fLines.push_back(n); }
       }
     }
+    const bool big = std::any_of(fLines.begin(), fLines.end(), [](const NoteLine& n) { return n.big; });
+    // without a big change there is no first page to make: the list stands there at once
+    fBack->setHidden(fSub == Front);
+    fAll->setHidden(fSub != Front || !big);
+    fCopy->setHidden(!(fSub == All || (fSub == Front && !big)));
+    if (fShownSub == (int)fSub) return;
+    fShownSub = fSub;
+    fNews->scrollTo(0);
     View* c = fNews->content();
     c->clearChildren();
-    fillChanges(c->add<View>(), fLines);
+    c->gap(10);
+    if (fSub == One) fillFeature(c, fOne);
+    else if (fSub == Front && big) fillHighlights(c, fLines, [this](const NoteLine& n) { fOne = n; turn(One); });
+    else {
+      std::vector<NoteLine> rest;  // the big ones stand on the first page
+      for (auto& n : fLines) if (!big || !n.big) rest.push_back(n);
+      fillChanges(c->add<View>(), std::move(rest));
+      if (fPage == Changes) addEarlier(c, forThisSystem(parseUpdateNotes(embeddedUpdateNotes())), fFrom);
+    }
     relayout();
   }
-  void refreshFacts() {
-    auto build = [](int b) { return b ? "Build " + std::to_string(b) : std::string("Built by hand"); };
-    const Manifest& n = fU.newest();
-    const bool newer = n.valid && fU.newer(n);
-    fInstalled->set(fU.current(), build(fU.build()));
-    if (n.valid) fNewest->set(newer ? n.version : fU.current(), build(newer ? n.build : fU.build()), newer);
-    else fNewest->set("–", "Not known yet");
-    const std::string when = checkedText(fU.lastCheck);
-    const size_t gap = when.find(' ');
-    const bool time = when.find(':') != std::string::npos;
-    fChecked->set(time ? when.substr(gap + 1) : when, time ? when.substr(0, gap) : "");
-    std::string s;
-    if (fU.appSize() > 0) s = "Fortuan is " + megabytes(fU.appSize()) + " on this computer";
+  // one quiet line: what runs here and when it last looked
+  void refreshHave() {
+    std::string when = checkedText(fU.lastCheck), s = "You have " + fU.current();
+    if (when == "Never") s += " · not checked yet";
+    else {
+      if (when.rfind("Today", 0) == 0 || when.rfind("Yesterday", 0) == 0) when[0] = (char)std::tolower((unsigned char)when[0]);
+      s += " · checked " + when;
+    }
     const auto st = fU.state();
-    if ((st == Updater::Available || st == Updater::Downloading) && fU.manifest().size > 5e5)
-      s += (s.empty() ? "Download is " : ", the download ") + megabytes(fU.manifest().size);
-    if (s != fSizes->text()) { fSizes->setText(s); relayout(); }
+    if ((st == Updater::Available || st == Updater::Downloading) && fU.manifest().size > 5e5) s += " · download " + megabytes(fU.manifest().size);
+    fHave->tip = fU.build() ? "Build " + std::to_string(fU.build()) : "Built by hand";
+    if (fU.appSize() > 0) fHave->tip += ", " + megabytes(fU.appSize()) + " on this computer";
+    if (s != fHave->text()) { fHave->setText(s); relayout(); }
   }
   void refreshAuto() {
     const bool can = fU.automatic && fU.setAutomatic && fU.hasIO() && fU.whyNot().empty() && !fU.reverting();
@@ -536,28 +558,22 @@ class UpdateView : public Box {
     const bool up = fPage == Updated;
     fTitle->setText(up ? "Updated to Fortuan " + fU.current() : "What is new");
     fBody->setText(up ? (fSince.empty() ? "Here is what changed." : "Here is what changed since " + fSince + ".") : "Fortuan " + fFrom);
-    for (View* v : {(View*)fFacts, (View*)fScroll, (View*)fPicked, (View*)fOlder, (View*)fLater}) v->setHidden(true);
-    fSteps->setHidden(!up);
-    fSteps->set(3, 0);
+    for (View* v : {(View*)fHave, (View*)fScroll, (View*)fPicked, (View*)fOlder, (View*)fLater, (View*)fSteps, (View*)fAuto}) v->setHidden(true);
     fNews->setHidden(false);
-    fCopy->setHidden(false);
     fLogo->work(false);
-    fSizes->setText("");
     fGo->setHidden(false);
     fGo->setEnabled(true);
     fGo->setText("Done");
-    refreshAuto();
     fShown = fListShown = -1;
     relayout();
   }
   void refresh() {
     if (fPage == Older) { refreshList(); return; }
     if (telling()) { refreshTelling(); return; }
-    fFacts->setHidden(false);
+    fHave->setHidden(false);
     fNews->setHidden(false);
     fLater->setHidden(false);
-    fCopy->setHidden(true);
-    refreshFacts();
+    refreshHave();
     fillNews();
     refreshAuto();
     fListShown = -1;
@@ -602,10 +618,10 @@ class UpdateView : public Box {
     }
     fTitle->setText(t);
     fBody->setText(b);
-    const bool way = st >= Updater::Available;
+    const bool way = st >= Updater::Downloading;  // the line on top only while an update is on its way (Ilja, 31 Dec 2026)
     fSteps->setHidden(!way);
     if (way) {
-      const int at = st == Updater::Available ? 0 : st == Updater::Downloading || st == Updater::Failed ? 1 : 2;
+      const int at = st == Updater::Downloading || st == Updater::Failed ? 1 : 2;
       fSteps->set(at, st == Updater::Downloading ? (float)fU.progress() : 0, st == Updater::Failed);
     }
     fLogo->work(st == Updater::Downloading || st == Updater::Preparing);
@@ -622,18 +638,21 @@ class UpdateView : public Box {
   std::string fSince, fFrom;     // Updated: the version before; Changes: the version whose changes stand on top
   std::vector<NoteLine> fLines;  // what the list shows, for Copy
   std::string fNewsOf;
-  Label *fTitle, *fBody, *fSizes;
+  Sub fSub = Front;
+  int fShownSub = -1;
+  NoteLine fOne;  // the big change that is open
+  Label *fTitle, *fBody, *fHave;
   LogoView* fLogo;
   StepStrip* fSteps;
-  View *fFacts, *fPicked;
-  FactBox *fInstalled, *fNewest, *fChecked;
+  View* fPicked;
+  LinkButton *fBack, *fAll, *fOlder;
   ScrollView *fNews, *fScroll;
   std::vector<VersionRow*> fRows;
   QuietButton* fAuto;
   bool fAutoSaid = false;  // switched here: it says so until the window closes
   bool fDirect = false;  // opened from the menu bar as the list of versions: closing it does not lead to the update page
   int fPick = 0;  // the line of the older versions that is picked
-  Button *fLater, *fGo, *fOlder, *fCopy;
+  Button *fLater, *fGo, *fCopy;
   int fShown = -1, fListShown = -1;
   size_t fLen = 0;
 };

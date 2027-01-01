@@ -8,11 +8,14 @@
 #include <cmath>
 
 #include "arrange/takes.h"
+#include "song/engine.h"
+#include "song/knobs.h"
 
 namespace fn::files {
 
 void NoteRec::begin(double from, bool loop, double a, double b) {
   fNotes.clear();
+  fReadPitches.clear();
   fClip.clear();
   fFrom = from;
   fA = a;
@@ -21,6 +24,7 @@ void NoteRec::begin(double from, bool loop, double a, double b) {
   fPunch = false;
   fWritten = fTakes = 0;
   fMine = false;
+  fStyleTrack.clear();
 }
 
 void NoteRec::punch(double a, double b) {
@@ -29,7 +33,7 @@ void NoteRec::punch(double a, double b) {
   fOut = b;
 }
 
-void NoteRec::noteOn(const std::string& track, int p, double v, double beat, int pass) {
+void NoteRec::noteOn(const std::string& track, int p, double v, double beat, int pass, uint64_t attack, int heard, uint64_t owner) {
   if (!std::isfinite(beat)) return;
   // a key pressed a little before the start (at the end of the count-in) belongs to the first beat
   if (pass == 0 && beat < fFrom) { if (beat < fFrom - 0.25) return; beat = fFrom; }
@@ -37,15 +41,30 @@ void NoteRec::noteOn(const std::string& track, int p, double v, double beat, int
     if (beat < fIn - 0.25 || beat >= fOut) return;
     beat = std::max(beat, fIn);
   }
-  noteOff(track, p, beat, pass);  // a repeated press closes the one before
+  noteOff(track, p, beat, pass, owner);  // a repeated press closes this input's previous note
   RecNote n;
   n.track = track; n.p = p; n.v = v; n.s = n.e = beat; n.pass = pass;
+  n.attack = attack;
+  n.owner = owner;
+  n.magnetPitch = heard;
+  if (attack) fReadPitches.push_back(fNotes.size());
   fNotes.push_back(n);
 }
 
-void NoteRec::noteOff(const std::string& track, int p, double beat, int pass) {
+void NoteRec::readPitches(const song::Engine& engine) {
+  size_t pending = 0;
+  for (const size_t index : fReadPitches) {
+    auto& n = fNotes[index];
+    const int pitch = engine.recordedPitch(n.attack);
+    if (pitch == -1) fReadPitches[pending++] = index;
+    else { n.magnetPitch = pitch; n.attack = 0; }
+  }
+  fReadPitches.resize(pending);
+}
+
+void NoteRec::noteOff(const std::string& track, int p, double beat, int pass, uint64_t owner) {
   for (auto it = fNotes.rbegin(); it != fNotes.rend(); ++it)
-    if (it->open && it->p == p && it->track == track) {
+    if (it->open && it->p == p && it->track == track && it->owner == owner) {
       it->open = false;
       const bool wrapped = fLoop && (pass > it->pass || beat < it->s);  // held over the loop's end: it ends there
       it->e = wrapped || !std::isfinite(beat) ? (fLoop ? fB : it->s + 0.25) : beat;
@@ -117,6 +136,76 @@ bool NoteRec::pending() const {
   return false;
 }
 
+static fm::Value recordedNote(const RecNote& note) {
+  fm::Value raw = exprOf(note);
+  if (note.magnetPitch >= 0)
+    raw = fm::objWith(raw.isObj() ? raw : fm::emptyObj(), fm::key("kmPlayed"),
+                      fm::makeArr({fm::Value::num(note.p), fm::Value::num(note.magnetPitch)}));
+  return raw;
+}
+
+// The group a play style is written to (task PS1). A slow line stays on its own track.
+static const char* groupOf(style::Style st) {
+  switch (st) {
+    case style::Style::Run:
+    case style::Style::Repeat: return "Runs";
+    case style::Style::Chord:
+    case style::Style::Stab: return "Chords";
+    case style::Style::Pad: return "Pads";
+    case style::Style::Line: break;
+  }
+  return "";
+}
+
+std::string NoteRec::styleTrack(song::Song& s, const std::string& from, const char* group) {
+  const std::string key = from + "/" + group;
+  if (auto it = fStyleTrack.find(key); it != fStyleTrack.end() && s.trackIndex(it->second) >= 0) return it->second;
+  // the mark on the track, not its name: a track of yours that happens to be called "... Pads" is never written to
+  for (int i = 0; i < (int)s.tracks.size(); ++i) {
+    const fm::Value m = s.trackValue(i).get("styleOf");
+    if (m.isStr() && m.str() == key) return fStyleTrack[key] = s.tracks[(size_t)i].id;
+  }
+  const int ti = s.trackIndex(from);
+  if (ti < 0 || !styleMake) return "";
+  const std::string base = s.tracks[(size_t)ti].name;
+  const std::string name = (base.empty() ? "" : base + " ") + group;
+  joinUndo(s);
+  const auto ids = s.duplicateTracks({ti});  // a copy with the instrument; its clips go, the new notes are its own
+  if (ids.empty()) return "";
+  const int ni = s.trackIndex(ids[0]);
+  if (ni < 0) return "";
+  s.editTracks({ni}, "Split by play style", [&key](fm::Value& t) {
+    t = fm::objWith(fm::objWith(t, fm::key("clips"), fm::makeArr({})), fm::key("styleOf"), fm::Value::str(key));
+  });
+  s.renameTrack(ni, name);
+  wrote(s);
+  fStyleTrack[key] = ids[0];
+  return ids[0];
+}
+
+// Each finished note goes to the track of its play style. The player's limits are read from the same notes.
+void NoteRec::splitByStyle(song::Song& s, std::map<std::string, std::vector<RecNote>>& by) {
+  std::map<std::string, std::vector<RecNote>> out;
+  for (auto& [id, list] : by) {
+    const int from = s.trackIndex(id);
+    // a drum kit stays whole: hits struck together and rolls are how drums are played, not other sounds
+    if (from < 0 || list.empty() || song::playsAsKit(std::string(s.trackValue(from).get("inst").get("preset").str()), s.tracks[(size_t)from].name)) {
+      out[id].insert(out[id].end(), list.begin(), list.end());
+      continue;
+    }
+    std::vector<style::Hit> hits;
+    for (auto& r : list) hits.push_back({r.s, r.e, r.p, r.v});
+    const std::vector<style::Style> st = style::classify(hits, styles.profile());
+    styles.add(hits);
+    for (size_t i = 0; i < list.size(); ++i) {
+      const char* g = groupOf(st[i]);
+      const std::string target = *g ? styleTrack(s, id, g) : std::string();
+      out[target.empty() ? id : target].push_back(list[i]);
+    }
+  }
+  by = std::move(out);
+}
+
 std::string NoteRec::clipFor(song::Song& s, int ti, double beat) {
   const song::Track& t = s.tracks[(size_t)ti];
   const song::Clip* at = nullptr;
@@ -183,13 +272,14 @@ void NoteRec::finish(song::Song& s, const std::string& label) {
   }
   fMine = false;
   fNotes.clear();
+  fReadPitches.clear();
 }
 
 // the notes of one track as takes; the ones that are none (before the loop, one recording over nothing) stay in `list`
 bool NoteRec::writeTakes(song::Song& s, int ti, std::vector<RecNote>& list, double end, int endPass) {
   auto notes = [&](std::vector<RecNote>& ns, double a) {  // as a clip's notes, from song beat a
     std::vector<pr::Note> v;
-    for (auto& r : ns) { pr::Note n; n.s = r.s; n.l = r.e - r.s; n.p = r.p; n.v = r.v; n.raw = exprOf(r); v.push_back(n); }
+    for (auto& r : ns) { pr::Note n; n.s = r.s; n.l = r.e - r.s; n.p = r.p; n.v = r.v; n.raw = recordedNote(r); v.push_back(n); }
     if (quantize) {
       pr::QOpts o = q;
       o.base = 0;
@@ -255,8 +345,11 @@ std::vector<std::string> NoteRec::write(song::Song& s, bool final, double beat, 
       }
   std::map<std::string, std::vector<RecNote>> by;
   std::vector<RecNote> keep;
-  for (auto& n : fNotes) (n.open ? keep : by[n.track]).push_back(n);
+  for (auto& n : fNotes) (n.open || (!final && n.attack) ? keep : by[n.track]).push_back(n);
   fNotes = std::move(keep);
+  fReadPitches.clear();
+  for (size_t i = 0; i < fNotes.size(); ++i) if (fNotes[i].attack) fReadPitches.push_back(i);
+  if (splitStyles) splitByStyle(s, by);
   std::vector<std::string> changed;
   for (auto& [id, list] : by) {
     const int ti = s.trackIndex(id);
@@ -269,7 +362,7 @@ std::vector<std::string> NoteRec::write(song::Song& s, bool final, double beat, 
     for (auto& r : list) {
       pr::Note n;
       n.s = r.s; n.l = r.e - r.s; n.p = r.p; n.v = r.v;
-      n.raw = exprOf(r);
+      n.raw = recordedNote(r);
       ns.push_back(n);
     }
     if (quantize) {

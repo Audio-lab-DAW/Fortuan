@@ -77,7 +77,7 @@ class Tick : public ui::Button {
   bool ticked() const { return fTicked; }
   void paintOver(SkCanvas* c, const Ctx& x) override {
     const float s = ui::Toggle::kSide;
-    ui::drawTick(c, x.th, SkRect::MakeXYWH(std::round(bounds().right() - 9 - s), std::round(bounds().centerY() - s / 2), s, s), fTicked ? 1.f : 0.f, hovered() && enabled());
+    ui::drawTick(c, x.th, SkRect::MakeXYWH(std::round(bounds().right() - 9 - s), std::round(bounds().centerY() - s / 2), s, s), fTicked ? 1.f : 0.f, hovered() && enabled(), enabled());
   }
 
  private:
@@ -169,6 +169,8 @@ class BusyPad : public View {
     cursor = fn::Cursor::Cross;
   }
   void show(float x, float y) { if (!fDrag && (x != fX || y != fY)) { fX = x; fY = y; invalidate(); } }
+  void hits(std::vector<std::pair<float, float>> h) { if (h != fHits) { fHits = std::move(h); invalidate(); } }  // beats from the start (0 to 2), loudness
+  const std::vector<std::pair<float, float>>& hits() const { return fHits; }
   float restX = .5f, restY = 0;  // where a double-click puts it
   bool held() const { return fDrag; }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -179,9 +181,16 @@ class BusyPad : public View {
     const SkPaint line = ink(ui::withAlpha(t.ink, .1f));
     c->drawRect(SkRect::MakeXYWH(std::round(b.centerX()), b.top(), 1, b.height()), line);
     c->drawRect(SkRect::MakeXYWH(b.left(), std::round(b.centerY()), b.width(), 1), line);
-    say(c, x, "Calm", 8, b.bottom() - 9, t.lab);
-    say(c, x, "Busy", b.right() - 8 - wide(x, "Busy"), b.bottom() - 9, t.lab);
-    say(c, x, "Loose", 8, 17, t.lab);
+    // the first two beats as they are made: a faint line where each step is, a bar where it plays
+    const float side = 48, w = b.width() - 2 * side, foot = std::round(b.centerY()) + 17;
+    if (w > 60 && !fHits.empty()) {
+      for (int i = 0; i <= 8; ++i) c->drawRect(SkRect::MakeXYWH(std::round(side + w * (float)i / 8), foot - 34, 1, 34), ink(ui::withAlpha(t.ink, i % 4 ? .13f : .26f)));
+      for (const auto& [at, v] : fHits) c->drawRect(SkRect::MakeXYWH(side + w * at / 2 - 1, foot - 6 - 24 * v, 3, 6 + 24 * v), ink(ui::withAlpha(t.accent, .7f)));
+    }
+    say(c, x, "Calm", 8, b.centerY() - 5, t.lab);
+    say(c, x, "Busy", b.right() - 8 - wide(x, "Busy"), b.centerY() - 5, t.lab);
+    say(c, x, "Loose", b.centerX() + 12, 15, t.lab);
+    say(c, x, "Tight", b.centerX() + 12, b.bottom() - 6, t.lab);
     const SkPoint d = dot();
     if (fDrag) {
       const SkPaint a = ink(ui::withAlpha(t.accent, .45f));
@@ -211,7 +220,7 @@ class BusyPad : public View {
   }
   bool canFocus() const override { return true; }
   void hoverChanged() override { invalidate(); }
-  std::string hintAt(SkPoint) const override { return "Right: busier · Up: looser timing · Double-click: as the style plays it"; }
+  std::string hintAt(SkPoint) const override { return "Right: busier · Up: looser timing · Down: tight · Double-click: as the style plays it"; }
   std::string describe() const override { return "Busy and loose"; }
 
  private:
@@ -228,6 +237,7 @@ class BusyPad : public View {
     fMove(fX, fY);
   }
   std::function<void(float, float)> fMove;
+  std::vector<std::pair<float, float>> fHits;
   float fX = .5f, fY = 0;
   bool fDrag = false;
 };

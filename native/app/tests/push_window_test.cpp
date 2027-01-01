@@ -349,7 +349,13 @@ int pushWindowChecks(const std::string& out) {
   frames(3);
   check(!app->controllers()->hub().push(), "no Push is on");
   shot("window-nopush.png");
-  if (ui::View* s = named(V, "Practise on picture")) click(s, mid(s));
+  {
+    int said = 0;
+    std::function<void(ui::View*)> count = [&](ui::View* v) { if (v->hidden()) return; said += v->describe().find("No Push") != std::string::npos; for (auto& k : v->children()) count(k.get()); };
+    count(V);
+    check(said == 0, "that no Push is there stands once, in the head, and nowhere else (" + std::to_string(said) + ")");
+  }
+  click(V->picture(), spot("pad36"));
   Push1* q = app->controllers()->hub().push();
   check(q && app->controllers()->hub().practising(), "Practise on the picture: a Push without a Push");
   if (q) {
@@ -424,6 +430,11 @@ int pushWindowChecks(const std::string& out) {
       wait(.8);
       shot("shapeshift.png");
       check(!d.learned().shapes.empty(), "shapes are found: " + std::to_string(d.learned().shapes.size()));
+      {
+        std::string drawn = q->lcd()[1] + q->lcd()[2] + q->lcd()[3];
+        const auto cells = std::count(drawn.begin(), drawn.end(), p1::kHalfGlyph) + std::count(drawn.begin(), drawn.end(), p1::kFullGlyph);
+        check(cells >= 4, "performing, the screen draws the pad shapes: " + std::to_string(cells) + " cells, " + q->lcd()[1]);
+      }
       ShapeshiftAdapt* ad = W3->adapt();
       ad->sync();
       frames(2);

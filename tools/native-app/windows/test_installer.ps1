@@ -40,6 +40,11 @@ Check 'Apps list: an icon and a way to remove it' ($un.DisplayIcon -and $un.Unin
 $cmd = (Get-ItemProperty 'HKCU:\Software\Classes\Fortuan.Song\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
 Check 'a .421 opens with the installed program' ($cmd -eq "`"$exe`" `"%1`"")
 Check '.421 names Fortuan' ($null -ne (Get-ItemProperty 'HKCU:\Software\Classes\.421\OpenWithProgids' -ErrorAction SilentlyContinue).'Fortuan.Song')
+$linkKey = 'HKCU:\Software\Classes\fortuan'
+$link = Get-Item -LiteralPath $linkKey -ErrorAction SilentlyContinue
+Check 'Fortuan is a URL protocol for this user' ($null -ne $link -and $link.GetValueNames() -contains 'URL Protocol')
+$linkCmd = (Get-ItemProperty "$linkKey\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+Check 'a link uses the installed program and its link argument' ($linkCmd -eq "`"$exe`" --open-link `"%1`"")
 "$(Get-Date -Format HH:mm:ss) --- the installed program runs"
 # the short start an update makes before it trusts a new version. Not --selftest: its Direct3D check is made on this same program
 # before it is published (native-ui.yml), and here, right before the next install, it left 6 of 18 of GitHub's Windows machines
@@ -53,6 +58,7 @@ Check 'the installer ends with 0' ((Run $Installer ($silent + "/LOG=`"$Out\again
 Check 'still one entry in the Apps list' (@(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq $Name }).Count -eq 1)
 "$(Get-Date -Format HH:mm:ss) --- without the two tick boxes"
 Check 'the installer ends with 0' ((Run $Installer ($silent + '/DESKTOP=0' + '/SONGS=0')) -eq 0)
+Check 'links stay registered with song association off' (Test-Path "$linkKey\shell\open\command")
 Check 'the desktop shortcut of before stays (only Uninstall removes it)' (Test-Path $desk)
 
 if ($Line) {
@@ -147,6 +153,7 @@ Check 'Start menu entry gone' (-not (Test-Path $start))
 Check 'desktop shortcut gone' (-not (Test-Path $desk))
 Check 'gone from the Apps list' (-not (Test-Path $unKey))
 Check '.421 no longer opens with it' (-not (Test-Path 'HKCU:\Software\Classes\Fortuan.Song'))
+Check 'Fortuan links are unregistered' (-not (Test-Path $linkKey))
 Check 'the settings are gone, as the tick box says' (-not (Test-Path "$mine\settings.json"))
 Check 'unsaved songs stay' (Test-Path "$mine\autosave\kept.421")
 "$(Get-Date -Format HH:mm:ss) --- once more, without the tick box"

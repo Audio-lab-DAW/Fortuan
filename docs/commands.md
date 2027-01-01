@@ -345,6 +345,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Clear every solo |  | `track.clearSolos` |
 | Group selected tracks | Cmd/Ctrl+G | `track.group` |
 | Ungroup | Cmd/Ctrl+Shift+G | `track.ungroup` |
+| Edit group's tracks together, or one by one |  | `track.editTogether` |
 | Colour tracks with theme's colours |  | `track.lookColors` |
 | Simplify automation (fewer dots) on the selected track |  | `auto.simplify` |
 | Split stereo pan on or off |  | `track.splitPan` |
@@ -802,6 +803,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Live: Record makes layers when a track is armed, else a new song |  | `live.recordTo.auto` |
 | Live: Record makes always a new song, with what you play on the armed tracks |  | `live.recordTo.song` |
 | Live: Record makes always layers into the part |  | `live.recordTo.part` |
+| Live: split layers by play style |  | `live.splitStyles` |
 | Room correction |  | `room.correct` |
 
 ## Mixer

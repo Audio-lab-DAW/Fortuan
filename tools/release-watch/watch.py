@@ -129,7 +129,10 @@ def look_at_publishing(res, world, rel, released):
         return
     run = runs[0]
     failed = [j for j in world.jobs(run['id']) if j['conclusion'] in ('failure', 'cancelled') and j['name'] != 'web']
-    if world.workflows_changed(run['head_sha']):
+    if failed and all(never_started(j) for j in failed) and any('billing' in m for m in world.job_messages(failed[0].get('id'))):
+        res.problems.append(f'Publishing {main_version} cannot run: GitHub has locked the account over billing. Only the owner '
+                            'can clear it, at https://github.com/settings/billing. Then re-run the failed jobs')
+    elif world.workflows_changed(run['head_sha']):
         res.problems.append(f'Publishing {main_version} failed (run {run["id"]}) and .github/workflows on main differs from that '
                             'run: a re-run cannot create the release. Start native-ui.yml on main afresh')
     elif failed and all(never_started(j) for j in failed) and run['run_attempt'] < MAX_ATTEMPTS:
@@ -145,7 +148,8 @@ def look_at_the_day(res, world, rel):
     if local.hour < DUE_HOUR:
         return
     today_noon = local.replace(hour=12, minute=0, second=0, microsecond=0)
-    if when(rel['published_at']) >= today_noon - timedelta(hours=12):
+    # only a release made after today's cut-off can hold today's work; yesterday's update, out after midnight, does not
+    if when(rel['published_at']) >= today_noon:
         return
     waiting = world.waiting(rel['tag_name'], today_noon)
     if waiting:
@@ -223,6 +227,12 @@ class GitHub:
         def tree(ref):
             return {f['path']: f['sha'] for f in self.api(f'contents/.github/workflows?ref={ref}')}
         return tree(sha) != tree('main')
+
+    def job_messages(self, job):
+        try:
+            return [a.get('message') or '' for a in self.api(f'check-runs/{job}/annotations')]
+        except subprocess.CalledProcessError:
+            return []
 
     def waiting(self, tag, before):
         """Commits to the app in main, older than `before`, that the release of `tag` does not hold."""

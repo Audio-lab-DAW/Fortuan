@@ -32,6 +32,7 @@
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/seal.h"
+#include "scene.h"
 #include "song/shape.h"
 #include "song/song.h"
 
@@ -135,6 +136,8 @@ int insertTrack(AppCore& app, Value track, int after, const char* label, bool jo
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = anySong(app);
   if (!S) return -1;
+  if (!track.find("kmag") && fm::scene::magnetPitched(track.get("inst")))
+    track = fm::objWith(track, fm::key("kmag"), fm::scene::magnetDefaults());
   fm::Tx tx = S->store().begin(label);
   Value T = tx.root().get("tracks");
   std::vector<Value> out;
@@ -235,12 +238,12 @@ const std::vector<std::string>& moreCommandIds() {
     "edit.copy", "edit.cut", "edit.paste", "edit.delete", "edit.redoAlt", "clip.duplicate", "clip.split", "clip.glue",
     "clip.mute", "clip.rename", "clip.xfade", "clip.nudge", "clip.nudgeBig", "clip.nudgeFine", "clip.moveToTrack",
     "time.insert", "time.delete", "time.duplicate", "arr.insertBars", "arr.secDelete", "arr.secDup", "track.mute",
-    "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
+    "track.solo", "track.group", "track.ungroup", "track.editTogether", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
     "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add", "inst.keybd.add", "inst.cicad.add", "inst.gaia.add", "fx.gaia.add",
-    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.grfx.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
+    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.grfx.add", "fx.grnt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
@@ -557,6 +560,7 @@ void installMoreCommands(AppCore& app) {
       tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
       if (tx.commit()) a->edited(true);
     }));
+  C("track.editTogether", "Edit group's tracks together, or one by one", "Edit", "edit group phase locked multi mic drums link", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleEditGroup(a->selTrack); }));
   C("track.lookColors", "Colour tracks with theme's colours", "Edit", "recolour palette look theme", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<SkColor> pal = ap->ui().theme().palette;
       if (pal.empty()) pal = {0xff4c8dff, 0xff3ecf8e, 0xfff5c84c, 0xffff6b6b, 0xffff9a3c, 0xffb583ff, 0xff4cc9f0, 0xffff7ac8};
@@ -714,6 +718,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));
   C("fx.grfx.add", "Add Grid FX to selected track", "Insert", "grid fx own effect device builder patch modules make your own", fxAdd("grfx"));
+  C("fx.grnt.add", "Add Grid Notes to selected track", "Insert", "grid notes own note effect midi device builder patch chance repeat make your own", fxAdd("grnt"));
   C("fx.prism.add", "Add Prism to selected track", "Insert", "prism", fxAdd("prism"));
   C("fx.tide.add", "Add Tide to selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time

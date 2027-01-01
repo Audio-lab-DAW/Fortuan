@@ -7,6 +7,7 @@
 // Closing a tab with unsaved work asks (save_ask.cpp) and never loses it (song_keep.cpp).
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <set>
@@ -20,6 +21,7 @@
 #include "together/together.h"
 #include "devices/dock.h"
 #include "files/audio.h"
+#include "rest/analysis.h"
 #include "json.h"
 #include "pf421.h"
 
@@ -71,7 +73,13 @@ void AppCore::showTabs() {
   if (fSet) fSet->screenChanged();
 }
 
-void AppCore::lookBack(const SongTab& t, bool place) {
+void AppCore::parkTab(SongTab& t, std::unique_ptr<song::Song> s) {
+  t.song = std::move(s);
+  t.cableBends = fArr->trackCables()->takeBends();
+}
+
+void AppCore::lookBack(SongTab& t, bool place) {
+  fArr->trackCables()->restoreBends(std::move(t.cableBends));
   if (!t.look) return;
   ui::ArrView& v = fArr->view();
   v.ppb = std::clamp(t.view.ppb, 0.05, 2000.0);
@@ -102,7 +110,10 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   }
   if (!reuse) { versionLeave(); keepSong(*cur); noteTab(); }
   std::unique_ptr<song::Song> old;
-  fArr->onPark = [&old](std::unique_ptr<song::Song> s) { old = std::move(s); };
+  fArr->onPark = [this, reuse, &old](std::unique_ptr<song::Song> s) {
+    if (reuse) old = std::move(s);
+    else parkTab(fTabs[fTab], std::move(s));
+  };
   fTabBusy = true;
   const bool ok = open();
   fTabBusy = false;
@@ -113,7 +124,6 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   }
   leaveNoSong();
   if (!reuse) {
-    fTabs[fTab].song = std::move(old);
     fTabs.emplace_back();
     fTab = (int)fTabs.size() - 1;
   } else {
@@ -171,7 +181,7 @@ bool AppCore::switchTab(int i) {
   noteTab();
   showArrangement(true);
   const int from = fTab;
-  fArr->onPark = [this, from](std::unique_ptr<song::Song> s) { fTabs[from].song = std::move(s); };
+  fArr->onPark = [this, from](std::unique_ptr<song::Song> s) { parkTab(fTabs[from], std::move(s)); };
   fTabBusy = true;
   std::string err;
   bool ok;
@@ -204,7 +214,7 @@ void AppCore::showSetSong(std::unique_ptr<song::Song> own, const song::Song* tab
     fTabs[(size_t)to].bySet = true;
   }
   std::unique_ptr<song::Song> s = own ? std::move(own) : std::move(fTabs[(size_t)to].song);
-  fArr->onPark = [this, from](std::unique_ptr<song::Song> x) { fTabs[(size_t)from].song = std::move(x); };
+  fArr->onPark = [this, from](std::unique_ptr<song::Song> x) { parkTab(fTabs[(size_t)from], std::move(x)); };
   fTabBusy = true;
   fArr->openSong(std::move(s), now);
   fTabBusy = false;
@@ -409,7 +419,7 @@ void AppCore::checkFile() {
     for (auto& e : z.entries()) {
       std::string out, why;
       ++parts;
-      if (z.get(e.name, (size_t)2 << 30, out, why)) total += out.size();
+      if (z.get(e.name, (size_t)-1, out, why)) total += out.size();
       else bad.push_back((e.name.rfind("audio/", 0) == 0 ? "a recording (" + e.name.substr(6) + ")" : e.name) + ": " + why);
     }
   if (bad.empty()) {
@@ -456,14 +466,91 @@ void AppCore::collectSamples() {
   else fUi.notify("Everything is inside the file, so you can send it (" + std::string(mb) + ")", 1);
 }
 
+// Find (Ilja's pick MF3, 31 Dec 2026): it looks by itself first, and where it can not find a file in a few seconds it asks
+// where to look, so the two find it together.
+namespace {
+using Wanted = std::set<std::string>;
+// the files with a wanted name (or a wanted stem) under these folders, within the time given
+std::vector<std::string> huntFiles(const std::vector<std::string>& roots, Wanted names, Wanted stems, double seconds) {
+  std::vector<std::string> found;
+  const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+  for (const std::string& root : roots) {
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(u8(root), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+      if (names.empty() && stems.empty()) return found;
+      if (std::chrono::steady_clock::now() > until) return found;
+      const std::string n = str(it->path().filename());
+      std::error_code e2;
+      if (it->is_directory(e2)) {
+        if ((!n.empty() && n[0] == '.') || n == "Library" || n == "AppData" || n == "node_modules") it.disable_recursion_pending();
+        continue;
+      }
+      std::string ext = str(it->path().extension());
+      for (char& ch : ext) ch = (char)std::tolower((unsigned char)ch);
+      if (ext != ".wav" && ext != ".aif" && ext != ".aiff" && ext != ".flac" && ext != ".mp3" && ext != ".ogg" && ext != ".m4a") continue;
+      const bool byName = names.erase(n) > 0, byStem = stems.erase(str(it->path().stem())) > 0;
+      if (byName || byStem) found.push_back(str(it->path()));
+    }
+  }
+  return found;
+}
+void wantedOf(const std::vector<AppCore::Missing>& miss, Wanted& names, Wanted& stems) {
+  for (const auto& m : miss) {
+    if (!m.file.empty()) names.insert(m.file);
+    else if (!m.clip.empty()) { names.insert(m.clip); stems.insert(m.clip); }
+  }
+}
+}  // namespace
+
 void AppCore::findMissing() {
   const std::vector<Missing> miss = missingSounds();
   if (miss.empty()) { fUi.notify("Every sample of this song is found", 1); return; }
-  std::string t = "Pick the files on your computer. They go into the song.\n";
-  for (size_t i = 0; i < miss.size() && i < 8; ++i) t += "• " + (miss[i].file.empty() ? miss[i].clip : miss[i].file) + "\n";
-  if (miss.size() > 8) t += "• and " + std::to_string(miss.size() - 8) + " more\n";
-  ui::openDialog(fUi, std::to_string(miss.size()) + (miss.size() > 1 ? " samples are" : " sample is") + " not found", t, {"Cancel", "Pick files…"}, [this](int i) {
+  Wanted names, stems;
+  wantedOf(miss, names, stems);
+  // the samples Fortuan knows already, then the usual places beside the song and in your own folders
+  std::vector<std::string> known, roots;
+  if (fSamples)
+    for (const auto& f : fSamples->lib.files()) {
+      const fs::path p = u8(f.path);
+      if (names.count(str(p.filename())) || stems.count(str(p.stem()))) known.push_back(f.path);
+    }
+  const song::Song* s = fArr->song();
+  if (!s->path.empty()) roots.push_back(str(u8(s->path).parent_path()));
+  const char* home = std::getenv("HOME");
+  if (!home) home = std::getenv("USERPROFILE");
+  if (home)
+    for (const char* d : {"Music", "Downloads", "Desktop", "Documents"}) roots.push_back(str(u8(home) / d));
+  fUi.notify("Looking for " + std::to_string(miss.size()) + (miss.size() > 1 ? " samples\u2026" : " sample\u2026"), 0);
+  huntMissing(known, roots, 4);
+}
+
+void AppCore::huntMissing(std::vector<std::string> known, std::vector<std::string> roots, double seconds) {
+  const song::Song* s = fArr->song();
+  Wanted names, stems;
+  wantedOf(missingSounds(), names, stems);
+  rest::background(*this, [this, s, known, roots, names, stems, seconds]() -> std::function<void()> {
+    std::vector<std::string> found = known;
+    const std::vector<std::string> more = huntFiles(roots, names, stems, seconds);
+    found.insert(found.end(), more.begin(), more.end());
+    return [this, s, found] {
+      if (fArr->song() != s) return;  // another song is open now
+      if (!found.empty()) foundSounds(found);
+      askForMissing();
+    };
+  });
+}
+
+void AppCore::askForMissing() {
+  const std::vector<Missing> miss = missingSounds();
+  if (miss.empty()) return;
+  std::string t = "Where could they be? A folder is searched with everything in it.\n";
+  for (size_t i = 0; i < miss.size() && i < 8; ++i) t += "\u2022 " + (miss[i].file.empty() ? miss[i].clip : miss[i].file) + "\n";
+  if (miss.size() > 8) t += "\u2022 and " + std::to_string(miss.size() - 8) + " more\n";
+  ui::openDialog(fUi, std::to_string(miss.size()) + (miss.size() > 1 ? " samples are" : " sample is") + " not found", t, {"Cancel", "Pick files\u2026", "Pick folder\u2026"}, [this](int i) {
     if (i == 1) fHost.openFileDialog([this](std::vector<std::string> files) { foundSounds(files); });
+    if (i == 2 && fSamples) fSamples->sampleHost.pickFolder([this](const std::string& dir) {
+      if (!dir.empty()) huntMissing({}, {dir}, 20);
+    });
   });
 }
 

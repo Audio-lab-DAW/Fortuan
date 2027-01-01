@@ -13,6 +13,7 @@
 #include <string>
 
 #include "arrange/float_glass.h"
+#include "core/ui/face_button.h"
 #include "devices/browser.h"
 #include "devices/drag.h"
 #include "devices/duck.h"
@@ -43,6 +44,17 @@ class DevicesDock : public ui::View {
   int track() const { return fTrack; }
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
+  std::function<void(const std::string&, bool)> magnetBypass;
+  struct MagnetLearned {
+    std::string player;
+    int strength = 1; // Gentle
+    bool canReset = false, canReject = false;
+  };
+  std::function<MagnetLearned(const std::string&)> magnetLearned;
+  std::function<void(const std::string&, bool reset)> magnetFeedback;
+  void refreshMagnetLearning();
+  void endMagnetBypass();
+  void magnetHeard(int played, int heard, uint16_t guide);
   void openBrowser(bool inst);
   void plugDown(const std::string& key);  // a plug-in stopped, or is back
   std::function<PlugDown(const std::string& key)> pluginDown;
@@ -152,6 +164,7 @@ class DevicesDock : public ui::View {
   // a device file (own devices): the app's file dialogs
   std::function<void(const std::string& name, const std::string& text)> saveDevice;
   std::function<void(std::function<void(const std::string& text)>)> openDevice;
+  std::function<std::string(const std::string&)> soundOut, soundIn;  // a device file's sounds (grid_view.h)
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
 
@@ -558,6 +571,18 @@ class DevicesDock : public ui::View {
   TrackStrip* fStrip = nullptr;
   std::vector<std::string> fDowns;  // the shown track's effects that turn it down
   void stripTrack();
+  void syncMagnet();
+  void magnetSet(const char* key, fm::Value value);
+  void magnetMenu();
+  ui::View* fMagnetRow = nullptr;
+  ui::FaceButton* fMagnetOn = nullptr;
+  ui::FaceButton* fMagnetOptions = nullptr;
+  ui::FaceButton* fMagnetBypass = nullptr;
+  ui::Dial* fMagnetStrength = nullptr;
+  ui::FaceButton *fMagnetReset = nullptr, *fMagnetReject = nullptr;
+  ui::Label* fMagnetPlayer = nullptr;
+  ui::Label* fMagnetNotes = nullptr;
+  std::string fMagnetTrack, fMagnetHeld, fMagnetDragTrack;
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);
   void turnEarth();                       // what `retune` waits for

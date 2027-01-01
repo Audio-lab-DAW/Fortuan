@@ -182,6 +182,7 @@ void setPicModel(std::function<std::string(const std::string& id)> name);
 std::string builtInTableName(bool venom, const std::string& id);  // Wavetable's by key ("basic"), Ballistic's by number ("3", "-2")
 // the song's own audio as low / high pairs (the Sampler's picture); null: no such audio
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string& id)> f);
+std::vector<float> songWave(const std::string& id, int cols);  // that as one low / high pair a column, -1..1; 0: no such audio
 // the same audio itself, one channel; empty: no such audio
 double picSeconds(const std::string& id);  // how long a sample is, 0 = unknown
 void setPicAudio(std::function<std::vector<float>(const std::string& id, double& sr)> f);

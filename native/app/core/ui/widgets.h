@@ -43,6 +43,7 @@ class Label : public View {
   Label& oneLine() { return lines(1); }
   // one line that has to be read whole (a dial's number): where it misses a little room it is set smaller, down to 80 %
   Label& snug() { fSnug = true; return lines(1); }
+  Label& typed(bool on = true) { if (on == fTyped) return *this; fTyped = on; fP.reset(); relayout(); return *this; }  // a name someone typed: never translated
   int lineCount() const;     // lines of the last layout (tests)
   bool cut() const;          // the last layout ended in an ellipsis (tests)
   SkSize measure(float maxW, bool, float, bool) override;
@@ -59,7 +60,7 @@ class Label : public View {
   int fSize, fWeight, fAlign = 0, fMax = 0;
   Role fRole;
   SkColor fColor = 0;
-  bool fMono = false, fTable = false, fSnug = false;
+  bool fMono = false, fTable = false, fSnug = false, fTyped = false;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   float fPW = -1;  // the width fP was laid out with
 };
@@ -95,6 +96,7 @@ class Button : public View {
   // drawn here, never typed: drop() switches it on, and a text that ends in " \u25BE" switches it on by itself (the
   // sign is taken out of the shown words; describe() still gives the text as it was set).
   Button* drop();
+  Button* typed() { fLabel->typed(); return this; }  // a name someone typed: never translated
   void setOn(bool on) {
     if (on == fOn) return;
     if (on && glows) { fOutset = outset; outset = std::max(outset, 21.f); }  // room for the glow (Lit::kHalo)
@@ -129,10 +131,11 @@ void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow 
 void drawRightClickArrow(SkCanvas* c, SkPoint centre, SkColor ink);
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
-void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);
+// live = false: it cannot be pressed now. Then it is grey, never the blue of a live one (docs/design/clear-controls.md)
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot, bool live = true);
 // a slide switch for what changes the sound (Ilja's picks KS8 and SW1, 30 Dec 2026): blue with its square at the right when on
 constexpr float kSwitchW = 24, kSwitchH = 13;
-void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot);
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, bool live = true);
 // One option of a choice (Ilja's pick CH7, 28 Dec 2026): it lies in the dark well its row draws, with a short mark under it,
 // so a row reads as a switch and not as a screen. The chosen one is tinted in `col` and its mark is longer and in that
 // colour; the one under the pointer is a step lighter. Its words stand kChoiceLift points above the middle.
@@ -504,10 +507,17 @@ struct MenuItem {
   float sideW = 0;
   std::function<void(SkCanvas* c, const Ctx& x, const SkRect& r, bool lit)> side;
   bool soon = false;               // planned, not built yet: a dashed line, a little grey, "Soon" at its end; nothing to choose (soon.h)
+  bool typed = false;              // the label is a name someone typed (a track, a file): never translated, never recased
   bool main = false;               // the one that counts among the checked ones: its row is tinted and its words are bold
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
+// a menu whose list can change while it is open (sound cards plugged in or switched off): `again` makes its entries anew
+// where it stands each time refreshLiveMenus() is called. `menu` = what openMenu returned.
+void liveMenu(View* menu, std::function<std::vector<MenuItem>()> again);
+void refreshLiveMenus();
+// the same, standing on `foot` (the top left of its button). Every menu is held inside the window, whatever `at` says
+View* openMenuAbove(Window& w, std::vector<MenuItem> items, SkPoint foot, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
 class ScrollView : public View {
@@ -534,6 +544,7 @@ class Tabs : public View {
   int selected() const { return fSel; }
   std::function<void(int)> onSelect;
   int count() const { return (int)fPages.size(); }
+  std::string describe() const override { return "tabs"; }
 
  private:
   View *fBar, *fBody;

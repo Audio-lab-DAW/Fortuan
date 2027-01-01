@@ -14,6 +14,7 @@
 #include "ai/ai.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/daily_run.h"
 #include "core/ui/text_area.h"
 #include "core/ui/widgets.h"
 #include "crash/crash.h"
@@ -65,7 +66,7 @@ int gStatus = 200;
 struct FakeHttp : ai::Http {
   ai::HttpResponse send(const ai::HttpRequest& r) override {
     std::lock_guard<std::mutex> l(gM);
-    if (r.url.rfind(feedback::server, 0) != 0) return {0, "", "not here"};
+    if (r.url.rfind(feedback::server, 0) != 0 && r.url != "https://login.fortuan421.com/api/daily-run") return {0, "", "not here"};
     gAsked.push_back(r);
     if (gStatus == 0) return {0, "", "no route"};
     if (gStatus != 200) return {gStatus, "{\"error\":\"Too many at once. Wait a minute and send again.\"}", ""};
@@ -200,7 +201,7 @@ int main(int argc, char** argv) {
   key(Key::V, kPrimary);
   check(T->value().size() == 4000 && T->scrolled() > 100, "4,000 signs are the most, the field scrolls to the caret");
   shot("long");
-  { ScrollEvent e; const SkRect r = T->winRect(); e.x = r.centerX(); e.y = r.centerY(); e.dy = 100; app->scroll(e); settle(0.1); }
+  { ScrollEvent e; const SkRect r = T->winRect(); e.x = r.centerX(); e.y = r.centerY(); e.dy = 100000; app->scroll(e); settle(0.1); }  // dy is points now, not notches
   check(T->scrolled() < 1, "the wheel scrolls it");
   key(Key::A, kPrimary);
   type("The metronome is too loud when I record vocals.");
@@ -442,8 +443,8 @@ int main(int argc, char** argv) {
   if (!cw) return 1;
   auto in = [&](const std::string& t) { return findIn(cw, [&](View* v) { return v != cw && v->describe() == t; }); };
   shot("crash-window");
-  check(!prefs.flag("crash.send"), "the tick starts off: nothing goes without it");
-  click(findIn(cw, [](View* v) { return v->describe() == "Send crash report"; })->parent()->children()[0].get());
+  auto ticked = [&](const std::string& words) { return findIn(cw, [&](View* v) { return v->describe() == words; })->parent()->children()[0].get(); };
+  check(prefs.text("crash.reports") == "ask" && in("Send report") && in("Send report")->winRect().width() > 380, "it asks, with one large button");
   click(in("Show report"));
   settle(0.3);
   shot("crash-window-report");
@@ -451,7 +452,7 @@ int main(int argc, char** argv) {
   click(in("You can leave this empty"));
   type("I undid a fader");
   n = asked().size();
-  click(in("Start normally"));
+  click(in("Send report"));
   check(until([&] { return asked().size() > n; }) && gone == 1 && !layer("Crash report"), "one press goes on and sends it");
   check(asked()[n].url == feedback::server + "/api/crashes" && body(n).get("note") == "I undid a fader" && body(n).get("what") == "SIGSEGV at 0x0" && body(n).find("trail")->a.size() == 4 && body(n).getNum("up") == 1260, "with the last steps and the words");
   check(until([&] { return !fs::exists(unsent); }), "sent: nothing waits");
@@ -461,7 +462,8 @@ int main(int argc, char** argv) {
   cw = layer("Crash report");
   answers(0);
   n = asked().size();
-  click(in("Safe mode"));
+  click(ticked("Start in safe mode"));
+  click(in("Send report"));
   check(until([&] { return asked().size() > n; }) && gone == 0 && fs::exists(unsent), "no connection: it waits");
   settle(0.5);
   answers(200);
@@ -473,12 +475,32 @@ int main(int argc, char** argv) {
   settle(0.3);
   cw = layer("Crash report");
   n = asked().size();
-  click(findIn(cw, [](View* v) { return v->describe() == "Send crash report"; })->parent()->children()[0].get());
-  click(in("Start normally"));
+  click(in("Don't send"));
   settle(0.5);
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   settle(0.2);
-  check(asked().size() == n && !fs::exists(unsent) && !prefs.flag("crash.send") && gone == 1, "without the tick nothing is sent, and it stays off");
+  check(asked().size() == n && !fs::exists(unsent) && prefs.text("crash.reports") == "ask" && gone == 1, "Don't send: nothing goes, and the next crash asks again");
+  crashed();
+  ask();
+  settle(0.3);
+  cw = layer("Crash report");
+  n = asked().size();
+  click(ticked("Always send these"));
+  click(in("Send report"));
+  check(until([&] { return asked().size() > n; }) && prefs.text("crash.reports") == "always", "Always send these is kept");
+  settle(0.3);
+  crashed();
+  n = asked().size();
+  check(!ask() && !crash::last() && until([&] { return asked().size() > n; }) && body(n).get("kind") == "crash", "Always: the next one goes without a question");
+  settle(0.3);
+  prefs.set("crash.reports", frame::Json(std::string("never")));
+  crashed();
+  n = asked().size();
+  check(!ask() && !crash::last(), "Never: no question");
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  settle(0.3);
+  check(asked().size() == n && !fs::exists(unsent), "and nothing goes");
+  prefs.reset("crash.reports");
   // ---- sound gaps and slow pictures: one question, and nothing goes by itself
   {
     auto later = [&] { settle(0.3); now += 1.2; app->draw(surf->getCanvas(), W * 2, H * 2, 2, now, true); feedback::troubleFrame(*app, 1); settle(0.3); };  // (an idle window draws nothing)
@@ -517,6 +539,7 @@ int main(int argc, char** argv) {
     const auto said = feedback::fixedFor("# x\naaaaaaaaaaaa 1.872 closing the Mixer\r\nbbbbbbbbbbbb 1.872 closing the Mixer\nnothing\n", sent);
     check(said == std::vector<std::string>{"Fixed in 1.872: closing the Mixer"} && sent == std::vector<std::string>{"cccccccccccc"}, "a repaired crash is said once to who reported it");
   }
+#ifndef _WIN32  // the use log is not built for Windows (crash/use_log.cpp)
   {  // ---- the use log: off until it is switched on, then what is done here stands in it
     const std::string dir = feedback::useFolder(*app);
     check(!use::on() && !fs::exists(dir), "the use log is off");
@@ -545,6 +568,7 @@ int main(int argc, char** argv) {
     prefs.set("developer.useLog", frame::Json(false));
     std::printf("%s\n", s.substr(std::min<size_t>(s.size(), 64)).c_str());
   }
+#endif
   prefs.set("look.theme", frame::Json(std::string("light")));
   click(b);
   settle(0.5);
@@ -608,6 +632,29 @@ int main(int argc, char** argv) {
     share::open(*app);
     settle(0.5);
     shot("learned");
+  }
+  {
+    const size_t at = asked().size();
+    const auto day = std::chrono::system_clock::time_point(std::chrono::hours(24 * 21000));
+    reportDailyRun(*app, day);
+    app->ai()->jobs.wait();
+    check(asked().size() == at, "anonymous daily count starts off");
+    prefs.set("general.dailyRunCount", frame::Json(true));
+    reportDailyRun(*app, day);
+    reportDailyRun(*app, day);
+    app->ai()->jobs.wait();
+    const auto requests = asked();
+    check(requests.size() == at + 1, "two starts on the same UTC day send once");
+    if (requests.size() > at) {
+      const auto& request = requests[at];
+      check(request.url == "https://login.fortuan421.com/api/daily-run" && request.method == "POST"
+                && request.body == "1" && !request.allowCookies
+                && request.headers == decltype(request.headers){{"Content-Type", "text/plain"}, {"User-Agent", "Fortuan Native"}},
+            "daily count sends only its flag, with no account or computer ID");
+    }
+    reportDailyRun(*app, day + std::chrono::hours(24));
+    app->ai()->jobs.wait();
+    check(asked().size() == at + 2, "first start on a new UTC day sends another flag");
   }
   app->frame().shutdown();
   app.reset();

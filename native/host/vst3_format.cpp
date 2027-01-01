@@ -2,6 +2,7 @@
 // Built on Steinberg's VST 3 SDK (MIT licence since 3.8) and its hosting helpers.
 #include "plugin_api.h"
 #include "live_tools.h"
+#include "win_load.h"
 #include "ctl_params.h"   // task NB P1F: bend and mod wheel by title when IMidiMapping gives none
 
 #include "pluginterfaces/gui/iplugview.h"
@@ -371,6 +372,7 @@ public:
     }
     bool mapsController(int c) const override { return c >= 0 && c < 130 && midiMap[c] != kNoParamId; }
     // task ARA stage 2: see plugin_api.h
+    std::shared_ptr<void> stayLoaded() override { return module; }
     const void* araFactory() override {
         if (!component) return nullptr;
         FUnknownPtr<ARA::IPlugInEntryPoint> ep(component);
@@ -877,6 +879,9 @@ public:
         hostApp();
         std::string err;
         auto mod = VST3::Hosting::Module::create(path, err);
+#ifdef _WIN32
+        if (!mod) err = winLoadError(err);
+#endif
         if (!mod) { r.error = err.empty() ? "the bundle could not be loaded" : err; return r; }
         mod->getFactory().setHostContext(static_cast<IHostApplication*>(&hostApp()));
         PluginInfo araInfo = araScan(*mod);
@@ -898,6 +903,9 @@ public:
         auto inst = std::make_unique<Vst3Instance>();
         inst->pinfo = info; inst->opt = o;
         inst->module = VST3::Hosting::Module::create(info.path, err);
+#ifdef _WIN32
+        if (!inst->module) err = winLoadError(err);
+#endif
         if (!inst->module) { if (err.empty()) err = "the bundle could not be loaded"; return nullptr; }
         auto factory = inst->module->getFactory();
         factory.setHostContext(ctx);   // before anything is made: Serum 2 for Linux gives nothing without it

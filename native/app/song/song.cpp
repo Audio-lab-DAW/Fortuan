@@ -29,9 +29,11 @@
 #include <filesystem>
 #include <fstream>
 
+#include "../../common/wav64.h"
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
 #include "devices/note_lengths.h"
+#include "edits.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
@@ -69,6 +71,8 @@ SkColor parseColor(std::string_view s, SkColor fb) {
 }
 
 namespace {
+// one sound in a song file: a recording of hours is over 2 GB. The browser preview cannot hold more than that
+constexpr size_t kMostSound = sizeof(size_t) > 4 ? (size_t)(64ull << 30) : (size_t)1 << 31;
 double num(const Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
 std::string text(const Value& v) {
   if (v.isStr()) return std::string(v.str());
@@ -144,14 +148,16 @@ bool readPk(const std::string& raw, Peaks& p) {
 bool writeWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr) {
   std::ofstream f(path, std::ios::binary);
   if (!f) return false;
-  const uint32_t ch = R.empty() ? 1 : 2, n = (uint32_t)L.size(), data = n * ch * 4;
-  auto u32 = [&](uint32_t v) { f.write((const char*)&v, 4); };
-  auto u16 = [&](uint16_t v) { f.write((const char*)&v, 2); };
-  f.write("RIFF", 4); u32(36 + data); f.write("WAVEfmt ", 8); u32(16); u16(3); u16((uint16_t)ch); u32((uint32_t)sr);
-  u32((uint32_t)sr * ch * 4); u16((uint16_t)(ch * 4)); u16(32); f.write("data", 4); u32(data);
-  std::vector<float> il((size_t)n * ch);
-  for (uint32_t i = 0; i < n; ++i) { il[i * ch] = L[i]; if (ch == 2) il[i * ch + 1] = R[i]; }
-  f.write((const char*)il.data(), (std::streamsize)il.size() * 4);
+  const size_t ch = R.empty() ? 1 : 2, n = L.size();
+  uint8_t h[al::wav64::kRoom];
+  f.write((const char*)h, (std::streamsize)al::wav64::head(h, (uint32_t)sr, (uint32_t)ch, n, false));
+  std::vector<float> il(std::min<size_t>(n, 65536) * ch);
+  for (size_t at = 0; at < n && f;) {  // a piece at a time: a recording of hours is several GB
+    const size_t k = std::min<size_t>(n - at, 65536);
+    for (size_t i = 0; i < k; ++i) { il[i * ch] = L[at + i]; if (ch == 2) il[i * ch + 1] = R[at + i]; }
+    f.write((const char*)il.data(), (std::streamsize)(k * ch * 4));
+    at += k;
+  }
   return bool(f);
 }
 
@@ -264,9 +270,15 @@ class Edges {
 }  // namespace
 std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
-Song::Song() {
+Song::Song() : magnetSession(fm::pf::uuid()) {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
   fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); settleKinds(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
+}
+
+std::string Song::magnetProject() const {
+  if (path.empty()) return "unsaved:" + magnetSession;
+  const auto file = std::filesystem::u8path(path).lexically_normal().generic_u8string();
+  return "file:" + std::string(fFile.manifest.get("fileId").str()) + ":" + std::string(file.begin(), file.end());
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -409,8 +421,9 @@ void Song::settleKinds(fm::Tx& tx) const {
   if (T.sameNode(was)) return;
   for (size_t i = 0; i < T.size(); ++i) {
     const Value t = T.at(i);
-    if ((i < was.size() && t.sameNode(was.at(i))) || !t.get("inst").isObj() || t.get("kind").str() != "audio") continue;
-    tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
+    if (i < was.size() && t.sameNode(was.at(i))) continue;
+    if (t.get("kind").str() == "audio" && t.get("inst").isObj())
+      tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
   }
 }
 
@@ -789,6 +802,7 @@ void Song::rebuild() {
     k.bus = k.kind == "group" || k.kind == "return";
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
+    k.editAll = k.group && truthy(t.get("editAll"));
     k.frozen = t.get("frz").isObj();
     k.copied = dev::isCopy(t.get("inst").get("preset").str());
     k.inst = !k.bus && t.get("inst").isObj();
@@ -1400,7 +1414,7 @@ int Song::writeAudio(const std::string& dir, std::string& err, const std::functi
     if (fWav.count(id)) { ++n; continue; }
     if (want && !want(id)) continue;
     std::string bytes, e;
-    if (!z.get(a.part, (size_t)2 << 30, bytes, e)) { err = e; continue; }
+    if (!z.get(a.part, kMostSound, bytes, e)) { err = e; continue; }
     std::vector<float> L, R;
     double rate = a.sr;
     if (!decodePart(bytes, a, L, R, rate, e)) { err = e; continue; }
@@ -1683,7 +1697,7 @@ std::string Song::soundBytes(const std::string& id) const {
   for (auto& p : fNewParts) if (p.name == a->second.part) return p.bytes;
   fm::zip::Reader z;
   std::string err, out;
-  if (fFile.bytes.empty() || fFile.isAudiolab || !z.open(fFile.bytes, err) || !z.find(a->second.part) || !z.get(a->second.part, (size_t)4 << 30, out, err)) return "";
+  if (fFile.bytes.empty() || fFile.isAudiolab || !z.open(fFile.bytes, err) || !z.find(a->second.part) || !z.get(a->second.part, kMostSound, out, err)) return "";
   return out;
 }
 
@@ -1850,6 +1864,18 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       }
       return any ? fm::objWith(inst, fm::key(list), fm::makeArr(std::move(o))) : inst;
     };
+    auto gridFiles = [&](Value at) {  // the Grid's Sample modules, in an instrument's "g" or an effect's
+      const Value M = at.get("g").get("mods");
+      std::vector<Value> o;
+      bool any = false;
+      for (size_t i = 0; i < M.size(); ++i) {
+        Value m = M.at(i);
+        if (text(m.get("type")) == "samp")
+          if (const std::string f = fileOf(text(m.get("p").get("buf"))); !f.empty()) { m = fm::objWith(m, fm::key("p"), fm::objWith(m.get("p"), fm::key("file"), Value::str(f))); any = true; }
+        o.push_back(m);
+      }
+      return any ? fm::objWith(at, fm::key("g"), fm::objWith(at.get("g"), fm::key("mods"), fm::makeArr(std::move(o)))) : at;
+    };
     auto ownSounds = [&](Value at, const char* list) {  // Talavera's My sounds: ids with commas between (engine: p.sfiles, scene_load.h)
       const Value L = at.get(list);
       std::vector<Value> o;
@@ -1866,6 +1892,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           }
           if (!files.empty()) { f = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("sfiles"), fm::makeArr(std::move(files)))); any = true; }
         }
+        if (text(f.get("type")) == "grfx") if (const Value q = gridFiles(p); !q.sameNode(p)) { f = fm::objWith(f, fm::key("p"), q); any = true; }
         if (dev::isFxCopy(text(f.get("type")))) {  // a copy of an effect (song/copy_fx.cpp): what it learned or recorded
           f = fm::objWith(fm::objWith(f, fm::key("type"), Value::str("fcopy")), fm::key("p"), fm::objWith(p, fm::key("fc"), withFiles(p.get("fc"), "runs", "buf")));
           f = fm::objWithout(f, fm::key("orig"));
@@ -1881,6 +1908,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
         const std::string kind = text(inst.get("preset"));
         if (kind == "sampler" || kind == "emit" || kind == "vgrain" || kind == "canvs")
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));
+        if (kind == "grid") inst = gridFiles(inst);
         if (kind == "sampler") inst = withFiles(inst, "npz", "f");
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");
         if (dev::isCopy(kind)) {  // a changeable copy (song/copy_track.cpp): its recorded runs and its map; the engine needs nothing of the original
