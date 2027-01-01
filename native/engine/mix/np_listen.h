@@ -23,7 +23,7 @@
 // there (5 ms; off = +12 dB). The physical outputs also enforce the selected ceiling after routing and resampling.
 //
 // Mixer part 3 (24 Dec 2026, Match loudness in the compare bar): "trim":dB in -24..0 with 'listen' plays everything that many
-// dB quieter, behind the master's effects and meters. This turns the louder mix down while you compare.
+// dB quieter, after the listening limiter and behind the master's effects and meters. This turns the louder mix down while you compare.
 // Absent, null or 0 = unity. A change glides with a 5 ms time constant.
 #pragma once
 #include "../../dsp/al_biquad.h"
@@ -160,8 +160,8 @@ struct Listen {
             else if (mode == LM_SUB) { l = r = sub2.run(sub1.run(.5 * (l + r))); }
             else if (mode == LM_SMALL) { l = r = sm5.run(sm4.run(sm3.run(sm2.run(sm1.run(.5 * (l + r)))))); }
             if (phase) { l *= env; r *= env; }
-            if (trim) { trimGlide(); l *= tg; r *= tg; }
             if (lim) { glide(); limit(l, r); }
+            if (trim) { trimGlide(); l *= tg; r *= tg; }
             L[i] = (float)(l > 1 ? 1 : l < -1 ? -1 : l); R[i] = (float)(r > 1 ? 1 : r < -1 ? -1 : r);
         }
         flushAll();

@@ -125,6 +125,23 @@ static void listenCeiling() {
     limited.process(l.data(), r.data(), taps, rate);
     ok(peak(l) > .8f * ceiling && peak(l) <= ceiling + 1e-6f && l == r,
        "a below-ceiling transient is limited after Small Speaker filtering");
+
+    // Swapping two identical channels must give the same Match Loudness gain as plain stereo.
+    auto matched = [&](bool swap) {
+        np::Listen stage;
+        stage.want = np::listenPack(np::LM_STEREO, false, swap, false, false, 0);
+        stage.setCeiling(-600);
+        stage.trimWant = -600;
+        std::vector<float> left(frames), right(frames);
+        stage.process(left.data(), right.data(), frames, rate);
+        std::fill(left.begin(), left.end(), .8f);
+        std::fill(right.begin(), right.end(), .8f);
+        stage.process(left.data(), right.data(), frames, rate);
+        return left.back();
+    };
+    const float plain = matched(false), swapped = matched(true);
+    ok(plain > .2f && plain < .26f && std::fabs(plain - swapped) < 1e-6f,
+       "Match Loudness applies the same trim after the limiter with or without Swap");
 }
 
 static void outputCeiling() {

@@ -16,7 +16,7 @@ def check(ok, what, extra=None):
     results.append(bool(ok))
     print(("ok   " if ok else "FAIL ") + what + ("" if extra is None else "  " + json.dumps(extra)[:400]), flush=True)
 
-def engine(name, upsample=0, **env):
+def engine(name, upsample=0, bits=0, **env):
     out = os.path.join(base, name); os.makedirs(out, exist_ok=True)
     for f in os.listdir(out):
         if f.startswith("rec.wav"): os.remove(os.path.join(out, f))
@@ -25,7 +25,11 @@ def engine(name, upsample=0, **env):
     g = {"__file__": os.path.join(HERE, "engine_project_test.py")}; exec(compile(src[:src.index("results = []")], "helpers", "exec"), g)
     E = g["Engine"](); time.sleep(.2)
     opts = {"upsample": upsample} if upsample else {}
+    if bits: opts.update(bits=bits, integer=True, exclusive=True)
     check(E.cmd(cmd="open", rate=SR, buffer=256, **opts).get("ok"), name + ": the device opens")
+    if bits:
+        check(f"{bits}-bit integer" in E.cmd(cmd="status").get("handedToUs", ""),
+              name + ": the device receives integer PCM")
     return E, out, g["wav_floats"]
 
 rms = lambda v: math.sqrt(sum(x * x for x in v) / max(1, len(v)))
@@ -112,8 +116,8 @@ two = wav(os.path.join(out, files[-2])); first = next((i for i, v in enumerate(t
 mid = [two[k::CH][first:first + SR // 2] for k in range(CH)]
 check(abs(rms(mid[1]) - .0707) < .002 and abs(rms(mid[3]) - .0707 / 2) < .002 and rms(mid[0]) < 1e-5 and rms(mid[2]) < 1e-5, "the second card: its two speakers, the other outputs silent", [rms(x) for x in mid])
 
-for factor in (0, 2):
-    E, out, wav = engine("ceiling-" + str(factor), upsample=factor, AL_NULL_RECORD_ALL="1")
+for factor, bits in ((0, 0), (2, 0), (0, 16)):
+    E, out, wav = engine(f"ceiling-{factor}-{bits}", upsample=factor, bits=bits, AL_NULL_RECORD_ALL="1")
     cap = 10 ** (-24 / 20)
     check(E.cmd(cmd="listen", ceil=-24).get("ok"), "a safety ceiling below the standalone test source's level")
     check(speakers(E, [sp("lead", 2), sp("follow", 3, uid="al-null-2")]).get("ok"), "sum both sides on a separate output per card")
@@ -126,11 +130,13 @@ for factor in (0, 2):
     if len(files) == 2:
         for name, f, output, sr in (("leader", files[-1], 2, (factor or 1) * SR), ("follower", files[0], 3, SR)):
             samples = wav(os.path.join(out, f))
-            peak = max(map(abs, samples))
-            active = rms(samples[output::CH][-sr // 2:])
-            check(rate(f) == sr and active > cap * .4 and cap - 1e-6 <= peak <= cap + 1e-6,
-                  f"{name}, leader upsampling {factor}: active speaker sum stays below the ceiling",
-                  {"rate": rate(f), "peak": peak, "rms": active})
+            routed = samples[output::CH][-sr // 2:]
+            limit = math.floor(cap * 32768) / 32768 if name == "leader" and bits == 16 else cap
+            low, high = min(routed), max(routed)
+            check(rate(f) == sr and max(map(abs, samples)) <= limit + 1e-6
+                  and low <= -limit + 1e-6 and high >= limit - 1e-6,
+                  f"{name}, leader upsampling {factor}, bits {bits or 'float'}: both polarities reach the ceiling",
+                  {"rate": rate(f), "min": low, "max": high})
 
 print("%d checks, %d failed" % (len(results), results.count(False)))
 sys.exit(1 if False in results else 0)

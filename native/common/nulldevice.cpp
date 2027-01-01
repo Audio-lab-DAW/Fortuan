@@ -325,12 +325,14 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                     for (uint32_t i = 0; i < n; i++) dst[i] = outputSample(x[i], ceiling);
                 } else {   // record the samples the DAC would decode
                     writeChannel(x, (int)n, bytes.data(), sf.bytes, sf, (sf.bits <= 16 && (self->dither16 || ups)) ? &dth : nullptr, ceiling);
-                    const double scale = (double)((int64_t)1 << (sf.bits - 1));
+                    const int shift = sf.bytes * 8 - sf.bits;
+                    const int64_t sign = int64_t{1} << (sf.bits - 1);
                     for (uint32_t i = 0; i < n; i++) {
                         uint32_t u = 0; const uint8_t* p = bytes.data() + (size_t)i * sf.bytes;
                         for (int b = 0; b < sf.bytes; b++) u |= (uint32_t)p[b] << (8 * b);
-                        const int32_t s = (int32_t)u >> (sf.bytes * 8 - sf.bits);
-                        dst[i] = (float)((double)s / scale);
+                        const int64_t code = u >> shift;
+                        const int64_t sample = (code ^ sign) - sign;
+                        dst[i] = (float)((double)sample / sign);
                     }
                 }
             }
