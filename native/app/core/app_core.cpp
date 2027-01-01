@@ -250,11 +250,13 @@ bool bodyInKey(std::string_view type, const fm::Value& p) {
   if (type != "fila" && type != "rmat" && type != "latt") return false;
   return p.get("kv").isNum() && p.get("kv").num() == 1 && (p.get("ksrc").str() == "Song key" || (type == "fila" && p.get("syset").str() == "Song key"));
 }
-// a MIDI Toolkit, Sing Synth or Keystone that follows the song's key ("Project key") is in the song
-bool usesProjectKey(const song::Song& s, bool magnet = false) {
+}  // namespace
+
+bool AppCore::usesProjectKey(const song::Song& s, bool keyEdit) {
+  if (keyEdit && fm::scene::songEffectsFollowHarmony(s.value())) return true;
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
-    if (magnet && T.at(i).get("kmag").get("on").boolean()) return true;
+    if (keyEdit && T.at(i).get("kmag").get("on").boolean()) return true;
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     if (fm::Value I = T.at(i).get("inst"); fm::scene::songNotesFx(I.get("preset").str()) && songNotesInKey(I)) return true;
     if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
@@ -270,6 +272,8 @@ bool usesProjectKey(const song::Song& s, bool magnet = false) {
   for (size_t k = 0; k < M.size(); ++k) if (keystoneInKey(M.at(k)) || bodyInKey(M.at(k).get("type").str(), M.at(k).get("p"))) return true;
   return false;
 }
+
+namespace {
 void putKey(song::Song& s, int root, const std::string& scale) {
   fm::ObjBuilder o;
   o.set(fm::key("root"), fm::Value::num(root));

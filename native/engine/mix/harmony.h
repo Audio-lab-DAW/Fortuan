@@ -118,11 +118,11 @@ public:
 
     // Chord positions are in song beats. A prepared graph can supply elapsed milliseconds on its own clock.
     template<class UntilMs>
-    Source atWithTiming(double beat, const UntilMs& untilMs) const {
+    Source atWithTiming(double beat, const UntilMs& untilMs, double* nextBeat = nullptr, double tolerance = 1e-6) const {
         if (pages.empty()) return {};
-        auto it = std::upper_bound(pages.begin() + 1, pages.end(), beat + 1e-6,
+        auto it = std::upper_bound(pages.begin() + 1, pages.end(), beat + tolerance,
             [](double b, const SongNotes& page) { return b < page.b[0]; }) - 1;
-        const int i = it->stepAt(beat);
+        const int i = it->stepAt(beat, tolerance);
         Source s;
         s.key = {it->base == 0xFFF ? (uint16_t)0 : it->base, it->root};
         if (i >= 0 && it->ch[i]) {
@@ -132,6 +132,7 @@ public:
         }
         int next = i + 1;
         if (next == it->n) { ++it; next = 0; }
+        if (nextBeat && it != pages.end()) *nextBeat = it->b[next];
         if (it != pages.end() && it->ch[next]) {
             s.next = it->ch[next];
             s.untilMs = untilMs(it->b[next]);

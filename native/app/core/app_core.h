@@ -78,6 +78,7 @@ class AppCore {
   // CMake fn_testscreens); the app itself is built without them (Ilja 21 Dec 2026)
   static ui::Gallery (*testScreens)(ui::Window& w, int shapes);
   ~AppCore();
+  static bool usesProjectKey(const song::Song& s, bool keyEdit = false);
 
   static const std::vector<std::string>& menuIds();  // registry commands in the menu bar (Command::FirstById + index)
   bool menuEnabled(Command c) const;  // false = grey in the native menu bar: it needs an open song
