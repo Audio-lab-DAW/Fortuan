@@ -2640,7 +2640,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       const float cy = under + std::min(free / 2, 180.f);
       emptyPlus = SkRect::MakeXYWH(std::round(room.centerX() - 100), std::round(cy - 75), 200, 150);
       c->drawRRect(SkRRect::MakeRectXY(emptyPlus, 3, 3), fillP(th.panel));
-      c->drawRRect(SkRRect::MakeRectXY(emptyPlus.makeInset(0.5f, 0.5f), 3, 3), lineP(th.line));
+      ui::frameRR(c, SkRRect::MakeRectXY(emptyPlus.makeInset(0.5f, 0.5f), 3, 3), th.line);
       const float px = emptyPlus.centerX(), py = emptyPlus.top() + 58;
       c->drawRect(SkRect::MakeLTRB(px - 26, py - 2, px + 26, py + 2), fillP(th.ink));
       c->drawRect(SkRect::MakeLTRB(px - 2, py - 26, px + 2, py + 26), fillP(th.ink));
@@ -3298,7 +3298,7 @@ void ArrHeaders::paintPeak(SkCanvas* c, const Ctx& x) {
   if (fPeakShown.empty() || !fS->rowShown(fPeakAt)) return;
   const SkRect r = peakBox(fPeakAt);
   c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(x.th.flat ? x.th.well : pageC(0xff0b0c0e)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.25f, 0.25f), markCorner(3), markCorner(3)), lineP(withAlpha(x.th.ink, 0.35f), 0.5f));  // apart from the box it stands over
+  ui::frameRR(c, SkRRect::MakeRectXY(r.makeInset(0.25f, 0.25f), markCorner(3), markCorner(3)), withAlpha(x.th.ink, 0.35f), 0.5f);  // apart from the box it stands over
   textAt(c, x, fPeakShown, r.centerX() - textW(x, fPeakShown, 11.5f) / 2, r.centerY() + 4, 11.5f, fPeakShown[0] == '+' ? x.th.meter[3] : x.th.ink);
 }
 
