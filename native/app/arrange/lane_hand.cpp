@@ -1404,9 +1404,9 @@ float LaneHand::foldY(const SkRect& body, double v) {  // on a low clip the line
   return body.top() + in + float(1 - v) * (body.height() - 2 * in);
 }
 
-bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
+std::string LaneHand::foldedAt(SkPoint p, const ArrHit& h) {
   song::Song* S = fS->song();
-  std::string track, key;
+  std::string key;
   if (S && h.zone != ArrHit::None && h.zone != ArrHit::Lane && h.track >= 0 && h.track < (int)S->tracks.size() && h.clip >= 0 &&
       h.clip < (int)S->tracks[(size_t)h.track].clips.size() && S->tracks[(size_t)h.track].lanes.empty()) {
     const song::Track& t = S->tracks[(size_t)h.track];
@@ -1428,9 +1428,14 @@ bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
         for (const std::string& id : idsOf(t.id))
           if (!S->laneOff(id)) see(S->pauto.at(id), 0, "p:" + id);
       }
-      if (!key.empty()) track = t.id;
     }
   }
+  return key;
+}
+
+bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
+  song::Song* S = fS->song();
+  const std::string key = foldedAt(p, h), track = key.empty() ? std::string() : S->tracks[(size_t)h.track].id;
   if (track == fNearTrack && key == fNearKey) return false;
   auto row = [&](const std::string& id) {
     const int ti = id.empty() ? -1 : S->trackIndex(id);

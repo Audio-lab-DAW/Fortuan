@@ -104,7 +104,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   covered. It starts by itself whenever lanes appear at or go from the end of a track's list (button, Lanes for all, undo). The
   arrow of the lanes button (`laneArrow`, `drawArrow`) points right when closed and down when open, in all three header looks.
   A move starts with the first frame that shows it (`Glide::t0` < 0), because `now()` is the time of the last frame drawn.
-- No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), on the clip under the pointer behind its notes and wave (they stay, the notes read in front). The line within 5 points of the pointer (`LaneHand::nearFolded`) is drawn lighter, two device pixels wide and in front of the notes; the track's other lines are faint (28 %) on all its clips until the pointer leaves the line.
+- No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), on the clip under the pointer behind its notes and wave (they stay, the notes read in front). The line within 5 points of the pointer (`LaneHand::nearFolded`) is drawn lighter, two device pixels wide and in front of the notes; the track's other lines are faint (28 %) on all its clips until the pointer leaves the line. A click on that line (Pointer, no keys, no drag) opens its lane, and only that one (`ArrangeScreen::showTrackLane`); the pointer is a hand there, and the line wins over the playhead. A drag still moves the clip.
 - Every automation has one colour (`song/auto_colours`, saved in S.acol by `keepAutoColours` as part of the edit that adds it, so others never change; older songs keep the palette by id order): folded over the clips, in its open lane, as a stripe
   in the lane's header, in the Automation editor and in the overview. Lines are drawn with `hairPath` (arrange/draw_util.h): one device pixel,
   no halo, level parts and steps on whole pixels. Two dots on one beat are a step in 421Thalamus and in every drawing.
@@ -472,6 +472,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   song, or a box for each end), `arrange.barShows`, `arrange.timeShows`, `arrange.tempoShows`, `arrange.loudShows` and
   `look.mixerButton`. The right-click menu of each shows them first, as the drawings of Settings (`prefPics`, `versionsFirst`).
   With one loop box `transport.locatorRight` is `gone`. A version without ticks is drawn only when something it shows is new.
+- The bar counts the beats in one place (Ilja, 31 Dec 2026): the dots by the bar number; with "Tempo and beat lights" the tempo
+  box instead, and the dots go; under Play only where neither is in sight (`ArrangeScreen::playBeatTo`).
 - Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
 - What follows since task W2-F: warp between two markers (`song::warpLine` breaks the straight lines at every change and every 1/2 beat of a glide), clip device renders (`ClipJob::secAt / beatsAt / offSec / lenSec`, `tempoKey` in the render key), MIDI clock out (`al::sync::BeatMap`, handed to the device's thread through a try-lock slot), MIDI time code and clock in, MIDI file export and import, DAWproject, Capture, the arpeggiator, the Mackie counter, and the bar numbers and new clips of every window (`SigMap::barAt / barEnd / bar / barBeat`).
 - Rule: `Clip::off` counts song beats when the clip is warped and beats of the first tempo when it is not. Ask `Song::offSec`, `Song::recStart`, `Song::beatsFor`, never `off * 60 / bpm`. Switching warp converts it (`Song::warpSwitched`).
@@ -754,8 +756,7 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
 - Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` and gives the
   rest of the zoom to `pushed()`. The far end (Ilja, 25 Dec 2026: it opened much too soon): the song, its automation included and at least
   64 beats, fills 45 % of the width; when the tracks get thinner with the zoom it goes on until they are at their lowest, down to 25 %. The
-  movement that gets there ends there, however long it is. Only a new one (after 0.25 s of rest), and more than 0.35 of it in the log
-  of the scale, goes on into the overview (`pastEnd()`). Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
+  same movement goes on into the overview from there, with no stop and no second push (Ilja, 31 Dec 2026: it was stuck there). Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
   editor is open in a clip or the Automation editor in a lane, nor on Live and Clips.
 - The way in is a morph (Ilja, 25 Dec 2026: "gradual without any snapping", "perfectly proportional", "you almost don't see the crossfade").
   The rows are drawn by the arrangement's own code: `drawRows()` lends `ArrView` the overview's scale and calls `ArrTimeline::rowGround`,
@@ -763,8 +764,9 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
   and one look, and a change to how clips look is at once in the overview too. Never give the overview a clip drawing of its own again. Only what is around
   the rows (headers, rulers, tools, Master) fades over, and automation the arrangement does not show at that moment comes in.
 - By zoom the way lies on a stretch of the scale (`fBandA`, all overview, to `fBandB`, all arrangement; 0.6 in the log) and goes as far as the zoom
-  has gone (`fS1`). Left halfway for 0.2 s the rest goes by time in 0.45 s without zooming; only a touch of it (under a quarter) goes back to the
-  arrangement's scale. Shift+O, Esc and a double-click play it by time, 0.26 s, quartic; a press or a zoom ends that at once (`land()`).
+  has gone (`fS1`). Under fingers that rest on a trackpad it waits (`gesture()`). Once they lift, or after 0.2 s without a zoom (mouse wheel), the
+  rest goes by time in 0.45 s without zooming, on to where the zoom was heading; only a touch of the way (under 0.15) goes back.
+  Shift+O, Esc and a double-click play it by time, 0.26 s, quartic; a press or a zoom ends that at once (`land()`).
 - The way out (Ilja, 25 Dec 2026): within 0.7 s (`kLinger`) of being all in it, zooming in goes back at once. Later it takes 0.3 (`kMore`) more
   zoom than the scale it was left at before the way out begins, and the arrangement goes on at the scale it has then (`aim()`).
 - Nothing slides (Ilja, 23 Dec 2026): from a zoomed-in view all the way out, the bar and the track under the pointer stay under it. The

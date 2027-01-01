@@ -805,6 +805,7 @@ class WinWindow : public fn::Host {
       long own = std::max(e.px, e.py);
       if (DisplayConfigGetDeviceInfo(&best.header) == ERROR_SUCCESS) own = std::max(own, (long)std::max(best.width, best.height));
       r.resampled = own > 0 && own != wide;
+      r.high = (int)std::min(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);
       return r;
     }
     return r;

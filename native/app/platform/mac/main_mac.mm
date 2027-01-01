@@ -529,6 +529,7 @@ class MacWindow : public fn::Host {
     fn::WindowTop t;
     NSArray<NSButton*>* b = buttons();
     if (full || !b.count) return t;
+    t.corner = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? 16 : 10;
     if (buttonStep <= 0) buttonStep = std::max(18.0, std::fabs(b[1].frame.origin.x - b[0].frame.origin.x));
     t.left = kButtonsX + 2 * buttonStep + b[2].frame.size.width + 8;
     return t;
@@ -755,6 +756,7 @@ class MacWindow : public fn::Host {
     r.pxPerMm = pixelsPerMm();
     r.scale = (float)s.backingScaleFactor;
     r.laptop = CGDisplayIsBuiltin(d);
+    r.high = (int)std::lround(std::min(s.frame.size.width, s.frame.size.height) * s.backingScaleFactor);
     if (@available(macOS 10.15, *)) r.name = s.localizedName.UTF8String ?: "";
     const uint32_t maker = CGDisplayVendorNumber(d), model = CGDisplayModelNumber(d);
     if (!r.laptop) r.code = fn::codeOf(maker, model);

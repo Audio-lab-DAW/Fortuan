@@ -762,10 +762,10 @@ void MixerStrip::drawEq(SkCanvas* c, const Ctx& x) {
   if (!t && !master()) return;
   const uint32_t tint = t ? shownCol(t->color) : 0xffcfd3db;
   const fm::Value fx = t ? fP->song()->trackValue(fTrack).get("fx") : fP->song()->value().get("mfx");
-  if (!fEqPic || !fx.sameNode(fEqOf) || fEqRect != fPic || fEqTheme != x.th.id || fEqCol != tint) {
+  if (!fEqPic || !fx.sameNode(fEqOf) || fEqRect != fPic || fEqTheme != x.th.look || fEqCol != tint) {
     fEqOf = fx;
     fEqRect = fPic;
-    fEqTheme = x.th.id;
+    fEqTheme = x.th.look;
     fEqCol = tint;
     ++eqDrawn;
     std::vector<dev::Band> bands;  // every Pro EQ that is on, one after the other

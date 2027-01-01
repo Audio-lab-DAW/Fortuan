@@ -393,7 +393,7 @@ void StepGrid::paint(SkCanvas* c, const Ctx& x) {
         if (q->sl) c->drawRect(SkRect::MakeXYWH(cr.right() - 3, cr.centerY() - 1, 5, 2), fillP(pageC(0xffffffff)));
         for (int k = 1; k < q->rt; ++k) c->drawRect(SkRect::MakeXYWH(cr.left() + cr.width() * k / q->rt, cr.top() + 3, 1, cr.height() - 6), fillP(withAlpha(0xff000000, 0.6f)));
       }
-      if (i == playStep) c->drawRoundRect(cr.makeOutset(0.5f, 0.5f), 2, 2, lineP(th.ink));
+      if (i == playStep) c->drawRoundRect(cr.makeOutset(0.5f, 0.5f), 2, 2, ui::curveP(th.ink));
     }
   }
 }
@@ -617,7 +617,7 @@ void ArrChordRow::paint(SkCanvas* c, const Ctx& x) {
     const bool on = (int)i == R->chordSel;
     SkRect r = SkRect::MakeLTRB(a + 1, 2, z - 1, H - 3);
     c->drawRoundRect(r, 3, 3, fillP(withAlpha(col, on ? 0.42f : 0.22f)));
-    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, lineP(on ? 0xffffffff : withAlpha(col, 0.8f)));
+    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, ui::curveP(on ? 0xffffffff : withAlpha(col, 0.8f)));
     c->drawRect(SkRect::MakeXYWH(r.left(), 2, 2.5f, H - 5), fillP(col));
     if (r.width() > 14) {
       c->save();
@@ -631,7 +631,7 @@ void ArrChordRow::paint(SkCanvas* c, const Ctx& x) {
   }
   if (fMode == 'n' && fNew.l > 0) {
     const float a = float((fNew.b - v.x0) * v.ppb), z = float((fNew.b + fNew.l - v.x0) * v.ppb);
-    c->drawRoundRect(SkRect::MakeLTRB(a + 1.5f, 2.5f, z - 1.5f, H - 3.5f), 3, 3, lineP(0xccffffff));
+    c->drawRoundRect(SkRect::MakeLTRB(a + 1.5f, 2.5f, z - 1.5f, H - 3.5f), 3, 3, ui::curveP(0xccffffff));
   } else if (lane.empty()) textAt(c, x, "Chord lane: double-click to add a chord, right-click for progressions and tracks that follow", 6, H - 7, 10, th.mut);
 }
 
