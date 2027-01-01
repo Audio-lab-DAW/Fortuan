@@ -248,7 +248,7 @@ inline void mixerCompareChecks(MixRig& R) {
     check(control("X is 1") && !control("X is 1")->enabled(), "a guess requires an audition");
     press("Play X");
     const int first = M->mixAB() == M->blindMix(0) ? 0 : 1;
-    check(!M->mixButton(0)->on() && !M->mixButton(1)->on(), "playing X keeps both reference lamps off");
+    check(!static_cast<ui::Button*>(M->mixButton(0))->on() && !static_cast<ui::Button*>(M->mixButton(1))->on(), "playing X keeps both reference lamps off");
     const float expected = M->mixAB() == 0 ? d : 0;
     check(std::fabs(M->matchDb() - expected) < 0.11f, "X uses the same loudness trim as its reference");
     tapView(M->mixButton(1 - first));
