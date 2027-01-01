@@ -33,7 +33,7 @@ public:
         lines_.clear(); lines_.resize((size_t)std::min(std::max(outs, 2), (int)OUTS));
         for (Line& l : lines_) { if (!l.up.prepare(f_, preset_, rows)) { lines_.clear(); latency_ = 0; return; } l.out.assign((size_t)(rows + 1) * f_, 0.f); }
         latency_ = lines_[0].up.latency();
-        still_ = (int)dsp::HqFilter::get(preset_)->taps().size() / 2 + dsp::hq::kShort;
+        still_ = lines_[0].up.tailFrames();
         for (Line& l : lines_) l.quiet = still_;
         live_.store(true, std::memory_order_release);
     }

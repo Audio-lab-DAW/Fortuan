@@ -751,7 +751,12 @@ int main(int argc, char** argv) {
     check(runs(1, 96000, 96000) && hint("Off for now: "), "Upsampling: a card that takes no more plays as without it: " + live["audio.upsample"].hint());
     P.set("audio.output", Json("al-null-1"));
     P.set("audio.sampleRate", Json("44100"));
+    P.set("audio.upsampleFilter", Json("extreme"));
+    P.set("audio.upsample", Json("2"));
+    check(runs(2, 88200, 44100) && songRate() == 44100 && up("ms") > 700 && up("ms") < 750,
+          "Extreme upsampling: the setting opens the card at 2x and reports the long filter's delay");
     P.set("audio.upsample", Json("off"));
+    check(runs(1, 44100, 44100) && up("ms") == 0, "Extreme upsampling: Off bypasses the long filter");
     P.reset("audio.upsampleFilter");
     check(runs(1, 44100, 44100) && live["audio.upsample"].hint() == row, "Upsampling off: the card is back at the engine's rate");
     r.run(1);
