@@ -15,7 +15,7 @@ static const FxCat kFxCats[] = {
   {"Time & glitch", {"abac", "colib", "bsig", "pcard", "tstop", "chop", "loopr"}},
   {"Spectrum", {"tala", "chim", "dune", "matr"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
-  {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
+  {"Ringing & feedback", {"ceiba", "obsid", "serp", "gaia"}},
   {"Voice & mouth", {"thrt"}},  // group G5
 };
 // type, whole name, and the name in a Mixer slot: one whole word that says most, never cut and never without its vowels;
@@ -29,6 +29,7 @@ static const FxDef kFxDefs[] = {
   {"loopr", "Looper", "Looper", {}},
   {"outbd", "Outboard", "Outboard", {}},
   {"thrt", "Talk Box", "Talk Box", {}},  // group G5
+  {"gaia", "Gaia", "Gaia", {}},
   {"move", "Move", "Move", {}},
   {"heat", "Distort", "Distort", {}},
   {"widen", "Widen", "Widen", {}},
@@ -129,5 +130,5 @@ static const FxDef kFxDefs[] = {
 static const std::pair<const char*, const char*> kInstShort[] = {
   {"saw", "Saw Lead"}, {"square", "Square"}, {"sub", "Sub Bass"}, {"bass", "Square Bass"}, {"reese", "Reese"}, {"pad", "Soft Pad"}, {"strings", "Strings"}, {"pluck", "Pluck"}, {"keys", "Soft Keys"}, {"drums", "Drum Kit"}, {"acid", "Acid"}, {"sfx", "FX"}, {"plant", "Plant"}, {"perc", "Percussion"}, {"sampler", "Sampler"}, {"grid", "Grid"}, {"kick", "Designer"}, {"wtab", "Wavetable"}, {"zsnare", "Designer"}, {"zclap", "Designer"}, {"zhat", "Designer"}, {"ztom", "Designer"}, {"growl", "Growl"}, {"emit", "Emit"}, {"vgrain", "Grain"}, {"vfm", "FM"}, {"fm6", "FM6"}, {"orb", "Orbit"}, {"sbass", "Sub"}, {"bball", "Bounce"}, {"psyb", "Psy Bass"}, {"crk", "Fractal"}, {"vxsyn", "Sing Synth"}, {"vxkit", "Mouth Kit"}, {"venom", "Ballistic"}, {"vst3", "VST3"}, {"rmat", "Matter"}, {"fila", "Filament"}, {"acen", "Proxima"}, {"quasar", "Quasar"},
   {"latt", "Lattice"}, {"kstone", "Keystone"}, {"cortex", "Cortex"}, {"snps", "Synapse"}, {"sing", "Sing"}, {"mlth", "Monolith"}, {"topo", "Topograph"}, {"pno", "Piano"}, {"carou", "Carousel"},
-  {"starl", "Starlings"}, {"meldo", "Rosetta"}, {"etrum", "Electrum"}, {"outbi", "Outboard"}, {"keybd", "Keys"}, {"cicad", "Cicadas"}, {"bfly", "Butterfly"}, {"canvs", "Canvas"}, {"filter2", "Filter"}, {"measure", "Meter"}, {"voice", "Voice"}, {"ftrack", "Rack"},
+  {"starl", "Starlings"}, {"meldo", "Rosetta"}, {"etrum", "Electrum"}, {"outbi", "Outboard"}, {"keybd", "Keys"}, {"cicad", "Cicadas"}, {"gaia", "Gaia"}, {"bfly", "Butterfly"}, {"canvs", "Canvas"}, {"filter2", "Filter"}, {"measure", "Meter"}, {"voice", "Voice"}, {"ftrack", "Rack"},
 };

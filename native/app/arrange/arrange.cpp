@@ -51,6 +51,7 @@
 #include "include/core/SkVertices.h"
 #include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
 #include "mixer/blind.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
@@ -184,7 +185,11 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fLiveSpacer = left->add<Spacer>();  // beside the Live bar, which goes on behind it
   fLiveSpacer->height(LiveView::kH);
   fLiveSpacer->setHidden(true);
-  fHeaders = layered(left)->add<ArrHeaders>(this);
+  auto* headerRow = left->add<SeeThrough>();
+  headerRow->row().grow();
+  fTrackCables = headerRow->add<TrackCableRail>(this);
+  fTrackCables->setHidden(true);
+  fHeaders = layered(headerRow)->add<ArrHeaders>(this);
   fHeaders->grow();
   fHeaders->setGlass("tracks", true);
   analysers.left = docked->add<View>();
@@ -441,6 +446,7 @@ void ArrangeScreen::selectNoTrack() {
   setTrackSel({});
   if (View* w = hdrWindow()) w->invalidate();
   fHeaders->invalidate();
+  fTrackCables->invalidate();
   fTimeline->invalidate();
   if (!fMixer->hidden()) fMixer->valuesChanged();
   if (onTrackShown) onTrackShown();
@@ -878,6 +884,7 @@ bool ArrangeScreen::linkPicked(const std::string& lead) {
 
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) {
   if (!s) return false;
+  finishAutoTrim();
   if (fSong && onSongLeaves) onSongLeaves();
   fSongOv->drop();
   if (scrubbing().on) scrubEnd();
@@ -903,6 +910,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
   fTone.reset();
   fToneTried.clear();
   fSong = std::move(s);
+  fTrackCables->newSong();
   fOtherSong = !now;
   ++fSongsOpened;
   fOvers.clear();
@@ -1064,6 +1072,7 @@ void ArrangeScreen::songChanged(bool reload) {
   if (onSettle) onSettle();
   viewChanged();
   fHeaders->invalidate();
+  fTrackCables->refresh();
   if (View* w = hdrWindow()) w->invalidate();
   if (onSongChanged) onSongChanged();
   if (onClipsChanged) onClipsChanged();  // task NGP clipfx
@@ -1185,6 +1194,7 @@ void ArrangeScreen::viewChanged() {
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
+  fTrackCables->moved();
   for (ArrOverview* o : fOverviews) o->invalidate();
   fHeaders->placeMeters();
   if (fPiano) fPiano->syncFromArrange();
@@ -1354,9 +1364,19 @@ void ArrangeScreen::setHeadWidth(float w) {
   w = std::round(std::clamp(w, TrackLook::kNarrow, TrackLook::kWide));
   if (w == fHeadW) return;
   fHeadW = w;
-  fLeftV->width(w + kHeadEdge);
+  fLeftV->width(w + kHeadEdge + (fTrackCables->hidden() ? 0 : TrackCableRail::kWidth));
   fLeftV->parent()->relayout();
   setFoot(fFootH);  // the arrangement goes on behind the tracks: as far as they reach now
+  invalidate();
+}
+
+void ArrangeScreen::showTrackCables(bool on) {
+  fTrackCables->setHidden(!on);
+  fTrackCableButton->setOn(on);
+  fLeftV->width(fHeadW + kHeadEdge + (on ? TrackCableRail::kWidth : 0));
+  fLeftV->parent()->relayout();
+  if (on) fTrackCables->refresh();
+  setFoot(fFootH);
   invalidate();
 }
 void ArrangeScreen::setDensity(const std::string& id) {
@@ -1419,6 +1439,18 @@ void ArrangeScreen::play(double beat) {
   wake();
   if (onPlace) onPlace();
 }
+void ArrangeScreen::engineStarted() {
+  if (!fSong) return;
+  fStarting = true;  // its first answer is on the way
+  fStartingAt = -1;
+  fFresh = false;
+  fLaunch.transport = fPartPlay.transport = true;
+  fPlayBtn->setOn(true);
+  fPlayBtn->setText("❚❚ Stop");
+  frameStateChanged();
+  phKick();
+  wake();
+}
 void ArrangeScreen::clipOnly() {
   if (!fSong || playing() || fLaunch.only()) return;
   fLaunch.enterOnly();
@@ -1451,6 +1483,7 @@ void ArrangeScreen::stop() {
   crash::step("stop");
   if (!playing()) fEngine->send("{\"cmd\":\"stop\",\"hush\":true}", nullptr);  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
   fEngine->stop();
+  finishAutoTrim();
   fStarting = false;
   phFx.cinT = -1;
   phKick();
@@ -2074,7 +2107,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Backspace: deletePress(); return true;
     case Key::Escape:
       for (auto& d : fDocks) if (d->home) { dockMap(*d, false); d->armed = false; return true; }
-      if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
+      if (fTrackCables->cancel() || fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
       if (fSongOv->isOpen()) { fSongOv->leave(); return true; }
       if (autoEd) { autoEd->finish(true); return true; }
       if (clipWork) { clipWork->escape(); return true; }
