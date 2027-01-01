@@ -1,17 +1,16 @@
 // Fortuan Native: the picture of Gaia (type "gaia"; instruments/gaia.cpp, engine/core/dev_gaia.h). The Earth as it looks
-// from space: land and sea, lit where the sun stands on the day and at the time the device keeps (core/earth.h), the lights
-// of cities on the night side. A drag turns it (the near side follows the hand); while it sounds it turns slowly by itself.
+// from space, lit where the sun stands on the day and at the time the device keeps (core/earth.h), or the body the tone comes
+// from: the Moon, a planet, ʻOumuamua (gaia_bodies.h). A drag turns it (the near side follows the hand); while it sounds it turns slowly by itself.
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <map>
 #include <vector>
 
 #include "../../engine/core/earth.h"
+#include "devices/gaia_bodies.h"
 #include "devices/gaia_time.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/live_kit.h"
-#include "include/core/SkBitmap.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkSamplingOptions.h"
 
@@ -19,94 +18,44 @@ namespace fn::dev {
 using namespace pic;
 
 namespace {
-constexpr double kPi = 3.14159265358979, kRad = kPi / 180;
-const uint8_t kLand[8100] = {
-#include "devices/gaia_land.inc"
-};
-bool land(double lat, double lon) {
-  const int y = std::clamp((int)std::floor(90 - lat), 0, 179), x = (((int)std::floor(lon + 180)) % 360 + 360) % 360, i = y * 360 + x;
-  return kLand[i >> 3] >> (i & 7) & 1;
-}
-constexpr float kCity[][2] = {{52, 5}, {51, 0}, {48, 2}, {52, 13}, {41, 12}, {55, 37}, {30, 31}, {6, 3}, {-26, 28}, {25, 55}, {19, 73}, {28, 77}, {13, 100}, {31, 121}, {35, 139},
-                             {37, 127}, {1, 104}, {-33, 151}, {40, -74}, {34, -118}, {41, -87}, {19, -99}, {-23, -46}, {-34, -58}, {4, -74}, {45, -73}, {24, 90}, {33, 44}, {41, 29}, {23, 113}};
-
 // how the hand has turned each device's globe: a view, not a sound, so the song does not keep it
 struct Look { double lon = 1000, lat = 18; };
 std::map<std::string, Look>& looks() { static std::map<std::string, Look> m; return m; }
 
 // the time that lights it: the one set, or by song position: where the song is (`utc` from the engine), else its start
 double utcOf(const V& v, double playing = -1) {
-  if (v.text("clock", "song") == "set") return v("utc", 12);
+  if (!al::earth::fromSong(v.text("clock", "song"))) return v("utc", 12);
   return playing >= 0 ? playing : al::earth::songUtc(0, v("daybars", 64), v("lon", 0));
+}
+std::string bodyNow(const V& v) {
+  const std::string b = al::earth::bodyOf(v.text("body", "tone"), v.text("tone", "off"));
+  return bodyIs(b) ? b : "earth";
 }
 al::earth::Sun sunOf(const V& v, double playing = -1) { return al::earth::sun(v("date", 80), utcOf(v, playing)); }
 Look lookOf(const PicArgs& a) {
   auto it = looks().find(a.s.id + a.d.type);
   if (it != looks().end()) return it->second;
-  Look l; l.lon = al::earth::sun(V{a.d, a.s}("date", 80), 12).lon + 8;   // turned a little from where the sun is at noon UTC
+  Look l;
+  const std::string body = bodyNow(V{a.d, a.s});
+  if (body != "earth") l.lat = body == "moon" ? 0 : body == "pluto" ? 32 : body == "saturn" ? 20 : 10;   // the side it is known by
+  l.lon = al::earth::sun(V{a.d, a.s}("date", 80), 12).lon + 8;   // turned a little from where the sun is at noon UTC
   return l;
 }
 
 struct Disc { float cx, cy, r; };
 Disc discOf(SkSize z) { const float r = std::max(20.f, std::min(z.width() / 2 - 10, (z.height() - 34) / 2)); return {z.width() / 2, r + 8, r}; }
 
-// the globe itself, `px` pixels wide. One table per size and tilt says where each pixel lies; turning only adds to the longitude
-sk_sp<SkImage> globe(int px, double clon, double clat, al::earth::Sun sp) {
-  struct At { float lat, lon, x, y, z, a; };
-  static int tablePx = 0;
-  static double tableLat = 1e9;
-  static std::vector<At> table;
-  if (tablePx != px || tableLat != clat) {
-    tablePx = px, tableLat = clat;
-    table.assign((size_t)px * px, At{0, 0, 0, 0, 0, -1});
-    const double r = px / 2.0 - 1, sl = std::sin(clat * kRad), cl = std::cos(clat * kRad);
-    for (int j = 0; j < px; ++j) for (int i = 0; i < px; ++i) {
-      const double x = (i - px / 2.0 + .5) / r, y = (px / 2.0 - j - .5) / r, q = x * x + y * y;
-      if (q > 1) continue;
-      const double z = std::sqrt(1 - q), up = y * cl + z * sl, out = z * cl - y * sl;
-      table[(size_t)j * px + i] = {(float)(std::asin(std::clamp(up, -1.0, 1.0)) / kRad), (float)(std::atan2(x, out) / kRad), (float)x, (float)y, (float)z, (float)std::min(1.0, (1 - std::sqrt(q)) * r)};
-    }
-  }
-  // the sun as the eye sees it
-  const double d = (sp.lon - clon) * kRad, p = sp.lat * kRad, t = clat * kRad;
-  const float sx = (float)(std::cos(p) * std::sin(d)), sy = (float)(std::cos(t) * std::sin(p) - std::sin(t) * std::cos(p) * std::cos(d)),
-              sz = (float)(std::sin(t) * std::sin(p) + std::cos(t) * std::cos(p) * std::cos(d));
-  SkBitmap bm;
-  bm.allocPixels(SkImageInfo::MakeN32Premul(px, px));
-  for (int j = 0; j < px; ++j) {
-    uint32_t* row = bm.getAddr32(0, j);
-    for (int i = 0; i < px; ++i) {
-      const At& q = table[(size_t)j * px + i];
-      if (q.a < 0) { row[i] = 0; continue; }
-      const float lit = q.x * sx + q.y * sy + q.z * sz, day = std::clamp(lit * 5 + .5f, 0.f, 1.f), k = .35f + .65f * std::max(0.f, lit);
-      const double lon = clon + q.lon;
-      const bool L = land(q.lat, lon), ice = L && std::fabs(q.lat) > 68;
-      const float dr = ice ? 225.f : L ? 92.f : 38.f, dg = ice ? 232.f : L ? 150.f : 100.f, db = ice ? 240.f : L ? 86.f : 178.f;
-      const float nr = L ? 44.f : 11.f, ng = L ? 56.f : 20.f, nb = L ? 74.f : 44.f, rim = (1 - q.z) * (1 - q.z) * day;   // the air at the edge
-      const auto mix = [&](float dayC, float night, float air) { return (U8CPU)std::clamp(dayC * k * day + night * (1 - day) + air * rim, 0.f, 255.f); };
-      row[i] = SkPreMultiplyARGB((U8CPU)(q.a * 255), mix(dr, nr, 40), mix(dg, ng, 90), mix(db, nb, 150));
-    }
-  }
-  bm.setImmutable();
-  return bm.asImage();
-}
-
-void drawGlobe(SkCanvas* c, const PicArgs& a, const Disc& D, double spin, double utc = -1) {
+void drawGlobe(SkCanvas* c, const PicArgs& a, const Disc& D, double spin, double utc = -1, bool fast = false) {
   const V v{a.d, a.s};
+  const std::string body = bodyNow(v);
+  const bool earth = body == "earth";
   const Look look = lookOf(a);
-  const al::earth::Sun sp = sunOf(v, utc);
-  const double clon = look.lon - spin - v("turn", 0), clat = look.lat;
-  const int px = std::clamp((int)std::lround(D.r * 4), 40, a.thumb ? 120 : 340);
-  c->drawImageRect(globe(px, clon, clat, sp), SkRect::MakeXYWH(D.cx - D.r, D.cy - D.r, D.r * 2, D.r * 2), SkSamplingOptions(SkFilterMode::kLinear));
-  // city lights, where it is night
-  for (const auto& q : kCity) {
-    const double la = q[0] * kRad, d = (q[1] - clon) * kRad, t = clat * kRad;
-    const double z = std::sin(t) * std::sin(la) + std::cos(t) * std::cos(la) * std::cos(d);
-    if (z < .1 || al::earth::height(sp, q[0], q[1]) > -.05) continue;
-    const double x = std::cos(la) * std::sin(d), y = std::cos(t) * std::sin(la) - std::sin(t) * std::cos(la) * std::cos(d);
-    c->drawCircle(D.cx + (float)x * D.r, D.cy - (float)y * D.r, std::max(.8f, D.r / 90), fill(0xffffd884));
-  }
-  c->drawCircle(D.cx, D.cy, D.r + .5f, stroke(withAlpha(a.col, .45f), 1.2f));
+  if (utc < 0) utc = utcOf(v);
+  const double clon = (earth ? look.lon : 0) - spin - v("turn", 0), hour = std::fmod(utc + v("lon", 0) / 15 + 48, 24.0);
+  int px = std::clamp((int)std::lround(D.r * 4), 40, a.thumb ? 120 : 340);
+  if (fast) px /= 2;  // it goes by too fast to see more, and it is drawn anew for every frame
+  c->drawImageRect(bodyKept(body, px, clon, look.lat, sunOf(v, utc), hour), SkRect::MakeXYWH(D.cx - D.r, D.cy - D.r, D.r * 2, D.r * 2), SkSamplingOptions(SkFilterMode::kLinear));
+  if (earth) c->drawCircle(D.cx, D.cy, D.r + .5f, stroke(withAlpha(a.col, .45f), 1.2f));
 }
 
 std::string toneLine(const V& v) {
@@ -144,11 +93,19 @@ void move(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawCircle(D.cx, D.cy, D.r + (float)u * 8, stroke(withAlpha(a.col, (float)(loud * .5 * (1 - u))), 1.2f));
   }
   const V v{a.d, a.s};
+  // Ceremony counts: how far the round is, as an arc, and the count itself
+  const int rounds = v.text("cere", "off") == "on" ? std::atoi(v.text("count", "off").c_str()) : 0;
+  if (rounds > 0 && a.heard->report.size() > 4 && a.heard->report[3] > 0) {
+    const float at = a.heard->report[3];
+    c->drawArc(SkRect::MakeLTRB(D.cx - D.r - 4, D.cy - D.r - 4, D.cx + D.r + 4, D.cy + D.r + 4), -90, 360 * at / (float)rounds, false, stroke(withAlpha(a.col, .9f), 2));
+    text(c, a, fmt("%d / %d", (int)at, rounds), 8, 14, white(.85f), 11);
+    if (a.heard->report[4] > 0) text(c, a, fmt("Round %d", (int)a.heard->report[4] + 1), z.width() - 8, 14, white(.5f), 10, 2);
+  }
   const std::string spin = v.text("spin", "hand");
-  double turnedBy = 0;
-  if (spin == "slow") turnedBy = now * 6;                                                             // one turn a minute
-  if (spin == "sync") turnedBy = now * 360 / (std::max(1.0, std::atof(v.text("spinrate", "4").c_str())) * 4 * beatSecs());
-  drawGlobe(c, a, D, std::fmod(turnedBy, 360.0), a.heard->report.size() > 2 ? a.heard->report[2] : -1);
+  double turnedBy = 0, speed = 6;   // degrees a second
+  if (spin == "slow") turnedBy = now * speed;                                                             // one turn a minute
+  if (spin == "sync") speed = 360 / (std::max(1.0, std::atof(v.text("spinrate", "4").c_str())) * 4 * beatSecs()), turnedBy = now * speed;
+  drawGlobe(c, a, D, std::fmod(turnedBy, 36000.0), a.heard->report.size() > 2 ? a.heard->report[2] : -1, spin == "sync" && speed > 20);
 }
 
 bool press(const DeviceDef& d, const DeviceState& s, SkSize z, SkPoint p, PicHandle& h) {
@@ -168,7 +125,7 @@ bool press(const DeviceDef& d, const DeviceState& s, SkSize z, SkPoint p, PicHan
 }
 const char* turns(const DeviceState&, SkSize z, SkPoint p) {
   const Disc D = discOf(z);
-  return std::hypot(p.x() - D.cx, p.y() - D.cy) <= D.r ? "Drag to turn the Earth: across changes the sound" : nullptr;
+  return std::hypot(p.x() - D.cx, p.y() - D.cy) <= D.r ? "Drag to turn it: across changes the sound" : nullptr;
 }
 
 const std::vector<PicTool> kTools = {{"now", "Now", "Light the globe for this moment and your time zone"}};
