@@ -70,6 +70,33 @@ int main() {
   for (auto& p : M->ports()) if (!p.input && p.name.find("Fortuan test in") != std::string::npos) out = p.id;
   if (out.empty() || !M->open(out)) { std::printf("FAIL the test's own destination is not listed\n"); return 1; }
   int bad = 0;
+  {  // our own port "Fortuan": listed once each way, and what another program sends there arrives
+    int ins = 0, outs = 0;
+    for (auto& p : M->ports()) if (p.name == "Fortuan") ++(p.input ? ins : outs);
+    int got = 0;
+    M->onMessage = [&](const std::string& id, const uint8_t*, size_t) { if (id == "in:self") ++got; };
+    MIDIEndpointRef ours = 0;
+    for (ItemCount i = 0; i < MIDIGetNumberOfDestinations(); ++i) {
+      CFStringRef n = nullptr;
+      if (MIDIObjectGetStringProperty(MIDIGetDestination(i), kMIDIPropertyName, &n) != noErr || !n) continue;
+      if (CFStringCompare(n, CFSTR("Fortuan"), 0) == kCFCompareEqualTo) ours = MIDIGetDestination(i);
+      CFRelease(n);
+    }
+    MIDIPortRef port = 0;
+    MIDIOutputPortCreate(client, CFSTR("test out"), &port);
+    if (M->open("in:self") && ours) {
+      Byte buf[64]; auto* pl = (MIDIPacketList*)buf;
+      MIDIPacket* pk = MIDIPacketListInit(pl);
+      const Byte note[3] = {0x90, 60, 100};
+      MIDIPacketListAdd(pl, sizeof buf, pk, 0, 3, note);
+      MIDISend(port, ours, pl);
+      for (int i = 0; i < 100 && !got; ++i) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
+    }
+    M->onMessage = nullptr;
+    const bool ok = ins == 1 && outs == 1 && got == 1;
+    std::printf("%s the port Fortuan: %d in, %d out, %d note came\n", ok ? "ok  " : "FAIL", ins, outs, got);
+    if (!ok) ++bad;
+  }
   Result was[3], is[3];
   for (int k = 0; k < 3; ++k) {
     was[k] = run(*M, out, false);

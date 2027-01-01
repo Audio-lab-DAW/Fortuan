@@ -82,6 +82,8 @@ jobs:
           build/alringcheck > out/ring.txt || { cat out/ring.txt; exit 1; }; tail -1 out/ring.txt   # the reverbs' ring and the Space reverb on it: loudness, ring times, freeze, no clicks, any block size (docs/reverb-ring.md)
           build-asan/alringcheck > out/ring-asan.txt || { cat out/ring-asan.txt; exit 1; }
           seq 7 | xargs -P 4 -I{} sh -c 'build/alroomfitcheck {} > out/roomfit-{}.txt' || { cat out/roomfit-*.txt; exit 1; }; tail -qn 1 out/roomfit-*.txt | sort | uniq -c   # room correction in made-up rooms, in seven parts
+          build/alltccheck out > out/ltc.txt || { cat out/ltc.txt; exit 1; }; tail -1 out/ltc.txt   # audio time code (LTC): sent under the song, followed without a click
+          build-asan/alltccheck out > out/ltc-asan.txt || { cat out/ltc-asan.txt; exit 1; }
           build/alfollowcheck > out/follow.txt || { cat out/follow.txt; exit 1; }; tail -1 out/follow.txt   # several sound cards in step
           build/alshieldcheck > out/shield.txt || { cat out/shield.txt; exit 1; }; tail -1 out/shield.txt   # the dropout shield: a sound carried on, memory that stays
           AL_TEST_SLOW=1 build-asan/alshieldcheck > out/shield-asan.txt || { cat out/shield-asan.txt; exit 1; }

@@ -32,6 +32,7 @@
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/seal.h"
+#include "scene.h"
 #include "song/shape.h"
 #include "song/song.h"
 
@@ -135,6 +136,8 @@ int insertTrack(AppCore& app, Value track, int after, const char* label, bool jo
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = anySong(app);
   if (!S) return -1;
+  if (!track.find("kmag") && fm::scene::magnetPitched(track.get("inst")))
+    track = fm::objWith(track, fm::key("kmag"), fm::scene::magnetDefaults());
   fm::Tx tx = S->store().begin(label);
   Value T = tx.root().get("tracks");
   std::vector<Value> out;
@@ -240,7 +243,7 @@ const std::vector<std::string>& moreCommandIds() {
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
     "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add", "inst.keybd.add", "inst.cicad.add",
-    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.grfx.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
+    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.grfx.add", "fx.grnt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
@@ -713,6 +716,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));
   C("fx.grfx.add", "Add Grid FX to selected track", "Insert", "grid fx own effect device builder patch modules make your own", fxAdd("grfx"));
+  C("fx.grnt.add", "Add Grid Notes to selected track", "Insert", "grid notes own note effect midi device builder patch chance repeat make your own", fxAdd("grnt"));
   C("fx.prism.add", "Add Prism to selected track", "Insert", "prism", fxAdd("prism"));
   C("fx.tide.add", "Add Tide to selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time

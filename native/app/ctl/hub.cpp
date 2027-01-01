@@ -310,6 +310,7 @@ bool Hub::autoOn(const Device& d) const {
     if (auto* j = sw.find(d.name)) return j->boolean();
     if (isPush1(d.name) && !fPrefs->get("midi.push1").boolean(true)) return false;
   }
+  if (d.name == "Fortuan") return true;  // our own port: what another program sends there is meant for us
   return !d.isVirtual;  // every hardware controller is plug-and-play; virtual ports only when the user says so
 }
 
@@ -835,6 +836,7 @@ void VirtualMidi::unplug(const std::string& name) {
 }
 void VirtualMidi::inject(const std::string& inId, std::vector<uint8_t> msg) {
   if (!isOpen(inId)) return;
+  if (onMmc && isMmcTransport(msg.data(), msg.size()) && onMmc(inId, msg.data(), msg.size())) return;
   if (isSyncMessage(msg.data(), msg.size())) {
     if (onSync) onSync(inId, msg.data(), msg.size());
   } else if (onMessage) {

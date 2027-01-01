@@ -19,8 +19,8 @@ class ArrangeScreen;
 
 // Settings > Arrange > Live
 struct LiveLook {
-  std::string edge = "runs";  // runs, line, corners, top, none
-  bool thick = false, big = true, back = true, beat = true;
+  std::string edge = "bar";  // bar, low, runs, line, corners, top, none
+  bool thick = false, big = true, back = false, beat = true;
   // Ilja's stage picks, 30 Dec 2026 (live-signs.md): the countdown, the part signs, the clips, the track headers, the automation
   // lines, the Stage window's dials, the large warning
   bool count = true, parts = true, clips = true, tracks = true, lines = true, dials = true, warn = true;
@@ -63,7 +63,9 @@ class LivePlate : public View {
   int fBeat = -1, fBeats = 4;
 };
 
-// Over the whole window, and it takes no press. Its line is four thin overlays, one a side: nothing under it is painted again
+// Over the whole window, and it takes no press. Its line is four thin overlays, one a side: nothing under it is painted again.
+// As standard (Ilja, 31 Dec 2026): one bar along the top (or the foot) that fills with the part, a mark at each bar line, and in a
+// window a frame of even width that follows its round corners. Full screen has the bar alone
 class LiveSigns : public View {
  public:
   explicit LiveSigns(ArrangeScreen* s);
@@ -83,7 +85,9 @@ class LiveSigns : public View {
   float around() const { return fAt; }     // how far the line has run round the window, 0..1
   float drawn() const { return fIn; }      // how much of it is drawn in
   bool wordShows() const { return fWord > 0 && fWord < 1; }
-  float corner = 0;                        // the window's own round corners (AppCore)
+  float corner = 0;                        // the window's own round corners (AppCore); 0 = full screen or maximized
+  SkRect bar() const;                      // the bar that fills, window points; empty while the edge is another one
+  int marks() const { return fBars; }      // how many bars of the part it is divided into
   std::vector<View*> back;                 // what stands back
   static constexpr float kBack = 0.55f;
 
@@ -93,6 +97,7 @@ class LiveSigns : public View {
   View* fSide[4];
   View* fBig;
   bool fOn = false, fPlays = false;
+  int fBars = 0;
   float fAt = 0, fIn = 0, fWord = 1;
   double fT0 = -1;
 };

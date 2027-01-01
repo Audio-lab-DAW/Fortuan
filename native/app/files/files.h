@@ -21,6 +21,7 @@
 #include "files/audio.h"
 #include "files/live_rec.h"
 #include "files/note_rec.h"
+#include "files/edit_safe.h"
 #include "files/take_safe.h"
 #include "files/voice_in.h"
 #include "midiwin/sound.h"
@@ -65,6 +66,7 @@ struct ExportSettings {
   bool preFader = false;       // stems before the track's fader, pan and sends (after its devices)
   bool level = false;          // of these: volume, pan and VCA are put in afterwards. So a track sounds as it goes to its group or the Master
   std::vector<std::string> returns;  // also these returns, each as it sounds, before the Master
+  std::string returnsMode = "each";  // stems: the returns in each stem | separate (dry stems, a stem per return) | both
   std::string stemDir;         // where the stems go, "" = "<name> stems/" beside the file
   static ExportSettings fromPrefs(const frame::Prefs& p);
 };
@@ -210,6 +212,7 @@ class FileServices {
   std::string earlyLine() const { return fEarlySent; }  // tests
   // ---- a crash or a power cut leaves nothing behind (take_safe.h)
   TakeSafe safe;
+  EditSafe edits;  // every edit on the disk a moment after it was made
   int putBack(const LostTakes& l, std::string& err);         // take_back.cpp
   std::string takesFolder();                                 // where a recording that begins now is written
   std::function<void(song::Song&)> nameSong;                 // gives the song its name in the autosave folder

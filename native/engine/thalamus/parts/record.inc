@@ -95,6 +95,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     KEYD.in(in, ch, frames, nowNs);
     NPW.in(in, ch, frames);   // and the room correction's
     NPK.in(in, ch, frames);   // and the lining up of several cards
+    if (LTC.follow.load(std::memory_order_relaxed)) ltcHear(in, ch, frames, nowNs, E.input.rate, inLate());   // audio time code
     float pk = E.inPeak.load(std::memory_order_relaxed);
     for (int c = 0; c < ch && c < 8; c++) for (int i = 0; i < frames; i++) { const float a = std::fabs(in[c][i]); if (a > pk) pk = a; }
     E.inPeak.store(pk, std::memory_order_relaxed);
@@ -311,7 +312,7 @@ static bool otherInput(const Msg& m) {
 static std::string inputCmd(const Msg& m) {
     if (!m.flag("on")) {
         if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
-        E.monWant = false; if (gHear.on.load()) return "\"ok\":true,\"on\":true"; if (retroInput() || gEarWant) { inputIdle(); return "\"ok\":true,\"on\":true"; } E.monCh = 0; inStop(); E.inOn = false; return "\"ok\":true,\"on\":false";
+        E.monWant = false; if (gHear.on.load() || LTC.follow.load()) return "\"ok\":true,\"on\":true"; if (retroInput() || gEarWant) { inputIdle(); return "\"ok\":true,\"on\":true"; } E.monCh = 0; inStop(); E.inOn = false; return "\"ok\":true,\"on\":false";
     }
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
     const bool net = m.str("uid") == "link", comp = m.str("uid") == "computer";   // task NGP8: the computer's own sound (coreaudio.h, kComputerAudioDevice)
@@ -782,7 +783,7 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
 }
 // nobody hears, records or monitors the input any more: it closes. Capture's sound buffer gets its own device back.
 static void inputIdle() {
-    if (gHear.on.load() || E.monWant.load() || E.recArmed.load() || E.recRun.load() || !E.inOn.load()) return;
+    if (gHear.on.load() || LTC.follow.load() || E.monWant.load() || E.recArmed.load() || E.recRun.load() || !E.inOn.load()) return;
     if (gEarWant) {   // an armed track's last seconds are kept
         if (gInUid == gEarUid) return;
         Msg on; on.v["on"] = "true"; if (!gEarUid.empty()) on.v["uid"] = gEarUid; inputCmd(on); return;

@@ -10,6 +10,7 @@
 
 #include "apart_sys.h"
 #include "plug_snap.h"
+#include "ara_link.h"
 
 #include <algorithm>
 #include <condition_variable>
@@ -51,6 +52,9 @@ constexpr int64_t kLookNs = 40000;
 // ---- the lines on the socket: length, kind, the plug-in's number, then the values in order
 enum Op : uint32_t { opReply = 1, opEvent, opSize, opDoor, opCreate, opDestroy, opPrepare, opParams, opVals, opSet, opText, opGetState, opSetState,
                      opHasEditor, opOpen, opClose, opCanResize, opResize, opScale, opPresets, opLoadPreset, opStats, opTouched,
+                     // ARA (apart_ara.inc). The last four: from the process to the app
+                     opAraWindow, opAraBind, opAraUnbind, opAraClips, opAraSelect, opAraNotes, opAraSong, opAraEdits, opAraStore, opAraStatus,
+                     opAraRead, opAraDrop, opAraEvent, opAraProgress,
                      // the windows, where they are the process's own (Mac, Windows)
                      opWinOpen, opWinClose, opWinFrame, opWinApp, opWinSize, opWinZoom, opWinSnap, opWinSized, opWinHand, opWinDrag, opWinShut, opWinKey };
 struct Out {
@@ -84,6 +88,18 @@ PluginInfo getInfo(In& in) {
     i.isInstrument = in.v<bool>(); i.isEffect = in.v<bool>(); return i;
 }
 
+// ---- ARA: a piece of a sound for the plug-in's process
+constexpr int kPiece = 65536, kPieces = 4;
+struct Piece { std::atomic<uint32_t> done; float s[kCh][kPiece]; };
+// ... and what the app holds for one process
+struct AraBox {
+    struct Sound { std::shared_ptr<const std::vector<float>> L, R; uint32_t given = 0; };   // given: how often a track was handed it
+    std::mutex m; std::map<uint32_t, Sound> sounds; uint32_t next = 0;                     // m: the reader looks them up
+    sys::Mem mem[kPieces]; bool open = false;
+    std::set<std::string> factories; long song = -1, edits = -1, holds = -1;                // the tempo and edits it was told; holds: the opened song its sounds are of
+    void read(In& in); void drop(In& in);
+};
+
 // ================================================================ the app's side
 class Remote;
 void winSaid(uint32_t op, In in);
@@ -98,7 +114,7 @@ struct Proc {
     bool replied = false; In reply;
     std::map<uint32_t, Remote*> list;    // listM; null: still being set up
     std::map<uint32_t, std::pair<Shared*, sys::Mem>> waits;   // listM: their shared memory
-    std::thread reader;
+    std::thread reader; AraBox ara;
 
     bool send(uint32_t op, uint32_t id, const Out& o, const sys::Gift* pass = nullptr) {
         if (dead.load()) return false;
@@ -149,8 +165,17 @@ struct Line {
         mem.end(sizeof(Shared));
     }
 };
+struct FarAra {   // the ARA side of a stand-in (FarLink)
+    virtual ~FarAra() = default;
+    virtual bool bindTo(Line& l, std::string& err) = 0;
+    virtual std::string giveTo(Line& l) = 0;   // the track's clips
+    virtual void analysed(float v) = 0;
+};
+std::mutex& gFarM = *new std::mutex;   // every FarAra, and what a process was told of the song. Held while one comes back after a crash
 class Remote : public PluginInstance {
 public:
+    FarAra* ara = nullptr; bool araRoom = false;   // ara: gFarM and cbM
+    std::string room() const { return araRoom ? "ara " + pinfo.path : roomFor(pinfo, maker); }   // one document per plug-in: all its tracks together
     std::shared_ptr<Line> line; mutable std::mutex lineM;   // the audio thread reads `line` under blockM, where revive changes it, too
     std::shared_ptr<Line> ln() const { std::lock_guard<std::mutex> g(lineM); return line; }
     std::string maker; double sr = 0; int block = 0; bool off = false;
@@ -224,9 +249,13 @@ public:
     // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first)
     bool revive(const std::vector<uint8_t>& state, std::string& err) override {
         if (!dead()) return true;
-        std::shared_ptr<Line> l = lineOf(pinfo, roomFor(pinfo, maker), err, nullptr, nullptr); if (!l) return false;
+        std::unique_lock<std::mutex> away(gFarM, std::defer_lock); if (araRoom) away.lock();
+        PluginInfo same = pinfo;   // (the reader of the old one may still be saying whose doing it was)
+        std::shared_ptr<Line> l = lineOf(same, room(), err, nullptr, nullptr); if (!l) return false;
+        if (ara && !ara->bindTo(*l, err)) return false;
         Setup s = setUp(*l, sr, block, off); err = s.err; if (!s.ok) return false;
         if (!state.empty()) { In r; l->proc->call(opSetState, l->id, Out().d(state), r, 60); }
+        if (ara) ara->giveTo(*l);
         if (l->proc->dead.load()) { err = l->proc->why; return false; }
         { std::lock_guard<std::mutex> g(l->proc->listM); l->proc->list[l->id] = this; }
         {
@@ -350,11 +379,15 @@ void Proc::read() {
         Head h{}; In in;
         if (!readMsg(line, h, in, nullptr)) break;
         if (h.op == opReply) { { std::lock_guard<std::mutex> g(replyM); reply = std::move(in); replied = true; } replyCv.notify_all(); continue; }
+        if (h.op == opAraRead) { ara.read(in); continue; }
+        if (h.op == opAraDrop) { ara.drop(in); continue; }
+        if (h.op == opAraEvent) { araSay(in.s()); continue; }
         if (h.op >= opWinSized) { winSaid(h.op, std::move(in)); continue; }
         std::lock_guard<std::mutex> g(listM);
         const auto it = list.find(h.id); if (it == list.end() || !it->second) continue;
         Remote* r = it->second;
         if (h.op == opEvent) { const uint32_t k = in.v<uint32_t>(), a = in.v<uint32_t>(); r->event(k, a); }
+        else if (h.op == opAraProgress) { const float v = in.v<float>(); std::lock_guard<std::mutex> c(r->cbM); if (r->ara) r->ara->analysed(v); }
         else if (h.op == opSize) {
             const int w = in.v<int>(), hh = in.v<int>();
             plugUiPost([r, w, hh, a = std::weak_ptr<int>(r->alive)] { if (a.expired()) return; std::function<void(int, int)> f; { std::lock_guard<std::mutex> c(r->cbM); f = r->onSize; } if (f) f(w, hh); });
@@ -384,7 +417,7 @@ Proc::~Proc() {
         if (!dead.load()) end("closed");
     }
     if (reader.joinable()) { if (reader.get_id() == std::this_thread::get_id()) reader.detach(); else reader.join(); }
-    line.end(); doorMem.end(sizeof(Door));
+    line.end(); doorMem.end(sizeof(Door)); if (ara.open) for (auto& m : ara.mem) m.end(sizeof(Piece));
 }
 
 std::shared_ptr<Proc> procOf(const std::string& maker, std::string& err) {
@@ -407,18 +440,20 @@ std::shared_ptr<Proc> procOf(const std::string& maker, std::string& err) {
 // ================================================================ the plug-ins' side
 struct Hosted {
     std::shared_ptr<PluginInstance> p; Shared* sh = nullptr; sys::Mem mem; uint32_t id = 0; std::string key;   // key: its open window's
+    std::shared_ptr<AraLink> link; float analysed = -1;
     std::atomic<uint32_t> taken{0}; int place = -1;   // taken: the block a thread has begun
     void block(uint32_t r) {
         for (int i = 0; i < sh->nAutos; i++) p->automate(sh->autos[i].id, sh->autos[i].v);
         const float* in[kCh]; float* out[kCh];
         for (int k = 0; k < kCh; k++) { in[k] = sh->in[std::min(k, std::max(0, sh->inCh - 1))]; out[k] = sh->out[k]; }
         sh->plays.store(1);
-        sh->ok = p->process(in, sh->inCh, out, sh->outCh, sh->frames, sh->notes, sh->nNotes, sh->ctx) ? 1 : 0;
+        if (link && !link->enter()) { for (int k = 0; k < kCh; k++) std::memset(out[k], 0, sizeof(float) * (size_t)sh->frames); sh->ok = 1; }   // its clips change at this moment
+        else { sh->ok = p->process(in, sh->inCh, out, sh->outCh, sh->frames, sh->notes, sh->nNotes, sh->ctx) ? 1 : 0; if (link) link->leave(); }
         sh->plays.store(0, std::memory_order_release);
         sh->ack.store(r); if (sh->asleep.load()) mem.wake(sh->ack, 1);
     }
     void news() { if (!p) return; if (p->takeLatencyChanged()) { sh->latency = p->latencySamples(); sh->latChanged = 1; } if (p->takeReloadAsked()) sh->reload = 1; }
-    ~Hosted() { if (!key.empty()) plugUiClose(key); p.reset(); mem.end(sizeof(Shared)); }
+    ~Hosted() { if (!key.empty()) plugUiClose(key); link.reset(); p.reset(); mem.end(sizeof(Shared)); }
 };
 // the threads that play a process's plug-ins: whichever is free takes the next block, of whatever plug-in
 struct Players {
@@ -488,6 +523,8 @@ struct Child {
 #endif
     void say(uint32_t op, uint32_t id, const Out& o) { std::lock_guard<std::mutex> g(sendM); if (!sendMsg(line, {(uint32_t)o.b.size(), op, id}, o.b, nullptr)) sys::leave(0); }
     void one(const Head& h, In& in, sys::Gift gift);
+    bool ara(const Head& h, In& in, sys::Gift gift);   // apart_ara.inc
+    void araNews();                                    // main thread, a few times a second
     int run();
 };
 Out layout(PluginInstance& p, bool ok, const std::string& err) {
@@ -522,6 +559,7 @@ void Child::one(const Head& h, In& in, sys::Gift gift) {
         players.door = (Door*)players.mem.p; return;
     }
     if (h.op == opWinApp) { const bool shown = in.v<bool>(), behind = in.v<bool>(); plugUiBehind(behind); plugUiApp(shown); return; }
+    if (h.op >= opAraWindow && h.op <= opAraStatus && ara(h, in, gift)) return;
     const auto it = list.find(h.id); Hosted* H = it == list.end() ? nullptr : it->second.get();
     if (!H) { if (h.op != opSet && h.op != opWinFrame && h.op != opWinClose) say(opReply, h.id, {}); return; }
     PluginInstance& p = *H->p; Out o; std::string err;
@@ -579,13 +617,14 @@ int Child::run() {
         for (auto& c : now) c();
         if (f[0].revents) { Head h{}; In in; sys::Gift g; if (!readMsg(line, h, in, &g)) return 0; one(h, in, g); }
         for (auto& kv : list) kv.second->news();
+        araNews();
     }
 #else   // the main thread runs the window loop (plugUiMain); this one reads what the app asks and hands it over
     std::thread([this] {
         for (std::unique_lock<std::mutex> l(listM);;) {
             if (list.empty()) listCv.wait(l);
             for (auto& kv : list) kv.second->news();
-            l.unlock(); std::this_thread::sleep_for(std::chrono::milliseconds(200)); l.lock();
+            l.unlock(); if (araAny()) plugUiSync([this] { araNews(); }); std::this_thread::sleep_for(std::chrono::milliseconds(200)); l.lock();
         }
     }).detach();
     for (;;) {
@@ -620,7 +659,9 @@ std::shared_ptr<Line> Remote::lineOf(PluginInfo& info, const std::string& maker,
     info = getInfo(in); const BusLayout b = in.v<BusLayout>(); if (bl) *bl = b;
     return l;
 }
+#include "apart_ara.inc"
 }  // namespace
+#include "apart_ara_song.inc"
 
 bool apartOn() {
     int o = gOn.load();
@@ -665,9 +706,9 @@ std::string apartRan() {
     return s.empty() ? s : s + "]";
 }
 
-std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err) {
-    auto r = std::make_unique<Remote>(); r->maker = maker; r->pinfo = info;
-    r->line = Remote::lineOf(r->pinfo, roomFor(info, maker), err, r.get(), &r->bl);
+std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err, bool ara) {
+    auto r = std::make_unique<Remote>(); r->maker = maker; r->pinfo = info; r->araRoom = ara;
+    r->line = Remote::lineOf(r->pinfo, r->room(), err, r.get(), &r->bl);
     if (!r->line) return nullptr;
     r->lat = r->line->sh->latency.load();
     return r;

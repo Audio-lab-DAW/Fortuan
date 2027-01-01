@@ -1005,10 +1005,15 @@ int main(int argc, char** argv) {
     const std::vector<SkRect> was = B->isles();
     r.png(out + "/ask-rest.png", around(K, 8));
     r.rest(mid(K), 20);
-    check(K->stirs() && B->isles() == was, "under the pointer the axolotl moves, and no part does");
+    check(!K->stirs() && B->isles() == was, "under the pointer the fennec stands, and no part moves");
     r.png(out + "/ask-hover.png", around(K, 8));
     r.away();
-    r.frames(200);
+    K->think(true);
+    r.frames(60);
+    check(K->stirs() && B->isles() == was, "while the assistant thinks its ears move, and no part does");
+    r.png(out + "/ask-thinks.png", around(K, 8));
+    K->think(false);
+    r.frames(2);
     check(!K->stirs(), "and stands again");
   }
   {  // the tempo: big at rest, its buttons and ruler come under the pointer; the metronome is in the box
@@ -1202,18 +1207,19 @@ int main(int argc, char** argv) {
     ui::AskButton* X = A->askButton();
     ui::SettingsMark* Q = A->settingsMark();
     double clock = 3e7;  // later than anything the app itself has waited for
-    int looks = 0, waves = 0;
+    int waves = 0;
     for (const double end = clock + 300; clock < end;) {
       clock += A->nowAndThen(clock, true);
       r.frames(1);
-      looks += X->stirs();
       waves += Q->waves();
       secs(4);
-      if (X->stirs() || Q->waves()) check(false, "now and then: it ends");
+      if (Q->waves()) check(false, "now and then: it ends");
+      check(!X->stirs(), "now and then: the fennec moves only while the assistant thinks");
     }
-    check(looks >= 13 && looks <= 22 && waves >= 6 && waves <= 12, "in five minutes the axolotl moves " + std::to_string(looks) + " times and the logo's wave " + std::to_string(waves));
-    X->stir();
-    for (int i = 0; i < 6; ++i) { r.frames(24); shot(("axolotl-" + std::to_string(i)).c_str(), X, 2); }
+    check(waves >= 6 && waves <= 12, "in five minutes the logo's wave moves " + std::to_string(waves) + " times");
+    X->think(true);
+    for (int i = 0; i < 6; ++i) { r.frames(24); shot(("fennec-" + std::to_string(i)).c_str(), X, 2); }
+    X->think(false);
     secs(3);
     Q->stir();
     secs(1.1);
@@ -1238,7 +1244,7 @@ int main(int argc, char** argv) {
     secs(2);
     check(!Z->running(), "Low latency: a short pass, then it stands");
     int passes = 0;
-    looks = 0;
+    int looks = 0;
     for (const double end = clock + 60; clock < end;) { clock += A->nowAndThen(clock, true); r.frames(1); passes += Z->running(); looks += X->stirs(); secs(1.5); }
     check(passes > 10 && looks == 0, "Low latency: the bolt moves, the decoration does not");
     A->setLatency(0);
@@ -1251,7 +1257,7 @@ int main(int argc, char** argv) {
     check(P->shown() == 0, "Fewer animations: and up at once");
     K->ring();
     H->turn();
-    X->stir();
+    X->think(true);
     Q->stir();
     check(!K->running() && H->left() == 0 && !X->stirs() && !Q->waves(), "Fewer animations: nothing moves");
     ui::Tween::instant = false;
@@ -1393,6 +1399,17 @@ int main(int argc, char** argv) {
     const SkColor on = pix(P, 4, 4);
     check(P->lit() == 1 && SkColorGetG(on) > 190, "Play, on: a solid green block");
     check(SkColorGetG(mid1) > SkColorGetG(rest) + 5 && SkColorGetG(mid1) < SkColorGetG(on) - 5, "it fades in (" + std::to_string(SkColorGetG(rest)) + ", " + std::to_string(SkColorGetG(mid1)) + ", " + std::to_string(SkColorGetG(on)) + ")");
+    // the beats are counted once: by the dots beside the bar number, and by Play only without them
+    r.frames(2);
+    check(A->clock()->countsBeats() && P->beats() == 0, "the dots count the beats, Play stays plain");
+    r.png(out + "/transport-one-beat-sign.png", A->transportRow()->winRect());
+    A->barShows("arrange.tempoShows", "lights");
+    r.frames(2);
+    check(!A->clock()->countsBeats() && P->beats() == 0, "the tempo counts them: no dots, no blocks");
+    A->barShows("arrange.tempoShows", "number");
+    A->barShows("arrange.timeShows", "both");
+    r.frames(2);
+    check(!A->clock()->countsBeats() && P->beats() == 4, "nothing else counts them: Play does");
     std::set<int> seen;
     bool right = true;
     for (int i = 0; i < 160; ++i) {
@@ -1408,6 +1425,7 @@ int main(int argc, char** argv) {
       }
     }
     check(right && seen.count(1) && seen.count(2) && seen.count(3) && seen.count(4) && P->beats() == 4, "Play has a block for each beat of the bar");
+    A->barShows("arrange.timeShows", "song");
     // Record, with a sound that comes in
     R->onFn = [] { return true; };
     A->recLevels({{S->tracks[0].id, 0.35f}, {S->tracks[1].id, 0.6f}});
@@ -2027,7 +2045,7 @@ int main(int argc, char** argv) {
     // the clock and the lights
     A->locate(133);  // bar 34, beat 2, in the Drop
     r.frames(10);
-    check(K->said().name == "Drop" && K->said().bar.find("34. 2") != std::string::npos && T->lights(), "bar, beat and song part (" + K->said().bar + " " + K->said().name + ")");
+    check(K->said().name == "Drop" && K->said().bar.find("34. 2") != std::string::npos && !T->lights() && K->countsBeats(), "bar, beat and song part (" + K->said().bar + " " + K->said().name + ")");
     check(K->said().pieces.size() == 4 && K->said().beat == 1, "under them the time and the song's parts");
     set("arrange.timeShows", "next");
     check(K->said().next == "Outro" && K->said().in2.rfind("in 23 bars", 0) == 0, "what comes next, and when (" + K->said().next + " " + K->said().in2 + ")");

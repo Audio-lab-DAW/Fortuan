@@ -63,7 +63,7 @@ struct LiveSpectrum {
   float col[6] = {0, 0, 0, 0, 0, 0};  // lowest, highest sample of the time since the last report, in three parts
 };
 
-struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };  // vel 0 = the key was let go; seconds: its length when known, else 0
+struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0; }; // original >= 0 is a Key Magnet report
 // Live with parts (song/live_play.h decides, native/engine/thalamus/parts/live.inc plays): what goes round, what takes over and
 // which tracks go on round their own part. Beats of the song. Numbers of parts only rise: a new one for every start of the
 // transport and for every waiting part; once the engine says that `next` has taken over, its number is the playing part's.
@@ -181,6 +181,7 @@ class Engine {
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
   // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not
   // there: the default plays instead and ok is false.
+  bool outputPlays = true;  // after setOutput() answered: the chosen output or the default one is open
   virtual void setOutput(const std::string& uid, double rate, int buffer, std::function<void(bool, std::string)> done) {
     outputUid = uid; outputRate = rate; outputBuffer = buffer;
     if (done) done(true, "");
@@ -465,6 +466,9 @@ class Engine {
   using Samples = std::shared_ptr<const std::vector<float>>;
   virtual void referencePlay(Samples L, Samples R, double rate, double at) { (void)R; (void)rate; if (L) { ++refPlays; refAt = at; } else ++refStops; }
   virtual void referenceLevel(bool on, float gain) { refOn = on; refGain = gain; }
+  // the mix's listening level: the assistant's versions compared at one loudness. Heard only, never exported
+  virtual void mixTrim(float gain) { trimNow = gain; }
+  float trimNow = 1;
   int refPlays = 0, refStops = 0;
   double refAt = 0;
   bool refOn = false;
@@ -472,8 +476,13 @@ class Engine {
   // task NGP8: MIDI clock and time code out (421Thalamus times them to the sample, np_sync.h); syncDrain: the messages made
   // since the last call, each with the steady-clock time (ns) its sample left for the device. Any thread.
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
-  virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
+  virtual void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc = false) { (void)on; (void)clock; (void)mtc; (void)fps; (void)mmc; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // audio time code, LTC (thalamus.h: LtcWant, LtcNow). Without a sound engine: tests read `ltcWant` and put what arrives into `ltcSim`
+  struct LtcWant { bool send = false; int out = 1, rate = 2; double levelDb = -12, startSec = 0, sendLateMs = 0, followLateMs = 0; bool follow = false; std::string inUid; int in = 0; double freewheelMs = 500; } ltcWant;
+  struct LtcNow { bool sending = false, following = false, locked = false, inputOpen = false; double sendSec = -1, heardSec = -1, errMs = 0; int heardRate = 2, outChannels = 0, inChannels = 0; float inPeak = 0; std::string why; } ltcSim;
+  virtual void ltcSet(const LtcWant& w) { ltcWant = w; }
+  virtual LtcNow ltcNow() { return ltcSim; }
   // the notes of the instrument Outboard for the synths on the desk: `port` the name of the MIDI output, ns 0 = at once. One thread
   struct HardwareNote { int64_t ns = 0; std::string port; unsigned char b[3] = {}; };
   virtual size_t hardwareDrain(std::vector<HardwareNote>& out) { (void)out; return 0; }

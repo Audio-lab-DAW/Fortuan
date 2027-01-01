@@ -305,6 +305,7 @@ int main(int argc, char** argv) {
   P.set("live.lowLatency", frame::Json(true));
   a.settle(0.2);
   check(A->latencyActive(), "with the setting it is on while Live is");
+    check(!A->clipsBare(), "and the clips keep their notes and waves");
   a.run("live.on");
   check(!L.on() && !A->latencyActive(), "and off with it");
   check(P.isDefault("live.lowLatency"), "that is how it comes (Ilja, 28 Dec 2026)");
@@ -353,7 +354,8 @@ int main(int argc, char** argv) {
     a.png("signs-on-1.png");
     a.settle(1.2);
     check(!E->wordShows() && E->drawn() == 1, "a second later the word is gone and the edge stands");
-    check(a.app->ui().theme().id == a.app->frame().stageTheme(), "Live shows in its stage colours");
+    check(a.app->ui().theme().id == theme0 && a.app->ui().theme().pure, "Live keeps your own theme, its colours pure");
+    check(E->bar().width() == (float)a.W && E->bar().top() == 0 && E->bar().height() >= 6, "a bar along the top, over the whole width");
     check(ui::songGridStage, "the grid lines are clear");
     {  // 40 points a beat: the second beat has no line, the second bar has a clear one
       auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(400, 1));
@@ -372,7 +374,8 @@ int main(int argc, char** argv) {
     a.settle(1.5);
     const float at = E->around();
     a.settle(1);
-    check(Q->lit() && E->around() > at, "playing: the sign is lit, the edge runs with the part");
+    check(Q->lit() && E->around() > at, "playing: the sign is lit, the bar fills with the part");
+    check(E->marks() > 1, "a mark at each bar of the part: " + std::to_string(E->marks()));
     check(A->liveSays().find("Verse, ") == 0 && A->liveSays().find(" left") != std::string::npos, "it says what plays: " + A->liveSays());
     int lamp = Q->beatLit(), turns = 0;
     bool order = Q->lamps() == 4 && lamp >= 0;
@@ -398,6 +401,14 @@ int main(int argc, char** argv) {
     check(least < 0.6f && most > 0.8f, "a part waits: the sign blinks on the beat");
     check(A->liveSays().find("Drop in ") == 0, "and the countdown runs: " + A->liveSays());
     a.png("signs-waiting.png");
+    // in a window the frame follows the round corners; full screen has the bar alone (corner 0, as above)
+    E->corner = 16;
+    a.app->ui().root()->invalidate();
+    a.settle(0.2);
+    a.png("signs-window.png");
+    E->corner = 0;
+    P.set("live.stepBack", frame::Json(true));
+    a.settle(0.3);
     // the tools a step back, and forward again under the pointer
     check(!E->back.empty() && E->back[0]->alpha < 0.8f, "building tools stand back");
     for (ui::View* v : E->back) if (!v->hidden() && v->winRect().width() > 20) { a.ev(PointerEvent::Move, mid(v->winRect())); check(v->alpha == 1, "under the pointer they come forward"); break; }
@@ -422,12 +433,12 @@ int main(int argc, char** argv) {
     a.app->ui().closeLayer(set);
     a.settle(0.2);
     // the ways of the edge
-    for (const char* e : {"line", "corners", "top", "none"}) {
+    for (const char* e : {"low", "runs", "line", "corners", "top", "none"}) {
       P.set("live.edge", frame::Json(e));
       a.settle(0.2);
       a.png(std::string("signs-edge-") + e + ".png");
     }
-    P.set("live.edge", frame::Json("runs"));
+    P.set("live.edge", frame::Json("bar"));
     P.set("live.edgeThick", frame::Json(true));
     a.settle(0.2);
     a.png("signs-thick.png");
@@ -442,7 +453,10 @@ int main(int argc, char** argv) {
     check(a.app->ui().theme().id == a.app->frame().stageTheme() && A->liveRowH() > 50, "and on again");
     P.set("look.theme", frame::Json(theme0 == "light" ? "dark" : "light"));
     a.settle(0.2);
-    check(a.app->ui().theme().id != a.app->frame().stageTheme(), "a theme picked while Live is on shows");
+    check(a.app->ui().theme().id != theme0, "a theme picked while Live is on shows");
+    P.set("live.ground", frame::Json("black"));
+    a.settle(0.3);
+    P.set("live.ground", frame::Json("same"));
     P.set("look.theme", frame::Json(theme0));
     a.run("live.on");
     a.settle(0.3);

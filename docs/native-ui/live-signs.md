@@ -9,16 +9,17 @@ The mode is called Live, its colour is the theme's red. Code: `arrange/live_sign
   stands. It is still while a part plays, and blinks on the beat while another part waits. Click = Live's menu.
 - **The beat lamps** (Ilja's pick, 30 Dec 2026, `live.beat`): a lamp for each beat of the bar, right of the sign. The one of the beat that plays is
   lit, the others are dim. As many as the bar has beats; none while there is no room in the row. All dim while the song stands.
-- **The window's edge** (`LiveSigns`): a red line along the inside of the window, over the Mixer too. As standard it runs with the part: once round
-  the window, clockwise from the top left corner, from the part's start to its end, over a faint line all the way round.
+- **The bar** (`LiveSigns`, Ilja, 31 Dec 2026): one red bar along the top that fills from the part's start to its end, then starts empty
+  again. A mark at each bar line (wider every four bars) and a white head where the song is. In a window a red frame of one width follows the
+  window's round corners (macOS 26 rounds them at 16 points); full screen and maximized have the bar alone. Over the Mixer too.
 - **The titles** of the Mixer and of the Notes window: a red dot, "Live" and `ArrangeScreen::liveSays()`: "Verse, 3 bars left", "Drop in 2"
   (bars, in the last bar beats), "ready". `liveTitle()` gives the piece for any other window's title.
 - **Switching on**: the big word (1.1 s), the edge that draws in (0.65 s) and the sign that drops in (0.45 s) start together. With Fewer animations
   everything is there at once, without the word.
 - **Grid lines** (Ilja, 30 Dec 2026): while Live is on, bars only and clear, no beats; four-bar lines strongest and 2 px (`songGridStage`, song_grid.cpp).
-- **The look**: black (the theme Stage, `AppFrame::partsLive`; a theme picked by hand while Live is on shows until Live goes off), larger parts
-  (row 58 points high instead of 44) and the building tools a step back: the buttons over the tracks and those of the top row at 55 %, the whole
-  row back at full strength under the pointer. Devices, macros, the Mixer and the transport bar stay as they are, and everything keeps working.
+- **The look** (Ilja, 31 Dec 2026: easier to see, never darker or harsher): your own theme stays, track colours are shown pure and bright
+  (`Theme::pure`, with `live.clips`), clips keep their notes and waves while Low latency is on, parts are larger (row 58 points high instead of 44). Nothing is faded; the building tools step back only
+  if `live.stepBack` is switched on.
 
 The Touch Bar (countdown, Live in place of esc) is in `touchbar/`.
 
@@ -26,12 +27,12 @@ The Touch Bar (countdown, Live in place of esc) is in `touchbar/`.
 
 | Id | Standard | |
 |---|---|---|
-| `live.edge` | `runs` | `runs`, `line`, `corners`, `top`, `none` |
-| `live.edgeThick` | off | 7 points in place of 3, for every edge |
+| `live.edge` | `bar` | `bar`, `low` (bar below), `runs`, `line`, `corners`, `top`, `none` |
+| `live.edgeThick` | off | a bar of 10 points in place of 6; 7 in place of 3 for the line ways |
 | `live.beat` | on | the beat lamps |
 | `live.black` | on | |
 | `live.bigParts` | on | |
-| `live.stepBack` | on | |
+| `live.stepBack` | off | |
 
 The same ones are in the menu of the Live button (`liveItems()`).
 
@@ -42,7 +43,7 @@ Each group is a switch under How Live shows and in Live's menu. All are on as st
 | Id | What (the pick's code) |
 |---|---|
 | `live.light` | dark, light (DL2), amber for late nights |
-| `live.ground` | dark mode's ground: black, near black, dark grey as standard (BG2) |
+| `live.ground` | dark mode's ground: as your theme (standard), black, near black, dark grey |
 | `live.countdown` | one very large number of bars at the top left, "bars, then Drop" (CD1) |
 | `live.partSigns` | the waiting part is hollow with a number that counts down (WP2), its mark in the ruler blinks (NX1), the others step back (OP1) |
 | `live.clips` | stronger clip colours (CL1), the playing bar lighter (PB1), silent clips a step back (OT1), "Muted" on muted clips (MU2) |
