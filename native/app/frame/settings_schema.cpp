@@ -70,7 +70,7 @@ std::vector<SettingTab> build() {
     // the size of everything comes first (Ilja, 24 Dec 2026: "quite an important thing, it should be easy to find"). Live's
     // first tab begins with its zoom and Bitwig's User Interface page with its scaling
     H("Size and motion"),
-    S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
+    S("look.zoom", "Interface size", 1.0, 0.5, 3.0, 0.05, " ×", "How big everything is"),
     C("look.density", "Density", "dense", {"dense|Dense", "today|Medium", "roomy|Roomy"}, "How tall the tracks are. Tracks you made taller or lower yourself keep their height", "track height compact spacing"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
     C("look.hdr", "HDR light", "on", {"off|Off", "soft|Soft", "on|Normal", "strong|Strong"}, "On HDR screens playhead and loud peaks shine brighter than white. All else stays as it is", "hdr edr oled brightness glow"),

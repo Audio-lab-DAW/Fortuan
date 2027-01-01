@@ -21,6 +21,11 @@ namespace fn::setup {
 using frame::Json;
 
 namespace {
+#ifdef __APPLE__
+constexpr const char* kSizeKeys = "⌘+ and ⌘−";  // said beside Size: the keys do it too (Ilja, 31 Dec 2026)
+#else
+constexpr const char* kSizeKeys = "Ctrl+ and Ctrl−";
+#endif
 Option O(const char* value, const char* label, std::vector<std::pair<std::string, Json>> w = {}) { return {value, label, std::move(w)}; }
 // options that are the values of one setting
 std::vector<Option> of(const char* id, std::vector<std::pair<const char*, const char*>> v) {
@@ -60,7 +65,7 @@ std::vector<Item> make() {
   for (const std::string& id : ui::Theme::ids())
     if (id != "dark" && id != "bright-dark" && id != "light") themes.push_back({id, ui::Theme::load(id).name, {{"look.theme", Json(id)}}});
   add("theme", "Theme", themes, "dark", "View > Theme", "", "", 3);
-  add("zoom", "Text and buttons", numbers("look.zoom", {{.8, "Small"}, {1, "Normal"}, {1.25, "Large"}}), "1", "View > Larger Interface");
+  add("zoom", "Size", numbers("look.zoom", {{.8, "Small"}, {1, "Normal"}, {1.25, "Large"}, {1.5, "Larger"}}), "1", kSizeKeys);
   add("density", "Row height", of("look.density", {{"dense", "Dense"}, {"today", "Medium"}, {"roomy", "Roomy"}}), "dense", "Drag a track's lower edge");
   add("hdr", "Track controls", {O("min", "Few"), O("std", "Normal"), O("mix", "Mixing"), O("all", "All")}, "std", "Settings > Layout");
   add("layout", "Layout", rows({{"classic", "Classic", "arr,fx,tr,map"}, {"maptop", "Map on top", "map,arr,fx,tr"}, {"focus", "Focus", "arr,tr,map,fx"},
@@ -280,6 +285,7 @@ void putBack(AppCore& app, const Item& i) {
   frame::Prefs& P = app.frame().prefs;
   if (i.id == "picker" || i.id == "trigger" || i.id == "labels") choose(app, i, i.def);
   else if (i.id == "hdr") P.reset(kHdr);
+  else if (i.id == "zoom") P.reset("look.zoom");  // this screen's usual size (Screens::begin), not 100 %
   else if (i.id == "browser") { P.reset(kPlace); P.reset(kFloat); }
   else for (auto& o : optionsOf(app, i)) for (auto& [id, j] : o.writes) P.reset(id);
 }
