@@ -452,7 +452,7 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
-  void raise(View* v);  // to the front, under open menus and dialogs
+  void raise(View* v, bool unfold = false);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
   // Every button of every open window that can be neither seen whole nor scrolled to: none, always (Ilja, 31 Dec 2026:
