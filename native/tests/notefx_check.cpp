@@ -340,7 +340,8 @@ static void magnetLearning() {
     LOG.clear();
     play(*graph, 0, 128);
     const auto clips = ons(LOG);
-    ok(clips.size() == 1 && clips[0].p == 65, "clip playback uses the song's Auto default without a live input");
+    // the struck and released live 60 is still queued, then the clip's own note
+    ok(clips.size() == 2 && clips[0].p == 60 && clips[1].p == 65, "clip playback uses the song's Auto default without a live input");
 }
 
 int main() {
