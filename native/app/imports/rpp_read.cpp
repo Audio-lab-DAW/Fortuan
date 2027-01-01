@@ -3,6 +3,7 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: reads a REAPER project (see rpp_read.h). The file is text: a line holds words, "<NAME ..." opens a block and ">"
 // closes it; times are seconds. What the numbers sound like (fades, faders, envelopes) was measured from REAPER's own renders.
+#include "imports/common.h"
 #include "imports/rpp_read.h"
 
 #include <algorithm>
@@ -581,9 +582,8 @@ bool isReaperProject(const std::string& path) { return lower(U(fs::u8path(path).
 
 bool readReaper(const std::string& path, Project& out, std::string& err, bool deep) {
   const fs::path file = fs::u8path(path);
-  std::ifstream in(file, std::ios::binary);
-  if (!in) { err = "cannot be read"; return false; }
-  const std::string text((std::istreambuf_iterator<char>(in)), {});
+  std::string text;
+  if (!readProject(path, text, err)) return false;
   if (text.find("<REAPER_PROJECT") == std::string::npos) { err = "is not a REAPER project"; return false; }
   Node root;
   if (!parse(text, root) || !root.is("REAPER_PROJECT")) { err = "is damaged"; return false; }
