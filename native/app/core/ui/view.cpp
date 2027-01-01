@@ -1860,14 +1860,14 @@ void Window::moveLayer(const PointerEvent& e) {
     if (onLayerMove) onLayerMove(fMove, {e.x, e.y}, false);
   } else if (e.kind == PointerEvent::Up) {
     View* v = fMove;
-    fMove = nullptr;
     if (fMoving && l) {  // where the drag ended, and how much of it the user pushed off the screen
-      layoutLayer(*l);
+      layoutLayer(*l);  // while it still counts as held: as the drag showed it
       const SkRect f = v->fFrame;
       l->at = {f.left(), f.top()};
       l->hang = {std::max(0.f, f.right() - (fSize.width() - 4)), std::max(0.f, f.bottom() - (fSize.height() - 4))};
       layoutDirty();
     }
+    fMove = nullptr;
     if (fMoving && l && !l->modal) {
       const std::string n = layerName(v);
       if (!n.empty()) {
