@@ -16,6 +16,7 @@
 #include <fstream>
 #include <random>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include "../../common/wav64.h"
@@ -98,6 +99,18 @@ double rms(const files::Pcm& p) {
   return p.L.empty() ? 0 : std::sqrt(s / (double)p.L.size());
 }
 std::string fmt(double v) { char b[32]; std::snprintf(b, sizeof b, "%.2f", v); return b; }
+std::string_view wavChunk(std::string_view wav, std::string_view id) {
+  if (wav.size() < 12 || wav.substr(0, 4) != "RIFF" || wav.substr(8, 4) != "WAVE") return {};
+  auto* p = reinterpret_cast<const uint8_t*>(wav.data());
+  if (al::wav64::get(p + 4, 4) != wav.size() - 8) return {};
+  for (size_t at = 12; at + 8 <= wav.size();) {
+    size_t len = (size_t)al::wav64::get(p + at + 4, 4);
+    if (len + (len & 1) > wav.size() - at - 8) return {};
+    if (wav.substr(at, 4) == id) return wav.substr(at + 8, len);
+    at += 8 + len + (len & 1);
+  }
+  return {};
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -199,6 +212,26 @@ int main(int argc, char** argv) {
       check(y.find(files::kMadeBy) != std::string::npos && x.find(files::kMadeBy) == std::string::npos && files::readAudioBytes(x, p1, e2) && files::readAudioBytes(y, p2, e2) &&
                 p1.frames() == p2.frames() && maxDiff(p1, p2) < 1e-9,
             files::formatExt(f) + " tagged: names the app, reads back the same " + e2);
+    }
+    {
+      files::Pcm mono;
+      mono.L = {.25f};
+      mono.sr = 96000;
+      files::WriteOpts wo;
+      wo.dither = false;
+      wo.madeBy = true;
+      wo.broadcast = files::BroadcastWave{"Mono", "Test Artist", "2027-01-01", "13:53:20", "", 50000};
+      std::string wav;
+      files::Pcm back;
+      check(files::encodeAudio(mono, wo, wav, err), "encode 24-bit mono Broadcast WAV without an ISRC");
+      const auto bext = wavChunk(wav, "bext");
+      check(bext.size() == 602 && al::wav64::get(reinterpret_cast<const uint8_t*>(bext.data()) + 338, 8) == 4800000000ull &&
+                wavChunk(wav, "axml").empty(), "broadcast WAV keeps both time reference words and omits an unset ISRC");
+      check(wavChunk(wav, "data").size() == 3 && !wavChunk(wav, "LIST").empty() &&
+                files::readAudioBytes(wav, back, err) && back.L == mono.L, "odd-sized mono data has padding outside its chunk");
+      wo.bits = 32;
+      check(files::encodeAudio(mono, wo, wav, err) && wavChunk(wav, "fact") == std::string_view("\1\0\0\0", 4) &&
+                files::readAudioBytes(wav, back, err) && back.L == mono.L, "float broadcast WAV has a sample count and reads back");
     }
     files::WriteOpts mo;
     mo.format = files::Format::Mp3;
@@ -659,17 +692,67 @@ int main(int argc, char** argv) {
   fr.prefs.set("export.format", frame::Json("wav"));
   fr.prefs.set("export.bitDepth", frame::Json("24"));
   fr.prefs.set("export.loudness", frame::Json("off"));
+  const fm::Value oldInfo = S->value().get("info");
+  auto info = fm::objWith(oldInfo.isObj() ? oldInfo : fm::emptyObj(), fm::key("title"), fm::Value::str("Broadcast test"));
+  S->setSongKey("info", fm::objWith(info, fm::key("artist"), fm::Value::str("Test Artist")));
+  const frame::Json oldRate = fr.prefs.get("export.rate");
+  fr.prefs.set("export.rate", frame::Json("44100"));
+  S->setLoop(false, 2, 8);
   host.nextSave = out + "/Stems.wav";
   fr.cmds.run("file.exportStems");
   settle(0.2);
+  ui::View* isrc = findAny("BE-ABC-27-00001");
+  check(isrc != nullptr, "WAV export has a song ISRC field");
+  if (isrc) {
+    click(isrc);
+    app->key({true, false, Key::A, kPrimary});
+    app->text({"invalid"});
+    if (ui::View* g = findAny("Export…")) click(g);
+    check(findAny("Use a 12-character ISRC") && !FS.exporter()->busy() && !fs::exists(host.nextSave), "an invalid ISRC blocks WAV mix export");
+    click(isrc);
+    app->key({true, false, Key::A, kPrimary});
+    app->text({"ISRC be-abc-27-00001"});
+  }
   if (ui::View* g = findAny("Export…")) click(g);
   ex = FS.exporter();
   check(ex && until([&] { return !ex->busy(); }, 60) && ex->ok(), "stems export finishes (" + (ex ? ex->summary() : std::string()) + ")");
+  {
+    std::string wav, err;
+    check(frame::readFile(host.nextSave, &wav), "read the exported WAV file");
+    const auto bext = wavChunk(wav, "bext"), axml = wavChunk(wav, "axml");
+    check(bext.size() == 602 && bext.substr(0, 15) == std::string_view("Broadcast test\0", 15) &&
+              bext.substr(256, 12) == std::string_view("Test Artist\0", 12), "bext carries the song title and originator");
+    if (bext.size() == 602) {
+      auto* p = reinterpret_cast<const uint8_t*>(bext.data());
+      check(bext[324] == '-' && bext[327] == '-' && bext[332] == ':' && bext[335] == ':' &&
+                bext.substr(320, 18).find_first_not_of("0123456789-:") == std::string_view::npos,
+            "bext carries the origination date and time");
+      const auto start = (uint64_t)std::llround(S->tempo.secOf(2) * 44100);
+      check(start > 0 && al::wav64::get(p + 338, 8) == start && al::wav64::get(p + 346, 2) == 1,
+            "bext v1 timestamp uses the range start at the file rate");
+    }
+    check(axml.find("formatLabel=\"ISRC\"") != std::string_view::npos &&
+              axml.find("<dc:identifier>ISRC:BEABC2700001</dc:identifier>") != std::string_view::npos,
+          "axml carries the canonical ISRC");
+    files::Pcm p;
+    check(files::readAudioBytes(wav, p, err) && p.sr == 44100 && p.frames() > 0 &&
+              wavChunk(wav, "LIST").find(files::kMadeBy) != std::string_view::npos,
+          "broadcast WAV still decodes and carries the encoder tag");
+    song::Song reopened;
+    check(S->save("", err) && reopened.open(S->path, err) && reopened.value().get("info").get("isrc").str() == "BEABC2700001",
+          "ISRC survives saving and reopening the .421 song");
+  }
   int playing = 0;
   for (auto& t : S->tracks) if (!t.bus && !t.mute && !t.clips.empty()) ++playing;
   int stems = 0;
   std::error_code ec;
-  for (auto& e : fs::directory_iterator(out + "/Stems stems", ec)) stems += e.path().extension() == ".wav";
+  for (auto& e : fs::directory_iterator(out + "/Stems stems", ec)) {
+    if (e.path().extension() != ".wav") continue;
+    if (++stems != 1) continue;
+    std::string wav;
+    check(frame::readFile(e.path().string(), &wav) && !wavChunk(wav, "bext").empty() && wavChunk(wav, "axml").empty(),
+          "a stem carries Broadcast Wave metadata without the mix ISRC");
+  }
   check(stems == playing && ex && (int)ex->written().size() == playing + 1, "one stem per playing track (" + std::to_string(stems) + " of " + std::to_string(playing) + ")");
   {
     // the stem scene mutes every other track
@@ -692,7 +775,13 @@ int main(int argc, char** argv) {
     int quick = 0;
     for (auto& e : fs::directory_iterator(out + "/Quick stems", ec)) quick += e.path().extension() == ".wav";
     check(rested && ex->ok() && quick == playing && fs::exists(out + "/Quick.wav") && !findAny("Cancel"), "it ends with the song and every stem (" + std::to_string(quick) + ")");
+    std::string wav;
+    check(frame::readFile(host.nextSave, &wav) && wavChunk(wav, "axml").find("ISRC:BEABC2700001") != std::string_view::npos,
+          "quick export uses the song ISRC too");
   }
+  S->setSongKey("info", oldInfo);
+  S->setLoop(false, 0, 8);
+  fr.prefs.set("export.rate", oldRate);
 
   // new audio: placed at the playhead on a new track, kept in the file after a save and a reopen
   {
