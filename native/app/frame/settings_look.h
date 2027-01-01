@@ -101,6 +101,7 @@ NameLabel* nameOfRow(ui::View* row);
 std::vector<std::string> settingSubPages(const std::string& tab);
 // which of them holds this row (0 when the tab is one page)
 int settingSubPage(const std::string& tab, const std::string& rowId);
+void revealInSettingSection(ui::View* row);
 // one section in that shape for rows picked by their ids (Settings > Mixer); addRow makes the view of a row
 ui::View* addStripSection(ui::View* to, const std::string& tab, const std::string& title, const std::vector<const char*>& ids, Prefs& p,
                           const std::function<ui::View*(ui::View*, const SettingRow&)>& addRow);

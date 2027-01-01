@@ -6,8 +6,23 @@ export function open(file) {
   const db = new DatabaseSync(file);
   const dir = new URL('../migrations/', import.meta.url);
   db.exec('CREATE TABLE IF NOT EXISTS done (name TEXT PRIMARY KEY)');
-  for (const f of readdirSync(dir).sort())
-    if (!db.prepare('SELECT 1 FROM done WHERE name = ?').get(f)) { db.exec(readFileSync(new URL(f, dir), 'utf8')); db.prepare('INSERT INTO done VALUES (?)').run(f); }
+  const migrated = db.prepare('SELECT 1 FROM done WHERE name = ?');
+  const record = db.prepare('INSERT INTO done VALUES (?)');
+  for (const f of readdirSync(dir).sort()) {
+    if (migrated.get(f)) continue;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (!migrated.get(f)) {
+        db.exec(readFileSync(new URL(f, dir), 'utf8'));
+        record.run(f);
+      }
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      db.close();
+      throw e;
+    }
+  }
   const statement = (q, values) => {
     // D1 allows ?1 to be used twice; give every place its own value.
     const list = [], text = q.replace(/\?(\d*)/g, (_, n) => { list.push(n ? values[n - 1] : values[list.length]); return '?'; });

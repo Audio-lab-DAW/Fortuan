@@ -260,6 +260,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "arrange.pinch", T("arrange.autozoom", "Selected track opens tall", false, "The others stay low", "auto track zoom height"));
     after(t, "midi.capTempo", C("capture.sound", "Capture keeps sound of", "mix", {"mix|Mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
     R s; s.kind = R::Action; s.id = "midi.sync"; s.label = "MIDI clock and time code…"; s.hint = "Send the tempo to other gear, or follow it"; s.keywords = "sync external mtc midi clock drum machine synchronise";
+    R lt; lt.kind = R::Action; lt.id = "ltc.sync"; lt.label = "Audio time code…"; lt.hint = "Time code as sound, for video, lights and other DAWs"; lt.keywords = "ltc smpte timecode sync chase lock video lights tape";
     R o; o.kind = R::Action; o.id = "osc.panel"; o.label = "OSC remote control…"; o.hint = "From a phone, a tablet or another program on the same network"; o.keywords = "osc touchosc remote network";
     // three switches the menus had, which did nothing until 25 Dec 2026 (ctl/hub.cpp, arrange/frame_bars.cpp)
     after(t, "midi.pushHold", T("view.midiio", "MIDI In / Out lights", true, "Two lights in the transport bar while a MIDI device is on: one for in, one for out", "midi activity display indicator input output monitor"));

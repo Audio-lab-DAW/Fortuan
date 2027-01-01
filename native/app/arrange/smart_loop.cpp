@@ -74,7 +74,7 @@ void ArrangeScreen::smartLeave(double beat) {
 void ArrangeScreen::smartNext() {
   if (!fSong || fSong->liveOn || clipLoop()) return;
   // still the one it found, and the playhead still in it: the next of the same list
-  const bool same = fSong->loopOn && isSmart() && fSmart.found.size() > 1 && fBeat >= fSmart.a - kSame && fBeat < fSmart.b;
+  const bool same = fSong->loopOn && isSmart() && fSmart.found.size() > 1 && fBeat < fSmart.b;  // it may still be on its way to the loop
   if (!same) return smartTake(0);
   for (size_t k = 0; k < fSmart.found.size(); ++k) {  // one the playhead is not behind already
     const song::SmartLoop& L = fSmart.found[(size_t)(fSmart.at + 1) % fSmart.found.size()];

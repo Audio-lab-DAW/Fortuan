@@ -284,6 +284,7 @@ class FeedbackWindow : public Box {
     if (fDrop) fDrop->setEnabled(!fD->busy);
     fText->setEnabled(!fD->busy);
     fSend->setEnabled(can);
+    fSend->tip = can || fD->busy ? std::string("Send to Fortuan's makers. ") + kSendKeys : std::string("Write something or add picture first");
     fSend->setOn(can);
     fSend->setText(fD->busy ? "Sending" : "Send");
     std::string ask;

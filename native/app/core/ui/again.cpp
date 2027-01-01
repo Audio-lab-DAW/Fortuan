@@ -9,7 +9,11 @@
 
 namespace fn::ui {
 
-void Window::raise(View* v) {
+void Window::raise(View* v, bool unfold) {
+  if (unfold && v->foldTo > 0) {
+    if (WinTab* tab = winTabOf(v)) tab->putAway();
+    else foldLayer(v, 0);
+  }
   asked = v;
   raiseLayer(v);
 }
