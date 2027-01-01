@@ -163,7 +163,7 @@ static std::string openDevice(const Msg& m) {
     E.isOpen = ok; if (ok) latencyFresh();   // the playhead and the levels wait for the ear
     if (stood && !ok) { E.devGone = true; if (E.source.load() == 4) STAND.start(); }
     if (E.inOn.load() && inCard() && !E.recRun.load() && (E.input.down.on() || ups > 1 || gUp.inputToo) && (E.input.down.factor() != ups || std::fabs(deviceRate(E.input.dev) - E.input.rate * E.input.down.factor()) > 0.5)) {   // the inputs of this card run at the new rate too (an ASIO driver has set itself up again already, without the DownStage)
-        std::string e; const uint32_t in = E.input.dev; inAsk(); if (!E.input.start(in, onInput, nullptr, e)) E.inOn = false;
+        std::string e; if (!inStart(E.input.dev, e)) E.inOn = false;
     }
     gUp.inputToo = false;
     NPK.info = [](uint32_t d) { return d == E.dev ? outInfo() : deviceInfo(d); };   // the other cards keep in step with this one as it is heard, filter and all
