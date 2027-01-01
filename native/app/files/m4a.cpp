@@ -102,14 +102,15 @@ bool readTrack(View file, View trak, double movieScale, Track& t) {
   const bool wide = stco.empty();
   if (wide) stco = box(stbl, {"co64"});
   const uint64_t one = be(stsz, 4, 4), count = be(stsz, 8, 4), chunks = be(stco, 4, 4), rows = be(stsc, 4, 4);
-  uint64_t k = 0, row = 0;
+  uint64_t k = 0, row = 0, taken = 0;  // packets do not share bytes: together they never take more than the file holds
   for (uint64_t c = 0; c < chunks && k < count && 8 + (c + 1) * (wide ? 8 : 4) <= stco.size(); ++c) {
     while (row + 1 < rows && 8 + (row + 2) * 12 <= stsc.size() && be(stsc, 8 + (size_t)(row + 1) * 12, 4) <= c + 1) ++row;
     uint64_t at = be(stco, 8 + (size_t)c * (wide ? 8 : 4), wide ? 8 : 4);
     for (uint64_t n = be(stsc, 12 + (size_t)row * 12, 4); n && k < count; --n, ++k) {
       if (!one && 12 + (k + 1) * 4 > stsz.size()) return !t.packets.empty();
       const uint64_t size = one ? one : be(stsz, 12 + (size_t)k * 4, 4);
-      if (at > file.size() || size > file.size() - at || !size) return !t.packets.empty();
+      if (at > file.size() || size > file.size() - at || !size || size > file.size() - taken) return !t.packets.empty();
+      taken += size;
       t.packets.push_back(file.substr((size_t)at, (size_t)size));
       at += size;
     }
@@ -199,6 +200,8 @@ bool aac(const Track& t, View bare, bool gap, double gapSkip, double gapLen, int
       const double base = t.scale > 0 ? t.scale : sr;
       double skip = t.skip, len = t.len;
       if (gap) { skip = gapSkip / base; len = gapLen / base; }
+      skip = std::clamp(skip, 0.0, 1e6);  // seconds: a damaged file can say any time
+      len = std::min(len, 1e7);
       const bool said = gap || t.skip > 0;
       drop = said ? (int64_t)std::llround(skip * sr) - (int64_t)n : 0;
       if (said && len > 0) want = (int64_t)std::llround(len * sr);
