@@ -304,6 +304,10 @@ int main(int argc, char** argv) {
         return w;
       };
       settle(0.4);
+      const auto* headers = A->headers();
+      const auto* headerRow = A->trackCables()->parent();
+      check(headers->winArea().bottom() > headers->winRect().bottom() && headerRow->winArea().contains(headers->winArea()),
+            "partial redraws reach the headers over the ruler and behind the Devices dock");
       {
         const std::vector<uint8_t> part = grab();
         app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
@@ -2674,6 +2678,7 @@ int main(int argc, char** argv) {
   check(!A->hidden(), "View > Arrangement comes back");
 
   // the start screen's templates make new songs (they did nothing before 21 Dec, so the app stayed on the gallery)
+  const int firstTemplateTab = app.tabCount();
   for (auto& t : frame::builtinTemplates()) {
     check(app.newSong(t.key, t.bpm), "New project from template '" + t.key + "'");
     song::Song* N = A->song();
@@ -2683,6 +2688,9 @@ int main(int argc, char** argv) {
     settle(0.1);
   }
   check(app.newSong("") && A->song()->tracks.size() == 2 && !A->hidden(), "the plain start song: 2 tracks, arrangement shown");
+  // The later fixtures need their own song tabs too.
+  for (int tab = app.tab() - 1; tab >= firstTemplateTab; --tab)
+    check(app.closeTab(tab, AppCore::Close::Keep), "close the tested template tab");
   {  // task MWV: the Map's scrolling wave and spectrum work as in the old web app
     auto* map = A->mapPanel();
     auto* w = map->wave();
@@ -3190,11 +3198,12 @@ int main(int argc, char** argv) {
     A->toggleMixer();
     settle(0.2);
   }
-  {  // K5: pencil gesture, stored endpoints, independent keyboards and undo
+  const bool cableSongOpened = app.newSong("");
+  check(cableSongOpened, "new song for arrangement cables");
+  if (cableSongOpened) {  // K5: pencil gesture, stored endpoints, independent keyboards and undo
     using ui::Cable;
     using ui::TrackCable;
     using ui::TrackCableRail;
-    check(app.newSong(""), "new song for arrangement cables");
     auto* testSong = A->song();
     const int added = cmds::addInstrumentTrack(app, "keys");
     const std::string a = added < 0 ? "" : testSong->tracks[added].id;
@@ -3217,10 +3226,12 @@ int main(int argc, char** argv) {
       const SkPoint from{railWin.left() + plug.x() * rail->winScale(), railWin.top() + plug.y() * rail->winScale()};
       const float row = A->rowTop(first) - A->view().y0 + A->rowHeight(first) * .5f;
       const SkPoint drop{headers.centerX(), headers.top() + row * A->headers()->winScale()};
-      app.pointer({PointerEvent::Down, from.x(), from.y()});
-      app.pointer({PointerEvent::Move, railWin.centerX(), from.y() + 18});
-      app.pointer({PointerEvent::Move, railWin.centerX(), drop.y()});
-      app.pointer({PointerEvent::Up, drop.x(), drop.y()});
+      const float zoom = app.ui().zoom();
+      auto pointer = [&](PointerEvent::Kind kind, SkPoint at) { app.pointer({kind, at.x() * zoom, at.y() * zoom}); };
+      pointer(PointerEvent::Down, from);
+      pointer(PointerEvent::Move, {railWin.centerX(), from.y() + 18});
+      pointer(PointerEvent::Move, {railWin.centerX(), drop.y()});
+      pointer(PointerEvent::Up, drop);
       check(testSong->trackValue(first).get("kmag").get("source").str() == "song", "pencil drop connects Song harmony to its track");
 
       const TrackCable ab{Cable::Magnet, a, b}, ba{Cable::Magnet, b, a};
@@ -3242,7 +3253,8 @@ int main(int argc, char** argv) {
       std::string err;
       song::Song reopened;
       const std::string path = out + "/cables.421";
-      check(testSong->saveCopy(path, err, false) && reopened.open(path, err) &&
+      const bool reopenedFile = testSong->saveCopy(path, err, false) && reopened.open(path, err);
+      check(reopenedFile &&
             reopened.trackValue(reopened.trackIndex(b)).get("playCables").size() == 2 &&
             reopened.trackValue(reopened.trackIndex(a)).get("kmag").get("source").str() == "song",
             "Play and Magnet endpoints survive a .421 round trip " + err);
