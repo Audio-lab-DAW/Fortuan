@@ -290,7 +290,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
         flag.close();
         c->drawPath(flag, fillP(held || (int)i == fHot ? th.ink : withAlpha(th.ink, 0.86f)));
       } else c->drawRRect(SkRRect::MakeRectXY(r, corner, corner), fillP(held ? face(0.75f, 1.45f) : (int)i == fHot ? face(0.6f, 1.22f) : face(0.44f, 1)));
-      if ((int)i == sel) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), corner, corner), lineP(withAlpha(th.light ? th.ink : SK_ColorWHITE, 0.6f)));
+      if ((int)i == sel) ui::frameRR(c, SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), corner, corner), withAlpha(th.light ? th.ink : SK_ColorWHITE, 0.6f));
       if (r.width() < 14) continue;
       c->save();
       c->clipRect(r.makeInset(2, 0));

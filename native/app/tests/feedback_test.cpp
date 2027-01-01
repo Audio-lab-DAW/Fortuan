@@ -14,6 +14,7 @@
 #include "ai/ai.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/daily_run.h"
 #include "core/ui/text_area.h"
 #include "core/ui/widgets.h"
 #include "crash/crash.h"
@@ -65,7 +66,7 @@ int gStatus = 200;
 struct FakeHttp : ai::Http {
   ai::HttpResponse send(const ai::HttpRequest& r) override {
     std::lock_guard<std::mutex> l(gM);
-    if (r.url.rfind(feedback::server, 0) != 0) return {0, "", "not here"};
+    if (r.url.rfind(feedback::server, 0) != 0 && r.url != "https://login.fortuan421.com/api/daily-run") return {0, "", "not here"};
     gAsked.push_back(r);
     if (gStatus == 0) return {0, "", "no route"};
     if (gStatus != 200) return {gStatus, "{\"error\":\"Too many at once. Wait a minute and send again.\"}", ""};
@@ -200,7 +201,7 @@ int main(int argc, char** argv) {
   key(Key::V, kPrimary);
   check(T->value().size() == 4000 && T->scrolled() > 100, "4,000 signs are the most, the field scrolls to the caret");
   shot("long");
-  { ScrollEvent e; const SkRect r = T->winRect(); e.x = r.centerX(); e.y = r.centerY(); e.dy = 100; app->scroll(e); settle(0.1); }
+  { ScrollEvent e; const SkRect r = T->winRect(); e.x = r.centerX(); e.y = r.centerY(); e.dy = 100000; app->scroll(e); settle(0.1); }  // dy is points now, not notches
   check(T->scrolled() < 1, "the wheel scrolls it");
   key(Key::A, kPrimary);
   type("The metronome is too loud when I record vocals.");
@@ -538,6 +539,7 @@ int main(int argc, char** argv) {
     const auto said = feedback::fixedFor("# x\naaaaaaaaaaaa 1.872 closing the Mixer\r\nbbbbbbbbbbbb 1.872 closing the Mixer\nnothing\n", sent);
     check(said == std::vector<std::string>{"Fixed in 1.872: closing the Mixer"} && sent == std::vector<std::string>{"cccccccccccc"}, "a repaired crash is said once to who reported it");
   }
+#ifndef _WIN32  // the use log is not built for Windows (crash/use_log.cpp)
   {  // ---- the use log: off until it is switched on, then what is done here stands in it
     const std::string dir = feedback::useFolder(*app);
     check(!use::on() && !fs::exists(dir), "the use log is off");
@@ -566,6 +568,7 @@ int main(int argc, char** argv) {
     prefs.set("developer.useLog", frame::Json(false));
     std::printf("%s\n", s.substr(std::min<size_t>(s.size(), 64)).c_str());
   }
+#endif
   prefs.set("look.theme", frame::Json(std::string("light")));
   click(b);
   settle(0.5);
@@ -629,6 +632,29 @@ int main(int argc, char** argv) {
     share::open(*app);
     settle(0.5);
     shot("learned");
+  }
+  {
+    const size_t at = asked().size();
+    const auto day = std::chrono::system_clock::time_point(std::chrono::hours(24 * 21000));
+    reportDailyRun(*app, day);
+    app->ai()->jobs.wait();
+    check(asked().size() == at, "anonymous daily count starts off");
+    prefs.set("general.dailyRunCount", frame::Json(true));
+    reportDailyRun(*app, day);
+    reportDailyRun(*app, day);
+    app->ai()->jobs.wait();
+    const auto requests = asked();
+    check(requests.size() == at + 1, "two starts on the same UTC day send once");
+    if (requests.size() > at) {
+      const auto& request = requests[at];
+      check(request.url == "https://login.fortuan421.com/api/daily-run" && request.method == "POST"
+                && request.body == "1" && !request.allowCookies
+                && request.headers == decltype(request.headers){{"Content-Type", "text/plain"}, {"User-Agent", "Fortuan Native"}},
+            "daily count sends only its flag, with no account or computer ID");
+    }
+    reportDailyRun(*app, day + std::chrono::hours(24));
+    app->ai()->jobs.wait();
+    check(asked().size() == at + 2, "first start on a new UTC day sends another flag");
   }
   app->frame().shutdown();
   app.reset();

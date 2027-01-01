@@ -69,6 +69,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
   const bool added = fS->moreLit() >= 0 && tool != ArrangeScreen::Tool::Pointer;
   if (aim.what == Aim::Playhead) return Cursor::SizeH;
+  if (!mods && tool == ArrangeScreen::Tool::Pointer && (h.zone == ArrHit::Body || h.zone == ArrHit::Gain || h.zone == ArrHit::Slide) && !fHand->foldedAt(p, h).empty()) return Cursor::Point;  // a folded line: a click opens it
   if (tool == ArrangeScreen::Tool::Listen) return h.zone == ArrHit::None ? Cursor::SizeH : Cursor::Listen;
   if (tool == ArrangeScreen::Tool::Pencil) return Cursor::Pen;
   if (tool == ArrangeScreen::Tool::Marquee || tool == ArrangeScreen::Tool::Lasso) return Cursor::Marquee;

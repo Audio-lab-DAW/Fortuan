@@ -37,9 +37,11 @@ constexpr double kBand = 0.6;        // the way in by zoom, as the log of a fact
 constexpr double kBack = 0.45, kQuick = 0.25;  // the way out, and the least of it right after the way in
 constexpr double kLinger = 0.7, kMore = 0.3;   // in it for longer than this (seconds): it takes this much more zoom before the way out begins
 constexpr double kStill = 0.2, kSettle = 0.45;  // left halfway: after this long the rest goes by time
+constexpr double kLetGo = 0.05, kGlide = 0.6;   // ... at once when the fingers have lifted (the zoom still glides out this long after)
+constexpr double kHeld = 6;                     // fingers that rest on the trackpad are waited for, at most this long (a lost lift)
+constexpr float kTouch = 0.15f;                 // less than this much of the way, either way, goes back where it came from
 constexpr double kWide = 0.45, kThin = 0.25;  // the far end: the song's share of the width; the least while the tracks still get thinner
 constexpr double kShort = 64;        // a shorter song counts as this many beats, or a loop of four bars would end the zoom at once
-constexpr double kRest = 0.25, kPush = 0.35, kForget = 1;  // at the far end: a pause, then this much (log) opens it; a push is forgotten after this long
 float soft(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 float lerp(float a, float b, float k) { return a + (b - a) * k; }
 void mixIn(uint64_t& h, uint64_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); }
@@ -180,23 +182,6 @@ double SongOverview::farEnd(bool tall) const {
   return std::max(ArrangeScreen::kPpbMin, p);
 }
 
-double SongOverview::pastEnd(double f, bool arrived) {
-  const double t = now(), gap = t - fEndT, p = fS->view().ppb;
-  fEndT = t;
-  if (arrived || std::fabs(p / std::max(1e-9, fEndPpb) - 1) > 1e-5) {
-    fEndPpb = p;
-    fEndLog = 0;
-    fEndNew = false;
-    return 1;
-  }
-  if (gap >= kRest || Tween::instant) fEndNew = true;  // without movements by time every step is one of its own
-  if (!fEndNew) return 1;
-  if (gap >= kForget) fEndLog = 0;
-  const double was = fEndLog;
-  fEndLog -= std::log(f);
-  return fEndLog <= kPush ? 1 : std::exp(std::max(was, kPush) - fEndLog);
-}
-
 void SongOverview::clampView() {
   const float w = std::max(1.f, plotR() - plotL()), h = std::max(1.f, tracksB() - kTop);
   // freely past the ends, but a piece of the song always stays in sight
@@ -242,11 +227,21 @@ void SongOverview::rowAt(const Geo& g, int i, float& y, float& h) const {
   h = lerp(tall(t) * g.qy, h, g.w);
 }
 
-// zoomed out past the far end: from here the zoom itself carries the picture over
-void SongOverview::pushed(double f, float x, float y, bool tall, bool arrived) {
+// the trackpad says when the fingers are on it and when they lift: nothing settles under resting fingers, and a lift
+// settles at once. A mouse wheel says neither, and the momentum after a lift is not a finger
+void SongOverview::gesture(const ScrollEvent& e) {
+  if (e.phase == Phase::None) return;
+  const bool down = !e.momentum && e.phase != Phase::End;
+  if (fHeld && !down) fLetT = now();
+  fHeld = down;
+  if (down) fHeldT = now(), fLetT = -1e9;
+  if (fBand) animate();
+}
+
+// zoomed out past the far end: from here the zoom itself carries the picture over, in the same movement. No stop and no second
+// push (Ilja, 31 Dec 2026: it was stuck there, it needs to be fluent)
+void SongOverview::pushed(double f, float x, float y, bool tall) {
   if (!byZoom || !(f < 1) || fOn || !fS->song()) return;
-  f = pastEnd(f, arrived);
-  if (!(f < 1)) return;
   land();
   begin();
   const ArrView& v = fS->view();
@@ -364,8 +359,6 @@ void SongOverview::arrived() {
 
 void SongOverview::end() {
   fOn = fBand = fTimed = fGrab = fGrabbed = false;
-  fEndLog = 0;  // to open it again takes a new push
-  fEndNew = false;
   fG = G::None;
   fPic.reset();
   show(true);
@@ -451,8 +444,11 @@ bool SongOverview::tick(double t) {
   if (!fBand) return false;
   if (fIdle < 0) fIdle = t;
   if (fGo < 0) {  // left halfway. Nothing moves for the rest of the way: the one picture goes over into the other where it is
-    if (t - fIdle < kStill) return true;
-    fGo = fOut ? (fS1 >= 0.5f ? 1 : fPpb >= fLeaveAt ? 2 : 0) : fS1 >= 0.25f ? 1 : 0;  // only from a touch of it, back to the arrangement's scale
+    if (fHeld && t - fHeldT < kHeld) return true;
+    if (t - fIdle < (t - fLetT < kGlide ? kLetGo : kStill)) return true;
+    // on to where the last movement was heading; only a touch of the way goes back
+    const bool in = fToOv ? fS1 > kTouch : fS1 >= 1 - kTouch;
+    fGo = in ? 1 : fOut && fPpb >= fLeaveAt ? 2 : 0;  // 0 = back to the arrangement's scale
     fGoT = -1;
   }
   if (fGoT < 0) { fGoT = t; fGo0 = fGo ? fS1 : fPpb; }
@@ -525,6 +521,7 @@ bool SongOverview::goesHome(double beat, int row) const {
 void SongOverview::zoomBy(double f, float x, float y) {
   if (!(f > 0) || f == 1 || !fOn) return;
   land();
+  if (std::fabs(std::log(f)) > 0.003) fToOv = f < 1;  // not the tremble of fingers lifting
   const SkRect tl = fS->timeline()->winRect(), me = winRect();
   const float lx = std::clamp(x + tl.left() - me.left(), plotL(), plotR()), ly = std::clamp(y + tl.top() - me.top(), kTop, tracksB());
   const double p = std::max(fMinPpb, fPpb * f);
@@ -582,6 +579,7 @@ void SongOverview::panBy(float dx, float dy) {
 }
 
 bool SongOverview::scroll(const ScrollEvent& e, SkPoint p) {
+  gesture(e);
   if (!fOn) { land(); return true; }
   // the timeline's own wheel: the same keys, the same glide; it comes back through zoomBy and panBy
   const SkRect tl = fS->timeline()->winRect(), me = winRect();

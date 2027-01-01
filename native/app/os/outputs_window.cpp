@@ -102,7 +102,7 @@ class SwitchButton : public Button {  // a picture, a word and a small switch: o
     textAt(c, x, fText, b.left() + 29, b.centerY() + 4.3f, 12, fOn ? t.ink : t.lab);
     const SkRect s = SkRect::MakeXYWH(b.right() - 34, b.centerY() - 7, 26, 14);
     c->drawRRect(SkRRect::MakeRectXY(s, 7, 7), fillP(fOn ? t.accentFill : t.display));
-    if (!fOn) c->drawRRect(SkRRect::MakeRectXY(s.makeInset(.5f, .5f), 6.5f, 6.5f), lineP(t.mut));
+    if (!fOn) ui::frameRR(c, SkRRect::MakeRectXY(s.makeInset(.5f, .5f), 6.5f, 6.5f), t.mut);
     c->drawCircle(fOn ? s.right() - 7 : s.left() + 7, s.centerY(), fOn ? 5 : 4, fillP(fOn ? SK_ColorWHITE : t.lab));
   }
 

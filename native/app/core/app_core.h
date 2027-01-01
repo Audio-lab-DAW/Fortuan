@@ -7,7 +7,9 @@
 #pragma once
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/ui/hdr.h"
@@ -170,6 +172,7 @@ class AppCore {
   bool hudSimple() const { return fFrame->prefs.text("performance.hudStyle") == "simple"; }
   SkRect hudBox() const;  // where it is drawn, platform points
   frame::AppFrame& frame() { return *fFrame; }
+  void openPlaceLink(std::string_view url);  // on the UI thread, from the system
   const std::string& typed() const { static const std::string none; return fG.name ? fG.name->value() : none; }  // the gallery's Name field
   const std::vector<std::string>& files() const { return fFiles; }
   int shapeCount() const { return fG.shapes ? fG.shapes->scene().count() : 0; }
@@ -586,6 +589,8 @@ class AppCore {
   std::unique_ptr<picker::System> fPicker;  // as the macro devices
   std::unique_ptr<tbar::Bar> fBar;         // the touch strip above the keyboard
   bool fStartup = false;
+  std::optional<std::string> fPlaceLink;  // the latest destination while the app starts
+  void showPlaceLink();
   FrameStats fStats;
   std::vector<std::string> fFiles;
   rest::Sealer* fSealer = nullptr;      // Settings > Project: Sound seal
