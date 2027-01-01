@@ -1,4 +1,6 @@
-v1.873 [better Updates] Linux updates itself. The AppImage fetches a new version and puts it in place. A .deb or .rpm says when one is out.
+v1.873 [better Help] Setup shows what each choice does. A large moving picture names the parts, with fewer choices first.
+v1.873 [fixed Help] Setup buttons always stay on screen. The window is larger, shows its choices side by side and can be dragged.
+v1.873 [better Help] Set up again reads at once. Each changed setting shows Yours beside Standard. When it opens by itself, Done closes it.
 v1.873 [new Controllers, Mac] Other programs see Fortuan. Pick the MIDI port Fortuan in another DAW, with nothing to set up.
 v1.873 [new Controllers] Machine Control. Play, Stop and Locate go to and from Pro Tools or a recorder, under MIDI clock and time code.
 v1.873 [better Controllers] Stay locked while following. Drift from another device is corrected as you play.
