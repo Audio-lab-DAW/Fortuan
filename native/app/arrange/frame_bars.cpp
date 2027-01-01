@@ -42,6 +42,7 @@
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
 
@@ -1719,6 +1720,10 @@ void ArrangeScreen::buildFloats() {
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
   gv->setHidden(!liveParts);  // the switch is put away with its views (core/live_parts.h)
+  auto* cables = group(fModeTools, 58);
+  fTrackCableButton = cables->add<WebButton>("Cables", nullptr, [this] { showTrackCables(fTrackCables->hidden()); });
+  fTrackCableButton->grow();
+  fTrackCableButton->tip = "Show Magnet and Play cables";
   // Grid (the one snap setting)
   WebGroup* gg = group(fTools, 81);
   auto* snapB = fMagnet = gg->add<MagnetButton>("Grid");
@@ -2524,7 +2529,8 @@ void ArrangeScreen::setFoot(float h) {
   for (View* v : {(View*)this, fSideV, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, fMapSlot[0], fMapSlot[1], (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
   // scrolled up, the track headers and the buttons on them go over the ruler and its rows, up to the top bar (Ilja, 23 Dec 2026)
   const float over = fMode == Mode::Live ? 0 : ArrRuler::kH + rowsAbove();
-  for (View* v : {(View*)fHeaders, (View*)fHeaders->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
+  // The row holding the cable rail must also reach there, or a partial redraw can skip its headers.
+  for (View* v : {(View*)fHeaders, fHeaders->parent(), fTrackCables->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);

@@ -126,10 +126,44 @@ inline bool soundsWithoutClips(const Value& track) {
 }
 // a note device that can follow the song's key (its choice "scale" says "project")
 inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq" || t == "nfilt"; }
-// The devices that follow the song's notes the general way (engine/core/song_notes.h): p.src says where the allowed notes come
-// from ("song" the song's key, "scale" an own one in p.scale and p.root, "chords" the chord lane, "track" the notes of the track
-// p.srcT, "off" any note) and the scene puts p.kp, p.kr and p.tl beside it (songNotes below). Effects, note devices and
-// instruments alike: a new device needs its type here, nothing else.
+inline bool sliceZone(const Value& zone) {
+    const Value low = zone.get("lo"), high = zone.get("hi");
+    return zone.get("name").str().rfind("Slice ", 0) == 0 && low.isNum() && high.isNum() && low.num() == high.num();
+}
+
+inline bool sliceInstrument(const Value& inst) {
+    const Value zones = inst.get("zones");
+    size_t slices = 0;
+    for (size_t i = 0; i < zones.size(); ++i) slices += sliceZone(zones.at(i));
+    return slices > 1 && slices * 2 > zones.size();
+}
+
+inline bool magnetPitched(const Value& inst) {
+    const auto type = inst.get("preset").str();
+    if (type.empty() || type == "vst3" || type == "outbi") return false; // no keyswitch information
+    for (const auto* trigger : {"drums", "kick", "perc", "pzd", "pzdrums", "zsnare", "zclap", "zhat",
+                                "ztom", "vxkit", "snps", "sfx", "thrt"})
+        if (type == trigger) return false;
+    if (type == "venom" && (numOr0(inst.get("acn")) || numOr0(inst.get("bcn")))) return false;
+    if (type == "sampler") {
+        const Value zones = inst.get("zones");
+        for (size_t i = 0; i < zones.size(); ++i) if (sliceZone(zones.at(i))) return false;
+    }
+    if (type == "etrum") for (const char* k : {"a", "b", "c", "d"})
+        if (const Value place = inst.get(k); place.isObj() && !magnetPitched(place)) return false;
+    return true;
+}
+
+inline Value magnetDefaults() {
+    ObjBuilder settings;
+    settings.set(key("on"), Value::boolean(true));
+    settings.set(key("mode"), Value::str("auto"));
+    settings.set(key("strength"), Value::str("auto"));
+    settings.set(key("role"), Value::str("melody"));
+    return settings.build();
+}
+
+// Devices that follow the song's notes get p.kp, p.kr and p.tl for their chosen source (SongNotes).
 inline bool songNotesFx(std::string_view t) {
     static const std::string_view T[] = {
         // G1 notes
@@ -343,6 +377,7 @@ public:
                     if (vocals::harmonies(I)) I = objWith(I, key("vk"), fitNotes(idText(t.get("id"))));
                 }
                 n.set(key("inst"), I);
+                if (const Value settings = t.get("kmag"); settings.isObj() && magnetPitched(inst)) n.set(key("kmag"), settings);
                 n.set(key("clips"), makeArr(std::move(clips)));
                 // audio beside the notes: it joins behind the instrument (bus_graph.h clipsJoin)
                 for (size_t c = 0; c < cl.size(); c++)
@@ -384,6 +419,13 @@ public:
         sc.set(key("sr"), Value::num(opt_.sampleRate));
         sc.set(key("quantum"), Value::num(128));
         sc.set(key("bpm"), S_.get("bpm"));
+        // Section moves and copies already place their chords in song beats (arrange_time.cpp).
+        // Publish the resulting lane once, even for Live parts. Never guess a leader from clips.
+        if (S_.get("chords").size() || S_.get("prKey").isObj()) {
+            Value h = songNotes(emptyObj());
+            h = objWith(h, key("tl"), keystoneChords((int)h.get("kp").num()));
+            sc.set(key("harmony"), objWith(h, key("src"), Value::str("bass")));
+        }
         sc.set(key("master"), Value::num(masterGain()));
         sc.set(key("masterFx"), fxList(S_.get("mfx")));
         if (truthy(S_.get("bmono").get("on"))) {  // Bass mono on the whole mix, before the master's effects
@@ -765,24 +807,34 @@ private:
     }
     struct KeyLine {   // [beat, bits] steps: a step at the same beat replaces the one before, a step that changes nothing is left out
         std::vector<std::pair<double, int>> v;
-        void push(double b, int m) {
-            if (v.size() >= 1024) return;   // the engine reads at most 1024 steps
+        void push(double b, int m, bool paged = false) {
+            if (!paged && v.size() >= 1024) return;   // one SongNotes for a device, as many as needed for the song
             if (!v.empty() && std::fabs(v.back().first - b) < 1e-9) { v.back().second = m; if (v.size() >= 2 && v[v.size() - 2].second == m) v.pop_back(); return; }
             if (!v.empty() && v.back().second == m) return;
             v.push_back({std::round(b * 1e6) / 1e6, m});
         }
         Value value() const { std::vector<Value> o; o.reserve(v.size() * 2); for (auto& e : v) { o.push_back(Value::num(e.first)); o.push_back(Value::num(e.second)); } return makeArr(std::move(o)); }
     };
-    Value keystoneChords() const {   // the chord lane; a gap between two chords is a step to 0
+    // Same packing as ledByChords. Keep the written root even where successive chords have identical pitch sets.
+    static int ledMask(int kp, int m, int root) {
+        if (!m) return 0;
+        const int rubs = rot12(m, 1) & ~m, fit = m | ((kp == 4095 ? rot12(m, 2) : kp) & ~rubs);
+        return fit | (m << 12) | ((root + 1) << 24);
+    }
+    Value keystoneChords(int harmonyKey = 0) const {   // the chord lane; a gap between two chords is a step to 0
         struct C { double b, l; int m; };
         std::vector<C> L; Value A = S_.get("chords");
-        for (size_t i = 0; i < A.size(); i++) { Value c = A.at(i); L.push_back({numOr0(c.get("b")), c.get("l").isNull() ? 4 : numOr0(c.get("l")), chordBits(std::string(c.get("q").str()), (int)numOr0(c.get("r")))}); }
+        for (size_t i = 0; i < A.size(); i++) {
+            const Value c = A.at(i);
+            const int r = ((int)numOr0(c.get("r")) % 12 + 12) % 12, m = chordBits(std::string(c.get("q").str()), r);
+            L.push_back({numOr0(c.get("b")), c.get("l").isNull() ? 4 : numOr0(c.get("l")), harmonyKey ? ledMask(harmonyKey, m, r) : m});
+        }
         std::stable_sort(L.begin(), L.end(), [](const C& a, const C& b) { return a.b < b.b; });
         KeyLine k;
         for (size_t i = 0; i < L.size(); i++) {
-            k.push(L[i].b, L[i].m);
+            k.push(L[i].b, L[i].m, harmonyKey != 0);
             const double e = L[i].b + L[i].l;
-            if (i + 1 >= L.size() || L[i + 1].b > e + 1e-9) k.push(e, 0);
+            if (i + 1 >= L.size() || L[i + 1].b > e + 1e-9) k.push(e, 0, harmonyKey != 0);
         }
         return k.value();
     }
@@ -1034,8 +1086,8 @@ private:
     Value ledByChords(int kp, const std::string& self, bool bass) const {
         const Value L = truthy(S_.get("chords")) && S_.get("chords").size() ? keystoneChords() : heardChords(kp, self); std::vector<Value> o; o.reserve(L.size());
         for (size_t i = 0; i + 1 < L.size(); i += 2) {
-            const int m = (int)L.at(i + 1).num(), rubs = rot12(m, 1) & ~m, fit = m | ((kp == 4095 ? rot12(m, 2) : kp) & ~rubs);
-            o.push_back(L.at(i)); o.push_back(Value::num(m ? fit | m << 12 | (bass ? (chordRoot(numOr0(L.at(i)), m) + 1) << 24 : 0) : 0));
+            const int m = (int)L.at(i + 1).num();
+            o.push_back(L.at(i)); o.push_back(Value::num(ledMask(kp, m, bass && m ? chordRoot(numOr0(L.at(i)), m) : -1)));
         }
         return makeArr(std::move(o));
     }

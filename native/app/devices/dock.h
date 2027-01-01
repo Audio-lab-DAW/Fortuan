@@ -13,6 +13,7 @@
 #include <string>
 
 #include "arrange/float_glass.h"
+#include "core/ui/face_button.h"
 #include "devices/browser.h"
 #include "devices/drag.h"
 #include "devices/duck.h"
@@ -43,6 +44,9 @@ class DevicesDock : public ui::View {
   int track() const { return fTrack; }
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
+  std::function<void(const std::string&, bool)> magnetBypass;
+  void endMagnetBypass();
+  void magnetHeard(int played, int heard, uint16_t guide);
   void openBrowser(bool inst);
   void plugDown(const std::string& key);  // a plug-in stopped, or is back
   std::function<PlugDown(const std::string& key)> pluginDown;
@@ -559,6 +563,15 @@ class DevicesDock : public ui::View {
   TrackStrip* fStrip = nullptr;
   std::vector<std::string> fDowns;  // the shown track's effects that turn it down
   void stripTrack();
+  void syncMagnet();
+  void magnetSet(const char* key, fm::Value value);
+  void magnetMenu();
+  ui::View* fMagnetRow = nullptr;
+  ui::FaceButton* fMagnetOn = nullptr;
+  ui::FaceButton* fMagnetOptions = nullptr;
+  ui::FaceButton* fMagnetBypass = nullptr;
+  ui::Label* fMagnetNotes = nullptr;
+  std::string fMagnetTrack, fMagnetHeld;
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);
   void turnEarth();                       // what `retune` waits for

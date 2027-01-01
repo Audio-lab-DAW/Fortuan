@@ -179,7 +179,8 @@ class ThalEngine : public Engine {
   LiveSink liveSink() override { return &ThalEngine::toEngine; }
   static void toEngine(const std::string& track, const LiveEvent& e) {
     static constexpr thal::Live kinds[] = {thal::Live::On, thal::Live::Off, thal::Live::Cc, thal::Live::Bend, thal::Live::Press,
-                                           thal::Live::FingerOn, thal::Live::FingerOff, thal::Live::FingerBend, thal::Live::FingerPress, thal::Live::FingerSlide};
+                                           thal::Live::FingerOn, thal::Live::FingerOff, thal::Live::FingerBend, thal::Live::FingerPress, thal::Live::FingerSlide,
+                                           thal::Live::MagnetBypass};
     const int64_t at = e.in > 0 ? (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + (int64_t)(e.in * 1e9) : 0;
     thal::live(track, kinds[e.kind], e.a, e.v, e.ch, at);
   }
@@ -391,7 +392,7 @@ class ThalEngine : public Engine {
   void playedNotes(std::vector<PlayedNote>& out) override {
     std::vector<thal::PlayedNote> n;
     thal::playedNotes(n);
-    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds});
+    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds, e.original, e.guide});
   }
   bool playing() const override { return thal::position().playing; }
   double beat(double now) override {

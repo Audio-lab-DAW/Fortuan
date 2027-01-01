@@ -32,6 +32,7 @@
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/seal.h"
+#include "scene.h"
 #include "song/shape.h"
 #include "song/song.h"
 
@@ -135,6 +136,8 @@ int insertTrack(AppCore& app, Value track, int after, const char* label, bool jo
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = anySong(app);
   if (!S) return -1;
+  if (!track.find("kmag") && fm::scene::magnetPitched(track.get("inst")))
+    track = fm::objWith(track, fm::key("kmag"), fm::scene::magnetDefaults());
   fm::Tx tx = S->store().begin(label);
   Value T = tx.root().get("tracks");
   std::vector<Value> out;
