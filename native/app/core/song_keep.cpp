@@ -17,6 +17,7 @@
 #include <set>
 
 #include "core/app_core.h"
+#include "core/daily_run.h"
 #include "frame/start_sound.h"
 #include "core/ui/notice_heard.h"
 #include "devices/dock.h"
@@ -443,7 +444,10 @@ void AppCore::wireKeep() {
   wireNoSong();
   fFiles2->nameSong = [this](song::Song& s) { giveKeepId(s); };
   fFiles2->safe.open(fHost.settingsDir());
-  fFrame->started = [this] { takesBack(true); };
+  fFrame->started = [this] {
+    takesBack(true);
+    reportDailyRun(*this);
+  };
   fFrame->reopenLast = [this] { return reopenLast(); };
   fFrame->reopenStep = [this] { return reopenStep(); };
   fFrame->playStartSound = [this] {

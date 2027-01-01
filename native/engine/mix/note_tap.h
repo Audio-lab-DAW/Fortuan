@@ -26,5 +26,11 @@ struct NoteTap {
         const uint32_t l = seconds > 0 ? (uint32_t)(seconds < 650 ? seconds * 100 + 1 : 65000) : 0;
         ev[k % N].store((uint64_t)(k + 1) << 32 | l << 16 | v << 8 | (uint32_t)(pitch & 127), std::memory_order_release);
     }
+    void magnet(uint32_t who, int played, int heard, uint16_t guide) {
+        if (heard < 0 || !who || who != want.load(std::memory_order_relaxed)) return;
+        const uint32_t k = w.fetch_add(1, std::memory_order_relaxed);
+        ev[k % N].store((uint64_t)(k + 1) << 32 | (uint32_t)guide << 16 | 0x8000u | (uint32_t)played << 8 |
+                        (uint32_t)heard, std::memory_order_release);
+    }
 };
 inline NoteTap NOTE_TAP;

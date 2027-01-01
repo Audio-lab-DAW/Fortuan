@@ -115,11 +115,13 @@ static void frzAutoNew() {   // other lanes than the ones in the recording
 }
 // the swap to a new graph (both graphs off the audio threads): what the edit left alone plays on from its recording
 static void frzCarry(BusGraph* old, BusGraph* g, const SceneDoc& was, const SceneDoc& now, bool rolling) {
-    if (!old || !g->frzSay || was.nodes.size() != old->nodes.size() || now.nodes.size() != g->nodes.size() || old->sr != g->sr) return;
+    if (!old || !g->frzSay || !was.head || !now.head || was.nodes.size() != old->nodes.size() ||
+        now.nodes.size() != g->nodes.size() || old->sr != g->sr) return;
     for (size_t i = 0; i < g->nodes.size(); i++) {
         const int oi = old->find(g->nodes[i].id); if (oi < 0) continue;
         BusNode &o = old->nodes[(size_t)oi], &n = g->nodes[i]; if (!o.frzM) continue;
-        const bool same = frzSameTrack(*was.nodes[(size_t)oi], *now.nodes[i]);
+        const bool same = frzSameTrack(*was.nodes[(size_t)oi], *now.nodes[i]) &&
+                          (!n.kmag.on || sameValue((*was.head)["harmony"], (*now.head)["harmony"]));
         if (!same && !rolling) continue;
         n.frz = o.frz; n.frzWrap = o.frzWrap; n.frzNext = o.frzNext; n.frzLeft = o.frzLeft; n.frzFade = o.frzFade; n.frzDL = o.frzDL; n.frzDR = o.frzDR; n.frzD = o.frzD;
         g->frzSet(n, o.frzM);

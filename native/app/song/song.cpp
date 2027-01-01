@@ -33,6 +33,7 @@
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
 #include "devices/note_lengths.h"
+#include "edits.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
@@ -414,8 +415,9 @@ void Song::settleKinds(fm::Tx& tx) const {
   if (T.sameNode(was)) return;
   for (size_t i = 0; i < T.size(); ++i) {
     const Value t = T.at(i);
-    if ((i < was.size() && t.sameNode(was.at(i))) || !t.get("inst").isObj() || t.get("kind").str() != "audio") continue;
-    tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
+    if (i < was.size() && t.sameNode(was.at(i))) continue;
+    if (t.get("kind").str() == "audio" && t.get("inst").isObj())
+      tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
   }
 }
 
