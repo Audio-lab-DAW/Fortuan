@@ -4,6 +4,8 @@
 // Fortuan Native: the questions of the setup and the settings they write (items.h).
 #include "setup/items.h"
 
+#include "mice/hands.h"
+
 #include <algorithm>
 #include <array>
 #include <map>
@@ -164,7 +166,7 @@ void setTools(AppCore& app, const std::string& v) {
   if (app.arrangement()) setWay(app.arrangement(), v == "logic" ? "logic" : "bar");
   setHalf(app, [&](picker::Picker& p) {
     if (v != "half") { p.on = picker::Picker::noTrigger(); return; }
-    if (!p.hasTrigger()) p.on = triggerFor("middle");
+    if (!p.hasTrigger()) p.on = triggerFor(defOf(item("trigger")));
     if (p.shape != picker::Shape::Half) picker::setShape(p, picker::Shape::Half);
   });
 }
@@ -203,7 +205,29 @@ bool counts(AppCore& app, const Item& i) {
   return eq == std::string::npos || valueOf(app, item(i.when.substr(0, eq))) == i.when.substr(eq + 1);
 }
 
+std::string defOf(const Item& i) { return i.id == "trigger" && hands::current().padOnly() ? std::string("key") : std::string(i.def); }
+
 std::vector<Option> optionsOf(AppCore& app, const Item& i) {
+  // only what this hand can do (mice/hands.h): no wheel button on a trackpad, no side button on a mouse without one
+  if (const hands::Hands& h = hands::current(); h.told()) {
+    if (i.id == "trigger") {
+      std::vector<Option> o;
+      for (Option q : i.options) {
+        if (h.padOnly() && q.value != "key") continue;
+        if (q.value == "side") {
+          if (h.extra == 0) continue;
+          if (const std::string own = hands::buttonName(3); !own.empty()) q.label = own;
+        }
+        o.push_back(std::move(q));
+      }
+      return o;
+    }
+    if (i.id == "around" && h.padOnly()) {
+      std::vector<Option> o = i.options;
+      o[0].label = "Pointer";
+      return o;
+    }
+  }
   if (i.id == "picker" && !kWays<ui::ArrangeScreen>) return {i.options[0], i.options[1]};
   if (i.id == "zoom" && !app.frame().screens.info().id.empty()) {  // small, normal and large for this screen
     const frame::Screens& S = app.frame().screens;
@@ -283,14 +307,14 @@ void choose(AppCore& app, const Item& i, const std::string& v) {
 
 void putBack(AppCore& app, const Item& i) {
   frame::Prefs& P = app.frame().prefs;
-  if (i.id == "picker" || i.id == "trigger" || i.id == "labels") choose(app, i, i.def);
+  if (i.id == "picker" || i.id == "trigger" || i.id == "labels") choose(app, i, defOf(i));
   else if (i.id == "hdr") P.reset(kHdr);
   else if (i.id == "zoom") P.reset("look.zoom");  // this screen's usual size (Screens::begin), not 100 %
   else if (i.id == "browser") { P.reset(kPlace); P.reset(kFloat); }
   else for (auto& o : optionsOf(app, i)) for (auto& [id, j] : o.writes) P.reset(id);
 }
 
-bool changed(AppCore& app, const Item& i) { return counts(app, i) && valueOf(app, i) != i.def; }
+bool changed(AppCore& app, const Item& i) { return counts(app, i) && valueOf(app, i) != defOf(i); }
 
 std::vector<std::string> moreOf(AppCore& app, const Step& s) {
   std::vector<std::string> v;
