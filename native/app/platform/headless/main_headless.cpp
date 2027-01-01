@@ -273,6 +273,47 @@ int main(int argc, char** argv) {
   settle(0.3);
   check(!app.needsFrame(now + 0.1), "animation ends: idle again");
 
+  // ---------------------------------------------------------------- what cannot be pressed never looks live (docs/design/clear-controls.md)
+  {
+    // the share of a box's pixels that carry the colour of a live, switched on control
+    auto liveShare = [&](const SkRect& r, SkColor live) {
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      const float z = win.zoom() * (float)scale;
+      int n = 0, hit = 0;
+      for (int y = std::max(0, (int)(r.top() * z)); y < std::min(H, (int)(r.bottom() * z)); ++y)
+        for (int x = std::max(0, (int)(r.left() * z)); x < std::min(W, (int)(r.right() * z)); ++x, ++n) {
+          const SkColor q = pm.getColor(x, y);
+          hit += std::abs((int)SkColorGetR(q) - (int)SkColorGetR(live)) < 12 && std::abs((int)SkColorGetG(q) - (int)SkColorGetG(live)) < 12 && std::abs((int)SkColorGetB(q) - (int)SkColorGetB(live)) < 12;
+        }
+      return n ? (double)hit / n : 0.;
+    };
+    const SkColor on = win.theme().accentFill;
+    const bool was = g.toggle->on();
+    g.toggle->setOn(true, false);
+    move({1, 1});
+    settle(0.4);
+    const double live = liveShare(g.toggle->winRect(), on);
+    g.toggle->setEnabled(false);
+    settle(0.4);
+    const double dead = liveShare(g.toggle->winRect(), on);
+    check(live > 0.4 && dead < 0.02, "a tick box that cannot be pressed loses its blue (" + std::to_string(live) + " -> " + std::to_string(dead) + ")");
+    g.toggle->setEnabled(true);
+    g.toggle->setOn(was, false);
+    settle(0.4);
+    auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(40, 20, SkColorSpace::MakeSRGB()));
+    SkPixmap pm;
+    one->peekPixels(&pm);
+    auto blue = [&] { int n = 0; for (int y = 0; y < 20; ++y) for (int x = 0; x < 40; ++x) n += pm.getColor(x, y) == on; return n; };
+    const SkRect box = SkRect::MakeXYWH(4, 3, ui::kSwitchW, ui::kSwitchH);
+    one->getCanvas()->clear(SK_ColorBLACK);
+    ui::drawSwitch(one->getCanvas(), win.theme(), box, true, false, true);
+    const int sOn = blue();
+    one->getCanvas()->clear(SK_ColorBLACK);
+    ui::drawSwitch(one->getCanvas(), win.theme(), box, true, true, false);
+    check(sOn > 100 && blue() == 0, "a slide switch that cannot be pressed is never blue, not under the pointer either");
+  }
+
   // ---------------------------------------------------------------- dial: drag, fine drag, double-click reset, keys
   SkPoint dc = centre(g.dial);
   dc.fY = g.dial->winRect().top() + 19;

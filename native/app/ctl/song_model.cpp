@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <set>
 
 #include "arrange/arrange.h"
@@ -239,16 +240,27 @@ song::LiveSink SongModel::liveSink() { return fArr.engine().liveSink(); }
 
 void SongModel::note(int track, bool on, int pitch, float vel) { noteIn(0, track, on, pitch, vel); }
 void SongModel::noteIn(double in, int track, bool on, int pitch, float vel) {
+  noteInChannel(in, track, on, pitch, vel, 0);
+}
+void SongModel::key(int track, bool on, int pitch, float vel, int ch) { noteInChannel(0, track, on, pitch, vel, ch); }
+void SongModel::noteInChannel(double in, int track, bool on, int pitch, float vel, int ch) {
   const std::string id = idOf(track);
   if (id.empty()) return;
-  fArr.engine().live(id, {on ? song::LiveEvent::On : song::LiveEvent::Off, pitch, vel, 0, in});
+  const auto take = fArr.engine().liveRecorded(id, {on ? song::LiveEvent::On : song::LiveEvent::Off, pitch, vel, ch, in});
+  const auto owner = song::keyOwner(song::livePlayer, ch);
   if (!on && fPress.count(id) && fPress[id].count(pitch)) pressure(track, pitch, 0);  // a pad that was let go presses no more
   if (on) fArr.midiSeen(pitch);  // the transport bar's MIDI light
-  const double age = in > 0 ? -in : midiEventAge();
+  recordKey(id, pitch, vel, on, in > 0 ? -in : midiEventAge(), take, owner);
+}
+void SongModel::recordKey(const std::string& id, int pitch, float vel, bool on, double age, uint64_t take, uint64_t owner) {
   if (const auto p = fPedal.find(id); p != fPedal.end()) {  // it sounds on until the pedal comes up: so it is recorded
-    if (!on) { p->second.insert(pitch); return; }
-    if (p->second.erase(pitch)) fArr.played(id, pitch, 0, false, age);
+    if (!on) { p->second.emplace(pitch, owner); return; }
+    if (p->second.erase({pitch, owner})) {
+      const song::TakingAttack recording(0, owner);
+      fArr.played(id, pitch, 0, false, age);
+    }
   }
+  const song::TakingAttack recording(take, owner);
   fArr.played(id, pitch, vel, on, age);  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {
@@ -292,9 +304,10 @@ void SongModel::mpe(int track, const song::LiveEvent& e) {
   using E = song::LiveEvent;
   const std::string id = idOf(track);
   if (id.empty()) return;
-  fArr.engine().live(id, e);
+  const auto take = fArr.engine().liveRecorded(id, e);
   if (e.kind == E::FingerOn) fArr.midiSeen(e.a);
-  if (e.kind == E::FingerOn || e.kind == E::FingerOff) fArr.played(id, e.a, e.v, e.kind == E::FingerOn, midiEventAge());
+  if (e.kind == E::FingerOn || e.kind == E::FingerOff)
+    recordKey(id, e.a, e.v, e.kind == E::FingerOn, midiEventAge(), take, song::keyOwner(song::livePlayer, e.ch));
   else if (fArr.onPlayedExpr) fArr.onPlayedExpr(id, e.a, e.kind == E::FingerBend ? 'b' : e.kind == E::FingerPress ? 'p' : 's', e.v, midiEventAge());
 }
 // The voices for the fingers cost memory and a new scene, so a track gets them when it is first played this way and keeps
@@ -323,9 +336,12 @@ void SongModel::cc(int track, int num, float v) {
   if (v >= .5f) { fPedal[id]; return; }
   const auto p = fPedal.find(id);
   if (p == fPedal.end()) return;
-  const std::set<int> up = std::move(p->second);
+  const auto up = std::move(p->second);
   fPedal.erase(p);
-  for (int k : up) fArr.played(id, k, 0, false, midiEventAge());
+  for (auto [key, owner] : up) {
+    const song::TakingAttack recording(0, owner);
+    fArr.played(id, key, 0, false, midiEventAge());
+  }
 }
 
 // ---- the key: the piano roll's. Without one there the pads keep their own (C major to start with)
@@ -963,25 +979,25 @@ std::vector<std::string> SongModel::masterParams() {
 void SongModel::showMaster(bool on) { if (fArr.song() && on != fArr.masterSelected()) fArr.selectMaster(on); }
 
 bool SongModel::autoRecording() { return fArr.autoRec != ui::ArrangeScreen::AutoRec::Off; }
-static constexpr struct { ui::ArrangeScreen::AutoRec mode; const char* name; } kAutoModes[] = {
-    {ui::ArrangeScreen::AutoRec::Off, "Read"}, {ui::ArrangeScreen::AutoRec::Write, "Write"}, {ui::ArrangeScreen::AutoRec::Touch, "Touch"}, {ui::ArrangeScreen::AutoRec::Latch, "Latch"}};
+using AutoRec = ui::ArrangeScreen::AutoRec;
+static constexpr AutoRec kAutoModes[] = {AutoRec::Off, AutoRec::Write, AutoRec::Touch, AutoRec::Latch, AutoRec::Trim};
 std::string SongModel::autoMode() {
-  for (auto& m : kAutoModes) if (m.mode == fArr.autoRec) return m.name;
-  return "Read";
+  return ui::ArrangeScreen::autoModeName(fArr.autoRec);
 }
 void SongModel::setAutoMode(const std::string& name) {
-  for (auto& m : kAutoModes) {
-    if (name != m.name) continue;
-    if (m.mode != ui::ArrangeScreen::AutoRec::Off) fArr.setAutoMode(m.mode);  // the settings keep it
-    fArr.setAutoRec(m.mode);
+  for (AutoRec mode : kAutoModes) {
+    if (name != ui::ArrangeScreen::autoModeName(mode)) continue;
+    if (mode != AutoRec::Off) fArr.setAutoMode(mode);  // the settings keep it
+    if (fArr.autoRec != mode) fArr.setAutoRec(mode);
+    return;
   }
 }
 std::string SongModel::nextAutoMode() {
-  const std::string now = autoMode();
-  size_t i = 0;
-  while (i < 3 && now != kAutoModes[i].name) ++i;
-  setAutoMode(kAutoModes[(i + 1) % 4].name);
-  return kAutoModes[(i + 1) % 4].name;
+  const auto* at = std::find(std::begin(kAutoModes), std::end(kAutoModes), fArr.autoRec);
+  const AutoRec next = at == std::end(kAutoModes) || at + 1 == std::end(kAutoModes) ? kAutoModes[0] : at[1];
+  const char* name = ui::ArrangeScreen::autoModeName(next);
+  setAutoMode(name);
+  return name;
 }
 
 midiwin::Hub* SongModel::chordMatch() { return &midiwin::hub(); }

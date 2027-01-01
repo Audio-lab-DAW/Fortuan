@@ -63,6 +63,7 @@ inline bool macroValue(const JValue& rp, const JValue& q, double& out) {
 inline JValue effective(const JValue& rp, const JValue& dev) {
     JValue p = dev["p"];
     if (p.t != JValue::Object) { p = JValue(); p.t = JValue::Object; }
+    Chain::harmonyDefaults(dev["type"].str(), p);
     const JValue& mm = rp["mm"];
     if (mm.t != JValue::Array) return p;
     const std::string id = dev["id"].t == JValue::String ? dev["id"].s : std::string();
@@ -174,7 +175,23 @@ struct Rack : Processor {
         for (auto& b : br) { if (i < b.chain->size()) return {&b.chain->slot(i), latOf(b, i) + split.late}; i -= b.chain->size(); }
         return {};
     }
-    void pads() { const int l = longest(); for (auto& b : br) b.want = l - latOf(b); }
+    bool harmonyIn = false;
+    bool followsHarmony() const override { return harmonyIn; }
+    void pads() {
+        const int l = longest();
+        harmonyIn = false;
+        for (auto& b : br) {
+            b.want = l - latOf(b);
+            for (size_t k = 0; !harmonyIn && k < b.chain->size(); ++k) {
+                auto& slot = b.chain->slot(k);
+                const JValue& next = b.had[k];
+                // A shell may still be fading out before taking these settings.
+                harmonyIn = slot.dev->proc().followsHarmony() ||
+                    magnet::effectFollowsHarmony(slot.type, next["psrc"].str(), next["ksrc"].str(),
+                                                Params::toNumber(next["chordEcho"]) == 1);
+            }
+        }
+    }
     float outG = 1, outWas = 1;
     BackIn loop;
     std::string sig;
@@ -352,7 +369,16 @@ struct Rack : Processor {
                 float to3[3]; for (int k = 0; k < 3; k++) to3[k] = b.part < 0 || b.part == k ? 1.f : 0.f;
                 partsInto(bl, bR, n, b.hears, to3); mono = monoIn && split.mode != Split::LR;
             }
-            for (size_t k = 0; k < b.chain->size(); k++) b.chain->slot(k).dev->callOff = keyAt;   // their keys are the track's whole block
+            int behind = std::max(0, songBehind) + split.late;
+            for (size_t k = 0; k < b.chain->size(); k++) {
+                auto& slot = b.chain->slot(k);
+                slot.dev->callOff = keyAt;   // their keys are the track's whole block
+                if (harmonyIn && slot.on) {
+                    Processor& pr = slot.dev->proc();
+                    if (pr.followsHarmony()) pr.songBehind = behind;
+                    behind += pr.lookAhead();
+                }
+            }
             b.chain->process(bl, bR, n, &mono);
             b.pad.run(bl, bR, n, b.want, std::max(64, (int)(ctx.sampleRate * .02)));
             panFixed(b.pan, bl, bR, mono, pL, pR, (size_t)n);

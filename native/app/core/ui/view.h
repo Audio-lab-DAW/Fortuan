@@ -113,6 +113,8 @@ class View {
   // 1 = a row wider than its room, 2 = a part under the main view that leaves it too little height. Windows (layers) always.
   View& fit(int how) { fFit = how; return *this; }
   float fitScale() const { return fScale; }
+  // a view that sizes itself to the screen: drawn, laid out around and pressed at s times its own size (the setup's card)
+  void drawAt(float s) { if (s != fScale) { fScale = s; relayout(); } }
   float winScale() const { float s = fScale; for (const View* p = fParent; p; p = p->fParent) s *= p->fScale; return s; }
   SkRect winRect() const;                  // in window points
   // The arrangement goes on under the bars that float over its foot (Ilja, 22 Dec 2026): `under` = how far a view is drawn
@@ -452,7 +454,7 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
-  void raise(View* v);  // to the front, under open menus and dialogs
+  void raise(View* v, bool unfold = false);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
   // Every button of every open window that can be neither seen whole nor scrolled to: none, always (Ilja, 31 Dec 2026:
