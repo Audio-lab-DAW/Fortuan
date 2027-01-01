@@ -76,6 +76,7 @@ protected:
         for (V& v : v_) if (v.on && v.pitch == pitch && !v.rel) { v.rel = true; v.relLeft = (long)((p("r") * 3 + .02) * sr_); }
     }
     void onAllOff() override { for (V& v : v_) if (v.on && !v.fade) v.fade = v.fadeN = (int)(.005 * sr_); }
+    bool shortLiveBlocks() const override { return true; }
     void renderSpan(float* L, float* R, int n) override {
         for (int i = 0; i < n; i++) L[i] = R[i] = 0;
         for (int i = 0; i < n; i++) {

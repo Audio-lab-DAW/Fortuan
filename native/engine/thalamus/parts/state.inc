@@ -281,6 +281,7 @@ struct Eng {
     uint8_t ovsWant[TBN] = {}, ovsMask[TBN] = {}, ovsStale[TBN] = {}; bool ovsCold = true;   // stale: a node not rendered since Stop; cold: nothing rendered since Stop or the last silence
     const float* ovsSrcL[TBN] = {}; const float* ovsSrcR[TBN] = {}; float ovsZero[OVSZ] = {};
     bool ovsOff = false; std::atomic<uint64_t> ovsQuanta{0}, ovsNodes{0}, ovsFull{0};
+    bool shortLiveOff = false; int liveScheduleQ = 128; std::atomic<uint64_t> shortLiveQuanta{0};
     // task OVS, the watchdog's view: the device's thread stamps when it enters and leaves render(); 'ping' is answered by the line
     // reader (never behind a command, a lock or a project load) with these, so the shell tells a slow engine from a hung one
     std::atomic<int64_t> cbInNs{0}, cbOutNs{0}; std::atomic<int64_t> cmdSinceNs{0}; std::atomic<uint64_t> pings{0};
