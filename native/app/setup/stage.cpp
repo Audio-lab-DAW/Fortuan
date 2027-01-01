@@ -3,6 +3,8 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the moving picture of the setup (stage.h). Each question draws a small Fortuan with its parts named;
 // p goes from 0 (the answer shown before) to 1 (this one), so what differs is seen moving.
+#include "mice/hands.h"
+#include "mice/mice.h"
 #include "setup/stage.h"
 
 #include <algorithm>
@@ -290,6 +292,28 @@ void Stage::draw(SkCanvas* c, const Ctx& x, float p) const {
     pic(fValue, e);
     const std::string said = labelOf(fApp, setup::item(fItem), fValue);
     g.text(fItem == "theme" ? said : fValue == "fortuan" ? "Fortuan's own keys and look" : "Keys and look you know from " + said, r.centerX(), r.bottom() - 4, x.th.ink, 12, 600);
+  } else if (fItem == "trigger" && hands::current().model) {
+    // the user's own mouse or trackpad, with what opens the half circle lit on it
+    const hands::Hands& h = hands::current();
+    const mice::Picture m(*h.model);
+    const bool key = fValue == "key";
+    const SkRect box = SkRect::MakeXYWH(r.left() + 12, r.top() + 8, r.width() - 24, r.height() - 36);
+    const SkRect body = key ? SkRect::MakeXYWH(box.left(), box.top(), box.width() * .7f, box.height()) : box;
+    m.draw(c, body, x.th.light);
+    if (key) {
+      const float w = keyCapW("Q");
+      c->save();
+      c->translate(box.right() - w * 1.5f, box.centerY());
+      c->scale(3, 3);
+      drawKeyCap(c, x, "Q", SkRect::MakeXYWH(-w / 2, -7, w, 14), x.th.ink);
+      c->restore();
+    } else if (fValue == "middle") m.light(c, body, 2, x.th.accent, e);
+    else for (int b : h.at) m.light(c, body, b, x.th.accent, e);
+    const std::string said = key ? (h.padOnly() ? "Hold Q, slide on trackpad, let go." : "Hold Q, point, let go.")
+                             : fValue == "middle" ? "Hold wheel button, point, let go."
+                             : h.extra > 1 ? std::to_string(h.extra) + " extra buttons. " + labelOf(fApp, setup::item(fItem), fValue) + " opens it."
+                                           : "Hold side button, point, let go.";
+    g.text(said, r.centerX(), r.bottom() - 4, x.th.ink, 12, 600);
   } else {
     auto pic = [&](const std::string& v, float alpha, float dx) { drawPic(c, x.th, x.text, fItem, v, r.centerX() + dx, r.centerY() - 8, withAlpha(x.th.ink, alpha), 4); };
     if (e < 1) pic(fFrom, 1 - e, -40 * e);
