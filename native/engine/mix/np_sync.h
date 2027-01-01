@@ -7,6 +7,8 @@
 //             clock (0xF8, 24 a beat), Start (0xFA) from the song's start, Song Position (0xF2) + Continue (0xFB) from
 //             anywhere else and after a jump while playing, Stop (0xFC); MIDI Time Code: quarter frames (0xF1, four a frame)
 //             and a full-frame message (F0 7F 7F 01 01 hh mm ss ff F7) on start and on a jump; 24, 25, 29.97 drop-frame, 30 fps.
+//             MIDI Machine Control: Locate and Deferred Play on start and on a jump, Stop on stop (Pro Tools, recorders).
+//   DriftLock while following: keeps our playhead where the other device is, correcting only what has moved since the start.
 //   SyncFollow  what another device sends (any thread, with the time each byte came): the tempo from its clock, Start,
 //             Continue, Stop, Song Position, and the time from MTC (quarter frames or full frames).
 // No allocation, no lock; the engine passes the messages to the app through a ring (thal::syncDrain).
@@ -20,7 +22,7 @@
 namespace al {
 namespace sync {
 
-struct Msg { int off = 0; uint8_t len = 0; uint8_t b[10] = {}; };
+struct Msg { int off = 0; uint8_t len = 0; uint8_t b[13] = {}; };
 
 // hh:mm:ss:ff of a time in seconds at fps (29.97 = drop-frame: frame numbers 0 and 1 skipped each minute except every tenth)
 inline void timecode(double sec, double fps, int& hh, int& mm, int& ss, int& ff) {
@@ -54,7 +56,7 @@ struct BeatMap {
 };
 
 struct SyncGen {
-    bool clock = true, mtc = false; double fps = 25;
+    bool clock = true, mtc = false, mmc = false; double fps = 25;
     // state
     bool was = false; long long next = -1;   // the frame the next block should start at while playing (-1 none)
     long long pulse = 0, qf = 0;             // the next clock pulse / quarter frame to send
@@ -65,7 +67,11 @@ struct SyncGen {
     template <class Emit> void block(bool playing, long long f0, double fpb, double rate, int frames, Emit&& emit) {
         if (!(fpb > 0) || !(rate > 0) || frames <= 0) return;
         if (!playing || f0 < 0) {
-            if (was) { if (clock) one(emit, 0, 0xFC); was = false; next = -1; }
+            if (was) {
+                if (clock) one(emit, 0, 0xFC);
+                if (mmc) command(emit, 0x01);
+                was = false; next = -1;
+            }
             return;
         }
         const bool jump = was && next >= 0 && std::llabs(f0 - next) > 2;
@@ -83,6 +89,7 @@ struct SyncGen {
                 }
             }
             pulse = (long long)std::ceil(beat * 24 - 1e-9);
+            if (mmc) { locate(emit, f0 / rate); command(emit, 0x03); }
             if (mtc) {
                 full(emit, 0, f0 / rate);
                 qf = (long long)std::ceil(f0 / rate * fps * 4 - 1e-9);
@@ -115,6 +122,15 @@ struct SyncGen {
         const uint8_t b[10] = {0xF0, 0x7F, 0x7F, 0x01, 0x01, (uint8_t)((rateCode(fps) << 5) | hh), (uint8_t)mm, (uint8_t)ss, (uint8_t)ff, 0xF7};
         std::memcpy(m.b, b, 10); emit(m);
     }
+    template <class Emit> void command(Emit& emit, uint8_t c) {
+        Msg m; m.len = 6; const uint8_t b[6] = {0xF0, 0x7F, 0x7F, 0x06, c, 0xF7}; std::memcpy(m.b, b, 6); emit(m);
+    }
+    template <class Emit> void locate(Emit& emit, double sec) {
+        int hh, mm, ss, ff; timecode(sec, fps, hh, mm, ss, ff);
+        Msg m; m.len = 13;
+        const uint8_t b[13] = {0xF0, 0x7F, 0x7F, 0x06, 0x44, 0x06, 0x01, (uint8_t)((rateCode(fps) << 5) | hh), (uint8_t)mm, (uint8_t)ss, (uint8_t)ff, 0, 0xF7};
+        std::memcpy(m.b, b, 13); emit(m);
+    }
     // piece n of 8 carries a nibble of the time code of the group's first quarter frame (two frames per group)
     template <class Emit> void quarter(Emit& emit, int off, long long q) {
         const int n = (int)(q % 8); const long long g = q - n;
@@ -131,19 +147,28 @@ struct SyncGen {
 // following another device
 struct SyncFollow {
     // what changed since the last take(): bits
-    enum { kStart = 1, kStop = 2, kContinue = 4, kPos = 8, kTempo = 16, kTime = 32 };
+    // kPlay = Machine Control's Play (from where the playhead is), kLocate = its Locate (moves it even while playing)
+    enum { kStart = 1, kStop = 2, kContinue = 4, kPos = 8, kTempo = 16, kTime = 32, kPlay = 64, kLocate = 128 };
     int changed = 0;
     bool running = false;
     double bpm = 0, posBeats = 0, timeSec = -1; int fpsCode = 1;
     double lastPulse = -1, iv[24] = {}; int ivN = 0, ivW = 0;
     int qn[8] = {}; int qHave = 0;
-    uint8_t sx[12] = {}; int sxN = 0;
+    uint8_t sx[16] = {}; int sxN = 0;
+    double timeAt = -1;   // when timeSec came
     void byte(uint8_t b, double t) {
         if (b == 0xF0) { sxN = 0; sx[sxN++] = b; return; }
-        if (sxN > 0 && b < 0x80) { if (sxN < 12) sx[sxN++] = b; return; }
+        if (sxN > 0 && b < 0x80) { if (sxN < 16) sx[sxN++] = b; return; }
         if (b == 0xF7 && sxN > 0) {
             if (sxN == 9 && sx[1] == 0x7F && sx[3] == 0x01 && sx[4] == 0x01) {   // MTC full frame
-                fpsCode = (sx[5] >> 5) & 3; setTime(sx[5] & 31, sx[6], sx[7], sx[8]);
+                fpsCode = (sx[5] >> 5) & 3; setTime(sx[5] & 31, sx[6], sx[7], sx[8], t);
+            } else if (sxN >= 5 && sx[1] == 0x7F && sx[3] == 0x06) {   // Machine Control
+                const uint8_t c = sx[4];
+                if (c == 0x01 || c == 0x09) { running = false; changed |= kStop; }
+                else if (c == 0x02 || c == 0x03) { running = true; changed |= kPlay; }
+                else if (c == 0x44 && sxN >= 11 && sx[6] == 0x01) {
+                    fpsCode = (sx[7] >> 5) & 3; setTime(sx[7] & 31, sx[8], sx[9], sx[10], t); changed |= kLocate;
+                }
             }
             sxN = 0; return;
         }
@@ -171,22 +196,58 @@ struct SyncFollow {
     }
     void bytes(const uint8_t* b, int n, double t) {
         if (n >= 3 && b[0] == 0xF2) { posBeats = ((b[1] & 127) | ((b[2] & 127) << 7)) / 4.0; changed |= kPos; return; }
-        if (n >= 2 && b[0] == 0xF1) { quarter(b[1]); return; }
+        if (n >= 2 && b[0] == 0xF1) { quarter(b[1], t); return; }
         for (int i = 0; i < n; i++) byte(b[i], t);
     }
-    void quarter(uint8_t d) {
+    void quarter(uint8_t d, double t) {
         const int n = (d >> 4) & 7; qn[n] = d & 15; qHave |= 1 << n;
         if (n == 7 && qHave == 255) {
             fpsCode = (qn[7] >> 1) & 3;
-            setTime(qn[6] | ((qn[7] & 1) << 4), qn[4] | (qn[5] << 4), qn[2] | (qn[3] << 4), qn[0] | (qn[1] << 4));
+            setTime(qn[6] | ((qn[7] & 1) << 4), qn[4] | (qn[5] << 4), qn[2] | (qn[3] << 4), qn[0] | (qn[1] << 4), t);
             qHave = 0;
         }
     }
-    void setTime(int hh, int mm, int ss, int ff) {
+    void setTime(int hh, int mm, int ss, int ff, double t) {
+        timeAt = t;
         const double fps = fpsOfCode(fpsCode);
         timeSec = hh * 3600.0 + mm * 60.0 + ss + ff / (fps == 29.97 ? 30.0 : fps); changed |= kTime;
     }
+    // where the other device is at `now`, from its clock (beats) or else its time code (seconds): false = it is not running
+    bool beatsNow(double now, double& beats) const {
+        if (!running || lastPulse < 0 || now - lastPulse > 0.25 || !(bpm > 0)) return false;
+        beats = posBeats + (now - lastPulse) * bpm / 60; return true;
+    }
+    bool secondsNow(double now, double& sec) const {
+        if (timeSec < 0 || timeAt < 0 || now - timeAt > 0.25) return false;
+        sec = timeSec + (now - timeAt); return true;
+    }
     int take() { const int c = changed; changed = 0; return c; }
+};
+
+// Two machines that start together still part, as their clocks are not the same. The first moments' difference is the fixed
+// delay of the way between them (kept); only what moves away from it is corrected, and only when it stays.
+struct DriftLock {
+    static constexpr double kSettle = 2, kLimit = 0.03, kStay = 1, kJump = 2;
+    double base = 0, sum = 0, smooth = 0, from = -1, over = -1, last = -1; int n = 0, moves = 0; double drift = 0;
+    void reset() { *this = DriftLock(); }
+    // diff = ours - theirs in seconds; returns how far to move our playhead (0 = leave it)
+    double check(double diff, double now) {
+        if (from < 0) from = now;
+        if (now - from < kSettle / 2) return 0;
+        if (now - from < kSettle) { sum += diff; n++; return 0; }
+        if (n == 0) { sum = diff; n = 1; }
+        base = sum / n;
+        const double off = diff - base;
+        if (std::fabs(off) > kJump) { reset(); return 0; }   // somebody moved a playhead: judge afresh
+        smooth += (off - smooth) * 0.1; drift = smooth;
+        if (last >= 0 && now - last > 60) moves = 0;
+        if (std::fabs(smooth) < kLimit) { over = -1; return 0; }
+        if (over < 0) over = now;
+        if (now - over < kStay || moves >= 3) return 0;   // three moves that did not help: leave it alone
+        const double move = -smooth;
+        moves++; last = now; over = -1; smooth = 0;
+        return move;
+    }
 };
 
 }  // namespace sync
