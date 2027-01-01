@@ -202,6 +202,7 @@ class ThalEngine : public Engine {
   bool previewing() override { return thal::previewPlaying(); }
   void referencePlay(Samples L, Samples R, double rate, double at) override { Engine::referencePlay(L, R, rate, at); thal::referencePlay(L, R, rate, at); }
   void referenceLevel(bool on, float gain) override { Engine::referenceLevel(on, gain); thal::referenceLevel(on, gain); }
+  void mixTrim(float gain) override { Engine::mixTrim(gain); thal::mixTrim(gain); }
   void stopPreviews() override { thal::previewStop(); }
   // the Stage's test sound: on the command thread (a sound's loop is made the first time it is asked for, a few milliseconds)
   void sendRoomTest(const RoomTest& t) override {
@@ -881,7 +882,7 @@ class ThalEngine : public Engine {
     });
   }
   std::string playedLine() const {
-    return "{\"cmd\":\"played\",\"ids\":\"" + listOf(liveIds) + "\",\"now\":\"" + listOf(liveArmed) + "\",\"on\":" + (lowMonitor ? "true}" : "false}");
+    return "{\"cmd\":\"played\",\"ids\":\"" + listOf(liveIds) + "\",\"now\":\"" + listOf(liveArmed) + "\",\"on\":" + (lowMonitor ? "true" : "false") + ",\"slow\":" + std::to_string((int)slowMs) + "}";
   }
   // the live tracks as the engine wants them: a JSON list inside a JSON string
   static std::string listOf(const std::vector<std::string>& ids) {

@@ -559,7 +559,7 @@ struct BusGraph {
     int nudgeLead = 0;                       // task NB H29: the early shift in samples (every source waits it: part of the lead)
     // reduced latency: the engine's flags by node index (null in every render: exports never see them). 1: a track that may be
     // played (selected, open in the piano roll), 2: one that is about to be (armed); lowWay 0: switched off
-    const std::atomic<uint8_t>* played = nullptr; int playedN = 0; const std::atomic<int>* lowWay = nullptr;
+    const std::atomic<uint8_t>* played = nullptr; int playedN = 0; const std::atomic<int>* lowWay = nullptr, *lowSlow = nullptr;   // lowSlow: tenths of a ms of effect delay a played track may have; 0: any
     std::vector<int> topo;                   // nodes in an order where every input is ready
     // ---- task NB costs (UF, FT-F37 'NB needs': costs:[{track,device,us}] in status). Only the live engine's graph times
     // (timeCosts, set by loadProject; exports and checks never do); the times never touch a sample. Per node, one writer at a
@@ -875,7 +875,28 @@ struct BusGraph {
         const BusNode& n = nodes[(size_t)ni]; int late = 0; bool any = false;
         auto way = [&](const std::vector<BusConn>& in) { for (auto& c : in) if (c.from == ni && !c.send && c.aux < 0) { late = any ? std::min(late, c.late) : c.late; any = true; } };
         way(masterIn); for (auto& o : nodes) way(o.in);
-        return std::max(0, n.delay - n.playedDelay) + n.head + late;
+        return std::max(0, n.delay - n.playedDelay) + n.head + late + slowSkip(ni);
+    }
+    // "Skip slow effects while you play": along the track's own effects, one that would take their delay over the limit is left
+    // out while the track is played. The instrument counts for nothing (it cannot be left out). Returns the frames left out before
+    // the slot `upTo`. The track's clips and note effects then run that much further behind (lowShift), so the song stays in time.
+    int slowSkip(int ni, size_t upTo = (size_t)-1) const {
+        const int lim = lowSlow ? lowSlow->load(std::memory_order_relaxed) : 0;
+        BusNode& n = const_cast<BusNode&>(nodes[(size_t)ni]);
+        if (lim <= 0 || !n.chain) return 0;
+        const int most = (int)(lim * sr / 10000.0); int kept = 0, out = 0;
+        for (size_t k = 0; k < n.chain->size() && k < upTo; k++) { const int l = slotLat(n, k); if (l <= 0) continue; if (kept + l > most) out += l; else kept += l; }
+        return out;
+    }
+    // the slots say whether they are left out, before the node's quantum, on the thread that renders it
+    void markSlow(int ni) {
+        BusNode& n = nodes[(size_t)ni]; if (!n.chain) return;
+        const int lim = lowSlow && isLow(ni) ? lowSlow->load(std::memory_order_relaxed) : 0, most = (int)(lim * sr / 10000.0); int kept = 0;
+        for (size_t k = 0; k < n.chain->size(); k++) {
+            const int l = lim > 0 ? slotLat(n, k) : 0; const bool out = l > 0 && kept + l > most;
+            if (!out) kept += l;
+            n.chain->slot(k).skip = out;
+        }
     }
     long lowShiftOf(int ni) const { const int Q = quantum; return (long)((lowSkip(ni) + Q / 2) / Q) * Q; }   // whole quanta: at most half of one (1.3 ms) off
     // now: as soon as it can be; else at Play or a jump
@@ -1647,7 +1668,8 @@ struct BusGraph {
             nd.monG = gm;
         }
         listen(nd, nd.chain.get(), Q, srcL, srcR);
-        tellPlace(nd.chain.get(), [&](size_t k) { return nd.arrive + (isLow(ni) ? 0 : nd.head) + latUpTo(nd, k); });
+        markSlow(ni);
+        tellPlace(nd.chain.get(), [&](size_t k) { return nd.arrive + (isLow(ni) ? 0 : nd.head) + latUpTo(nd, k) - (isLow(ni) ? slowSkip(ni, k) : 0); });
         for (auto& o : nd.aux) {   // task NB 0.84: this quantum's second outputs start silent; the device adds into them
             std::fill(o.L.begin(), o.L.end(), 0.f); std::fill(o.R.begin(), o.R.end(), 0.f);
             Processor& pr = nd.chain->slot(o.slot).dev->proc(); pr.auxL = o.L.data(); pr.auxR = o.R.data();

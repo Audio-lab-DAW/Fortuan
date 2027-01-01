@@ -37,7 +37,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **Basics > Default** plus **11 Starting points** (listed below).
+- **Preset**: **Basics > Default**, **11 Starting points** and 14 more pianos (listed below).
 - **Preview** (`▶` button on the preset bar): press and hold to play middle C (`C3`, held for at least `0.35 s`); release to let the damper land naturally.
 
 ### `Piano` tab
@@ -113,7 +113,7 @@ Models the wooden cabinet, soundboard, sympathetic strings, and lid:
 - **Soft pedal / Una corda (`CC 67`)**: `≥ 64` shifts the action so hammers strike 2 of 3 strings (barely grazing the first string) with a softer, rounder part of the felt — gentler attack and warmer highs without changing your playing velocity.
 - **Pitch bend & Mod wheel (`CC 1`)**: intentionally ignored on an acoustic piano. Use **Modulators** or track automation on any Piano knob (such as **Lid**, **Felt mute**, **Hammer noise**, or **Room**) when you want expressive movement.
 
-### Built-in presets (12 menu entries: Default + 11 Starting points)
+### Built-in presets (26)
 Every preset is voiced independently and level-matched within roughly `2 dB`:
 - **Basics (1):**
   - **Default**: the studio grand as measured, in a small room.
@@ -129,6 +129,13 @@ Every preset is voiced independently and level-matched within roughly `2 dB`:
   - **Tack Piano**: an upright with tacks in its hammers, bright and ticking (`Hammers Tacks`, `Hammer 58%`).
   - **Wooden Hammers**: the Yamaha struck with wood (`Hammers Wood`, `Hammer 62%`, `Hammer length 120%`).
   - **Soft Hammers**: the Steinway with soft felt and a dull, warm knock (`Hammers Soft felt`, `Hammer 48%`, `Hammer tone -20%`).
+
+14 more, further from the measured pianos:
+- **Bright and short**: Electric Grand, House Piano, Rave Piano.
+- **Grands**: Grand in a Hall, Ballad Grand, Dark Cinema Grand.
+- **Uprights**: Stage Upright, Barrelhouse, Old Parlour.
+- **Felt**: Midnight Felt, Felt Grand, Felt in Mono.
+- **Prepared**: Muted Strings, Bolts on the Strings.
 
 ## Four quick recipes (starting points)
 
