@@ -161,7 +161,7 @@ DevicesDock::DevicesDock() {
     if (!touch || !q) return;
     DevicePanel* p = panelOf(s.id);
     ui::Dial* dl = p ? p->dial(k) : nullptr;
-    touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
+    touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase, phase == 0 && dl);
     if (phase == 2 && s.type == "vst3" && s.s.count("key")) plugMoved(s.s.at("key"), false);  // what it answered while the dial was held
   };
   fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
@@ -226,7 +226,7 @@ DevicesDock::DevicesDock() {
   fHost.modLook = [this](const std::string& pid) { return look ? look(pid) : ui::DialLook(); };
   fHost.modTouch = [this](const std::string& pid, double n, int phase) {
     if (phase == 0) fHeldKnobs.push_back(pid); else if (phase == 2) fHeldKnobs.clear();
-    return touch ? touch(pid, n, phase) : 0;
+    return touch ? touch(pid, n, phase, phase == 0) : 0;
   };
   fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
   fHost.modTrack = [this](const char* label, const std::function<fm::Value(const fm::Value&, int)>& f) { flush(); if (editTrack && !onMaster()) editTrack(fTrack, label, f); };
@@ -2796,8 +2796,8 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     const DeviceDef* d = defOf(s);
     if (const ParamDef* q = d ? d->param(key) : nullptr) {
       const std::string pid = pidOf(s.id, key);
-      owned = touch(pid, q->toNorm(s.get(*d, key)), std::find(fHeldKnobs.begin(), fHeldKnobs.end(), pid) != fHeldKnobs.end() ? 1 : 3);
-      if (owned == 2) return;  // Touch / Latch: the lane takes it
+      owned = touch(pid, q->toNorm(s.get(*d, key)), std::find(fHeldKnobs.begin(), fHeldKnobs.end(), pid) != fHeldKnobs.end() ? 1 : 3, false);
+      if (owned == 2) return;  // the lane takes it
       if (DevicePanel* p = panelOf(s.id)) if (p->state().v != s.v) p->setState(s);
       t = trackValue();        // (an automation that just went off came back through setTracks)
       F = t.get("fx");

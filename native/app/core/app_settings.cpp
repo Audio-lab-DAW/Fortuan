@@ -713,11 +713,10 @@ void AppCore::wireSettings() {
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {
     auto& p = fFrame->prefs;
-    using R = ui::ArrangeScreen::AutoRec;
     if (id == "arrange.sections") fArr->setSectionRow(p.flag(id));
     else if (id == "arrange.tempoLane") fArr->setTempoLane(p.flag(id));
     else if (id == "arrange.autozoom") fArr->setAutoZoom(p.flag(id));
-    else if (id == "automation.mode") { const std::string m = p.text(id); fArr->autoMode = m == "touch" ? R::Touch : m == "latch" ? R::Latch : R::Write; }
+    else if (id == "automation.mode") fArr->setAutoMode(ui::ArrangeScreen::autoModeFrom(p.text(id)));
     else if (id == "automation.glide") fArr->autoGlideMs = std::clamp(std::atof(p.text(id).c_str()), 0.0, 5000.0);
     else if (id == "automation.simplify") fArr->autoSimplify = p.flag(id);
     else if (id == "browser.listen") { if (dev::BrowserDrawer* b = fDevices->browser(); b->listen() != p.flag(id)) b->setListen(p.flag(id)); }

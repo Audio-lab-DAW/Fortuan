@@ -1359,6 +1359,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     if (p.empty() || !fArr->song()) { if (done) done(false); return; }
     if (fs::path(p).extension() != ".421") p += ".421";
     std::string err;
+    fArr->finishAutoTrim();
     song::Song& s = *fArr->song();
     if (!s.save(p, err)) { fWin.notify("Could not save: " + err, ui::kMustSee); if (done) done(false); return; }
     s.name = fs::path(p).stem().string();
