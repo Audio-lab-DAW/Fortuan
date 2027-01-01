@@ -10,8 +10,8 @@ namespace al::magnet::test {
 
 inline void rules(void (*check)(bool, const std::string&)) {
     constexpr uint16_t major = 0xAB5, triad = 0x091, seventh = 0x891, colours = 0x204;
-    const Source c{{triad, major, colours, 0}}, maj7{{seventh, major, colours, 0}};
-    const Source f{{0x221, major, 0, 5}}, db{{0x122, major, 0, 1}};
+    const Source c{{triad, colours, 0}, {major, 0}}, maj7{{seventh, colours, 0}, {major, 0}};
+    const Source f{{0x221, 0, 5}, {major, 0}}, db{{0x122, 0, 1}, {major, 0}};
     const Settings strict{Mode::Chord, Strength::Strict};
 
     // 12.3, isolated attacks. Conditional F and F# are tested below.
@@ -25,7 +25,7 @@ inline void rules(void (*check)(bool, const std::string&)) {
         for (int p = 60; p < 72; ++p) {
             const int q = decide(p, maj7, s, {});
             got += p == q ? '1' : '0';
-            if (p != q) check(SongNotes::in(allowed(maj7.now, row.mode), q), "Cmaj7 destination belongs to the mode");
+            if (p != q) check(SongNotes::in(allowed(maj7, row.mode), q), "Cmaj7 destination belongs to the mode");
         }
         check(got == row.keep, "Cmaj7 mode " + std::to_string((int)row.mode) + " kept " + got + " expected " + row.keep);
     }
@@ -46,7 +46,7 @@ inline void rules(void (*check)(bool, const std::string&)) {
     check(decide(60, c, range, {}) == 64, "respect the bottom of the playable range");
     range.high = 63;
     check(decide(60, c, range, {}) == 60, "no playable target passes through");
-    check(decide(0, {{1 << 11, 0, 0, 11}}, {Mode::Root}, {}) == 11 &&
+    check(decide(0, {{1 << 11, 0, 11}}, {Mode::Root}, {}) == 11 &&
           decide(127, c, {Mode::Root}, {}) == 120, "stay inside both MIDI endpoints");
     Settings up = strict;
     up.preferUp = true;
@@ -85,7 +85,7 @@ inline void rules(void (*check)(bool, const std::string&)) {
     automatic.automatic = Strength::Firm;
     check(pair(60, 68, {500}, automatic) == 67, "Auto accepts a supplied phrase strength");
     check(decide(70, c, firm, {}) == 70 && decide(70, c, strict, {}) == 72 &&
-          decide(61, {{0x085, major, 0, 0}}, firm, {}) == 61, "soft pull needs exactly one adjacent chord tone");
+          decide(61, {{0x085, 0, 0}, {major, 0}}, firm, {}) == 61, "soft pull needs exactly one adjacent chord tone");
     check(pair(60, 68, {0}, firm) == 67, "simultaneous events are not a run");
     h = {};
     check(hit(68, {}, firm, c) == 67 && hit(68, {100}, firm, c) == 67 && hit(68, {450, 120, 90}, firm, c) == 67 &&
@@ -148,6 +148,18 @@ inline void rules(void (*check)(bool, const std::string&)) {
     int ended = 0;
     keys.allOff([&](Id, Release end) { if (end.last) ended += end.pitch; });
     check(ended == 129 && !keys.owners(64) && !keys.owners(65), "panic ends pedal and restruck voices");
+    {
+        Voices<4> phrase;
+        History chromatic;
+        const auto approach = phrase.on(63, c, firm, {0, 120, 100}, &chromatic);
+        const auto landing = phrase.on(64, c, firm, {200, 120, 0}, &chromatic);
+        const auto clash = phrase.on(63, c, firm, {1000, 120, 100}, &chromatic);
+        check(approach.pitch == 63 && landing.pitch == 64 && clash.pitch == 63 &&
+              phrase.change(approach.id, f, adapt).action == Held::Hold &&
+              phrase.change(clash.id, f, adapt).to == 65 &&
+              phrase.off(approach.id).pitch == 63 && phrase.off(clash.id).pitch == 65,
+              "a resolved chromatic approach and a held clash get different held-note treatment");
+    }
     Voices<3> pad;
     const auto root = pad.on(60, c, strict, {}), third = pad.on(64, c, strict, {}), fifth = pad.on(67, c, strict, {});
     check(pad.change(root.id, f, adapt).action == Held::Hold && pad.change(third.id, f, adapt).to == 65 &&
@@ -155,25 +167,29 @@ inline void rules(void (*check)(bool, const std::string&)) {
           pad.off(third.id).pitch == 65 && pad.off(fifth.id).pitch == 69, "C E G to F major keeps C and avoids doubling F on a tie");
 
     Link links[3];
-    Chord sounding[3];
+    Chord played[3];
     check(links[1].follow == Follow::Auto && connect(links, 3, 0, {Follow::Song}) &&
           connect(links, 3, 1, {Follow::Auto, 0}) && connect(links, 3, 2, {Follow::Track, 1}), "Song to A, A to B, B to C");
     check(!connect(links, 3, 0, {Follow::Track, 2}) && !connect(links, 3, 1, {Follow::Auto, 1}) &&
           !connect(links, 3, 2, {Follow::Track, 3}) && links[0].follow == Follow::Song && links[1].leader == 0,
           "refuse long loops, self links and absent slots without damaging the chain");
-    auto source = [&](int i) { return resolve(links[i], c, sounding, 3); };
+    auto source = [&](int i) { return resolve(links[i], c, played, 3); };
     check(source(1).now == c.now && decide(61, source(2), strict, {}) == 61, "idle Auto falls back to song, idle Track plays freely");
     const int heardA = decide(66, source(0), strict, {});
-    sounding[0].notes = 1 << (heardA % 12);
+    played[0].notes = 1 << 6;   // A played F sharp even though its song chord pulled it to G
+    const Source leader = source(1);
+    check(leader.now == c.now && leader.played.notes == 1 << 6 && leader.key == c.key &&
+          decide(65, leader, {Mode::Scale}, {}) == 65 && decide(64, leader, strict, {}) == 66,
+          "the song key, written chord and leader's actual pitches remain distinct");
     const auto b = keys.on(64, source(1), strict, {});
-    sounding[1].notes = 1 << (b.pitch % 12);
-    check(heardA == 67 && b.pitch == 67 && decide(64, source(2), strict, {}) == 67 && source(0).now == c.now,
-          "each track follows what its leader heard, song-only ignores the tracks");
-    sounding[0] = {};
+    played[1].notes = 1 << 4;
+    check(heardA == 67 && b.pitch == 66 && decide(65, source(2), strict, {}) == 64 && source(0).now == c.now,
+          "each track can follow its leader's played pitches, and song-only ignores the tracks");
+    played[0] = {};
     const auto next = keys.on(64, source(1), strict, {});
     check(next.pitch == 64 && keys.change(b.id, source(1), adapt).action == Held::Hold &&
-          keys.off(b.id).pitch == 67 && keys.off(next.id).pitch == 64, "Auto returns to the song at release without cutting a held follower");
-    sounding[0] = db.now;
+          keys.off(b.id).pitch == 66 && keys.off(next.id).pitch == 64, "Auto returns to the song at release without cutting a held follower");
+    played[0] = db.now;
     const auto live = keys.on(61, source(1), strict, {});
     check(connect(links, 3, 1, {Follow::Song}) && keys.change(live.id, source(1), adapt).action == Held::Hold &&
           decide(61, source(1), strict, {}) == 60 && keys.off(live.id).pitch == 61, "manual source switch affects only new attacks");

@@ -247,9 +247,10 @@ bool bodyInKey(std::string_view type, const fm::Value& p) {
   return p.get("kv").isNum() && p.get("kv").num() == 1 && (p.get("ksrc").str() == "Song key" || (type == "fila" && p.get("syset").str() == "Song key"));
 }
 // a MIDI Toolkit, Sing Synth or Keystone that follows the song's key ("Project key") is in the song
-bool usesProjectKey(const song::Song& s) {
+bool usesProjectKey(const song::Song& s, bool magnet = false) {
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
+    if (magnet && T.at(i).get("kmag").get("on").boolean()) return true;
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     if (fm::Value I = T.at(i).get("inst"); fm::scene::songNotesFx(I.get("preset").str()) && songNotesInKey(I)) return true;
     if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
@@ -296,6 +297,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (!s || !s->setTrackDevices(isMasterAt(t) ? -1 : t, k, std::move(v), false)) return;
     if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
+  };
+  fDevices->magnetBypass = [this](const std::string& id, bool on) {
+    fArr->engine().live(id, {song::LiveEvent::MagnetBypass, 0, on ? 1.f : 0.f});
   };
   fDevices->echoView = [this](const std::string& track, const std::string& id, double beat) {
     song::Song* s = fArr->song();
@@ -891,7 +895,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (!s) return;
     s->label("Song key");
     putKey(*s, root, scale);
-    fArr->edited(usesProjectKey(*s));
+    fArr->edited(usesProjectKey(*s, true));
   };
   fArr->pianoRoll()->onSettings = [this](const std::string& s) {
     if (fFrame->prefs.text("pianoroll.state") != s) fFrame->prefs.set("pianoroll.state", frame::Json(s));
@@ -1804,7 +1808,12 @@ void AppCore::feedNotes() {
   e->playedNotes(n);
   std::vector<dev::NoteIn> in;
   in.reserve(n.size());
-  for (const auto& q : n) in.push_back({q.pitch, q.vel, q.seconds});
+  const song::PlayedNote* magnet = nullptr;
+  for (const auto& q : n) {
+    if (q.original >= 0) magnet = &q;
+    else in.push_back({q.pitch, q.vel, q.seconds});
+  }
+  if (magnet) fDevices->magnetHeard(magnet->original, magnet->pitch, magnet->guide);
   const bool pl = fArr->playing(), stopped = fNotesPlay && !pl;
   fNotesPlay = pl;
   const song::Meter* m = (size_t)fDevTrack < fArr->meters().size() ? &fArr->meters()[(size_t)fDevTrack] : nullptr;
@@ -2020,6 +2029,7 @@ void AppCore::syncClipDock() {
 }
 
 void AppCore::showDevices(bool on) {
+  if (!on) fDevices->endMagnetBypass();
   if (!on && fDevices->choosing()) fDevices->closeBrowser();  // hiding = cancel
   fDevicesOn = on;
   if (on) fDevices->setFolded(false);
@@ -2029,6 +2039,7 @@ void AppCore::showDevices(bool on) {
 
 void AppCore::showArrangement(bool on) {
   if (fNoSong) on = false;
+  if (!on) fDevices->endMagnetBypass();
   fArr->setHidden(!on);
   if (fArrBottom) fArrBottom->setHidden(!on);
   if (fOver) fOver->setHidden(!on);

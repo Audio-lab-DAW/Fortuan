@@ -36,15 +36,17 @@ struct Rec : inst::Instrument {
     void renderSpan(float* L, float* R, int n) override { for (int i = 0; i < n; i++) L[i] = R[i] = 0; at += n; }
 };
 static std::string dir;
-static std::string scene(const std::string& fx, const std::string& notes, double len = 16) {
+static std::string scene(const std::string& fx, const std::string& notes, double len = 16,
+                         const std::string& song = "", const std::string& track = "") {
     const std::string f = dir + "/s.json"; std::ofstream o(f);
-    o << "{\"sr\":48000,\"bpm\":120,\"frames\":0,\"quantum\":128,\"nodes\":[{\"id\":\"a\",\"kind\":\"midi\",\"inst\":{\"preset\":\"nrec\"},\"fx\":[" << fx
+    o << "{\"sr\":48000,\"bpm\":120,\"frames\":0,\"quantum\":128," << song << "\"nodes\":[{" << track << "\"id\":\"a\",\"kind\":\"midi\",\"inst\":{\"preset\":\"nrec\"},\"fx\":[" << fx
       << "],\"clips\":[{\"s\":0,\"l\":" << len << ",\"off\":0,\"notes\":[" << notes << "]}]}],\"inputs\":{\"@master\":[{\"from\":\"a\"}]}}";
     return f;
 }
-static std::unique_ptr<BusGraph> load(const std::string& fx, const std::string& notes, int Q = 128) {
+static std::unique_ptr<BusGraph> load(const std::string& fx, const std::string& notes, int Q = 128,
+                                      const std::string& song = "", const std::string& track = "") {
     std::unique_ptr<BusGraph> g(new BusGraph()); size_t fr = 0; std::string err; SceneOpts o; o.quantum = Q; o.lenient = true;
-    if (!loadScene(scene(fx, notes), *g, fr, {}, err, o)) { printf("FAIL load: %s\n", err.c_str()); fails++; }
+    if (!loadScene(scene(fx, notes, 16, song, track), *g, fr, {}, err, o)) { printf("FAIL load: %s\n", err.c_str()); fails++; }
     return g;
 }
 static void play(BusGraph& g, long from, long to) {
@@ -69,9 +71,83 @@ static std::string fx(const std::string& t, const std::string& p) { return "{\"i
 static std::string N(int p, double s, double l, double v = .8) { char b[96]; snprintf(b, sizeof b, "{\"p\":%d,\"s\":%g,\"l\":%g,\"v\":%g}", p, s, l, v); return b; }
 static void expect(const std::string& what, const std::vector<Got>& v, const std::string& want) { const std::string g = line(v); ok(g == want, what + (g == want ? "" : "\n     got  " + g + "\n     want " + want)); }
 
+static void magnetWired() {
+    // C major from zero, D-flat major from beat one. The key stays C major.
+    const std::string harmony = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281,1,34742562]},)";
+    const std::string magnet = R"("kmag":{"on":true,"mode":"chord","strength":"strict","role":"melody"},)";
+    const std::string raw = N(61, 0, .5) + "," + N(60, .25, 1.25) + "," + N(61, 2, .5);
+    {
+        auto g = load("", raw, 128, harmony, magnet);
+        LOG.clear();
+        play(*g, 0, 3 * FPB);
+        auto& n = g->nodes[0];
+        expect("Key Magnet corrects clip notes at their attack and keeps the raw notes", ons(LOG), "60@0.000 61@2.000");
+        ok(LOG.size() == 4 && !LOG[1].on && LOG[1].p == 60 && LOG[1].f == 36000 &&
+           !LOG[3].on && LOG[3].p == 61 && n.notes.front().pitch == 61,
+           "clip collisions release the pitch of the attack after the last owner, across a chord change");
+    }
+    {
+        auto g = load("", raw, 128, harmony);
+        LOG.clear();
+        play(*g, 0, 3 * FPB);
+        expect("a scene from an old song plays its original pitches", ons(LOG), "61@0.000 60@0.250 61@2.000");
+    }
+    {
+        auto g = load("", R"({"p":61,"s":0,"l":1.5,"nex":{"pp":[[0,0.5],[1,1]]}})", 128, harmony, magnet);
+        LOG.clear();
+        play(*g, 0, 2 * FPB);
+        ok(g->nodes[0].nx.size() == 1 && LOG.size() == 2 && LOG[0].on && LOG[0].p == 60 &&
+           !LOG[1].on && LOG[1].p == 60, "an expression lane releases its own corrected pitch across a chord change");
+    }
+    {
+        auto g = load("", N(61, 0, 2), 128, harmony, magnet);
+        auto replacement = load("", N(61, 0, 1.5), 128, harmony, magnet);
+        auto& n = g->nodes[0];
+        LOG.clear();
+        play(*g, 0, 24576);
+        BusGraph::swapClips(n, &replacement->nodes[0].notes, nullptr, 24576, 128, g->sr);
+        play(*g, 24576, 2 * FPB);
+        ok(LOG.size() == 2 && LOG[0].on && LOG[0].p == 60 && !LOG[1].on && LOG[1].p == 60 &&
+           LOG[1].f == 36000 && !n.clipOwners[60], "live clip replacement hands the held note to its new end");
+    }
+    {
+        auto g = load("", "", 128, harmony, magnet);
+        auto& n = g->nodes[0];
+        const int pulled = n.liveAttack(61, 0, 0, false);
+        const int natural = n.liveAttack(60, 0, 1, false);
+        LOG.clear();
+        n.strikeKey(61, pulled, 0, .8, 128, g->sr);
+        n.strikeKey(60, natural, 1, .8, 128, g->sr);
+        n.pedal = true;
+        n.pedKey[61] = 1;
+        n.magnetBypass = true;
+        const int bypassed = n.liveAttack(61, 0, 2, false);
+        n.releaseKey(60, 2, 128);
+        ok(pulled == 60 && natural == 60 && bypassed == 61 && n.liveHeld[60] == 1 &&
+           n.pedalUp(3, 128) == 1 && n.heldKeys() == 0,
+           "bypass only affects new live attacks and the pedal holds the original release mapping");
+        play(*g, 0, 128);
+        ok(LOG.size() == 2 && LOG[0].on && LOG[0].p == 60 && !LOG[1].on && LOG[1].p == 60,
+           "the live destination gets one attack and one release for a shared pitch");
+    }
+    {
+        const std::string tempo = R"("tmap":[[0,0,120],[0.999,0.999,120],[1,1,240]],
+                                     "harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281,1.2,34742562]},)";
+        auto g = load("", "", 128, tempo, magnet);
+        auto& n = g->nodes[0];
+        ok(n.liveAttack(61, .8 * FPB, 100, true) == 60 && n.liveAttack(61, .9 * FPB, 150, true) == 61,
+           "the anticipation window uses elapsed time across a tempo change");
+        n.kmag.layout = magnet::Layout::ChordSteps;
+        auto single = g->harmony.at(0, 120);
+        single.now.notes = 1;
+        ok(n.kmag.key(127, single) == 120, "a white key mapped up several octaves stays in the MIDI range");
+    }
+}
+
 int main() {
     inst::instrumentRegistry()["nrec"] = [] { return std::unique_ptr<inst::Instrument>(new Rec()); };
     dir = (std::filesystem::temp_directory_path() / "alnotefx").string(); std::filesystem::create_directories(dir);
+    magnetWired();
     const std::string chord = N(60, 0, 1) + "," + N(64, 0, 1) + "," + N(67, 0, 1), chords = N(60, 0, 2) + "," + N(64, 0, 2) + "," + N(67, 0, 2) + "," + N(57, 2, 2) + "," + N(60, 2, 2);
 
     // ---- Arpeggiator
@@ -403,7 +479,7 @@ int main() {
             + std::to_string(major) + ",4,0]}}", *head, err)
             && loadScene(doc, *g, frames, {}, err);
         const auto first = g->harmony.at(0, 120), gap = g->harmony.at(4, 120);
-        ok(ready && first.now.notes == 0x091 && first.now.colours == 0x204 && first.now.root == 0 && !gap.now.notes && gap.now.scale == 0xAB5,
+        ok(ready && first.now.notes == 0x091 && first.now.colours == 0x204 && first.now.root == 0 && !gap.now.notes && gap.key.notes == 0xAB5,
            "Key Magnet: the graph receives one chord table with the scene " + err);
     }
     { JValue j; std::string e; parseJson("{\"src\":\"chords\",\"kp\":2741,\"kr\":0,\"tl\":[0,529,4,0,8,2180]}", j, e); Params p; p.v = j;

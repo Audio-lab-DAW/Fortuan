@@ -137,6 +137,50 @@ int main(int argc, char** argv) {
         check(stays, "the last value of a dial that moved during the load is the one that stays");
         check(moves[0] >= 8 && worst[0] < load[0] / 4, "a dial does not wait for the load", "80 tracks, load " + num(load[0]) + " ms: longest wait " + num(worst[0]) + " ms in " + std::to_string(moves[0]) + " moves; over the command lock " + num(worst[1]) + " ms");
     }
+    {
+        stopNow(true);
+        some();
+        auto d = scene({{"magnet"}});
+        auto head = std::make_shared<JValue>(*d.head);
+        auto track = std::make_shared<JValue>(*d.nodes.front());
+        JValue harmony, settings;
+        std::string err;
+        check(parseJson(R"({"src":"bass","kp":2741,"kr":0,"tl":[0,17371281]})", harmony, err) &&
+              parseJson(R"({"on":true,"mode":"chord","strength":"strict"})", settings, err), "live magnet fixture reads");
+        head->o.emplace_back("harmony", harmony);
+        track->o.emplace_back("kmag", settings);
+        d.head = head;
+        d.nodes.front() = track;
+        check(thal::applyScene(d, true, 4, ++stamp).compare(0, 9, "\"ok\":true") == 0, "load the live Key Magnet scene");
+        auto event = [](int kind, int p, float v) {
+            BusGraph* g = E.graph;
+            Eng::LiveEv e;
+            e.ns = steadyNs(); e.kind = kind; e.a = p; e.v = v;
+            applyLiveOne(g, g->find("magnet"), e, e.ns, 0, 0);
+        };
+        auto trackNow = []() -> const BusNode& { return E.graph->nodes[(size_t)E.graph->find("magnet")]; };
+        event(LV_ON, 61, .8);
+        event(LV_MAGNET_BYPASS, 0, 1);
+        event(LV_MON, 66 | 2 << 8, .8);
+        check(trackNow().liveHeld[60] == 1 && trackNow().npMainP[2] == 66 && trackNow().heldKeys() == 2,
+              "plain keys and MPE use the engine's live path, with momentary bypass");
+        event(LV_MAGNET_BYPASS, 0, 0);
+        auto off = std::make_shared<JValue>(*track);
+        for (auto& [key, value] : off->o.back().second.o) if (key == "on") value.b = false;
+        d.nodes.front() = off;
+        check(thal::applyScene(d, false, 4, ++stamp).compare(0, 9, "\"ok\":true") == 0, "publish Key Magnet off");
+        check(trackNow().livePitch[61] == 60 + 1 && trackNow().npMainP[2] == 66 && !trackNow().kmag.on,
+              "changing the track setting keeps each held key at its sounding pitch");
+        event(LV_OFF, 61, 0);
+        event(LV_MOFF, 66 | 2 << 8, 0);
+        check(trackNow().heldKeys() == 0, "live releases still address their original voices after a settings edit");
+        event(LV_ON, 61, .8);
+        thal::live("magnet", thal::Live::On, 64, .8f);
+        E.lvLost = true;
+        applyLive(E.graph, E.graph->quantum);
+        applyLiveDeferred(E.graph);
+        check(E.lvLaterN == 0 && trackNow().heldKeys() == 0, "lost input clears both pending attacks and sounding keys");
+    }
     printf("%d checks, %d failed\n", good + bad, bad); fflush(stdout);
     std::_Exit(bad ? 1 : 0);
 }
