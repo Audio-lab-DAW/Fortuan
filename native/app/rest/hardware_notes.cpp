@@ -87,10 +87,10 @@ class NotePump : public ui::View {  // owns the thread's life, and looks once a 
       if (p.input || use.count(p.name) || std::find(names.begin(), names.end(), p.name) == names.end()) continue;
       if (!M->open(p.id)) continue;
       seen.push_back(p.id);
-      use[p.name] = {[M, id = p.id](const unsigned char* b, int n) { M->send(id, b, (size_t)n); },
+      use[p.name] = {[M, id = p.id](const unsigned char* b, int n) { return M->send(id, b, (size_t)n); },
                      [M, id = p.id](const unsigned char* b, int n, int64_t at) { return M->sendAt(id, b, (size_t)n, at); }};
     }
-    for (auto& sp : syncPorts()) if (sp.send) use[sp.name] = {[send = sp.send](const unsigned char* b, int n) { send(b, n, 0); }};  // tests
+    for (auto& sp : syncPorts()) if (sp.send) use[sp.name] = {[send = sp.send](const unsigned char* b, int n) { send(b, n, 0); return true; }};  // tests
     if (seen != fSeen || !notes().run) { fSeen = seen; notes().set(std::move(use)); }
     notes().start(&A->engine());
     wakeAt(fNow + 1);

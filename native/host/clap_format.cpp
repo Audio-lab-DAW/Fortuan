@@ -182,13 +182,21 @@ private:
         running_ = true;
         std::thread([this] {
             std::unique_lock<std::mutex> l(m_);
+            std::weak_ptr<int> posted;
             for (;;) {
                 if (steady_ > 0) cv_.wait_for(l, std::chrono::milliseconds(15));
+                else if (asked_.load()) cv_.wait_for(l, std::chrono::milliseconds(100));
                 else cv_.wait_for(l, std::chrono::seconds(1), [this] { return asked_.load() || steady_ > 0; });   // (the second: a wake that came just before the wait)
-                if (!asked_.exchange(false) && steady_ <= 0) continue;
-                if (posted_.exchange(true)) continue;   // the main thread has not come to the last one yet
+                if ((!asked_.load() && steady_ <= 0) || !posted.expired()) continue;
+                // Leave the request pending if the UI loop discards the job.
+                auto job = std::make_shared<int>(0);
+                posted = job;
                 l.unlock();
-                postMain([this] { posted_ = false; run(); });
+                postMain([this, job = std::move(job)] {
+                    (void)job;   // keep the post alive through its callbacks
+                    asked_.exchange(false);
+                    run();
+                });
                 l.lock();
             }
         }).detach();
@@ -197,7 +205,7 @@ private:
     std::mutex m_;
     std::condition_variable cv_;
     std::vector<Instance*> all_;
-    std::atomic<bool> asked_{false}, posted_{false};
+    std::atomic<bool> asked_{false};
     int steady_ = 0;
     bool running_ = false;
 };

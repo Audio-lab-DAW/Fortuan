@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 #include "devices/song_link.h"
 #include "devices/track_pick.h"
@@ -1150,10 +1151,11 @@ static int pluginNoteCapacity(const std::string& self, const std::string& folder
       auto plugin = format.create(info, err);
 #ifndef _WIN32
       if (check == "rescan" && plugin) {
-        struct Posts { std::mutex mutex; std::vector<std::function<void()>> jobs; };
+        struct Posts { std::mutex mutex; std::vector<std::function<void()>> jobs; bool dropped = false; };
         const auto posted = std::make_shared<Posts>();
         al::setPluginMainPost([posted](std::function<void()> job) {
           std::lock_guard<std::mutex> g(posted->mutex);
+          if (!std::exchange(posted->dropped, true)) return;
           posted->jobs.push_back(std::move(job));
         });
         alarm(20);
@@ -1172,7 +1174,7 @@ static int pluginNoteCapacity(const std::string& self, const std::string& folder
         const bool finished = got && plugin->editStats().restarts > 0;
         plugin.reset();
         al::setPluginMainPost({});
-        std::printf("%s CLAP rescans after a parameter flush returns\n", finished ? "ok" : "FAIL");
+        std::printf("%s CLAP rescans after a parameter flush and a discarded UI post\n", finished ? "ok" : "FAIL");
         alarm(0);
         return finished ? 0 : 1;
       }
