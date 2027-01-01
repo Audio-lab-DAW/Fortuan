@@ -12,10 +12,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <set>
 #include <string>
 
 #include "core/ui/win_tab.h"
 #include "core/app_core.h"
+#include "ctl/hub.h"
+#include "cmds/more_commands.h"
 #include "json.h"
 #include "arrange/shapes_window.h"
 #include "arrange/auto_editor.h"
@@ -33,10 +37,19 @@
 #include "platform/fontmgr.h"
 #include "devices/dock.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
+#include "model/scene.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
+
+namespace fn::ui {
+struct TrackCableRailTest {
+  static const auto& drawn(const TrackCableRail& rail) { return rail.fDrawn; }
+  static const auto& links(const TrackCableRail& rail) { return rail.fLinks; }
+};
+}  // namespace fn::ui
 
 namespace {
 int gFails = 0;
@@ -302,6 +315,10 @@ int main(int argc, char** argv) {
         return w;
       };
       settle(0.4);
+      const auto* headers = A->headers();
+      const auto* headerRow = A->trackCables()->parent();
+      check(headers->winArea().bottom() > headers->winRect().bottom() && headerRow->winArea().contains(headers->winArea()),
+            "partial redraws reach the headers over the ruler and behind the Devices dock");
       {
         const std::vector<uint8_t> part = grab();
         app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
@@ -2672,6 +2689,7 @@ int main(int argc, char** argv) {
   check(!A->hidden(), "View > Arrangement comes back");
 
   // the start screen's templates make new songs (they did nothing before 21 Dec, so the app stayed on the gallery)
+  const int firstTemplateTab = app.tabCount();
   for (auto& t : frame::builtinTemplates()) {
     check(app.newSong(t.key, t.bpm), "New project from template '" + t.key + "'");
     song::Song* N = A->song();
@@ -2681,6 +2699,9 @@ int main(int argc, char** argv) {
     settle(0.1);
   }
   check(app.newSong("") && A->song()->tracks.size() == 2 && !A->hidden(), "the plain start song: 2 tracks, arrangement shown");
+  // The later fixtures need their own song tabs too.
+  for (int tab = app.tab() - 1; tab >= firstTemplateTab; --tab)
+    check(app.closeTab(tab, AppCore::Close::Keep), "close the tested template tab");
   {  // task MWV: the Map's scrolling wave and spectrum work as in the old web app
     auto* map = A->mapPanel();
     auto* w = map->wave();
@@ -3187,6 +3208,184 @@ int main(int argc, char** argv) {
     A->playheadLookChanged();
     A->toggleMixer();
     settle(0.2);
+  }
+  const bool cableSongOpened = app.newSong("");
+  check(cableSongOpened, "new song for arrangement cables");
+  if (cableSongOpened) {  // K5: pencil gesture, stored endpoints, independent keyboards and undo
+    using ui::Cable;
+    using ui::TrackCable;
+    using ui::TrackCableRail;
+    auto* testSong = A->song();
+    const std::string a = testSong->tracks.empty() ? "" : testSong->tracks[0].id;
+    const int second = cmds::addInstrumentTrack(app, "keys");
+    const int first = testSong->trackIndex(a);
+    check(first == 0 && second > 0, "an instrument in the first row and a second instrument for cables");
+    if (first == 0 && second > 0) {
+      using ui::TrackCableRailTest;
+      const auto b = testSong->tracks[second].id;
+      auto* rail = A->trackCables();
+      auto devices = rail->keyboards;
+      std::vector<ui::CableKeyboard> inputs{{"usb-a", "Keys A", {a}}, {"usb-b", "Keys B", {b}}};
+      rail->keyboards = [&] { return inputs; };
+      A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+      A->showTrackCables(true);
+      A->scrollBy(0, -A->view().y0);
+      settle(0.3);
+      const SkRect railWin = rail->winRect(), headers = A->headers()->winRect();
+      check(railWin.right() <= headers.left() + 1 && std::abs(railWin.top() - headers.top()) < 1,
+            "cable rail opens left of headers and shares their row positions");
+      const auto plug = rail->plug(Cable::Magnet, {});
+      const SkPoint from{railWin.left() + plug.x() * rail->winScale(), railWin.top() + plug.y() * rail->winScale()};
+      const float row = A->rowTop(first) - A->view().y0 + A->rowHeight(first) * .5f;
+      const SkPoint drop{headers.centerX(), headers.top() + row * A->headers()->winScale()};
+      const float zoom = app.ui().zoom();
+      auto pointer = [&](PointerEvent::Kind kind, SkPoint at) { app.pointer({kind, at.x() * zoom, at.y() * zoom}); };
+      const SkPoint gap{drop.x(), headers.top() + (A->rowTop(first) - A->view().y0) * A->headers()->winScale() / 2};
+      pointer(PointerEvent::Down, from);
+      pointer(PointerEvent::Move, {railWin.centerX(), gap.y()});
+      pointer(PointerEvent::Up, gap);
+      const TrackCable songHarmony{Cable::Magnet, {}, a};
+      const bool gapConnected = testSong->trackValue(first).get("kmag").get("source").str() == "song";
+      check(!gapConnected, "a pencil drop in the band above track one makes no cable");
+      if (gapConnected) rail->remove(songHarmony);
+
+      pointer(PointerEvent::Down, from);
+      pointer(PointerEvent::Move, {railWin.right() - 20, from.y() + 8});
+      pointer(PointerEvent::Move, {railWin.centerX() + 6, drop.y() + 48});
+      pointer(PointerEvent::Up, drop);
+      check(testSong->trackValue(first).get("kmag").get("source").str() == "song", "pencil drop connects Song harmony to its track");
+      auto songCablePath = [&]() -> std::vector<SkPoint> {
+        for (const auto& d : TrackCableRailTest::drawn(*rail))
+          if (d.link.cable == songHarmony) return d.path;
+        return {};
+      };
+
+      const TrackCable ab{Cable::Magnet, a, b}, ba{Cable::Magnet, b, a};
+      check(rail->connect(ab) && !rail->connect(ba), "Magnet accepts a leader chain and rejects a loop");
+      check(rail->setOn(ab, false) && !rail->connect(ba) &&
+            testSong->trackValue(second).get("kmag").get("leader").str() == a, "a paused cable retains its leader and cannot hide a loop");
+      check(rail->remove(ab) && testSong->trackValue(second).get("kmag").get("leader").isNull(), "removing a Magnet clears its leader");
+
+      const auto sourceId = al::magnet::pushSourceFor("usb-push");
+      const TrackCable pushPlay{Cable::Play, "usb-push", b}, pushMagnet{Cable::Magnet, sourceId, b};
+      inputs.push_back({"usb-push", "Push", {}, true});
+      rail->refresh();
+      check(testSong->setTrackDevices(second, "kmag", fm::scene::magnetDefaults(), false) && rail->connect(pushPlay),
+            "pin Push to a track with automatic harmony");
+      auto shown = [&](bool automatic, bool off) {
+        const auto& links = TrackCableRailTest::links(*rail);
+        return std::any_of(links.begin(), links.end(), [&](const auto& link) {
+          return link.cable == pushMagnet && link.automatic == automatic && link.off == off;
+        });
+      };
+      check(shown(true, false) && fm::scene::magnetLeader(testSong->trackValue(second)) == sourceId,
+            "a Push Play pin exposes its automatic Magnet cable");
+      inputs.back() = {"usb-other-push", "Other Push", {}, true};
+      rail->refresh();
+      const auto links = TrackCableRailTest::links(*rail);
+      check(std::any_of(links.begin(), links.end(), [&](const auto& link) { return link.cable == pushMagnet && link.missing; }),
+            "a different connected Push cannot satisfy a disconnected pinned source");
+      inputs.back() = {"usb-push", "Push", {}, true};
+      rail->refresh();
+      check(rail->setOn(pushMagnet, false) && shown(false, true) && rail->setOn(pushMagnet, true),
+            "the automatic Push cable can be paused and re-enabled");
+      check(rail->remove(pushMagnet) && !shown(false, false) && !shown(true, false) &&
+            TrackCableRail::playTargets(*A, "usb-push") == std::vector<std::string>{b},
+            "remove the automatic Magnet cable independently of the Push Play pin");
+      check(rail->remove(pushPlay), "remove the Push Play pin");
+      inputs.pop_back();
+      rail->refresh();
+
+      const TrackCable playA{Cable::Play, "usb-a", a}, playB{Cable::Play, "usb-b", b}, alsoB{Cable::Play, "usb-a", b};
+      check(!TrackCableRail::playTargets(*A, "usb-a") && rail->connect(playA) && rail->connect(playB) && rail->connect(alsoB),
+            "Play pins each keyboard independently and supports one keyboard with two tracks");
+      const auto targetsA = TrackCableRail::playTargets(*A, "usb-a"), targetsB = TrackCableRail::playTargets(*A, "usb-b");
+      check(targetsA && targetsA->size() == 2 && targetsB == std::vector<std::string>{b}, "Play resolves pins by stable source and track ids");
+      check(rail->setOn(playB, false) && TrackCableRail::playTargets(*A, "usb-b") == std::vector<std::string>{},
+            "the saved pin resolver returns no targets for a paused Play assignment");
+      settle(0.2);
+      std::optional<float> automaticY, pausedPinY;
+      for (const auto& d : TrackCableRailTest::drawn(*rail)) if (d.link.cable == playB) {
+        if (d.link.automatic && !d.link.off && !d.link.missing) automaticY = d.path.back().y();
+        if (!d.link.automatic && d.link.off && !d.link.missing) pausedPinY = d.path.back().y();
+      }
+      check(automaticY && pausedPinY && automaticY != pausedPinY, "the rail draws the live automatic Play route beside its paused pin");
+      check(A->undoRedo(false) && TrackCableRail::playTargets(*A, "usb-b") == std::vector<std::string>{b},
+            "undo enables the same Play cable again");
+
+      auto playsFromB = [&](bool automatic, bool missing) {
+        const auto& links = TrackCableRailTest::links(*rail);
+        return std::any_of(links.begin(), links.end(), [&](const auto& l) {
+          return l.cable == playB && l.automatic == automatic && l.missing == missing;
+        });
+      };
+      check(playsFromB(false, false), "the saved Play cable starts with a connected keyboard");
+      app.command(Command::ShowGallery);
+      const bool galleryShown = A->hidden();
+      inputs.pop_back();
+      app.controllers()->hub().paintApp();  // the controller change notification while Arrangement is hidden
+      app.command(Command::ShowArrangement);
+      check(galleryShown && !A->hidden() && playsFromB(false, true) && !playsFromB(true, false),
+            "returning from the gallery refreshes the disconnected Play cable");
+
+      std::string err;
+      song::Song reopened;
+      const std::string path = out + "/cables.421";
+      const bool reopenedFile = testSong->saveCopy(path, err, false) && reopened.open(path, err);
+      check(reopenedFile &&
+            reopened.trackValue(reopened.trackIndex(b)).get("playCables").size() == 2 &&
+            reopened.trackValue(reopened.trackIndex(a)).get("kmag").get("source").str() == "song",
+            "Play and Magnet endpoints survive a .421 round trip " + err);
+      check(rail->remove(playB) && !TrackCableRail::playTargets(*A, "usb-b"), "removing the last pin clears its saved targets");
+      check(rail->remove(alsoB), "clear the other pin before testing automatic Play ports");
+      const auto cleaned = TrackCableRail::cleanStroke({0, 0}, {96, 64}, {{0, 0}, {40, 0}, {40, 64}, {96, 64}});
+      check(cleaned == std::vector<SkPoint>{{0, 0}, {40, 0}, {40, 64}, {96, 64}},
+            "pencil cleanup preserves turns and uses square segments");
+
+      const bool collapsed = A->collapsed, autoZoom = A->autoZoom;
+      A->setAutoZoom(false);
+      A->setCollapsed(true);
+      A->scrollBy(0, -A->view().y0);
+      inputs.clear();
+      auto checkPlayPorts = [&](int count, bool shared) {
+        for (int i = (int)inputs.size(); i < count; ++i)
+          inputs.push_back({"dense-" + std::to_string(i), "Keys " + std::to_string(i), {b}});
+        rail->refresh();
+        settle(0.2);
+        const float top = A->rowTop(second) + A->shiftOf(second) - A->view().y0, height = A->rowHeight(second);
+        std::set<float> ports;
+        int tips = 0;
+        bool inside = true;
+        for (const auto& d : TrackCableRailTest::drawn(*rail)) if (d.link.cable.kind == Cable::Play && d.link.cable.target == b) {
+          const float y = d.path.back().y();
+          ++tips;
+          inside &= y >= top && y < top + height;
+          ports.insert(y);
+        }
+        check(height == 24 && tips == count && inside &&
+              (shared ? ports.size() > 1 && ports.size() < (size_t)count : ports.size() == (size_t)count),
+              std::to_string(count) + " Play arrows end inside the collapsed row" + (shared ? " and share ports" : " at distinct ports"));
+      };
+      checkPlayPorts(5, false);
+      checkPlayPorts(8, true);
+      A->setCollapsed(collapsed);
+      A->setAutoZoom(autoZoom);
+      settle(0.2);
+      const auto bent = songCablePath();
+      const int cableTab = app.tab();
+      const bool openedOther = app.newSong("") && app.tab() != cableTab;
+      const int otherTab = app.tab();
+      const bool backToCables = openedOther && app.switchTab(cableTab) && A->song() == testSong;
+      settle(0.2);
+      const bool keptOnOpen = backToCables && songCablePath() == bent;
+      const bool switched = backToCables && app.switchTab(otherTab) && app.switchTab(cableTab);
+      settle(0.2);
+      check(bent.size() > 4 && keptOnOpen && switched && songCablePath() == bent,
+            "the hand-drawn cable path survives opening and switching between song tabs");
+      if (openedOther) check(app.closeTab(otherTab, AppCore::Close::Keep), "close the other cable test tab");
+      rail->keyboards = std::move(devices);
+      A->showTrackCables(false);
+    }
   }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;
