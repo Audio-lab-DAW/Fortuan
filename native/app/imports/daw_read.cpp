@@ -365,7 +365,7 @@ struct Reader {
     }
     if (auto have = unpacked.find(at); have != unpacked.end()) return have->second;
     std::string data, e2, to;
-    if (zip && zip->get(at, (size_t)4 << 30, data, e2)) {
+    if (zip && zip->get(at, (size_t)1 << 30, data, e2)) {
       std::string ext = lower(U(fs::u8path(at).extension()));
       if (ext.size() > 6 || ext.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos) ext.clear();
       to = U(fs::u8path(P.temp) / ("sound-" + std::to_string(unpacked.size()) + (ext.empty() ? ".wav" : ext)));

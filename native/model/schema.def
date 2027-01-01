@@ -94,6 +94,7 @@ ANY(Track, lanes, "lanes")
 ARR(Track, mods, "mods", Modulator)
 ANY(Track, frz, "frz")
 ANY(Track, chf, "chf")
+ANY(Track, kmag, "kmag")
 
 STR(Clip, id, "id")
 STR(Clip, name, "name")

@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
         for (long fr = 0; fr < N; fr += B) {
             float l[B] = {}, r[B] = {};
             for (; e < ev.size() && ev[e].t < fr + B; e++) { const int at = (int)std::max(0L, ev[e].t - fr); if (ev[e].on) in->noteOn(at, ev[e].key, ev[e].vel, ev[e].len); else in->noteOff(at, ev[e].key); }
+            if (type == "gaia") in->songBeat(fr / sr * 145 / 60, 145 / 60. / sr, true);   // Ceremony sounds while the song plays
             in->process(l, r, B);
             for (int i = 0; i < B; i++) for (int c = 0; c < 2; c++) { const double v = c ? r[i] : l[i]; const double w = std::isfinite(v) ? v : 0; ch[c].push_back(w); peak = std::max(peak, std::fabs(w)); }
         }

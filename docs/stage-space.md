@@ -205,8 +205,11 @@ the ears is put back from the head's size (Woodworth's formula, radius 85.2 mm f
 directions share ONE equalisation, chosen so that a sound in the middle of the stage keeps its tone when the song is
 switched to headphones. The echoes use a plain ball for a head (Brown and Duda 1998): the far ear later and duller.
 
-**A moving sound** glides to where it is put in 40 ms and never faster than 40 m a second; every echo's delay
-crossfades from the old place to the new one, the ears' filters crossfade, and the send to the ring glides. A lane that
+**A moving sound** glides to where it is put in 40 ms and never faster than 40 m a second. While it moves, every echo's
+delay and the delay to the far ear change a little with every sample and are read between two samples (J. O. Smith,
+"Physical Audio Signal Processing", Doppler simulation with delay lines); the ears' filters crossfade and the send to
+the ring glides. Standing, every delay is a whole number of samples again, so a sound that stands is as it was. Until
+1 Jan 2027 the delays stepped in whole samples once a block, which made a moving sound rough. A lane that
 moved a sound while it was silent is not heard as a slide: the next note comes from the new place at once.
 
 ### Left out on purpose
@@ -255,8 +258,9 @@ moved a sound while it was silent is not heard as a slide: the next note comes f
   changed, a slider is dragged for half a second, or three rooms are asked for faster than one change takes: no sample
   further from a clean tone than 1.5 times the tone's own curve (3 would be a step of one hundredth of the tone).
 - **Mono**: a centred sound has the same level in mono as in stereo.
-- **Moving**: a tone circling the listener at 4.7 m a second leaves 44 dB less than itself beside the tone, steadily (no
-  clicks); a jump glides.
+- **Moving**: a tone dragged round the listener at 7.5 m a second leaves what stands more than 150 Hz from it 48 dB or
+  more under the sound at 400 Hz and 1 kHz, on speakers and headphones (28 to 32 dB before 1 Jan 2027); no clicks; a
+  jump glides.
 - **Headphones**: 630 microseconds between the ears at 90 degrees; a sound straight ahead is flat up to 4 kHz and
   loses about 2 dB between 4 and 8 kHz; the ring's two ears are alike below 300 Hz (0.77) and independent above 1 kHz (0.1), as measured in real rooms.
 - **Test sounds**: the burst of noise 3 m away in the hall is as loud as the burst alone (-0.06 dB); from 11 m the
