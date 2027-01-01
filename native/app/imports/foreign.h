@@ -11,6 +11,7 @@
 // A device keeps every number and text its file holds, under the names the file uses, so a rule reads what it needs and
 // the rest is still there for a later, better rule.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -41,6 +42,9 @@ struct FClip {
   double off = 0;            // the content beat that plays at its start
   bool loop = false;         // the content from loopA to loopB goes round until the clip ends
   double loopA = 0, loopB = 0;
+  double firstLoopOffset() const {  // with a valid loop, play the lead-in once and wrap offsets past the end
+    return off < loopB ? off : loopA + std::fmod(off - loopA, loopB - loopA);
+  }
   int scene = -1;            // a clip of the launcher: its row; -1 = it lies in the arrangement
   bool midi = true;
   std::vector<FNote> notes;

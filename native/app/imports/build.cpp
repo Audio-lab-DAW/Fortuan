@@ -52,15 +52,20 @@ std::string colorText(uint32_t c, const char* def) {
 
 struct Piece { double start, len, off; };
 // a clip whose content goes round: one piece for each round, the first from where it starts
-std::vector<Piece> pieces(const FClip& c) {
+std::vector<Piece> pieces(const FClip& c, const song::TempoMap* tempo = nullptr) {
   std::vector<Piece> out;
   const double loop = c.loopB - c.loopA;
   if (!c.loop || loop < 1 / 64.0) return {{c.start, c.len, c.off}};
-  double at = c.start, left = c.len, off = std::clamp(c.off, c.loopA, c.loopB - 1e-9);
+  const double last = c.start + c.len;
+  double at = c.start, off = c.firstLoopOffset();
+  double from = tempo ? tempo->line(at) : at;
+  double left = (tempo ? tempo->line(last) : last) - from;
   while (left > 1e-6 && out.size() < 1024) {
     const double n = std::min(left, c.loopB - off);
-    out.push_back({at, n, off});
-    at += n;
+    from += n;
+    const double next = tempo ? tempo->unline(from) : from;
+    out.push_back({at, next - at, off});
+    at = next;
     left -= n;
     off = c.loopA;
   }
@@ -69,8 +74,10 @@ std::vector<Piece> pieces(const FClip& c) {
 
 // transposed without warping, a recording plays faster and higher, as a tape: Re-pitch with markers at that speed
 bool repitch(const Project& P, FClip& c) {
-  if (c.midi || c.warped || c.pitchOnly || std::fabs(c.pitch) <= 0.005 || !P.tempo.empty()) return false;
-  const double fast = std::pow(2, c.pitch / 12);
+  if (c.midi || c.warped || c.pitchOnly || !P.tempo.empty()) return false;
+  const double pitch = std::isfinite(c.pitch) ? std::clamp(c.pitch, -96.0, 96.0) : 0;
+  if (std::fabs(pitch) <= 0.005) return false;
+  const double fast = std::exp2(pitch / 12);
   c.off /= fast;
   c.loopA /= fast;
   c.loopB /= fast;
@@ -110,6 +117,11 @@ void straight(const std::function<double(double)>& f, double a, double b, std::v
 Value shapeOf(const al::FadeS& s) {
   if (s.kind == al::FadeS::S) return Value::num(1);
   return s.kind == al::FadeS::Cubic ? fm::makeArr({N(s.skew), N(s.slope)}) : fm::makeArr({N(s.skew), N(s.slope), N(1)});
+}
+
+double deviceNorm(const dev::ParamDef& dial, double v) {
+  v = std::clamp(v, std::min(dial.lo, dial.hi), std::max(dial.lo, dial.hi));
+  return std::clamp(dial.toNorm(v), 0.0, 1.0);
 }
 
 Value dots(const std::vector<FPt>& pts, const std::function<double(double)>& norm, double& end) {
@@ -192,6 +204,39 @@ Value along(const std::vector<FPt>& pts, double len, double lo, double hi) {
   return fm::makeArr(std::move(out));
 }
 
+// tempo changes: two dots on one beat are a jump
+Value tempoValue(const Project& P) {
+  if (P.tempo.empty()) return {};
+  struct T { double b, v; bool ramp; };
+  std::vector<T> in{{0, P.bpm, P.tempoRamp0}}, out;
+  for (auto& q : P.tempo) in.push_back({q.b, q.bpm, q.ramp});
+  for (size_t i = 0; i < in.size(); ++i) {
+    T q = in[i];
+    if (i + 1 < in.size() && std::fabs(in[i + 1].b - q.b) < 1e-9) {  // this one only ends the line before the jump
+      if (!out.empty() && std::fabs(out.back().v - q.v) < 1e-6) { out.back().ramp = false; continue; }
+      q.b = std::max(out.empty() ? 0 : out.back().b + 1 / 128.0, q.b - 1 / 64.0);
+      q.ramp = false;
+    }
+    if (!out.empty() && q.b <= out.back().b + 1e-9) { out.back().v = q.v; continue; }
+    out.push_back(q);
+  }
+  for (size_t i = 0; i + 1 < out.size(); ++i) if (std::fabs(out[i].v - out[i + 1].v) < 1e-6) out[i].ramp = false;
+  if (!out.empty()) out.back().ramp = false;
+  std::vector<Value> pts;
+  for (size_t i = 1; i < out.size(); ++i) {
+    fm::ObjBuilder o;
+    o.set(K("b"), N(r6(out[i].b)));
+    o.set(K("bpm"), N(out[i].v));
+    o.set(K("ramp"), Value::boolean(out[i].ramp));
+    pts.push_back(o.build());
+  }
+  if (pts.empty()) return {};
+  fm::ObjBuilder result;
+  result.set(K("tempo"), fm::makeArr(std::move(pts)));
+  result.set(K("tempoRamp0"), Value::boolean(out[0].ramp));
+  return result.build();
+}
+
 std::string many(size_t n, const char* one, const char* more) { return std::to_string(n) + " " + (n == 1 ? one : more); }
 }  // namespace
 
@@ -201,8 +246,8 @@ bool build(const Project& P, Built& B, std::string& err) {
   R.app = P.app;
   for (auto& n : P.notes) R.notes.push_back("Not carried: " + n);
   if (P.tracks.empty()) { err = "has no tracks"; return false; }
-  const double bps = P.bpm / 60;
-  (void)bps;
+  const Value tempoData = tempoValue(P);
+  const song::TempoMap tempo = song::tempoOf(tempoData, P.bpm);
 
   // ---- ids first: sends and groups point at tracks
   std::vector<std::string> ids;
@@ -361,25 +406,36 @@ bool build(const Project& P, Built& B, std::string& err) {
       }
       if (c.file.empty()) { ++R.soundsMissing; R.missing.push_back(c.fileName); continue; }
       if (std::fabs(c.pitch) > 0.005 && !c.pitchOnly) ++transposed;
-      double shift = 0;  // content beats may begin before the recording: our clips count from 0
-      if (c.warped) for (auto& w : c.warp) shift = std::max(shift, -w.beat);
-      if (c.off + shift < 0) shift = -c.off;
-      const std::vector<Piece> ps = slot ? std::vector<Piece>{{0, c.len, c.off}} : pieces(c);
+      const bool warped = c.warped && c.warp.size() >= 2;
+      const song::TempoMap* clock = !warped && tempo.on() ? &tempo : nullptr;
+      const std::vector<Piece> ps = slot ? std::vector<Piece>{{0, c.len, c.off}} : pieces(c, clock);
+      double shift = 0;  // move warp markers and every piece's offset onto the same non-negative content axis
+      if (warped) {
+        for (auto& w : c.warp) shift = std::max(shift, -w.beat);
+        for (auto& p : ps) shift = std::max(shift, -p.off);
+      }
       for (size_t i = 0; i < ps.size(); ++i) {
+        const Piece& p = ps[i];
+        // A slot plays from the launch beat, so its negative offset carries the silent lead-in.
+        const double cutOff = warped || slot ? 0 : std::max(0.0, -p.off);
+        double cut = 0;
+        if (cutOff > 0)
+          cut = clock ? clock->unline(clock->line(p.start) + cutOff) - p.start : cutOff;
+        if (cut >= p.len) continue;
         AudioAsk a;
         a.track = (int)ti;
         a.file = c.file;
         a.name = c.name;
-        a.start = ps[i].start;
-        a.len = ps[i].len;
-        a.off = ps[i].off + shift;
-        a.fi = i == 0 ? c.fi : 0;
+        a.start = p.start + cut;
+        a.len = p.len - cut;
+        a.off = p.off + shift + cutOff;
+        a.fi = i == 0 ? std::clamp(c.fi - cut, 0.0, a.len) : 0;
         a.fiS = c.fiS;
         a.foS = c.foS;
-        a.fo = i + 1 == ps.size() ? c.fo : 0;
+        a.fo = i + 1 == ps.size() ? std::min(c.fo, a.len) : 0;
         a.mute = c.mute;
         a.gainDb = c.gain <= 1e-4 ? -80 : 20 * std::log10(c.gain);
-        a.warped = c.warped && c.warp.size() >= 2;
+        a.warped = warped;
         a.mode = c.warpMode;
         a.color = c.color;
         if (c.pitchOnly) a.pitch = c.pitch;
@@ -387,7 +443,7 @@ bool build(const Project& P, Built& B, std::string& err) {
         if (a.warped) for (auto& w : c.warp) a.warp.push_back({w.sec, w.beat + shift});
         B.audio.push_back(std::move(a));
         ++R.clips;
-        end = std::max(end, ps[i].start + ps[i].len);
+        end = std::max(end, p.start + p.len);
       }
     }
     b.set(K("clips"), fm::makeArr(std::move(clips)));
@@ -420,7 +476,7 @@ bool build(const Project& P, Built& B, std::string& err) {
         const dev::ParamDef* pd = def ? def->param(l->key) : nullptr;
         if (!pd || (m->inst && !inst.isObj())) { ++autoLeft; continue; }
         pid = m->inst ? "i:" + id + ":" + l->key : "f:" + id + ":" + m->id + ":" + l->key;
-        norm = [pd, conv = l->conv](double v) { return std::clamp(pd->toNorm(std::clamp(conv(v), std::min(pd->lo, pd->hi), std::max(pd->lo, pd->hi))), 0.0, 1.0); };
+        norm = [pd, conv = l->conv](double v) { return deviceNorm(*pd, conv(v)); };
         }
       }
       if (a.conv) norm = [norm, conv = a.conv](double v) { return norm(conv(v)); };
@@ -452,9 +508,9 @@ bool build(const Project& P, Built& B, std::string& err) {
       const FDevice* d = ownerOf(P.masterDevices, a.target, name);
       const Made* m = nullptr;
       const Link* l = nullptr;
-      if (d) for (auto& x : made) if (x.src == d && !x.inst) { m = &x; for (auto& q : x.links) if (q.from == name) l = &q; }
-      if (d) for (auto& x : made) if (x.src == d && !x.inst && !x.plugKey.empty() && std::any_of(x.links.begin(), x.links.end(), [&](const Link& q) { return q.from == name; })) m = &x;
-      if (m && !m->plugKey.empty() && !m->links.empty()) {
+      if (d) for (auto& x : made) if (x.src == d && !x.inst && !x.noteFx)
+        for (auto& q : x.links) if (q.from == name) { m = &x; l = &q; }
+      if (m && !m->plugKey.empty()) {
         const std::string pid = std::string("f:") + dev::kMasterId + ":" + m->id + ":" + name;
         pauto = fm::objWith(pauto, fm::key(pid.c_str()), dots(a.pts, a.conv ? a.conv : [](double v) { return v; }, end));
         ++R.autos;
@@ -465,7 +521,9 @@ bool build(const Project& P, Built& B, std::string& err) {
       if (!pd) { ++autoLeft; continue; }
       const std::string pid = std::string("f:") + dev::kMasterId + ":" + m->id + ":" + l->key;
       pauto = fm::objWith(pauto, fm::key(pid.c_str()),
-                          dots(a.pts, [pd, conv = l->conv](double v) { return std::clamp(pd->toNorm(std::clamp(conv(v), std::min(pd->lo, pd->hi), std::max(pd->lo, pd->hi))), 0.0, 1.0); }, end));
+                          dots(a.pts, [pd, conv = l->conv, units = a.conv](double v) {
+                            return deviceNorm(*pd, conv(units ? units(v) : v));
+                          }, end));
       ++R.autos;
     }
   }
@@ -496,32 +554,9 @@ bool build(const Project& P, Built& B, std::string& err) {
   }
   if (!mfx.empty()) S.set(K("mfx"), fm::makeArr(std::move(mfx)));
   if (pauto.size()) S.set(K("pauto"), pauto);
-  // tempo changes: two dots on one beat are a jump
-  if (!P.tempo.empty()) {
-    struct T { double b, v; bool ramp; };
-    std::vector<T> in{{0, P.bpm, P.tempoRamp0}}, out;
-    for (auto& q : P.tempo) in.push_back({q.b, q.bpm, q.ramp});
-    for (size_t i = 0; i < in.size(); ++i) {
-      T q = in[i];
-      if (i + 1 < in.size() && std::fabs(in[i + 1].b - q.b) < 1e-9) {  // this one only ends the line before the jump
-        if (!out.empty() && std::fabs(out.back().v - q.v) < 1e-6) { out.back().ramp = false; continue; }
-        q.b = std::max(out.empty() ? 0 : out.back().b + 1 / 128.0, q.b - 1 / 64.0);
-        q.ramp = false;
-      }
-      if (!out.empty() && q.b <= out.back().b + 1e-9) { out.back().v = q.v; continue; }
-      out.push_back(q);
-    }
-    for (size_t i = 0; i + 1 < out.size(); ++i) if (std::fabs(out[i].v - out[i + 1].v) < 1e-6) out[i].ramp = false;
-    if (!out.empty()) out.back().ramp = false;
-    std::vector<Value> pts;
-    for (size_t i = 1; i < out.size(); ++i) {
-      fm::ObjBuilder o;
-      o.set(K("b"), N(r6(out[i].b)));
-      o.set(K("bpm"), N(out[i].v));
-      o.set(K("ramp"), Value::boolean(out[i].ramp));
-      pts.push_back(o.build());
-    }
-    if (!pts.empty()) { S.set(K("tempo"), fm::makeArr(std::move(pts))); S.set(K("tempoRamp0"), Value::boolean(out[0].ramp)); }
+  if (tempoData.isObj()) {
+    S.set(K("tempo"), tempoData.get("tempo"));
+    S.set(K("tempoRamp0"), tempoData.get("tempoRamp0"));
   }
   if (!P.sigs.empty()) {
     std::vector<Value> out;

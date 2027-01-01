@@ -185,19 +185,21 @@ struct Reader {
     std::map<size_t, Bend> bends;
     std::vector<FPt> pts;
     if (!ev) return pts;
-    bool any = false;
-    double first = 0;
+    bool hasFirst = false;
+    FPt first;
     for (auto& e : ev->kids) {
       if (e.name != "FloatEvent" && e.name != "BoolEvent" && e.name != "EnumEvent") continue;
       const double t = e.num("Time");
       double v = toNum(e.attr("Value"));
       if (vol || send) v = faderPlace(v, vol ? 6 : 0);
-      if (t < kBefore) { first = v; continue; }
-      any = true;
+      if (t < kBefore) { first = {0, v, e.name != "FloatEvent"}; hasFirst = true; continue; }
       if (!e.attr("CurveControl1X").empty()) bends[pts.size()] = {e.num("CurveControl1X"), e.num("CurveControl1Y"), e.num("CurveControl2X"), e.num("CurveControl2Y")};
       pts.push_back({std::max(0.0, t), v, e.name != "FloatEvent"});
     }
-    if (!any) return {};
+    if (pts.empty()) {
+      if (hasFirst) pts.push_back(first);
+      return pts;
+    }
     if (!bends.empty()) {
       std::vector<FPt> r;
       for (size_t i = 0; i < pts.size(); ++i) {
@@ -209,7 +211,7 @@ struct Reader {
       }
       pts = std::move(r);
     }
-    if (pts.front().b > 1e-6) pts.insert(pts.begin(), FPt{0, first, pts.front().hold});
+    if (pts.front().b > 1e-6) pts.insert(pts.begin(), FPt{0, hasFirst ? first.v : pts.front().v, pts.front().hold});
     return pts;
   }
   static std::function<double(double)> unitOf(const std::string& target) {
@@ -220,7 +222,7 @@ struct Reader {
   // Live 8 and 9 keep a knob's automation inside the knob
   void inlineAuto(const XmlNode* knob, const std::string& target, std::vector<FAuto>& out) {
     auto pts = events(at(knob, {"ArrangerAutomation", "Events"}), target);
-    if (pts.size() > 1) out.push_back({target, std::move(pts), unitOf(target)});
+    if (!pts.empty()) out.push_back({target, std::move(pts), unitOf(target)});
   }
   std::string knobId(const XmlNode* knob) { const XmlNode* t = knob ? knob->child("AutomationTarget") : nullptr; return t ? t->attr("Id") : ""; }
 
@@ -423,8 +425,12 @@ struct Reader {
       c.off = c.loopA + (c.loop ? rel * unit : 0);
     }
     if (c.len < 1 / 64.0) return;
-    c.fi = std::min(c.fi, c.len / 2);
-    c.fo = std::min(c.fo, c.len / 2);
+    c.fi = std::min(c.fi, c.len);
+    c.fo = std::min(c.fo, c.len);
+    if (const double sum = c.fi + c.fo; sum > c.len) {
+      c.fi *= c.len / sum;
+      c.fo *= c.len / sum;
+    }
     out.push_back(std::move(c));
   }
   void clipsOf(const XmlNode* seq, bool midi, std::vector<FClip>& out) {
@@ -505,7 +511,7 @@ struct Reader {
       const auto t = targets.find(id);
       const std::string target = t == targets.end() ? id : t->second;
       auto pts = events(at(&e, {"Automation", "Events"}), target);
-      if (id.empty() || pts.size() < 2) continue;
+      if (id.empty() || pts.empty()) continue;
       out.push_back({target, std::move(pts), unitOf(target)});
     }
   }
@@ -600,7 +606,8 @@ struct Reader {
     for (const char* k : {"SendTracks", "ReturnTracks"})
       if (const XmlNode* T = LS->child(k)) for (auto& n : T->kids) if (n.name == "ReturnTrack") returns.push_back(&n);
     for (const XmlNode* n : returns) track(*n, groupAt, wantsGroup);
-    for (auto& [i, g] : wantsGroup) if (auto f = groupAt.find(g); f != groupAt.end() && f->second != i) P.tracks[i].parent = f->second;
+    for (auto& [i, g] : wantsGroup) if (auto f = groupAt.find(g); f != groupAt.end()) P.tracks[i].parent = f->second;
+    fixAbletonGroups(P);
     if (P.tracks.empty()) { err = "has no tracks"; return false; }
 
     if (const XmlNode* L = at(LS, {"Locators", "Locators"}))
@@ -635,6 +642,24 @@ struct Reader {
 }  // namespace
 
 uint32_t abletonColor(int index) { return 0xff000000u | kColors[((index % 70) + 70) % 70]; }
+
+void fixAbletonGroups(Project& p) {
+  const int count = (int)p.tracks.size();
+  for (FTrack& t : p.tracks)
+    if (t.parent < 0 || t.parent >= count || p.tracks[t.parent].kind != FTrack::Group) t.parent = -1;
+  enum Visit { Unseen, InPath, Done };
+  std::vector<Visit> visited(p.tracks.size(), Unseen);
+  for (int i = 0; i < count; ++i) {
+    int at = i, prev = -1;
+    while (at >= 0 && visited[at] == Unseen) {
+      visited[at] = InPath;
+      prev = at;
+      at = p.tracks[at].parent;
+    }
+    if (at >= 0 && visited[at] == InPath) p.tracks[prev].parent = -1;
+    for (at = i; at >= 0 && visited[at] == InPath; at = p.tracks[at].parent) visited[at] = Done;
+  }
+}
 
 bool isAbletonSet(const std::string& path) { return lower(U(fs::u8path(path).extension())) == ".als"; }
 

@@ -13,7 +13,9 @@
 #include <map>
 #include <unordered_map>
 
+#include "files/audio.h"
 #include "imports/plug_state.h"
+#include "song/tempo.h"
 
 namespace fs = std::filesystem;
 
@@ -144,34 +146,13 @@ double shaped(int shape, double tension, double x) {
   }
 }
 
-double wavSeconds(const std::string& path) {  // 0 = not a WAV file
-  std::ifstream in(fs::u8path(path), std::ios::binary);
-  char h[12];
-  if (!in.read(h, 12) || (std::memcmp(h, "RIFF", 4) && std::memcmp(h, "RF64", 4)) || std::memcmp(h + 8, "WAVE", 4)) return 0;
-  double rate = 0;
-  char c[8];
-  while (in.read(c, 8)) {
-    uint32_t n;
-    std::memcpy(&n, c + 4, 4);
-    if (!std::memcmp(c, "fmt ", 4)) {
-      char f[16];
-      if (n < 16 || !in.read(f, 16)) return 0;
-      uint32_t r;
-      std::memcpy(&r, f + 8, 4);  // bytes a second
-      rate = r;
-      in.seekg((std::streamoff)(n - 16 + (n & 1)), std::ios::cur);
-    } else if (!std::memcmp(c, "data", 4)) return rate > 0 ? n / rate : 0;
-    else in.seekg((std::streamoff)n + (n & 1), std::ios::cur);
-  }
-  return 0;
-}
-
 struct Reader {
   Project& P;
   bool deep;
   double bps = 2;
-  struct Tempo { double sec, bpm, beat; bool ramp; };
+  struct Tempo { double sec, bpm, beat; bool ramp; int sig = 0; };
   std::vector<Tempo> tempo;
+  song::TempoMap songTempo;
   bool mac = true;
   size_t panned = 0, takeFx = 0, clipEnv = 0, laws = 0, widths = 0, sidechains = 0, busses = 0, reversed = 0, folderItems = 0;
 
@@ -188,25 +169,38 @@ struct Reader {
     P.sigN = std::clamp((int)root.val("TEMPO", 2, 4), 1, 64);
     P.sigD = std::clamp((int)root.val("TEMPO", 3, 4), 1, 64);
     tempo = {{0, P.bpm, 0, false}};
-    const Node* E = root.kid("TEMPOENVEX");
-    if (E) for (auto& k : E->kids) {
-      if (!k.is("PT")) continue;
-      const Tempo q{std::max(0.0, k.num(1)), std::clamp(k.num(2, 120), 20.0, 999.0), 0, k.num(3) == 0};
-      if (q.sec <= tempo.back().sec + 1e-9) { tempo.back().bpm = q.bpm; tempo.back().ramp = q.ramp; if (tempo.size() == 1) P.bpm = q.bpm; }
-      else { const double b = beats(q.sec); tempo.push_back(q); tempo.back().beat = b; }
-      if (const int sig = (int)k.num(4); sig > 0) {
-        const int n = std::clamp(sig & 0xffff, 1, 64), d = std::clamp(sig >> 16, 1, 64);
-        if (k.num(1) <= 1e-9) { P.sigN = n; P.sigD = d; } else P.sigs.push_back({tempo.back().beat, n, d});
+    std::vector<Tempo> points;
+    if (const Node* e = root.kid("TEMPOENVEX")) {
+      for (auto& k : e->kids) if (k.is("PT"))
+        points.push_back({std::max(0.0, k.num(1)), std::clamp(k.num(2, 120), 20.0, 999.0), 0, k.num(3) == 0, (int)k.num(4)});
+    }
+    std::stable_sort(points.begin(), points.end(), [](const Tempo& a, const Tempo& b) { return a.sec < b.sec; });
+    for (const Tempo& q : points) {
+      Tempo& last = tempo.back();
+      if (q.sec <= last.sec + 1e-9) {
+        last.bpm = q.bpm;
+        last.ramp = q.ramp;
+        if (q.sig > 0) last.sig = q.sig;
+      } else tempo.push_back(q);
+    }
+    std::vector<song::TempoPt> changes;
+    for (size_t i = 0; i < tempo.size(); ++i) {
+      Tempo& q = tempo[i];
+      if (i > 0) {
+        const Tempo& a = tempo[i - 1];
+        q.beat = a.beat + (q.sec - a.sec) * (a.ramp ? (a.bpm + q.bpm) / 2 : a.bpm) / 60;
+        P.tempo.push_back({q.beat, q.bpm, q.ramp});
+        changes.push_back({q.beat, q.bpm, q.ramp});
+      }
+      if (q.sig > 0) {
+        const int n = std::clamp(q.sig & 0xffff, 1, 64), d = std::clamp(q.sig >> 16, 1, 64);
+        if (i == 0) { P.sigN = n; P.sigD = d; }
+        else P.sigs.push_back({q.beat, n, d});
       }
     }
-    // the beat of each change again, now that the ramps before it know where they end
-    for (size_t i = 1; i < tempo.size(); ++i) {
-      const Tempo& a = tempo[i - 1];
-      tempo[i].beat = a.beat + (tempo[i].sec - a.sec) * (a.ramp ? (a.bpm + tempo[i].bpm) / 2 : a.bpm) / 60;
-      P.tempo.push_back({tempo[i].beat, tempo[i].bpm, tempo[i].ramp});
-    }
+    P.bpm = tempo[0].bpm;
     P.tempoRamp0 = tempo[0].ramp;
-    if (tempo.size() < 2) P.tempo.clear();
+    songTempo.set(P.bpm, P.tempoRamp0, std::move(changes));
     bps = P.bpm / 60;
   }
 
@@ -393,11 +387,13 @@ struct Reader {
     c.name = nm ? nm->str(1) : "";
     c.mute = n.val("MUTE", 1) != 0;
     const double r = std::clamp(rate ? rate->num(1, 1) : 1, 0.01, 100.0);
-    double from = so ? so->num(1) : 0, until = 0;
+    const double from = so ? so->num(1) : 0;
+    double sectionStart = 0, sectionLen = 0;
     bool back = false;
+    // The outer section sets the repeat length, and its start is relative to the source it wraps.
+    if (src->str(1) == "SECTION") sectionLen = src->val("LENGTH", 1);
     while (src && src->str(1) == "SECTION") {
-      from += src->val("STARTPOS", 1);
-      until = src->val("LENGTH", 1);
+      sectionStart += src->val("STARTPOS", 1);
       back = back || src->val("MODE", 1) >= 2;
       src = src->kid("SOURCE");
     }
@@ -408,7 +404,7 @@ struct Reader {
       double len = 0;
       notes(*src, c, len);
       if (std::fabs(r - 1) > 1e-6) { for (FNote& q : c.notes) { q.s /= r; q.l /= r; } for (auto& [k, v] : c.ccs) for (auto& q : v) q.b /= r; len /= r; }
-      c.off = from * bps / r;
+      c.off = (sectionStart + from) * bps / r;
       if (loops && len > 1 / 64.0 && c.off + c.len > len + 1e-6) { c.loop = true; c.loopA = 0; c.loopB = len; c.off = std::fmod(std::fmod(c.off, len) + len, len); }
       out.push_back(std::move(c));
       return;
@@ -430,15 +426,33 @@ struct Reader {
       c.pitchOnly = true;
       if (!keep) c.pitch += 12 * std::log2(r) * (c.warpMode == "cx" ? 1 : 0);
     }
-    c.off = from * sec;
-    const double whole = until > 0 ? until : deep ? wavSeconds(c.file) : 0;
-    if (loops && whole > 0 && c.off + c.len > whole * sec + 1e-4) { c.loop = true; c.loopA = 0; c.loopB = whole * sec; c.off = std::fmod(std::fmod(c.off, c.loopB) + c.loopB, c.loopB); }
-    if (c.off < 0) { const double cut = -c.off; if (cut >= c.len) return; c.start += cut; c.len -= cut; c.off = 0; }
+    c.off = (sectionStart + from) * sec;
+    files::WavInfo wav;
+    double whole = sectionLen;
+    if (whole <= 0 && loops && deep && !c.file.empty() && files::wavInfo(c.file, wav)) whole = wav.secs;
+    if (loops && whole > 0 && (from >= whole || from + length * r > whole + 1e-6)) {
+      c.loop = true;
+      c.loopA = sectionStart * sec;
+      c.loopB = (sectionStart + whole) * sec;
+      c.off = (sectionStart + std::fmod(std::fmod(from, whole) + whole, whole)) * sec;
+    }
+    const double lead = std::max(0.0, -c.off / bps);
+    if (lead > 0) {
+      const double start = beats(pos + lead);
+      c.len -= start - c.start;
+      if (c.len <= 0) return;
+      c.start = start;
+      c.off = 0;
+    }
+    const double end = c.start + c.len;
     auto fade = [&](const char* name, double& len, al::FadeS& s, double way) {
       const Node* q = n.kid(name);
       if (!q) return;
-      const double own = q->num(2), cross = q->num(3);
-      len = std::min(c.len, std::max(own, cross) * bps);
+      const double fadeSec = std::clamp(std::max(q->num(2), q->num(3)), 0.0, length);
+      // The destination interpolates tempo over beats. Convert the fade's seconds using that clock.
+      const double edge = way > 0 ? c.start : end;
+      const double duration = way > 0 ? std::max(0.0, fadeSec - lead) : std::min(fadeSec, length - lead);
+      len = std::clamp(way * (songTempo.beatOf(songTempo.secOf(edge) + way * duration) - edge), 0.0, c.len);
       double shape = q->num(4, q->num(1));
       s = al::FadeS::reaper(shape > 5.05 ? 6 : (int)shape, q->num(6) * way);
     };
@@ -580,6 +594,7 @@ struct Reader {
 bool isReaperProject(const std::string& path) { return lower(U(fs::u8path(path).extension())) == ".rpp"; }
 
 bool readReaper(const std::string& path, Project& out, std::string& err, bool deep) {
+  out = Project();
   const fs::path file = fs::u8path(path);
   std::ifstream in(file, std::ios::binary);
   if (!in) { err = "cannot be read"; return false; }

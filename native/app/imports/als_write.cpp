@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <string_view>
 
 #include "core/safe_text.h"
 #include "files/audio.h"
@@ -25,6 +26,15 @@ namespace fs = std::filesystem;
 namespace fn::imports {
 namespace {
 const std::string kMark = "Written by Fortuan (", kNoSum(16, '0');
+size_t checksumAt(std::string_view xml) {
+  const std::string prefix = "\n\t\t<Annotation Value=\"" + kMark;
+  constexpr std::string_view suffix = ")\" />\n";
+  const size_t line = xml.find(prefix);
+  if (line == std::string_view::npos) return std::string_view::npos;
+  const size_t at = line + prefix.size();
+  const size_t end = at + kNoSum.size();
+  return end <= xml.size() && xml.substr(end).starts_with(suffix) ? at : std::string_view::npos;
+}
 constexpr int kScenes = 8;            // an empty launcher as a new set has it: every track has a slot for each
 constexpr double kStart = -63072000;  // where an envelope's first value stands: before any song
 constexpr double kSilent = 0.0003162277571;  // the bottom of a fader (-70 dB, Live shows -inf)
@@ -563,14 +573,13 @@ struct Writer {
       order.push_back(i);
       if (P.tracks[(size_t)i].kind == FTrack::Group) for (size_t k = 0; k < P.tracks.size(); ++k) if (P.tracks[k].parent == i) put((int)k);
     };
-    auto parent = [&](int i) { const int g = P.tracks[(size_t)i].parent; return g >= 0 && g < (int)P.tracks.size() && g != i && P.tracks[(size_t)g].kind == FTrack::Group ? g : -1; };
-    for (int i = 0; i < (int)P.tracks.size(); ++i) if (parent(i) < 0) put(i);
+    for (int i = 0; i < (int)P.tracks.size(); ++i) if (P.tracks[(size_t)i].parent < 0) put(i);
     std::vector<int64_t> ids(P.tracks.size(), -1);
     for (int i : order) ids[(size_t)i] = next++;
     if (notes) notes->trackIds = ids;
 
     depth = 2;
-    in("Tracks", [&] { for (int i : order) { const int g = parent(i); track(P.tracks[(size_t)i], ids[(size_t)i], g < 0 ? -1 : ids[(size_t)g], sounds); } });
+    in("Tracks", [&] { for (int i : order) { const int g = P.tracks[(size_t)i].parent; track(P.tracks[(size_t)i], ids[(size_t)i], g < 0 ? -1 : ids[(size_t)g], sounds); } });
     master();
     empty("SendsPre");
     in("Scenes", [&] {
@@ -700,6 +709,7 @@ int abletonColorIndex(uint32_t argb) {
 
 std::string abletonText(const Project& p, const std::string& folder, AlsNotes* notes) {
   Project q = p;
+  fixAbletonGroups(q);
   if (q.masterVol <= 0) q.masterVol = kSilent;
   std::map<std::string, Sound> sounds;
   const fs::path home = fs::absolute(fs::u8path(folder.empty() ? "." : folder)).lexically_normal();
@@ -735,7 +745,7 @@ std::string abletonText(const Project& p, const std::string& folder, AlsNotes* n
 
 std::string abletonFile(const Project& p, const std::string& folder, AlsNotes* notes) {
   std::string text = abletonText(p, folder, notes), body, z("\x1f\x8b\x08\0\0\0\0\0\0\xff", 10);  // gzip
-  if (const size_t at = text.find(kMark); at != std::string::npos) text.replace(at + kMark.size(), kNoSum.size(), fm::Sha256::hex(text).substr(0, kNoSum.size()));
+  if (const size_t at = checksumAt(text); at != std::string::npos) text.replace(at, kNoSum.size(), fm::Sha256::hex(text).substr(0, kNoSum.size()));
   if (!fm::zip::deflateRaw(text, body)) return "";
   z += body;
   auto put = [&](uint32_t n) { for (int i = 0; i < 4; ++i) z.push_back((char)(n >> (8 * i))); };
@@ -744,10 +754,10 @@ std::string abletonFile(const Project& p, const std::string& folder, AlsNotes* n
   return z;
 }
 bool asWeWroteIt(std::string xml) {
-  const size_t at = xml.find(kMark);
-  if (at == std::string::npos || at + kMark.size() + kNoSum.size() > xml.size()) return false;
-  const std::string sum = xml.substr(at + kMark.size(), kNoSum.size());
-  xml.replace(at + kMark.size(), kNoSum.size(), kNoSum);
+  const size_t at = checksumAt(xml);
+  if (at == std::string::npos) return false;
+  const std::string sum = xml.substr(at, kNoSum.size());
+  xml.replace(at, kNoSum.size(), kNoSum);
   return fm::Sha256::hex(xml).substr(0, kNoSum.size()) == sum;
 }
 

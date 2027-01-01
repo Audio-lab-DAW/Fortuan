@@ -139,6 +139,25 @@ void bitwigTimbre(const fs::path& to) {
   check(t.size() == 3 && nearly(t[0].v, 0) && nearly(t[1].v, 0.5) && nearly(t[2].v, 1), "Bitwig's timbre, its middle stays the middle " + err);
 }
 
+void secondsTempo(const fs::path& to) {
+  const auto read = [&](const char* points, imports::Project& p) {
+    fm::zip::Writer z;
+    z.add("project.xml", std::string(R"(<Project><Transport><Tempo value="120"/></Transport>
+<Arrangement timeUnit="seconds"><TempoAutomation>)") + points + R"(</TempoAutomation>
+<Markers><Marker time="10" name="Change"/></Markers></Arrangement></Project>)", true);
+    z.finish();
+    std::ofstream(to, std::ios::binary) << z.bytes();
+    std::string err;
+    return imports::readForeign(to.string(), p, err, false);
+  };
+  imports::Project p;
+  check(read(R"(<RealPoint time="10" value="180"/>)", p) && nearly(p.bpm, 120) &&
+        p.tempo.size() == 1 && nearly(p.tempo[0].b, 20) && nearly(p.tempo[0].bpm, 180) &&
+        p.markers.size() == 1 && nearly(p.markers[0].b, 20), "DAWproject holds 120 BPM before the first point at 10 seconds");
+  check(read(R"(<RealPoint time="0" value="180"/>)", p) && nearly(p.bpm, 180) && p.tempo.empty() &&
+        p.markers.size() == 1 && nearly(p.markers[0].b, 30), "a lone tempo point at zero sets the opening tempo");
+}
+
 const song::SlotClip* slotNamed(const song::Song& s, const std::string& track, const char* scene) {
   for (auto& sc : s.ses.scenes) if (sc.name == scene) return s.ses.slot(track, sc.id);
   return nullptr;
@@ -242,6 +261,7 @@ int main(int argc, char** argv) {
   check(imports::isForeign(file) && imports::foreignKind(file) == "DAWproject", "the app knows the file by its name");
 
   bitwigTimbre(out / "bitwig.dawproject");
+  secondsTempo(out / "seconds-tempo.dawproject");
 
   std::string err;
   imports::Project peek;

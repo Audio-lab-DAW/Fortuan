@@ -6,6 +6,8 @@
 //   fortuan_native_imports_test --out DIR          (exit 0 = every check passed)
 //   fortuan_native_imports_test --sets DIR [--save DIR]   reads every project under DIR and says what it found (a tool:
 //                                                  --save writes each as a .421)
+#include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +18,8 @@
 #include <thread>
 #include <vector>
 
+#include "devices/catalog.h"
+#include "devices/song_link.h"
 #include "imports/als_read.h"
 #include "imports/build.h"
 #include "json.h"
@@ -45,6 +49,18 @@ const Value* at(const Value& v, const char* k) { return v.isObj() ? v.find(std::
 double num(const Value& v, const char* k, double d = 0) { const Value* x = at(v, k); return x && x->isNum() ? x->num() : d; }
 std::string str(const Value& v, const char* k) { const Value* x = at(v, k); return x && x->isStr() ? std::string(x->str()) : ""; }
 size_t count(const Value& v, const char* k) { const Value* x = at(v, k); return x && x->isArr() ? x->size() : 0; }
+
+imports::Project previousProject() {
+  imports::Project p;
+  p.bpm = 90;
+  p.panLaw = 3;
+  p.tracks.resize(1);
+  p.tracks[0].name = "Old track";
+  p.markers.push_back({1, "Old marker"});
+  p.masterDevices.resize(1);
+  p.masterDevices[0].name = "Old device";
+  return p;
+}
 
 int ownSet(const fs::path& out) {
   const fs::path dir = out / "Test Project";
@@ -251,7 +267,7 @@ int reaperProject() {
 >
 )RPP";
   check(imports::isForeign(f.string()) && imports::foreignApp(f.string()) == "REAPER", "a .rpp is a project of REAPER");
-  imports::Project p;
+  imports::Project p = previousProject();
   std::string err;
   const bool ok = imports::readForeign(f.string(), p, err);
   check(ok, "it reads" + (err.empty() ? "" : ": " + err));
@@ -259,6 +275,7 @@ int reaperProject() {
   for (auto& t : p.tracks) { clips += t.clips.size(); autos += t.autos.size(); for (auto& c : t.clips) notes += c.notes.size(); }
   check(p.tracks.size() == 2 && clips == 1 && notes == 2 && autos == 1, "2 tracks, 1 clip, 2 notes, 1 automation lane: " + std::to_string(p.tracks.size()) + ", " + std::to_string(clips) + ", " + std::to_string(notes) + ", " + std::to_string(autos));
   check(p.panLaw == 2 && p.sameLevel, "it pans as REAPER does, and is as loud");
+  check(p.markers.empty() && p.masterDevices.empty(), "REAPER replaces data from the previous project");
   imports::Built b;
   check(imports::build(p, b, err) && nearly(b.song.get("bpm").num(), 128, 1e-9), "and a song is made from it, at its tempo");
   std::error_code ec;
@@ -273,7 +290,7 @@ void otherPrograms() {
   for (const Want& w : all) {
     const std::string file = (fs::u8path(FN_SOURCE_DIR) / "tests/data/imports" / w.file).string();
     check(imports::isForeign(file) && imports::foreignApp(file) == w.app, std::string(w.file) + " is a project of " + w.app);
-    imports::Project p;
+    imports::Project p = previousProject();
     std::string err;
     const bool ok = imports::readForeign(file, p, err);
     check(ok, std::string(w.file) + " reads" + (err.empty() ? "" : ": " + err));
@@ -281,6 +298,10 @@ void otherPrograms() {
     for (auto& t : p.tracks) { clips += t.clips.size(); for (auto& c : t.clips) notes += c.notes.size(); }
     std::printf("%s: %s, %.2f bpm, %zu tracks, %zu clips, %zu notes\n", w.file, p.app.c_str(), p.bpm, p.tracks.size(), clips, notes);
     check(p.tracks.size() == w.tracks && clips == w.clips && notes == w.notes, std::string(w.file) + ": tracks, clips and notes");
+    const bool oldMarker = std::any_of(p.markers.begin(), p.markers.end(), [](const auto& m) { return m.name == "Old marker"; });
+    const bool oldDevice = std::any_of(p.masterDevices.begin(), p.masterDevices.end(), [](const auto& d) { return d.name == "Old device"; });
+    check(p.panLaw != 3 && !oldMarker && !oldDevice, std::string(w.file) + ": previous project data is cleared");
+    if (p.app == "Pro Tools") check(nearly(p.bpm, 120), std::string(w.file) + ": uses the Pro Tools reader's 120 BPM default");
     imports::Built b;
     check(ok && imports::build(p, b, err), std::string(w.file) + ": a song is made from it");
     imports::Report rep;
@@ -318,6 +339,346 @@ void studioOneAudio(const std::string& dir) {
   const imports::FClip& c = t.clips[0];
   check(nearly(c.start, 4, 1e-9) && nearly(c.len, 2, 1e-9) && nearly(c.off, 1, 1e-9) && !c.file.empty(), "seconds become beats, the recording is found beside the song");
   check(nearly(t.vol, 0.5, 1e-9) && nearly(t.pan, 0.5, 1e-9) && nearly(t.sends[0], 0.25, 1e-9) && t.sendPre[0] && t.color == 0xff112233u, "level, pan, send and colour");
+}
+
+void reaperTiming(const fs::path& out) {
+  const fs::path file = out / "timing.rpp";
+  alsfix::writeTone(out / "section.wav", 16);
+  std::string wav = "RF64";
+  fm::zip::wr32(wav, 0xffffffffu);
+  wav += "WAVEds64";
+  fm::zip::wr32(wav, 28);
+  fm::zip::wr64(wav, 192072);  // file size minus 8
+  fm::zip::wr64(wav, 192000);  // 48,000 stereo PCM frames
+  fm::zip::wr64(wav, 48000);
+  fm::zip::wr32(wav, 0);
+  wav += "fmt ";
+  fm::zip::wr32(wav, 16);
+  fm::zip::wr16(wav, 1);
+  fm::zip::wr16(wav, 2);
+  fm::zip::wr32(wav, 48000);
+  fm::zip::wr32(wav, 192000);
+  fm::zip::wr16(wav, 4);
+  fm::zip::wr16(wav, 16);
+  wav += "data";
+  fm::zip::wr32(wav, 0xffffffffu);
+  wav.append(192000, '\0');
+  std::ofstream(out / "rf64.wav", std::ios::binary) << wav;
+  {
+    std::ofstream f(file, std::ios::binary);
+    f << "<REAPER_PROJECT 0.1 7.30\nTEMPO 120 4 4\n<TRACK\n";
+    for (const int seconds : {4, 8, 3}) {
+      f << "<ITEM\nLENGTH " << seconds << "\nLOOP 1\nSOFFS " << (seconds == 3 ? 5 : 0) << '\n'
+        << "<SOURCE SECTION\nSTARTPOS 10\nLENGTH 4\n<SOURCE WAVE\nFILE section.wav\n>\n>\n>\n";
+    }
+    f << "<ITEM\nLENGTH 2\nLOOP 1\n<SOURCE WAVE\nFILE rf64.wav\n>\n>\n>\n>\n";
+  }
+  std::string err;
+  imports::Project p;
+  bool ok = imports::readForeign(file.string(), p, err) && p.tracks.size() == 1 && p.tracks[0].clips.size() == 4;
+  check(ok, "the four REAPER source items read");
+  if (ok) {
+    const auto& c = p.tracks[0].clips;
+    check(!c[0].loop && nearly(c[0].off, 20) && nearly(c[0].len, 8), "a REAPER section starts at its offset without a spurious repeat");
+    check(c[1].loop && nearly(c[1].off, 20) && nearly(c[1].loopA, 20) && nearly(c[1].loopB, 28),
+          "a repeated REAPER section wraps inside its source range");
+    check(c[2].loop && nearly(c[2].off, 22) && nearly(c[2].loopA, 20), "a take offset past the section wraps relative to its start");
+    check(c[3].loop && nearly(c[3].loopB, 2), "REAPER loops an RF64 recording using the ds64 data length");
+  }
+
+  std::ofstream(file, std::ios::binary) << R"(<REAPER_PROJECT 0.1 7.30
+TEMPO 60 4 4
+<TEMPOENVEX
+PT 0 60 0
+PT 10 180 1 262147
+>
+<TRACK
+>
+>
+)";
+  check(imports::readForeign(file.string(), p, err, false) && p.tempo.size() == 1 && p.sigs.size() == 1 &&
+        nearly(p.tempo[0].b, 20) && nearly(p.sigs[0].b, 20) && p.sigs[0].n == 3 && p.sigs[0].d == 4,
+        "REAPER puts the 3/4 change on the same beat as the end of the ramp");
+
+  std::ofstream(file, std::ios::binary) << R"(<REAPER_PROJECT 0.1 7.30
+TEMPO 60 4 4
+<TEMPOENVEX
+PT 0 60 1
+PT 4 180 1
+>
+<TRACK
+<ITEM
+POSITION 3
+LENGTH 4
+LOOP 0
+FADEIN 1 2 0
+FADEOUT 1 1 0
+<SOURCE WAVE
+FILE section.wav
+>
+>
+>
+>
+)";
+  ok = imports::readForeign(file.string(), p, err) && p.tracks.size() == 1 && p.tracks[0].clips.size() == 1;
+  check(ok && nearly(p.tracks[0].clips[0].fi, 4) && nearly(p.tracks[0].clips[0].fo, 3),
+        "REAPER fades in over a tempo change and fades out at the new tempo");
+  imports::Report report;
+  const auto s = imports::openForeign(file.string(), report, err);
+  if (s && s->tracks.size() == 1 && s->tracks[0].clips.size() == 1) {
+    const auto& c = s->tracks[0].clips[0];
+    check(nearly(s->tempo.span(c.start, c.start + c.fi), 2) &&
+          nearly(s->tempo.span(c.start + c.len - c.fo, c.start + c.len), 1),
+          "REAPER fades keep their source durations in the song");
+  } else check(false, "the REAPER song with fades opens");
+
+  std::ofstream(file, std::ios::binary) << R"(<REAPER_PROJECT 0.1 7.30
+TEMPO 60 4 4
+<TEMPOENVEX
+PT 0 60 0
+PT 4 180 1
+>
+<TRACK
+<ITEM
+POSITION 1
+LENGTH 2
+LOOP 0
+FADEIN 1 1 0
+FADEOUT 1 0.5 0
+<SOURCE WAVE
+FILE section.wav
+>
+>
+>
+>
+)";
+  const auto ramp = imports::openForeign(file.string(), report, err);
+  const bool hasClip = ramp && ramp->tracks.size() == 1 && ramp->tracks[0].clips.size() == 1;
+  check(hasClip, "the REAPER item inside a tempo ramp opens");
+  if (hasClip) {
+    const auto& c = ramp->tracks[0].clips[0];
+    check(nearly(ramp->tempo.span(c.start, c.start + c.fi), 1) &&
+          nearly(ramp->tempo.span(c.start + c.len - c.fo, c.start + c.len), 0.5),
+          "REAPER fades keep their durations inside a tempo ramp");
+  }
+}
+
+void audioOffsets() {
+  imports::Project p;
+  p.tracks.resize(1);
+  p.tracks[0].kind = imports::FTrack::Audio;
+  imports::FClip c;
+  c.midi = false;
+  c.file = "tone.wav";  // build prepares the request without opening the audio
+  c.len = 12;
+  c.loop = true;
+  c.loopA = 4;
+  c.loopB = 8;
+  p.tracks[0].clips.push_back(c);
+  c.start = 4;
+  c.len = 8;
+  c.off = -2;
+  c.loop = false;
+  p.tracks[0].clips.push_back(c);
+  c.off = -8;
+  p.tracks[0].clips.push_back(c);
+  c.start = 16;
+  c.len = 8;
+  c.off = 1;
+  c.loop = c.warped = true;
+  c.loopA = -2;
+  c.loopB = 4;
+  c.warp = {{0, 0}, {1, 3}};
+  p.tracks[0].clips.push_back(c);
+  imports::Built b;
+  std::string err;
+  const bool ok = imports::build(p, b, err);
+  const auto& a = b.audio;
+  check(ok && a.size() >= 2 && nearly(a[0].off, 0) && nearly(a[0].len, 8) &&
+        nearly(a[1].start, 8) && nearly(a[1].off, 4) && nearly(a[1].len, 4), "the first loop pass keeps its lead-in");
+  check(ok && a.size() >= 3 && nearly(a[2].start, 6) && nearly(a[2].len, 6) && nearly(a[2].off, 0),
+        "a negative unwarped offset is silent before the recording starts");
+  check(ok && a.size() == 5 && a[3].warped && a[3].warp.size() == 2 && nearly(a[3].warp[0].beat, 2) &&
+        nearly(a[3].off, 3) && nearly(a[4].off, 0), "negative warped loop positions share one shift and silent pieces are skipped");
+
+  c = p.tracks[0].clips[1];
+  for (const double pitch : {-20000., 20000.}) {
+    c.off = 1;
+    c.pitch = pitch;
+    p.tracks[0].clips = {c};
+    check(imports::build(p, b, err) && a.size() == 1 && a[0].warped && a[0].warp.size() == 2 &&
+          std::isfinite(a[0].off) && a[0].off > 0 && std::isfinite(a[0].warp[1].beat) && a[0].warp[1].beat > 0,
+          pitch < 0 ? "extreme negative repitch stays finite" : "extreme positive repitch keeps distinct warp beats");
+  }
+  p.tempoRamp0 = false;
+  p.tempo = {{4, 240, false}};
+  c.pitch = 0;
+  c.off = -2;
+  p.tracks[0].clips = {c};
+  c.start = 4;
+  c.len = 20;
+  c.off = 0;
+  c.loop = true;
+  c.loopA = 4;
+  c.loopB = 8;
+  p.tracks[0].clips.push_back(c);
+  check(imports::build(p, b, err) && a.size() == 3 && nearly(a[0].start, 8) && nearly(a[0].len, 4) &&
+        nearly(a[1].start, 4) && nearly(a[1].len, 16) && nearly(a[2].start, 20) && nearly(a[2].off, 4),
+        "unwarped lead-in and loop duration follow the source clock after a tempo change");
+
+  c = p.tracks[0].clips[0];
+  c.scene = 0;
+  p.launcher = true;
+  p.tracks[0].clips = {c};
+  check(imports::build(p, b, err) && a.size() == 1 && !a[0].scene.empty() &&
+        nearly(a[0].start, 0) && nearly(a[0].len, 8) && nearly(a[0].off, -2),
+        "an unwarped launcher clip keeps the silence before its audio starts");
+}
+
+void bitwigLoopFades(const fs::path& out) {
+  // The Bitwig tree fields used by the reader. These objects need no plug-in ZIP or external sound.
+  auto be32 = [](uint32_t n) {
+    std::string bytes;
+    for (int i = 3; i >= 0; --i) bytes += (char)(n >> (8 * i));
+    return bytes;
+  };
+  auto numField = [&](uint32_t key, uint32_t n) { return be32(key) + '\x03' + be32(n); };
+  auto floatField = [&](uint32_t key, float n) { return be32(key) + '\x06' + be32(std::bit_cast<uint32_t>(n)); };
+  auto object = [&](uint32_t cls, const std::string& fields) { return be32(cls) + fields + be32(0); };
+  auto objField = [&](uint32_t key, const std::string& o) { return be32(key) + '\x09' + o; };
+  auto list = [&](uint32_t key, const std::string& items) { return be32(key) + '\x12' + items + be32(3); };
+  auto event = [&](int start, int len, int fi, int fo) {
+    const std::string file = object(1193, {});
+    const std::string sample = objField(648, object(40, objField(525, object(41, objField(1204, file)))));
+    return object(42, numField(687, start) + numField(38, len) + numField(4697, fi) + numField(4698, fo) + sample);
+  };
+  auto body = [&](const std::string& events) {
+    const std::string lanes = objField(1180, object(43, list(6347, object(44, list(543, events)))));
+    return objField(10985, object(45, objField(4329, object(46, lanes))));
+  };
+  const std::string loop = objField(10971, object(47, numField(2449, 1) +
+    objField(2450, object(48, numField(687, 4) + numField(38, 8)))));
+  const std::string clip = object(238, numField(687, 16) + numField(38, 16) + numField(6471, 3) + numField(6472, 3) +
+    body(event(0, 4, 0, 1) + event(4, 8, 2, 1)) + loop);
+  std::string bytes(42, '\0');
+  bytes.replace(0, 4, "BtWg");
+  bytes.replace(16, 8, "0000002a");
+  const fs::path file = out / "loop-fades.bwproject";
+  auto writeProject = [&](const std::string& clips, const std::string& automation) {
+    const std::string arranger = objField(11256, object(49, objField(11662, object(50, list(543, clips)))));
+    const std::string track = object(51, numField(2343, 1) + arranger + automation);
+    // The tempo dial is object 3, after the root and the project, for the automation target's reference.
+    const std::string project = objField(400, object(53, objField(529, object(55, {}))));
+    const std::string top = project + objField(1245, object(52, list(1246, track)));
+    std::ofstream(file, std::ios::binary) << bytes + object(54, top);
+  };
+  writeProject(clip, {});
+  imports::Project p;
+  std::string err;
+  const bool ok = imports::readForeign(file.string(), p, err, false) && p.tracks.size() == 1;
+  const std::vector<imports::FClip> clips = ok ? p.tracks[0].clips : std::vector<imports::FClip>{};
+  check(clips.size() == 3 && nearly(clips[0].start, 16) && nearly(clips[0].off, 0) && nearly(clips[0].len, 4) &&
+        nearly(clips[1].start, 20) && nearly(clips[2].start, 28) && nearly(clips[2].off, 4),
+        "a Bitwig loop keeps the audio event in its lead-in");
+  check(clips.size() == 3 && nearly(clips[0].fi, 3) && nearly(clips[0].fo, 1) &&
+        nearly(clips[1].fi, 2) && nearly(clips[1].fo, 1) && nearly(clips[2].fi, 2) && nearly(clips[2].fo, 3),
+        "Bitwig keeps clip-end fades and each loop pass's event fades");
+
+  const std::string full = object(238, numField(687, 16) + numField(38, 24) + body(event(0, 12, 0, 0)) + loop);
+  const std::string points = object(56, numField(687, 0) + floatField(655, 0.25f)) +
+    object(56, numField(687, 16) + floatField(655, 0.75f));
+  const std::string target = objField(675, object(57, be32(65) + '\x0b' + be32(3)));
+  const std::string envelope = objField(11660, object(58, objField(13740, object(59, list(543, points)))));
+  writeProject(full, objField(11721, object(60, list(1210, object(61, target + envelope)))));
+  const bool withTempo = imports::readForeign(file.string(), p, err) && p.tracks.size() == 1 &&
+    p.tempo.size() == 1 && nearly(p.tempo[0].b, 16) && p.tempo[0].bpm > p.bpm;
+  if (withTempo) for (auto& c : p.tracks[0].clips) c.file = "tone.wav";
+  imports::Built built;
+  check(withTempo && imports::build(p, built, err) && built.audio.size() == 3 &&
+        nearly(built.audio[1].start, 28) && nearly(built.audio[2].start, 36) && nearly(built.audio[2].off, 4),
+        "Bitwig repeats an unwarped event on its loop's beats even when the song tempo changes");
+}
+
+void abletonFadesAndAutomation(const fs::path& out) {
+  const fs::path file = out / "fades-auto.als";
+  writeGzip(file, R"(<Ableton><LiveSet><Tracks>
+<AudioTrack Id="8"><DeviceChain><Mixer>
+<Volume><Manual Value="1"/><AutomationTarget Id="20"/></Volume>
+<Pan><Manual Value="0"/><ArrangerAutomation><Events><FloatEvent Time="0" Value="0.5"/></Events></ArrangerAutomation></Pan>
+</Mixer><MainSequencer><Sample><ArrangerAutomation><Events><AudioClip>
+<CurrentStart Value="0"/><CurrentEnd Value="4"/><IsWarped Value="true"/>
+<Fades><FadeInLength Value="3.5"/><FadeOutLength Value="0"/></Fades>
+</AudioClip></Events></ArrangerAutomation></Sample></MainSequencer></DeviceChain>
+<AutomationEnvelopes><Envelopes><AutomationEnvelope><EnvelopeTarget><PointeeId Value="20"/></EnvelopeTarget>
+<Automation><Events><FloatEvent Time="-63072000" Value="0.25"/><FloatEvent Time="0" Value="0.25"/></Events></Automation>
+</AutomationEnvelope></Envelopes></AutomationEnvelopes></AudioTrack>
+<MidiTrack Id="9"><DeviceChain><Mixer><Volume><Manual Value="1"/><AutomationTarget Id="21"/></Volume>
+<Pan><Manual Value="0"/><ArrangerAutomation><Events><FloatEvent Time="-63072000" Value="-0.5"/></Events></ArrangerAutomation></Pan>
+</Mixer></DeviceChain>
+<AutomationEnvelopes><Envelopes><AutomationEnvelope><EnvelopeTarget><PointeeId Value="21"/></EnvelopeTarget>
+<Automation><Events><FloatEvent Time="4" Value="0.5"/><FloatEvent Time="8" Value="1"/></Events></Automation>
+</AutomationEnvelope></Envelopes></AutomationEnvelopes></MidiTrack>
+</Tracks></LiveSet></Ableton>)");
+  imports::Project p;
+  std::string err;
+  const bool ok = imports::readForeign(file.string(), p, err, false) && p.tracks.size() == 2;
+  check(ok, "the Ableton fade and automation set reads");
+  if (!ok) return;
+  const auto& clips = p.tracks[0].clips;
+  check(clips.size() == 1 && nearly(clips[0].fi, 3.5) && nearly(clips[0].fo, 0), "an Ableton fade can cover more than half the clip");
+  const auto& lanes = p.tracks[0].autos;
+  const auto volume = std::find_if(lanes.begin(), lanes.end(), [](const auto& a) { return a.target == "vol"; });
+  const auto pan = std::find_if(lanes.begin(), lanes.end(), [](const auto& a) { return a.target == "pan"; });
+  check(volume != lanes.end() && volume->pts.size() == 1 && nearly(volume->pts[0].b, 0) &&
+        volume->conv && nearly(volume->conv(volume->pts[0].v), 0.25), "Ableton envelope keeps a constant beat-zero gain");
+  check(pan != lanes.end() && pan->pts.size() == 1 && nearly(pan->pts[0].v, 0.5), "Ableton inline automation also keeps a single point");
+  const auto& later = p.tracks[1].autos;
+  const auto late = std::find_if(later.begin(), later.end(), [](const auto& a) { return a.target == "vol"; });
+  check(late != later.end() && late->pts.size() == 3 && nearly(late->pts[0].b, 0) &&
+        late->conv && nearly(late->conv(late->pts[0].v), 0.5), "an Ableton envelope without a sentinel starts at its first gain");
+  const auto constant = std::find_if(later.begin(), later.end(), [](const auto& a) { return a.target == "pan"; });
+  check(constant != later.end() && constant->pts.size() == 1 && nearly(constant->pts[0].b, 0) &&
+        nearly(constant->pts[0].v, -0.5), "an Ableton envelope with only a sentinel keeps its constant value");
+}
+
+void masterAutomation() {
+  dev::DeviceDef plug;
+  plug.name = "Test Effect";
+  plug.path = "/none/Test Effect.vst3";
+  plug.uid = "0123456789abcdef0123456789abcdef";
+  plug.type = dev::plugType(plug.path, plug.uid);
+  dev::Catalog::setPlugins({plug});
+  imports::FDevice ext;
+  ext.kind = "ableton:PluginDevice";
+  ext.plugFormat = "vst3";
+  ext.plugId = plug.uid;
+  ext.name = plug.name;
+  ext.knob = {{"plug-param", "p0"}, {"plug-on", "On"}};
+  imports::FDevice comp;
+  comp.kind = "ableton:Compressor2";
+  comp.knob = {{"mix-percent", "DryWet"}};
+  imports::Project p;
+  p.tracks.resize(1);
+  p.masterDevices = {ext, comp};
+  p.masterAutos = {{"plug-param", {{0, 0.25, true}}, {}}, {"plug-on", {{0, 1, true}}, {}},
+                   {"mix-percent", {{0, 25, true}, {4, 50, true}}, [](double v) { return v / 100; }}};
+  std::string err;
+  imports::Built b;
+  const bool ok = imports::build(p, b, err);
+  dev::Catalog::setPlugins({});
+  const Value fx = b.song.get("mfx"), autos = b.song.get("pauto");
+  check(ok && fx.size() == 2, "the test plug-in and built-in effect are on Master");
+  if (!ok || fx.size() != 2) return;
+  const std::string head = std::string("f:") + dev::kMasterId + ":";
+  const std::string extId = head + str(fx.at(0), "id") + ":";
+  const Value param = autos.get(extId + "p0");
+  check(param.size() == 1 && nearly(num(param.at(0), "v"), 0.25) && !at(autos, (extId + "On").c_str()) &&
+        b.report.autos == 2, "Master plug-in automation keeps its parameter and skips unmapped On");
+  const Value mix = autos.get(head + str(fx.at(1), "id") + ":mix");
+  const auto* def = dev::Catalog::get().fx("comp");
+  const auto* dial = def ? def->param("mix") : nullptr;
+  check(dial && mix.size() == 2 && nearly(num(mix.at(0), "v"), dial->toNorm(25)) &&
+        nearly(num(mix.at(1), "v"), dial->toNorm(50)), "Master built-in automation converts both points before dial normalization");
 }
 
 // what was measured from the exports of the other programs
@@ -421,6 +782,11 @@ int main(int argc, char** argv) {
   const int r = ownSet(out) + bitwigProject() + reaperProject();
   otherPrograms();
   studioOneAudio(out);
+  reaperTiming(out);
+  audioOffsets();
+  bitwigLoopFades(out);
+  abletonFadesAndAutomation(out);
+  masterAutomation();
   measured();
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return r || gFails ? 1 : 0;
