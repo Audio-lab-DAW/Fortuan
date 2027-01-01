@@ -58,6 +58,13 @@ void testTuning(Rig& R) {
   check(R.findTop("E: 14 cents lower. " + rest::tunedKey(Tuning::of(tun()), 64)), "the window says where the key is");
   R.shot("tuning_drag");
   check(!text("l").empty() && text("l") == text("m") && text("l").substr(0, 3) == "60 ", "every instrument track hears of it: " + text("l"));
+  {  // a track may stay on 12-TET
+    const int at = S->trackIndex("l");
+    S->setTrackFlags({{at, true}}, "tet", "Stay on 12-TET", true); R.A->edited(true);
+    check(text("l").empty() && !text("m").empty(), "a track on 12-TET hears no tuning, the others still do");
+    S->undo(); R.A->edited(true);
+    check(text("l") == text("m"), "and back");
+  }
   // saved and opened again
   { std::string err;
     const std::string file = R.dir + "/tuning.421";

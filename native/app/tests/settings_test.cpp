@@ -1525,8 +1525,8 @@ void testTemplates(const std::string& out) {
       song::Song* q = A->song();
       check(r.app->missingSounds().size() == 1, "Find missing samples sees it");
       r.fr().cmds.run("project.missingSamples");
-      r.settle(0.1);
-      check(r.findAny("Pick files…") != nullptr, "It asks for the file");
+      for (int i = 0; i < 100 && !r.findAny("Pick files…"); ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); r.settle(0.1); }  // it looks first
+      check(r.findAny("Pick files…") != nullptr, "Not found by itself: it asks for the file");
       r.shot("missing-samples");
       r.closeAll();
       const std::string wav = r.out + "/Lost take.wav";
@@ -1535,6 +1535,15 @@ void testTemplates(const std::string& out) {
       check(files::writeAudio(wav, x, {}, err), "a sound file");
       r.app->foundSounds({wav});
       check(r.app->missingSounds().empty() && !q->wavPath("gone1").empty(), "The picked file fills it in");
+      auto two = std::make_unique<song::Song>();
+      check(fm::json::read(R"({"bpm":120,"tracks":[{"id":"t1","kind":"audio","name":"Take","vol":0.8,"clips":[{"id":"c1","buf":"gone2","start":0,"len":4,"name":"Found take"}]}]})", v, err) && two->openValue(v, "Lost too") && r.app->openInNewTab(std::move(two)), "Another song with a missing sample");
+      std::filesystem::create_directories(r.out + "/hunt/moved");
+      check(files::writeAudio(r.out + "/hunt/moved/Found take.wav", x, {}, err), "its file, moved beside the song");
+      A->song()->path = r.out + "/hunt/Lost too.421";
+      r.fr().cmds.run("project.missingSamples");
+      for (int i = 0; i < 100 && !r.app->missingSounds().empty(); ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); r.settle(0.1); }
+      check(r.app->missingSounds().empty(), "Find looks beside the song and fills it in by itself");
+      r.closeAll();
     }
     while (r.app->tab() + 1 >= r.app->tabCount() && r.app->tabCount() > 3) r.app->closeTab(r.app->tab(), Keep);
     r.app->newSong("my:My template.421");
@@ -1820,7 +1829,17 @@ void testHowItWorks(const std::string& out) {
   const ChangeGuide* newest = nullptr;  // the first big change of this version that says how it works
   for (auto& n : notes)
     if (!newest && compareVersions(n.version, r.fr().updater.current()) <= 0) newest = guideFor(n.title);  // the lines of the coming version may stand above
-  check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny(newest->steps[0].second) != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
+  View* big = nullptr;  // the first page shows the big changes only: a press opens one with its steps
+  newest = nullptr;
+  std::function<void(View*)> walk = [&](View* v) {
+    if (v->hidden()) return;
+    if (const std::string d = v->describe(); !big && d.rfind("highlight ", 0) == 0)
+      if (const ChangeGuide* g = guideFor(d.substr(10)); g && !g->show.empty()) big = v, newest = g;
+    for (auto& k : v->children()) walk(k.get());
+  };
+  if (View* w = r.findAny("updates")) walk(w);
+  if (big) { r.click(big); r.settle(0.4); }
+  check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny("Show me") != nullptr, "What is new: a big change opens with its steps, their signs and a Show me button");
   r.shot("what-is-new");
   if (View* b = r.findAny("Show me")) {
     const SkRect w = b->winRect();
@@ -1976,7 +1995,10 @@ void testWindows(const std::string& out) {
   r.fr().cmds.run("help.whatsNew");
   check(r.layers() == 1 && r.findAny("What is new") != nullptr, "What is new: opens");
   double msNew = r.shot("whats-new");
-  check(r.findAny("Copy") != nullptr && r.findAny("Done") != nullptr && r.findAny("Earlier") != nullptr, "What is new: Copy, Done and the older versions");
+  check(r.findAny("Done") != nullptr && r.findAny("All changes \xE2\x80\xBA") != nullptr, "What is new: Done and the whole list");
+  r.click(r.findAny("All changes \xE2\x80\xBA"));
+  r.settle(0.4);
+  check(r.findAny("Copy") != nullptr && r.findAny("Earlier") != nullptr, "What is new: Copy and the older versions");
   r.closeAll();
 
   // Settings pages with the new rows
@@ -2460,7 +2482,7 @@ void testPages(const std::string& out) {
       for (auto& row : t.rows) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
         // rows of another format or of stems show only once the export makes use of them (roast r1-export)
-        if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup") continue;
+        if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup" || row.id == "export.returns") continue;
         if (t.id == "project" && row.kind == SettingRow::Action) continue;  // the Save and Open columns hold these (checked above)
         bool has = false;
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
@@ -2613,7 +2635,7 @@ void testPages(const std::string& out) {
       check(r.findAny("Theme Chalkboard") != nullptr, "... until More themes is pressed");
       r.click(r.findAny("Theme Dark"));
       r.settle(0.3);
-      View* sl = r.findAny("Theme slider Brightness");
+      View* sl = r.findAny("Theme slider Dark-Light");
       check(sl != nullptr, "Theme page: has the sliders");
       if (sl) {
         const SkRect b = sl->winRect();
