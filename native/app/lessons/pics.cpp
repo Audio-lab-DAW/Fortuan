@@ -705,6 +705,28 @@ Scene playSynth() {
     d.playMark(25, 92, 5, k > 0 ? inkOn(d.t.ok) : d.t.ok);
   };
 }
+// the smart loop over eight bars: 0 the key loops here, 1 a click outside, 2 the key again further on, 3 the next best one,
+// 4 a loop drawn by hand with the best length starred
+Scene smart(int what) {
+  return [=](Pen& d) {
+    auto x = [](float bar) { return 8 + 21.5f * bar; };
+    float a = 1, b = 5, shown = 1, head = 0;
+    if (what == 0) { shown = d.go(.3f, .38f); head = d.mix(2.2f, 4.9f, d.go(.1f, .75f)); if (d.p > .75f) head = d.mix(1, 2.5f, d.go(.75f, 1)); }
+    if (what == 1) { const float k = d.click(x(6.6f), 20, false, .45f); shown = 1 - k; head = k > 0 ? 6.6f + d.go(.5f, 1) : d.mix(2, 4, d.p / .45f); }
+    if (what == 2) { a = 4; b = 8; shown = d.go(.35f, .43f); head = d.mix(5, 7.6f, d.go(0, 1)); }
+    if (what == 3) { const float m = d.go(.35f, .55f); a = d.mix(1, 3, m); b = d.mix(5, 7, m); head = d.mix(3.2f, 4.6f, d.p); }
+    if (what == 4) { const float m = d.go(.2f, .6f); a = 1; b = d.mix(1, 5, m); shown = m > 0 ? 1 : 0; d.hand = {x(b), 20}; d.down = d.p > .18f && d.p < .65f; head = .3f; }
+    d.box(8, 14, 172, 12, d.t.panel2);
+    d.box(x(a), 14, x(b) - x(a), 12, d.t.warn, shown, 2);
+    for (int i = 0; i < 8; ++i) { d.box(x((float)i) + 1, 30, 19.5f, 16, d.bass, i >= a && i < b && shown > .5f ? 1 : .45f); d.line(x((float)i), 26, x((float)i), 29, d.t.lab, 1); }
+    d.line(x(head), 10, x(head), 50, d.t.ink, 1.8f);
+    if (what == 4) { if (d.p > .6f) { d.box(x(5) - 26, 56, 52, 18, d.t.ok, 1, 9); d.say("\xE2\x98\x85 4 bars", x(5), 69, 10, inkOn(d.t.ok), 700, true); } return; }
+    if (what == 1) return;
+    const bool down = d.p > .24f && d.p < .38f;
+    if (what == 3) { cap(d, "Alt", 40, 72, 30, down); cap(d, "Shift", 76, 72, 42, down); cap(d, "L", 124, 72, 24, down); }
+    else cap(d, "L", 82, 72, 24, down);
+  };
+}
 Scene loopPlay() {
   return [](Pen& d) {
     const float a = Pen::ease(0, .14f, d.p), m = Pen::ease(.44f, .56f, d.p);
@@ -823,6 +845,10 @@ const std::map<std::string, Scene>& table() {
         {"la.devices", opens(Devices)}, {"la.notes", openNotes()}, {"la.browser", opens(Browser)}, {"la.mixer", opens(Mixer)}, {"lv.open", opens(Mixer)},
         {"fb.track", addTrack("+ Instrument", "Drums", false)}, {"fb.clip", newClip("Drums", true)},
         {"fb.kick", grid(drums, 8, {}, kicks, 2)}, {"fb.snare", grid(drums, 8, kicks, snares, 1)}, {"fb.hats", grid(drums, 8, both, hats, 0)}, {"fb.loop", loopPlay()},
+        {"lo.play", bar(Go, false, true)}, {"lo.on", smart(0)}, {"lo.out", smart(1)}, {"lo.again", smart(2)}, {"lo.next", smart(3)},
+        {"lo.two", menu({"Best Fit", "2 Bars", "4 Bars"}, 1, [](Pen& d, float k) { d.box(8, 10, 172, 8, d.t.panel2); d.box(8, 10, k > 0 ? 43 : 86, 8, d.t.warn); })},
+        {"lo.half", menu({"Next Best Loop", "Half as Long", "Twice as Long"}, 1, [](Pen& d, float k) { d.box(8, 10, 172, 8, d.t.panel2); d.box(8, 10, k > 0 ? 22 : 43, 8, d.t.warn); })},
+        {"lo.draw", smart(4)}, {"lo.clip", loopPlay()}, {"lo.stop", loopOff()},
         {"rv.track", addTrack("+ Audio", "Voice", true)}, {"rv.arm", trackKey('R', false, true)}, {"rv.count", menu({"Count-in: off", "1 bar", "2 bars"}, 1, count)},
         {"se.save", save()}, {"se.open", opens(Export, "Export")}, {"se.preset", picks("Streaming", "Club", "Archive")}, {"se.write", toFile(false)}, {"se.stems", toFile(false)},
         {"ch.row", chordLane()},

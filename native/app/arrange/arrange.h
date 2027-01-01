@@ -268,6 +268,7 @@ class ArrangeScreen : public View, public ClipsHost {
   struct SmartMark { double at; int bars; double seam; bool best; };
   const std::vector<SmartMark>& smartMarkList() const { return fSmart.marks; }  // tests
   void smartNext();          // the next best ones
+  void smartAgain() { smartTake(0); }  // the best bars at the playhead again, whatever the loop is (tutorials)
   void smartLeave(double beat);  // the playhead was put there: outside a loop that L made, the loop is off
   void smartHint(int bars);  // the ruler shows what L would take (0 = best fit), -1 = no longer
   bool smartLoopOn() const;
@@ -1533,6 +1534,8 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveView* live() const { return fLive; }
   int latency = 0;                          // 0 off, 1 auto, 2 on
   bool latencyActive() const { return latency == 2 || (liveLow && fPartPlay.on()) || (latency == 1 && (fMode != Mode::Arrangement || fLaunch.anyPlaying() || fPartPlay.on())); }
+  // Low latency leaves the clips bare to save work, but never in Live: on stage the notes and waves say where you are (Ilja, 31 Dec 2026)
+  bool clipsBare() const { return latencyActive() && !fPartPlay.on(); }
   void setLatency(int m);
   void latencyText();
   // ClipsHost

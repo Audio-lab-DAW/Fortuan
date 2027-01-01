@@ -192,7 +192,7 @@ class BeatRow : public View {
         const SkRect in = SkRect::MakeLTRB(r.left() + 1, r.bottom() - 1 - (r.height() - 2) * k, r.right() - 1, r.bottom() - 1);
         c->drawRRect(SkRRect::MakeRectXY(in, rad, rad), fillP(l == '2' ? t.accentFill : l == '1' ? t.lab : t.mut));
       }
-      if (i == fHot) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), lineP(t.ink));
+      if (i == fHot) ui::frameRR(c, SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), t.ink);
     }
     char tag[16];
     std::snprintf(tag, sizeof tag, "%d/%d", fN, fD);
