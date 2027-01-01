@@ -382,6 +382,13 @@ void testUpdater(const std::string& out) {
   Json bad = m; bad.set("sha256", "nothex");
   check(!Manifest::parse(bad, "mac-arm64").valid, "Manifest: an incomplete one reads 'still being published'");
 
+  const auto mac = updateFeeds("mac-x64"), pc = updateFeeds("win-x64"), tux = updateFeeds("linux-x64");
+  auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+  check(mac.size() == 3 && has(mac[0], "update-lists/fortuan-native-manifest-mac.json") && has(mac[1], "latest/download/fortuan-native-manifest.json"),
+        "Update lists: a Mac reads the Mac's own first, then the combined one");
+  check(pc.size() == 3 && has(pc[0], "update-lists/fortuan-native-manifest-win.json") && tux.size() == 2 && has(tux[0], "latest/download/"),
+        "Update lists: Windows reads its own, Linux only the combined one");
+
   std::string d = dirFor("updater");
   fs::create_directories(d);
   int fetches = 0;

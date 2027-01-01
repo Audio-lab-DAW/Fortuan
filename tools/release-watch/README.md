@@ -24,6 +24,13 @@ the issue "Update watch", which closes itself. It names the owner only when the 
 
 `python3 tools/release-watch/watch.py` looks without changing anything.
 
+## Each system goes out by itself (1 Jan 2027)
+
+`publish-mac` and `publish-win` in native-ui.yml each write their own update list on the release `update-lists` as soon as
+their build passed. The release marked Latest, with the combined list that copies up to 1.871 read, follows once both are
+out; the Linux packages when they are ready. A red Linux suite stops the next publishing (`tools/native-app/linux_gate.py`).
+To take a bad build back, upload the previous list to `update-lists` again as well as re-marking the previous release.
+
 ## Traps already met
 
 - A merge that changes `.github/workflows` while a publishing run goes makes `gh release create` fail with 403.

@@ -26,6 +26,7 @@ class World:
         self.zips = {n: {'size': 5, 'digest': 'sha256:aa'} for n in ZIPS}
         self.version = '1.871'
         self.history, self.job_list, self.models, self.changed, self.queued = {}, [], True, False, 0
+        self.own = {}
 
     def latest(self):
         return {'tag_name': 'fortuan-1.871-build9', 'published_at': iso(self.published),
@@ -36,6 +37,7 @@ class World:
         return {'version': '1.871', 'build': 9, **entry(ZIPS[0]), 'win': entry(ZIPS[1])}
 
     def older(self): return self.zips
+    def lists(self): return self.own
     def reachable(self, url): return True
     def runs(self, workflow): return self.history.get(workflow, [])
     def jobs(self, run_id): return self.job_list
@@ -75,6 +77,19 @@ class Tests(unittest.TestCase):
         w.published = datetime(2026, 12, 31, 0, 50, tzinfo=timezone.utc)
         w.queued = 3
         self.assertTrue(watch.look(w).problems[-1].startswith('No update today'))
+
+    def test_a_systems_own_list_names_a_missing_file(self):
+        w = World()
+        w.own = {'fortuan-native-manifest-mac.json': {'url': 'https://x/' + ZIPS[0], 'size': 5, 'sha256': 'aa'}}
+        self.assertEqual(watch.look(w).problems, [])
+        w.own['fortuan-native-manifest-mac.json']['url'] = 'https://x/gone.zip'
+        self.assertIn('gets no update', watch.look(w).problems[0])
+
+    def test_a_red_linux_suite_is_reported(self):
+        w = World()
+        w.history['native-ui.yml'] = [run()]
+        w.job_list = [{'name': 'linux', 'conclusion': 'failure', 'steps': [{}]}]
+        self.assertIn('Linux test suite is red', watch.look(w).problems[0])
 
     def test_wrong_zip(self):
         w = World()
