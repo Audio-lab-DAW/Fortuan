@@ -16,6 +16,7 @@
 #pragma comment(lib, "avrt.lib")
 #elif defined(__APPLE__)
 #include <mach/mach_time.h>
+#include <mach/thread_act.h>
 #include <mach/thread_policy.h>
 #include <pthread.h>
 #else
