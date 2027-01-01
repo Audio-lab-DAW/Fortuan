@@ -9,7 +9,9 @@
 #include "../../engine/plug/apart.h"
 #include "../../engine/plug/ara_link.h"
 #include "../../engine/plug/apart_sys.h"
+#include "../../engine/plug/plug_hooks.h"
 #include "../../engine/plug/plug_ui.h"
+#include "../../engine/plug/vst3_nodes.h"
 #include "../../host/live_tools.h"
 #include "../../host/plugin_api.h"
 #include "../../common/json.h"
@@ -144,6 +146,87 @@ void trouble(const PluginInfo& info, bool all) {
     for (int i = 0; i < 375; i++) s.block(*a, kN);
     const std::string ran = apartRan(); need((ran.find("\"s\":0.99") != std::string::npos || ran.find("\"s\":1.0") != std::string::npos) && ran.find(jstr(file)) != std::string::npos && apartRan().empty(), "how long it ran is told once");
     apartByMaker(); plugUiSync([&] { a.reset(); b.reset(); });
+}
+
+void engineRecovery(const PluginInfo& info, bool withWindows) {
+    vst3Install();
+    apartSet(true);
+    const std::string key = "recovery";
+    const std::string refused = "QUxDUG5vcGU=", poison = "QUxDUGNyYXNo";   // ALCPnope, ALCPcrash
+    RenderContext ctx;
+    int gone = 0, back = 0;
+    std::atomic<int> crashes{0};
+    std::function<void()> onClose;
+    vst3SetEventOut([&](const std::string& line) {
+        if (line.find("\"k\":\"crash\"") != std::string::npos) ++crashes;
+        if (line.find("\"k\":\"gone\"") != std::string::npos) ++gone;
+        if (line.find("\"k\":\"back\"") != std::string::npos) ++back;
+        if (line == "{\"ev\":\"editor\",\"key\":\"recovery\",\"open\":false,\"ended\":true}" && onClose) onClose();
+    });
+    auto load = [&](int song, const std::string& state = "") {
+        JValue spec; std::string err;
+        parseJson("{\"key\":" + jstr(key) + ",\"path\":" + jstr(info.path) + ",\"uid\":" + jstr(info.uid) +
+                  ",\"open\":" + std::to_string(song) + ",\"state\":" + jstr(state) + "}", spec, err);
+        return plugHooks().makeFx(spec, ctx, err);
+    };
+    auto save = [&] {
+        JValue reply; std::string err;
+        parseJson("{" + vst3StateJson(key, true) + "}", reply, err);
+        return reply["states"][key]["state"].str();
+    };
+    auto spoil = [&] {
+        vst3SetJson(key, true, 1, 3 / 7.0, "");
+        return save() == refused;
+    };
+    auto stop = [&] {
+        const int before = crashes;
+        vst3LoadJson(key, poison);
+        for (int i = 0; i < 200 && crashes == before; i++) rest(5);
+        return crashes > before && vst3IsDead(key);
+    };
+
+    auto old = load(1);
+    vst3SetJson(key, true, 2, .5, "");
+    const std::string corrected = save();
+    if (need(old && !corrected.empty() && spoil() && stop(), "engine cached settings the dead plug-in will refuse")) {
+        vst3Revive();
+        need(vst3IsDead(key) && gone == 1 && back == 0, "automatic recovery leaves the device off after refusal");
+        vst3TakeLog();
+        load(1, poison);
+        need(vst3IsDead(key) && back == 0 && vst3TakeLog().find("could not be loaded again") != std::string::npos,
+             "a different bad state is tried and the device stays off");
+        load(1, poison);
+        need(vst3TakeLog() == "[]", "an unchanged scene does not retry the same bad correction");
+        need(vst3Renew(key).find("refused its saved settings") != std::string::npos, "a failed correction keeps the previous cached state");
+        auto fixed = load(1, corrected);
+        const auto* p = fixed ? static_cast<const PluginInstance*>(fixed->shared()) : nullptr;
+        need(p && fixed->shared() == old->shared() && !p->dead() && back == 1 && std::fabs(p->getParam(2) - .5) < 1e-4,
+             "a corrected state in the same song restores the device with its saved level");
+        need(stop() && vst3Renew(key).find("\"ok\":true") != std::string::npos, "Load Again uses the accepted correction");
+    }
+    old.reset(); vst3BeginLoad(); vst3Sweep();
+
+    if (withWindows && sys::kOwnWindows && plugUiWindows()) {
+        old = load(2);
+        PlugEditorArgs args; args.inApp = true;
+        const bool opened = old && vst3EditorJson(key, "open", {}, args).find("\"ok\":true") != std::string::npos;
+        if (need(opened && spoil() && stop(), "a dead plug-in with refused settings has an editor to close")) {
+            std::unique_ptr<Processor> replacement;
+            const int before = gone;
+            // Recovery has captured the old device when it reports the closed editor. Swap songs before its restore finishes.
+            onClose = [&] { replacement = load(3, corrected); };
+            vst3Revive();
+            onClose = {};
+            need(replacement && replacement->shared() != old->shared() && !vst3IsDead(key) && gone == before,
+                 "a superseded refusal cannot send gone for the replacement");
+            ctx.sampleRate = 44100;
+            auto reconfigured = load(3, corrected);
+            need(replacement && reconfigured && reconfigured->shared() != replacement->shared(), "the replacement can still change sample rate");
+        }
+        old.reset(); vst3BeginLoad(); vst3Sweep();
+    }
+    vst3SetEventOut({});
+    apartSet(false);
 }
 
 void windows(const PluginInfo& info) {
@@ -287,7 +370,7 @@ int main(int argc, char** argv) {
         const ScanResult r = formatOf(path)->scanInProcess(path);
         if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
         const PluginInfo info = r.plugins[0];
-        if (withAra) ara(info); else if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
+        if (withAra) ara(info); else if (all) real(self, 100); else if (!time) { trouble(info, !quick); engineRecovery(info, !bare); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
         std::printf("%s\n", bad ? "NOT OK" : "all good");
         std::fflush(stdout);
         return bad ? 1 : 0;
