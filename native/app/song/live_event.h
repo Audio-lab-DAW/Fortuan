@@ -11,7 +11,9 @@ namespace fn::song {
 
 struct LiveEvent {
   // Finger*: one finger of an MPE controller, ch 0..15: only its own note moves. The rest are the whole track's
-  enum Kind : uint8_t { On, Off, Cc, Bend, Press, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide, MagnetBypass } kind = On;
+  enum Kind : uint8_t {
+    On, Off, Cc, Bend, Press, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide, MagnetBypass, VoicingOn, VoicingOff
+  } kind = On;
   int a = 0;       // the pitch, or the controller's number
   float v = 0;     // 0..1; Bend -1..1, FingerBend in semitones
   int ch = 0;

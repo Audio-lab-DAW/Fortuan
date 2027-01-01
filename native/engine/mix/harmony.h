@@ -5,6 +5,7 @@
 // sizes the table. The audio thread sees it with the rest of the graph.
 #pragma once
 #include "../core/key_magnet.h"
+#include <string>
 #include <vector>
 
 namespace al::magnet {
@@ -15,9 +16,13 @@ struct TrackSettings {
     bool on = false;
     Settings pull;
     Layout layout = Layout::Pitches;
+    Follow follow = Follow::Auto;
+    std::string leader;
 
     void read(const JValue& v) {
         on = v["on"].t == JValue::Bool && v["on"].b;
+        follow = followMode(v["source"].s);
+        leader = v["leader"].s;
         const auto& mode = v["mode"].s;
         const auto& role = v["role"].s;
         pull.mode = role == "bass" ? Mode::Root : role == "chords" ? Mode::Colour : Mode::Melody;
@@ -46,6 +51,39 @@ struct TrackSettings {
         if (q < 0) return q + 12;
         return q > 127 ? q - 12 * ((q - 127 + 11) / 12) : q;
     }
+};
+
+// Pitch-class counts plus the real lowest MIDI note. A Push pad can add or
+// remove its entire voicing in one event, including notes shared with other pads.
+struct HeldInput {
+    struct State {
+        uint16_t notes = 0;
+        int low = 128;
+        Chord chord() const { return low < 128 ? Chord{notes, 0, low % 12, low % 12} : Chord{}; }
+    };
+    std::array<unsigned, 12> classes{};
+    std::array<unsigned, 128> basses{};
+    uint16_t notes = 0;
+    int low = 128;
+
+    void change(uint16_t mask, int bass, bool down) {
+        if (!mask || bass < 0 || bass > 127) return;
+        if (down) {
+            ++basses[bass];
+            low = std::min(low, bass);
+        } else {
+            if (!basses[bass]) return;
+            --basses[bass];
+            if (bass == low) while (low < 128 && !basses[low]) ++low;
+        }
+        for (int p = 0; p < 12; ++p) if (SongNotes::in(mask, p)) {
+            if (down) { ++classes[p]; notes |= 1u << p; }
+            else if (classes[p] && !--classes[p]) notes &= ~(1u << p);
+        }
+    }
+
+    void key(int p, bool down) { if (p >= 0 && p < 128) change(1u << (p % 12), p, down); }
+    State state() const { return {notes, low}; }
 };
 
 class Harmony {

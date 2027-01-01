@@ -82,8 +82,8 @@ class CableLane : public View {
 };
 
 // The arrangement's note and harmony cables. Endpoints use song track ids or a keyboard's box id.
-// An empty Magnet source means Song. These settings live with the destination in the song:
-// kmag.{source,leader,on} (song, track, auto) and playCables[].{source,name,on}.
+// An empty Magnet source means Song. A Push pin can supply the automatic leader.
+// Settings live on the destination: kmag.{source,leader,on} and playCables[].{source,name,on,push}.
 // Controllers can resolve Play cables once on a routing change. No entry means automatic routing.
 struct TrackCable {
   Cable::Kind kind = Cable::Magnet;
@@ -94,6 +94,7 @@ struct TrackCable {
 struct CableKeyboard {
   std::string id, name;
   std::vector<std::string> automatic;
+  bool push = false;
   bool operator==(const CableKeyboard&) const = default;
 };
 
@@ -116,7 +117,7 @@ class TrackCableRail : public View {
   SkPoint plug(Cable::Kind kind, const std::string& id) const;
   void tidy();
 
-  // Saved pins for future routing. An empty list means all pins are off; null means none is saved.
+  // An empty list means all pins are off; null means none is saved.
   static std::optional<std::vector<std::string>> playTargets(const ArrangeScreen& screen, const std::string& source);
   static std::vector<SkPoint> cleanStroke(SkPoint from, SkPoint to, const std::vector<SkPoint>& stroke);
 
@@ -158,7 +159,7 @@ class TrackCableRail : public View {
   int cableAt(SkPoint p) const;
   void inspect(const Link& link, SkPoint win);
   void options(SkPoint win);
-  bool change(const TrackCable& cable, std::optional<bool> on, bool create = false);
+  bool change(const TrackCable& cable, std::optional<bool> on, bool create = false, const char* source = nullptr);
   bool followsInLoop(const TrackCable& cable) const;
 
   ArrangeScreen* fScreen;

@@ -80,6 +80,37 @@ static std::string fx(const std::string& t, const std::string& p) { return "{\"i
 static std::string N(int p, double s, double l, double v = .8) { char b[96]; snprintf(b, sizeof b, "{\"p\":%d,\"s\":%g,\"l\":%g,\"v\":%g}", p, s, l, v); return b; }
 static void expect(const std::string& what, const std::vector<Got>& v, const std::string& want) { const std::string g = line(v); ok(g == want, what + (g == want ? "" : "\n     got  " + g + "\n     want " + want)); }
 
+static void magnetLeaderClips() {
+    const std::string harmony = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281]},)";
+    const std::string magnet = R"("kmag":{"on":true,"mode":"chord","strength":"strict","source":"auto","leader":"lead"},)";
+    const std::string notes = N(61, 0, .001) + "," + N(61, .002, .001) + "," + N(61, .004, .001)
+        + "," + N(61, .006, .001) + "," + N(61, .008, .001);
+    auto leader = std::make_shared<JValue>();
+    auto graph = std::make_unique<BusGraph>();
+    SceneDoc doc;
+    std::string err;
+    size_t frames = 0;
+    const bool ready = readScene(scene("", notes, 16, harmony, magnet), doc, err) &&
+        parseJson(R"({"id":"lead","kind":"midi","inst":{"preset":"nrec"},"magnetPitched":true,"fx":[],
+                    "clips":[{"s":0,"l":1,"notes":[{"p":61,"s":0.002,"l":0.004},
+                     {"p":49,"s":0.004,"l":0.004,"nex":{"pp":[[0,0.5]]}},{"p":70,"s":0,"l":1,"ch":0}]}]})",
+                  *leader, err);
+    if (ready) doc.nodes.push_back(leader);   // follower renders before the unconnected leader
+    const bool loaded = ready && loadScene(doc, *graph, frames, {}, err);
+    ok(loaded, "prepare clip leader and follower " + err);
+    if (!loaded) return;
+    LOG.clear();
+    play(*graph, 0, 256);
+    std::vector<int> heard;
+    for (const auto& event : graph->nodes[0].notes) if (event.on == 1) heard.push_back(event.heard);
+    ok(heard == std::vector<int>{60, 61, 61, 61, 60},
+       "follow clip attacks and releases at their own samples, including overlap, expression and chance");
+    const uint8_t want[2]{}, expected[2]{1, 1};
+    uint8_t actual[2]{};
+    graph->liveClosure(want, actual, true);
+    ok(actual[0] == expected[0] && actual[1] == expected[1], "the playback queue leaves both live harmony participants on the callback");
+}
+
 static void magnetWired() {
     // C major from zero, D-flat major from beat one. The key stays C major.
     const std::string harmony = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281,1,34742562]},)";
@@ -288,6 +319,7 @@ int main() {
     inst::instrumentRegistry()["nrec"] = [] { return std::unique_ptr<inst::Instrument>(new Rec()); };
     dir = (std::filesystem::temp_directory_path() / "alnotefx").string(); std::filesystem::create_directories(dir);
     magnetWired();
+    magnetLeaderClips();
     const std::string chord = N(60, 0, 1) + "," + N(64, 0, 1) + "," + N(67, 0, 1), chords = N(60, 0, 2) + "," + N(64, 0, 2) + "," + N(67, 0, 2) + "," + N(57, 2, 2) + "," + N(60, 2, 2);
 
     // ---- Arpeggiator

@@ -6,6 +6,7 @@
 #pragma once
 #include "song_notes.h"
 #include <array>
+#include <string_view>
 
 namespace al::magnet {
 
@@ -14,6 +15,32 @@ enum class Strength { Auto, Gentle, Firm, Strict };
 enum class Held { Hold, Glide, Restrike };
 enum class Kind { Pitched, Drum, Keyswitch, Cast, Slice };
 enum class Follow { Auto, Song, Track };
+inline constexpr char pushSource[] = "@push-chords";
+inline Follow followMode(std::string_view mode) {
+    return mode == "song" ? Follow::Song : mode == "track" ? Follow::Track : Follow::Auto;
+}
+
+inline int pitchClasses(uint16_t notes) {
+    int count = 0;
+    for (; notes; notes &= notes - 1) ++count;
+    return count;
+}
+
+template<class Pitches>
+inline int packVoicing(const Pitches& pitches) {
+    int notes = 0, bass = 128;
+    for (int p : pitches) if (p >= 0 && p < 128) {
+        notes |= 1u << (p % 12);
+        bass = std::min(bass, p);
+    }
+    return notes ? (bass << 12) | notes : 0;
+}
+
+// Chord Match's pitch-class score. Extra played tones cost more than omissions.
+inline int chordMatchScore(uint16_t played, uint16_t candidate) {
+    return 3 * pitchClasses(played & candidate) - 4 * pitchClasses(played & ~candidate)
+           - 2 * pitchClasses(candidate & ~played);
+}
 
 struct Settings {
     Mode mode = Mode::Melody;
@@ -46,10 +73,11 @@ struct Source {
     double untilMs = -1; // time to a known change, never a request to wait
     int leader = -1;     // -1 song, nonnegative track slot, -2 missing
     Chord played;        // leader's original held pitches, separate from the written chord and key
+    Chord inferred;
 
     Chord active() const {
         if (leader == -2) return {};
-        return leader < 0 ? now : played;
+        return leader < 0 ? now : inferred.notes ? inferred : played;
     }
 };
 
@@ -57,6 +85,34 @@ struct Link {
     Follow follow = Follow::Auto;
     int leader = -1;
 };
+
+// Prefer a compatible written voicing for an incomplete chord. With no
+// written evidence, a third and fifth/seventh can identify a voiced root.
+// In either case keep the real bass and all the actual pitch classes.
+inline Chord infer(Chord held, const Chord& written) {
+    const int size = pitchClasses(held.notes);
+    if (size < 2) return held;
+    const uint16_t thirds = written.root < 0 ? 0 : (1u << ((written.root + 3) % 12)) | (1u << ((written.root + 4) % 12));
+    const bool evidence = size >= 3 || (held.notes & written.notes & thirds);
+    if (evidence && written.notes && !(held.notes & ~written.notes)) {
+        Chord match = written;
+        match.bass = held.bass;
+        return match;
+    }
+    if (size < 3) return held;
+    constexpr uint16_t shapes[] = {0x091, 0x089, 0x049, 0x111, 0x491, 0x891, 0x489, 0x449};
+    int best = 0;
+    for (int root = 0; root < 12; ++root) {
+        if (!SongNotes::in(held.notes, root)) continue;
+        for (const uint16_t shape : shapes) {
+            const uint16_t candidate = uint16_t(((shape << root) | (shape >> (12 - root))) & 0xFFF);
+            if (pitchClasses(candidate & held.notes) < 3) continue;
+            const int score = chordMatchScore(held.notes, candidate) + (root == held.bass);
+            if (score > best) { best = score; held.root = root; }
+        }
+    }
+    return held;
+}
 
 // Slots refer to one prepared graph. Reject a bad edit before replacing the old link.
 // The same check works with a partly restored or malformed chain.
@@ -75,15 +131,27 @@ inline bool connect(Link* links, int count, int follower, Link link) {
 
 // A leader supplies its played pitches. Scale mode still sees the song's key.
 // The written chord remains available even when it is not the active source.
-inline Source resolve(Link link, const Source& song, const Chord* played, int count) {
+template<class ReadHeld, class NextLink>
+inline Source resolve(Link link, const Source& song, int count, ReadHeld held, NextLink next) {
     if (link.follow == Follow::Song) return song;
-    const int i = link.leader;
     Source source = song;
-    if (i >= 0 && i < count && played[i].notes) {
-        source.leader = i;
-        source.played = played[i];
-    } else if (link.follow == Follow::Track) source.leader = -2;
+    int i = link.leader;
+    for (int depth = 0; depth < count && i >= 0 && i < count; ++depth) {
+        if (const Chord chord = held(i); chord.notes) {
+            source.leader = i;
+            source.played = chord;
+            source.inferred = infer(chord, song.now);
+            return source;
+        }
+        const Link upstream = next(i);
+        i = upstream.follow == Follow::Song ? -1 : upstream.leader;
+    }
+    if (link.follow == Follow::Track) source.leader = -2;
     return source;
+}
+
+inline Source resolve(Link link, const Source& song, const Chord* played, int count) {
+    return resolve(link, song, count, [&](int i) { return played[i]; }, [](int) { return Link{}; });
 }
 
 inline double beatMs(double bpm) { return bpm > 0 && std::isfinite(bpm) ? 60000.0 / bpm : 500.0; }

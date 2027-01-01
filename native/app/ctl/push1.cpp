@@ -173,12 +173,19 @@ Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(
 // Chord Match tells the Push when its pads change (a preset picked in the window, a pad played there)
 struct Push1::CmSink : midiwin::PadSink {
   Push1& p;
+  int held = 0;
   explicit CmSink(Push1& push) : p(push) {}
   void pads(const std::array<midiwin::PadLook, 64>&) override { p.paint(); }
   void note(int, int, float, bool) override {}
+  void voicing(int packed, bool down) override {
+    if (held && (down || held == packed)) { p.lead(held, false); held = 0; }
+    if (down) p.lead(held = packed, true);
+  }
+  void release() { if (held) voicing(held, false); }
 };
 
 Push1::~Push1() {
+  if (fCmSink) fCmSink->release();
   if (auto* cm = fM.chordMatch()) {
     if (fCmSink && cm->push == fCmSink.get()) cm->push = nullptr;
     if (fAttached) cm->presetsOnPads = nullptr, cm->showPresetsOnPads = nullptr;
@@ -194,6 +201,7 @@ void Push1::setChordMatch(bool on) {
     cm->push = fCmSink.get();
     fMode = Mode::Chord;
   } else {
+    if (fCmSink) fCmSink->release();
     if (cm && cm->push == fCmSink.get()) cm->push = nullptr;
     if (fMode == Mode::Chord) fMode = Mode::Note;
   }
@@ -296,6 +304,7 @@ void Push1::sayAgain() {
 }
 
 void Push1::detach() {
+  if (fCmSink) fCmSink->release();
   fArp.setOn(false, fHub.now());
   if (auto* cm = fM.chordMatch(); cm && fAttached) {
     if (setsOpen()) setsEnd();
@@ -331,6 +340,11 @@ void Push1::detach() {
 std::vector<int> Push1::playTracks() const {
   auto ts = fM.tracks();
   std::vector<int> r;
+  if (const auto pins = fHub.pushTargets(*this)) {
+    for (int i = 0; i < (int)ts.size(); ++i)
+      if (ts[i].inst && std::find(pins->begin(), pins->end(), ts[i].id) != pins->end()) r.push_back(i);
+    return r;
+  }
   for (int i = 0; i < (int)ts.size(); i++)
     if (ts[i].arm && ts[i].inst) r.push_back(i);
   if (r.empty()) {
@@ -698,7 +712,7 @@ void Push1::padMsg(int note, int vel, bool on) {
     if (pitch < 0) return;
   }
   auto ts = playTracks();
-  if (!ts.empty()) pressPad(note, pitch, hitVel(vel), ts, md == Mode::Note);
+  if (!ts.empty() || md == Mode::Note) pressPad(note, pitch, hitVel(vel), ts, md == Mode::Note);
 }
 
 void Push1::touch(int note, bool on) {

@@ -350,7 +350,13 @@ class Push1 : public Surface {
   int listWaveAt(int level, int row) const;
   bool listWaveOver() const;
   // ---- push1_chords.cpp: the notes the pads hold
-  struct Held { std::vector<int> tracks, notes; std::vector<bool> on; bool arp = false; };  // on = which of them sound already (strum)
+  struct Held {
+    std::vector<int> tracks, notes;
+    std::vector<bool> on;
+    bool arp = false;
+    int voicing = 0; // only the voicing owned by this path; the direct route releases its own
+  };
+  void lead(int voicing, bool down);
   struct Lamp { int pad; std::vector<int> notes; bool down; };
   struct StrumNote { double at; int pad, i; float v; };
   void sayPads();                // tells the MIDI thread, when that changed

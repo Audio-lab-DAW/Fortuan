@@ -24,6 +24,7 @@
 #include "include/effects/SkDashPathEffect.h"
 #include "mixer/mixer.h"
 #include "mixer/strip_draw.h"
+#include "model/scene.h"
 #include "core/safe_text.h"
 #include "pianoroll/piano_roll.h"
 
@@ -38,7 +39,7 @@ const KindInfo kKinds[] = {
     {"Send", "Send", "Send: a copy of the sound goes to a return channel", 1.5f, {0, 0}},
     {"Output to group", "Output", "Output: channel plays through a group", 1.9f, {8, 4}},
     {"Sidechain", "Sidechain", "Sidechain: the level of one channel controls another", 1.7f, {1, 5}},
-    {"Magnet", "Magnet", "Harmony from song or track", 2.5f, {0, 0}},
+    {"Magnet", "Magnet", "Harmony from song, track or Push", 2.5f, {0, 0}},
     {"Play", "Play", "Notes from a keyboard", 1.8f, {0, 0}}};
 
 SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
@@ -733,7 +734,7 @@ View* CableLane::openCable(const Cable& c, SkPoint win) {
 // ============================================================================================ arrangement rail
 
 namespace {
-constexpr float kSourceX = 53, kSongY = 35, kInputY = 56, kSourceStep = 18, kLaneGap = 7;
+constexpr float kSourceX = 53, kSongY = 35, kPushY = 53, kInputY = 74, kSourceStep = 18, kLaneGap = 7;
 constexpr int kRailLanes = 11;
 constexpr SkColor kGold = 0xffffc94d, kViolet = 0xffc58bff;
 
@@ -745,9 +746,8 @@ bool cableTrack(const song::Song* s, int t) {
   return s && t >= 0 && t < (int)s->tracks.size() && s->tracks[t].sound() && s->tracks[t].inst && !s->tracks[t].frozen;
 }
 
-std::string leaderOf(const Value& magnet) {
-  if (magnet.get("source").str() == "song") return {};
-  return std::string(magnet.get("leader").str());
+bool magnetTrack(const song::Song* s, int t) {
+  return cableTrack(s, t) && fm::scene::magnetPitched(s->trackValue(t).get("inst"));
 }
 
 size_t playSlot(const Value& inputs, const std::string& id) {
@@ -835,7 +835,7 @@ bool TrackCableRail::followsInLoop(const TrackCable& cable) const {
     if (id == cable.target) return true;
     const int t = s->trackIndex(id);
     if (t < 0) return false;
-    id = leaderOf(s->trackValue(t).get("kmag"));
+    id = fm::scene::magnetLeader(s->trackValue(t));
   }
   return !id.empty();
 }
@@ -844,18 +844,27 @@ bool TrackCableRail::connect(const TrackCable& cable) { return change(cable, tru
 bool TrackCableRail::setOn(const TrackCable& cable, bool on) { return change(cable, on); }
 bool TrackCableRail::remove(const TrackCable& cable) { return change(cable, std::nullopt); }
 
-bool TrackCableRail::change(const TrackCable& cable, std::optional<bool> on, bool create) {
+bool TrackCableRail::change(const TrackCable& cable, std::optional<bool> on, bool create, const char* source) {
   auto* s = fScreen->song();
   const int t = s ? s->trackIndex(cable.target) : -1;
   if (t < 0 || (create && !cableTrack(s, t))) return false;
+  if (create && cable.kind == Cable::Magnet &&
+      (!magnetTrack(s, t) || (!cable.source.empty() && cable.source != al::magnet::pushSource &&
+                             !magnetTrack(s, s->trackIndex(cable.source))))) {
+    if (window()) window()->notify("Magnet needs a pitched instrument", 0);
+    return false;
+  }
   if (cable.kind == Cable::Magnet && on.value_or(false) && followsInLoop(cable)) {
     if (window()) window()->notify("Magnet cable would make a loop", 0);
     return false;
   }
   const auto input = std::find_if(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) { return k.id == cable.source; });
   if (create && cable.kind == Cable::Play && (cable.source.empty() || input == fKeyboards.end())) return false;
-  if (create && cable.kind == Cable::Magnet && !cable.source.empty() && !cableTrack(s, s->trackIndex(cable.source))) return false;
-  const char* label = create ? "Connect cable" : on ? (*on ? "Enable cable" : "Disable cable") : "Remove cable";
+  const bool pushPin = cable.kind == Cable::Play && input != fKeyboards.end() && input->push;
+  const Value savedPins = s->trackValue(t).get("playCables");
+  const bool changesHarmony = cable.kind == Cable::Magnet || pushPin ||
+      savedPins.at(playSlot(savedPins, cable.source)).get("push").boolean();
+  const char* label = source ? "Change harmony source" : create ? "Connect cable" : on ? (*on ? "Enable cable" : "Disable cable") : "Remove cable";
   const bool changed = s->editTrack(t, label, [&](Value& track) {
     if (cable.kind == Cable::Play) {
       const auto inputs = track.get("playCables");
@@ -865,6 +874,7 @@ bool TrackCableRail::change(const TrackCable& cable, std::optional<bool> on, boo
       if (on) {
         route = field(route, "source", Value::str(cable.source));
         if (input != fKeyboards.end()) route = field(route, "name", Value::str(input->name));
+        if (pushPin) route = field(route, "push", Value::boolean(true));
         route = field(route, "on", Value::boolean(*on));
       } else route = {};
       track = field(track, "playCables", withItem(inputs, i, route));
@@ -872,10 +882,10 @@ bool TrackCableRail::change(const TrackCable& cable, std::optional<bool> on, boo
     }
     if (cable.kind != Cable::Magnet) return false;
     Value magnet = track.get("kmag");
-    if (!create && (!magnet.isObj() || leaderOf(magnet) != cable.source ||
+    if (!create && (!magnet.isObj() || fm::scene::magnetLeader(track) != cable.source ||
                     (cable.source.empty() && magnet.get("source").str().empty() && !magnet.get("on").boolean()))) return false;
-    if (create) {
-      magnet = field(magnet, "source", Value::str(cable.source.empty() ? "song" : "auto"));
+    if (source || create || (on && !cable.source.empty() && magnet.get("leader").str().empty())) {
+      magnet = field(magnet, "source", Value::str(source ? source : cable.source.empty() ? "song" : "auto"));
       magnet = field(magnet, "leader", Value::str(cable.source));
       if (magnet.get("strength").isNull()) magnet = field(magnet, "strength", Value::str("gentle"));
     }
@@ -887,7 +897,7 @@ bool TrackCableRail::change(const TrackCable& cable, std::optional<bool> on, boo
     if (!on) { fManual.assigned.erase(cable); if (fSelected == cable) fSelected.reset(); }
     else fSelected = cable;
     // The usual song edit keeps these in undo and in the project file. The cable screen never sends notes.
-    fScreen->edited(false);
+    fScreen->edited(changesHarmony);
     refresh();
   }
   return changed;
@@ -906,10 +916,13 @@ std::vector<TrackCableRail::Link> TrackCableRail::links() const {
   for (int t = 0; t < (int)s->tracks.size(); ++t) {
     const auto& id = s->tracks[t].id;
     const Value track = s->trackValue(t), magnet = track.get("kmag");
-    const std::string leader = leaderOf(magnet);
+    const std::string leader = fm::scene::magnetLeader(track);
+    const bool missing = leader == al::magnet::pushSource ?
+        std::none_of(fKeyboards.begin(), fKeyboards.end(), [](const CableKeyboard& k) { return k.push; }) :
+        !leader.empty() && !magnetTrack(s, fScreen->trackRowOf(leader));
     if (magnet.get("on").boolean() || magnet.get("source").str() == "song" || !leader.empty()) {
-      result.push_back({{Cable::Magnet, leader, id}, !magnet.get("on").boolean(), magnet.get("source").str().empty(),
-                        !leader.empty() && fScreen->trackRowOf(leader) < 0});
+      const bool automatic = leader.empty() ? magnet.get("source").str().empty() : magnet.get("leader").str().empty();
+      result.push_back({{Cable::Magnet, leader, id}, !magnet.get("on").boolean(), automatic, missing});
     }
     const size_t firstPlay = result.size();
     const Value play = track.get("playCables");
@@ -1020,6 +1033,7 @@ float TrackCableRail::targetY(const Link& link) const {
 
 SkPoint TrackCableRail::plug(Cable::Kind kind, const std::string& id) const {
   if (kind == Cable::Magnet && id.empty()) return {kSourceX, kSongY};
+  if (kind == Cable::Magnet && id == al::magnet::pushSource) return {kSourceX, kPushY};
   if (kind == Cable::Magnet) return {bounds().right() - 7, trackY(id, kind, true)};
   const auto it = std::find_if(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) { return k.id == id; });
   if (it == fKeyboards.end()) return {kSourceX, kInputY};
@@ -1029,6 +1043,7 @@ SkPoint TrackCableRail::plug(Cable::Kind kind, const std::string& id) const {
 std::vector<TrackCableRail::Source> TrackCableRail::plugs() const {
   std::vector<Source> result;
   if (kSongY < bounds().bottom()) result.push_back({Cable::Magnet, {}, "Song chords", plug(Cable::Magnet, {})});
+  if (kPushY < bounds().bottom()) result.push_back({Cable::Magnet, al::magnet::pushSource, "Push", plug(Cable::Magnet, al::magnet::pushSource)});
   for (int i = fFirstKeyboard; i < (int)fKeyboards.size(); ++i) {
     const auto& k = fKeyboards[i];
     const SkPoint p = plug(Cable::Play, k.id);
@@ -1036,7 +1051,7 @@ std::vector<TrackCableRail::Source> TrackCableRail::plugs() const {
     result.push_back({Cable::Play, k.id, k.name, p});
   }
   if (const auto* s = fScreen->song()) {
-    for (int t = 0; t < (int)s->tracks.size(); ++t) if (cableTrack(s, t)) {
+    for (int t = 0; t < (int)s->tracks.size(); ++t) if (magnetTrack(s, t)) {
       const auto& track = s->tracks[t];
       const SkPoint p = plug(Cable::Magnet, track.id);
       if (p.y() >= 21 && p.y() < bounds().bottom()) result.push_back({Cable::Magnet, track.id, track.name, p});
@@ -1049,6 +1064,7 @@ std::string TrackCableRail::sourceName(const TrackCable& cable) const {
   const auto* s = fScreen->song();
   if (cable.kind == Cable::Magnet) {
     if (cable.source.empty()) return "Song chords";
+    if (cable.source == al::magnet::pushSource) return "Push chords";
     const int i = s ? fScreen->trackRowOf(cable.source) : -1;
     return i < 0 ? "Missing leader" : s->tracks[i].name;
   }
@@ -1465,9 +1481,9 @@ void TrackCableRail::inspect(const Link& link, SkPoint win) {
   fSelected = cable;
   invalidate();
   const size_t serial = fSongSerial;
-  auto edit = [this, serial, cable](std::optional<bool> on, bool create = false) {
+  auto edit = [this, serial, cable](std::optional<bool> on, bool create = false, const char* source = nullptr) {
     if (fSongSerial != serial) return;
-    change(cable, on, create);
+    change(cable, on, create, source);
   };
   MenuItem head{sourceName(cable) + " → " + s->tracks[t].name};
   head.head = head.typed = true;
@@ -1481,21 +1497,42 @@ void TrackCableRail::inspect(const Link& link, SkPoint win) {
   };
   if (cable.kind == Cable::Magnet) {
     const Value magnet = s->trackValue(t).get("kmag");
+    const auto source = magnet.get("source").str();
     const auto strength = magnet.get("strength").str();
     info("Strength · " + std::string(strength.empty() ? "Gentle" : strength));
-    if (!cable.source.empty()) info(link.missing ? "Leader missing" : "Live chord", !link.missing);
-    if (cable.source.empty() || magnet.get("source").str() == "auto") {
+    MenuItem songOnly{"Song Only", [this, serial, target = cable.target, on = !link.off] {
+      if (fSongSerial == serial) change({Cable::Magnet, {}, target}, on, true);
+    }};
+    songOnly.check = true;
+    songOnly.checked = cable.source.empty();
+    items.push_back(std::move(songOnly));
+    if (!cable.source.empty()) {
+      if (link.missing) info(cable.source == al::magnet::pushSource ? "Push disconnected" : "Leader missing");
+      else info("Live chord", true);
+      if (link.automatic) info("Automatic route");
+      MenuItem both{"Song and Leader", [edit, on = !link.off] { edit(on, false, "auto"); }};
+      both.check = true;
+      both.checked = source != "track";
+      items.push_back(std::move(both));
+      MenuItem leader{"Leader Only", [edit, on = !link.off] { edit(on, false, "track"); }};
+      leader.check = true;
+      leader.checked = source == "track";
+      items.push_back(std::move(leader));
+    }
+    if (cable.source.empty() || source != "track") {
       const auto* piano = fScreen->pianoRoll();
       std::string chord = piano && piano->scale > 0 ? piano->keyName() : "No song key";
       const auto lane = s->chords();
       if (const auto* k = pr::chordAt(lane, fScreen->playing() ? fScreen->beatNow() : fScreen->cursor())) chord = pr::chordName(k->r, k->q);
       info("Song harmony · " + chord);
     }
-    info("Live magnet routing", true);
   } else {
     if (link.missing) info("Keyboard disconnected");
     if (link.automatic) info("Automatic route");
-    info("Pinned play routing", true);
+    const Value pins = s->trackValue(t).get("playCables");
+    const bool push = pins.at(playSlot(pins, cable.source)).get("push").boolean() ||
+        std::any_of(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) { return k.push && k.id == cable.source; });
+    if (!push) info("Pinned play routing", true);
   }
   if (cable.kind == Cable::Play && link.automatic) {
     const Value pins = s->trackValue(t).get("playCables");

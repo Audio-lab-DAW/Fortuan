@@ -209,6 +209,16 @@ inline void rules(void (*check)(bool, const std::string&)) {
     const auto live = keys.on(61, source(1), strict, {});
     check(connect(links, 3, 1, {Follow::Song}) && keys.change(live.id, source(1), adapt).action == Held::Hold &&
           decide(61, source(1), strict, {}) == 60 && keys.off(live.id).pitch == 61, "manual source switch affects only new attacks");
+
+    const Chord shell{(1 << 4) | (1 << 11), 0, 4, 4};
+    const Chord openFifth{(1 << 0) | (1 << 7), 0, 0, 0};
+    const auto inferred = infer(shell, maj7.now);
+    check(inferred.notes == seventh && inferred.root == 0 && inferred.bass == 4 &&
+          infer(shell, {}).notes == shell.notes && infer(openFifth, maj7.now).notes == openFifth.notes,
+          "a rootless third and seventh can use written context, an open fifth stays open");
+    const Chord inversion{triad, 0, 4, 4};
+    check(infer(inversion, {}).root == 0 && infer(inversion, {}).bass == 4,
+          "an inversion keeps its played bass and identifies the voiced chord root");
 }
 
 } // namespace al::magnet::test

@@ -211,6 +211,7 @@ static void renderProject(float* L, float* R, int frames) {
     if (E.hushPend && !E.playing.load() && E.fade == 0) {   // the notes, held keys, pedal and delay lines end; the live gain fades in 64 samples
         E.hushPend = false; E.liveIdle = 0; E.liveStopped = true;
         if (g) {
+            g->pushKeys = {};
             for (auto& n : g->nodes) if (n.inst) {
                 E.liveHeldN -= n.npClear();
                 n.clearKeys(); n.clearClips();
@@ -245,7 +246,7 @@ static void renderProject(float* L, float* R, int frames) {
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
-                if (E.qRead >= E.qFill) { applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
+                if (E.qRead >= E.qFill) { g->beginMagnetBlock(-1); applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
                     ovsQuantum(g, pf, keep); dfHear(g, nullptr, g->quantum); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
                 L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; NPB.put(i, E.qRead, E.liveGain); LKB.put(i, E.qRead, E.liveGain); outb::hub().put(i, E.qRead, E.liveGain); E.qRead++;
@@ -327,6 +328,7 @@ static void renderProject(float* L, float* R, int frames) {
             }
             if (cuStep(g, r, sl)) nl--;   // task NB H26 step 3: a quiet live node on its way back plays from the catch-up ring
             E.tbLiveN.store(nl, std::memory_order_relaxed); E.tbPlayN.store((int)N - nl, std::memory_order_relaxed);
+            g->beginMagnetBlock((long)pf);
             if (sl.pn.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, E.cbLive.data(), 1);
             applyLiveQuantum(g, i, (long)pf);
             applyLiveDeferred(g, (long)pf);
@@ -348,6 +350,7 @@ static void renderProject(float* L, float* R, int frames) {
             const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
             partsTake(E.lvDevCfg); E.lvDev.pos = pf; partClock(E.lvDev, E.lvDevCfg, g->quantum, la, lb);   // Live with parts, or the loop
             pf = E.lvDev.pos; if (E.lvDev.cut >= 0) E.passDev = ++E.passGen;
+            g->beginMagnetBlock((long)pf);
             g->loopHere(E.lvDev); if (E.lvDev.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, nullptr, 0);
             applyLiveQuantum(g, i, (long)pf);
             applyLiveDeferred(g, (long)pf);

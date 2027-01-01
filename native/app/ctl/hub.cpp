@@ -285,6 +285,10 @@ std::vector<std::string> Hub::keyboards() const {
   return r;
 }
 std::vector<int> Hub::keyboardPlays(const std::string& box) { return fKeys.of(box, keyboards(), fModel.tracks(), fModel.selectedTrack(), eachItsOwn()); }
+std::optional<std::vector<std::string>> Hub::pushTargets(const Surface& push) const {
+  if (pushPins) for (const auto& d : fDevs) if (d->s.get() == &push) return pushPins(d->box);
+  return std::nullopt;
+}
 void Hub::keyboardPlayed(const std::string& box) {
   if (fKeys.touch(box, eachItsOwn() ? keyboardPlays(box) : std::vector<int>{}, fModel.tracks())) fKeyMoved = true;
 }
@@ -710,7 +714,9 @@ void Hub::routeKeys() {
     DirectRoute& to = r[d->inId];
     d->s->direct(to);
     to.lightOut = d->outId;
-    if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) { to.tracks.clear(); to.song.reset(); }
+    if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) {
+      to.tracks.clear(); to.song.reset(); to.pushHarmony = false;
+    }
     for (auto& m : fMaps.all())
       if (m.dev == "*" || m.dev == d->name) to.linked.push_back(DirectRoute::control((m.type == 'n' ? 0x90 : m.type == 'p' ? 0xE0 : 0xB0) | m.ch, m.num));
   }

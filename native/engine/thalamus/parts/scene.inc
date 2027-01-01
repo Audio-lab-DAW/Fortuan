@@ -156,6 +156,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     auto heard = [&](int oi) { return !again && (rolling || (live && oi < Eng::TBN && E.ovsMask[oi])); };
     auto isDirty = [&](size_t oi) { return !again && oi < dirty.size() && (dirty[oi] & DT_DEV); };   // 31 Dec: also when everything is made anew (a dial that moved and was undone)
     g->follow(*old);   // the devices kept from it hear this graph's tempo changes
+    g->pushKeys = old->pushKeys;
     auto ears = [&](Ears& n, Ears& o) {   // the lines of the keys they have in common
         for (size_t q = 0; q < n.keys.size(); q++) for (size_t j = 0; j < o.keys.size(); j++)
             if (n.keys[q].first == o.keys[j].first && g->nodes[(size_t)n.keys[q].second].id == old->nodes[(size_t)o.keys[j].second].id) { stLine(n.keyLines[q].dl, o.keyLines[j].dl, n.keyLines[q].late); break; }
@@ -264,7 +265,19 @@ static void clipsMove(BusGraph* old, BusGraph* g, const std::vector<uint8_t>& cl
         if (k < 0 || (size_t)k >= clips.size() || !clips[(size_t)k]) continue;
         BusNode& n = g->nodes[(size_t)k];
         if ((o.inst != nullptr) != (n.inst != nullptr) || (!n.inst && o.aclips.empty() != n.aclips.empty())) continue;
-        if (c->hasNotes) { n.notes = o.notes; n.cenv = o.cenv; n.notePos = BusGraph::firstAt(n.notes, (long)std::max(0LL, E.playFrame.load())); }
+        if (c->hasNotes) {
+            n.notes = o.notes; n.cenv = o.cenv;
+            n.notePos = BusGraph::firstAt(n.notes, (long)std::max(0LL, E.playFrame.load()));
+            if (n.magnetLeader) {
+                n.leaderClips.spans.clear();
+                n.leaderClips.add(n.notes);
+                n.leaderClips.prepare();
+                if (!o.magnetLeader) {
+                    c->leaderClips.add(c->notes);
+                    c->leaderClips.prepare();
+                }
+            }
+        }
         if (c->hasAc) { n.aclips = o.aclips; n.joinsSeen(); }
         c->node = k; c->gen = E.gen + 1;
     }

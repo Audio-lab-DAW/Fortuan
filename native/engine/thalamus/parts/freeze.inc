@@ -78,6 +78,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     BusGraph* g = E.graph; BusNode& nd = g->nodes[(size_t)ni]; const JValue& J = *E.doc.nodes[(size_t)ni];
     if (ni >= Eng::TBN || !nd.planSource || nd.hasSrc) return "no instrument or clips";
     if (nd.plug || nd.ara) return "a plug-in";
+    if (nd.magnetLive) return "live harmony cable";
     if (!nd.keys.empty() || !nd.keyNames.empty() || nd.head > 0) return "listens to another track";
     if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty() || !nd.playNames.empty()) return "tied to another track";
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
@@ -119,7 +120,7 @@ static void frzCarry(BusGraph* old, BusGraph* g, const SceneDoc& was, const Scen
         now.nodes.size() != g->nodes.size() || old->sr != g->sr) return;
     for (size_t i = 0; i < g->nodes.size(); i++) {
         const int oi = old->find(g->nodes[i].id); if (oi < 0) continue;
-        BusNode &o = old->nodes[(size_t)oi], &n = g->nodes[i]; if (!o.frzM) continue;
+        BusNode &o = old->nodes[(size_t)oi], &n = g->nodes[i]; if (!o.frzM || n.magnetLive) continue;
         const bool same = frzSameTrack(*was.nodes[(size_t)oi], *now.nodes[i]) &&
                           (!n.kmag.on || sameValue((*was.head)["harmony"], (*now.head)["harmony"]));
         if (!same && !rolling) continue;

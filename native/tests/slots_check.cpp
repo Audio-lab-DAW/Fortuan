@@ -247,6 +247,76 @@ int main(int argc, char** argv) {
         applyLiveDeferred(E.graph);
         check(E.lvLaterN == 0 && trackNow().heldKeys() == 0, "lost input clears both pending attacks and sounding keys");
     }
+    {
+        stopNow(true);
+        some();
+        auto d = scene({{"lead"}, {"middle"}, {"follow"}});
+        auto head = std::make_shared<JValue>(*d.head);
+        JValue harmony;
+        std::string err;
+        check(parseJson(R"({"src":"bass","kp":2741,"kr":0,"tl":[0,17371281]})", harmony, err), "leader harmony fixture reads");
+        head->o.emplace_back("harmony", harmony);
+        d.head = head;
+        auto follow = [&](size_t track, const char* source, const char* leader) {
+            JValue settings;
+            const std::string json = std::string(R"({"on":true,"mode":"chord","strength":"strict","source":")") +
+                source + R"(","leader":")" + leader + "\"}";
+            check(parseJson(json, settings, err), "leader settings read");
+            auto node = std::make_shared<JValue>(*d.nodes[track]);
+            if (node->get("kmag")) {
+                for (auto& field : node->o) if (field.first == "kmag") field.second = settings;
+            } else node->o.emplace_back("kmag", settings);
+            d.nodes[track] = node;
+        };
+        auto publish = [&](bool fresh) {
+            return thal::applyScene(d, fresh, 5, ++stamp).compare(0, 9, "\"ok\":true") == 0;
+        };
+        follow(0, "song", "");
+        follow(1, "auto", "lead");
+        follow(2, "auto", "middle");
+        if (const bool loaded = publish(true); loaded) {
+            auto node = [](const char* id) -> BusNode& { return E.graph->nodes[(size_t)E.graph->find(id)]; };
+            auto event = [](const char* id, int kind, int p, int sample = 0) {
+                Eng::LiveEv e;
+                std::strcpy(e.id, id);
+                e.ns = steadyNs(); e.kind = kind; e.a = p; e.v = .8f;
+                applyLiveTo(E.graph, e, e.ns, sample, 0);
+            };
+            E.graph->beginMagnetBlock(0);
+            event("lead", LV_MON, 61 | 2 << 8);
+            event("follow", LV_ON, 61);
+            check(node("lead").liveLast == 60 && node("follow").livePitch[61] == 62,
+                  "a silent intermediate leader inherits the upstream player's original MPE pitch");
+            event("middle", LV_ON, 65);
+            event("follow", LV_ON, 64);
+            check(node("follow").livePitch[64] == 66, "the closest held leader wins");
+            event("middle", LV_OFF, 65);
+            event("lead", LV_MOFF, 2 << 8);
+            event("follow", LV_ON, 63);
+            check(node("follow").livePitch[63] == 65 && node("follow").livePitch[64] == 66,
+                  "Auto returns to the written chord on a new attack while the earlier pitch stays held");
+            follow(2, "track", magnet::pushSource);
+            check(publish(false), "switch the follower to Push only");
+            event("follow", LV_OFF, 64);
+            check(!node("follow").liveHeld[65] && node("follow").livePitch[61] == 62,
+                  "a source edit carries the original release mapping");
+            event("follow", LV_ON, 66);
+            check(node("follow").livePitch[66] == 67, "an idle Push-only cable passes the input pitch");
+            const int packed = magnet::packVoicing(std::array<int, 2>{61, 68});
+            E.graph->beginMagnetBlock(0);
+            event(magnet::pushSource, LV_ON, packed, 24);
+            event(magnet::pushSource, LV_ON, packed, 28);
+            event(magnet::pushSource, LV_OFF, packed, 32);
+            event("follow", LV_ON, 67, 36);
+            check(node("follow").livePitch[67] == 69 &&
+                  E.graph->magnetSource(node("follow"), 0, 0, false, 8).leader == -2,
+                  "one Push pad can release a shared voicing and an earlier sample sees no future chord");
+            event(magnet::pushSource, LV_OFF, packed, 40);
+            event("follow", LV_ON, 64, 44);
+            check(node("follow").livePitch[64] == 65 && node("follow").livePitch[67] == 69,
+                  "the last Push release removes the voicing and leaves follower notes held");
+        } else check(false, "load the leader chain");
+    }
     printf("%d checks, %d failed\n", good + bad, bad); fflush(stdout);
     std::_Exit(bad ? 1 : 0);
 }

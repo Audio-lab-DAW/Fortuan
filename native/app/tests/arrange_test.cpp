@@ -38,6 +38,7 @@
 #include "devices/dock.h"
 #include "mixer/mixer.h"
 #include "mixer/cables.h"
+#include "model/scene.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fs = std::filesystem;
@@ -3264,6 +3265,28 @@ int main(int argc, char** argv) {
       check(rail->setOn(ab, false) && !rail->connect(ba) &&
             testSong->trackValue(second).get("kmag").get("leader").str() == a, "a paused cable retains its leader and cannot hide a loop");
       check(rail->remove(ab) && testSong->trackValue(second).get("kmag").get("leader").isNull(), "removing a Magnet clears its leader");
+
+      const TrackCable pushPlay{Cable::Play, "usb-push", b}, pushMagnet{Cable::Magnet, al::magnet::pushSource, b};
+      inputs.push_back({"usb-push", "Push", {}, true});
+      rail->refresh();
+      check(testSong->setTrackDevices(second, "kmag", fm::scene::magnetDefaults(), false) && rail->connect(pushPlay),
+            "pin Push to a track with automatic harmony");
+      auto shown = [&](bool automatic, bool off) {
+        const auto& links = TrackCableRailTest::links(*rail);
+        return std::any_of(links.begin(), links.end(), [&](const auto& link) {
+          return link.cable == pushMagnet && link.automatic == automatic && link.off == off;
+        });
+      };
+      check(shown(true, false) && fm::scene::magnetLeader(testSong->trackValue(second)) == al::magnet::pushSource,
+            "a Push Play pin exposes its automatic Magnet cable");
+      check(rail->setOn(pushMagnet, false) && shown(false, true) && rail->setOn(pushMagnet, true),
+            "the automatic Push cable can be paused and re-enabled");
+      check(rail->remove(pushMagnet) && !shown(false, false) && !shown(true, false) &&
+            TrackCableRail::playTargets(*A, "usb-push") == std::vector<std::string>{b},
+            "remove the automatic Magnet cable independently of the Push Play pin");
+      check(rail->remove(pushPlay), "remove the Push Play pin");
+      inputs.pop_back();
+      rail->refresh();
 
       const TrackCable playA{Cable::Play, "usb-a", a}, playB{Cable::Play, "usb-b", b}, alsoB{Cable::Play, "usb-a", b};
       check(!TrackCableRail::playTargets(*A, "usb-a") && rail->connect(playA) && rail->connect(playB) && rail->connect(alsoB),

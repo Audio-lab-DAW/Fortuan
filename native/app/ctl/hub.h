@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -143,6 +144,8 @@ class Hub {
   bool mpeAll() const;    // it is Always: every keyboard is
   bool pressure() const;  // Settings: pad and key pressure
   std::vector<int> keyboardPlays(const std::string& box);  // the tracks a keyboard plays now (ctl/key_tracks.h)
+  std::function<std::optional<std::vector<std::string>>(const std::string&)> pushPins;
+  std::optional<std::vector<std::string>> pushTargets(const Surface& push) const;
   void keyboardPlayed(const std::string& box);             // a key goes down on it
   std::string keyboardTrack(const Device& d);              // the track it has for itself, "" while they share
   std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)

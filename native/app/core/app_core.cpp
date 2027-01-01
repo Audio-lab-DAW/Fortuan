@@ -974,6 +974,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr,
                                              [this] { fHost.wakeFromThread(); });
   auto* cableRail = fArr->trackCables();
+  fCtl->hub().pushPins = [this](const std::string& box) { return ui::TrackCableRail::playTargets(*fArr, box); };
   cableRail->keyboards = [this] {
     std::vector<ui::CableKeyboard> inputs;
     auto& hub = fCtl->hub();
@@ -982,11 +983,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       const std::string_view profile = device->s->profile();
       if (profile != "generic" && profile != "push1") continue;
       if (std::any_of(inputs.begin(), inputs.end(), [&](const ui::CableKeyboard& k) { return k.id == device->box; })) continue;
-      ui::CableKeyboard input{device->box, device->name, {}};
+      ui::CableKeyboard input{device->box, device->name, {}, profile == "push1"};
       if (profile == "generic") {
         for (int t : hub.keyboardPlays(device->box))
           if (auto id = fCtlModel->soundId(t); !id.empty()) input.automatic.push_back(std::move(id));
-      } else {
+      } else if (!ui::TrackCableRail::playTargets(*fArr, device->box)) {
         ctl::DirectRoute route;
         device->s->direct(route);
         input.automatic = std::move(route.tracks);

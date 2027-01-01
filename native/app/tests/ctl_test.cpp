@@ -19,7 +19,9 @@
 #include "keyboard/quick_keys.h"
 #include "ctl/ump.h"
 #include "ctl/hub.h"
+#include "ctl/direct.h"
 #include "ctl/midi_held.h"
+#include "engine/core/key_magnet.h"
 #include "frame/store.h"
 #include "ctl/push1.h"
 #include "ctl/push_help.h"
@@ -114,7 +116,8 @@ struct Fake : Model {
   song::LiveSink liveSink() override {
     if (!engine) return {};
     return [this](const std::string& t, const song::LiveEvent& e) {
-      static const char* k[] = {"on", "off", "cc", "bend", "press", "f-on", "f-off", "f-bend", "f-press", "f-slide"};
+      if (e.kind == song::LiveEvent::VoicingOn || e.kind == song::LiveEvent::VoicingOff) return;
+      static const char* k[] = {"on", "off", "cc", "bend", "press", "f-on", "f-off", "f-bend", "f-press", "f-slide", "magnet-bypass"};
       direct.push_back(t + " " + k[e.kind] + " " + std::to_string(e.a));
       strength = e.v;
     };
@@ -863,8 +866,42 @@ void quickKeyChecks() {
 
 void songPadsChecks(Model& model, const std::string& out, const std::function<void(bool, const std::string&)>& check);  // song_pads_test.cpp
 
+static void pushLeaderChecks() {
+  using E = song::LiveEvent;
+  DirectNotes direct;
+  DirectRoute route;
+  auto pads = std::make_shared<DirectRoute::Pads>();
+  const std::vector<int> chord{64, 55, 60};
+  (*pads)[36] = chord;
+  route.pads = pads;
+  route.pushHarmony = true;
+  std::vector<std::pair<std::string, E>> events;
+  const auto sink = [&](const std::string& id, const E& event) { events.emplace_back(id, event); };
+  direct.route({{"push", route}}, sink);
+  const uint8_t on[] = {0x90, 36, 100}, off[] = {0x80, 36, 0};
+  const int packed = al::magnet::packVoicing(chord);
+  const auto said = direct.play("push", on, sizeof on);
+  check(events.size() == 1 && said && said->has(al::magnet::pushSource, {E::VoicingOn, packed}),
+        "Push sends the full voicing straight to harmony input with no instrument destination");
+  route.pushHarmony = false;  // layout changed before the physical pad came up
+  direct.route({{"push", route}}, sink);
+  direct.play("push", off, sizeof off);
+  check(events.size() == 2 && events.back().first == al::magnet::pushSource &&
+        events.back().second.kind == E::VoicingOff && events.back().second.a == packed,
+        "Push releases the actual voicing after a mode change");
+  direct.play("push", on, sizeof on);
+  check(events.size() == 2, "drum pads do not lead harmony");
+  route.pushHarmony = true;
+  direct.route({{"push", route}}, sink);
+  direct.play("push", on, sizeof on);
+  direct.route({}, sink);
+  check(events.size() == 4 && events.back().second.kind == E::VoicingOff,
+        "disconnect releases a held Push voicing");
+}
+
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 1 << 16);
+  pushLeaderChecks();
   std::string out = "ctl-out";
   for (int i = 1; i + 1 < argc; i++)
     if (std::string(argv[i]) == "--out") out = argv[i + 1];

@@ -20,7 +20,9 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
         const long long at = g->placeOf(c.node, (long)P) + std::max(0, g->nodes[c.node].partOn ? g->nodes[c.node].cutN : 0);   // reduced latency: the track's own song runs a little behind
         if (c.at >= at + g->quantum && !(la >= 0 && lb > la && P < lb && c.at >= lb)) { pend++; continue; }
         if (!c.frz) g->frzThaw(c.node, true, E.playing.load());   // background freeze: other clips than the recorded ones
-        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)at, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr, c.at, E.playing.load());
+        auto& node = g->nodes[c.node];
+        if (c.hasNotes && node.magnetLeader) std::swap(node.leaderClips, c.leaderClips);
+        const int ended = BusGraph::swapClips(node, c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)at, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr, c.at, E.playing.load());
         if (c.at >= 0 && P > c.at) E.clipLate++;
         E.clipEnded += (uint64_t)ended; E.clipApplied++; c.state = 1;
     }
@@ -45,6 +47,10 @@ static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::str
         if (plugs) scenePlugFingers(npX, c.notes);
         if (!npX.empty()) return "the clips have slides or pressure";
         BusGraph::sortNotes(c.notes); c.hasNotes = true;
+        if (nd.magnetLeader) {
+            c.leaderClips.add(c.notes);
+            c.leaderClips.prepare();
+        }
     }
     if (v["aclips"].t == JValue::Array) {
         if (nd.hasSrc) return "the track is not an audio clip track here";
@@ -105,6 +111,15 @@ static inline Eng::AutoSet* mgTakeNext();
 enum { LV_ON, LV_OFF, LV_CC, LV_BEND, LV_PRESS, LV_PANIC, LV_MON, LV_MOFF, LV_MBEND, LV_MPRESS, LV_MSLIDE, LV_MAGNET_BYPASS };
 static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now, int off = 0, long position = -1);
 static void applyLiveTo(BusGraph* g, const Eng::LiveEv& e, int64_t now, int off = 0, long position = -1) {
+    if (std::strcmp(e.id, magnet::pushSource) == 0) {
+        if (!g) return;
+        const auto before = g->pushKeys.state();
+        if (e.kind == LV_PANIC) g->pushKeys = {};
+        else if (e.kind == LV_ON || e.kind == LV_OFF)
+            g->pushKeys.change(e.a & 0xFFF, e.a >> 12, e.kind == LV_ON);
+        g->rememberMagnet((int)g->nodes.size(), off, before, g->pushKeys.state());
+        return;
+    }
     int ni = -1;
     if (g) for (size_t i = 0; i < g->nodes.size(); i++) if (std::strcmp(g->nodes[i].id.c_str(), e.id) == 0) { ni = (int)i; break; }
     if (ni < 0 || !g->nodes[ni].inst) { E.liveUnknown++; return; }
@@ -171,6 +186,7 @@ static void applyLive(BusGraph* g, int frames) {
         // release too, so cancel them before ending the sounding keys and sustain.
         E.lvLaterN.store(0, std::memory_order_relaxed);
         E.tbDefN = 0;
+        if (g) g->pushKeys = {};
         if (g) for (auto& n : g->nodes) if (n.inst && (n.pedalDown || n.magnetBypass || n.heldKeys())) {
             Eng::LiveEv e;
             const size_t len = std::min(sizeof e.id - 1, n.id.size());
@@ -189,7 +205,9 @@ static void applyLiveQuantum(BusGraph* g, int i, long position = -1) {
     for (; due < n; due++) {
         const double off = (double)(E.lvLater[due].at - E.lvT0) * 1e-9 * rate - i;
         if (off >= Q) break;
-        if (E.lvLater[due].kind == LV_ON || E.lvLater[due].kind == LV_MON) KEYD.note(E.lvLater[due].ns, i + std::max(0, (int)off));   // key_delay.h
+        if ((E.lvLater[due].kind == LV_ON || E.lvLater[due].kind == LV_MON) &&
+            std::strcmp(E.lvLater[due].id, magnet::pushSource) != 0)
+            KEYD.note(E.lvLater[due].ns, i + std::max(0, (int)off));   // key_delay.h
         applyLiveTo(g, E.lvLater[due], steadyNs(), std::max(0, (int)off), position);
     }
     if (due) { for (int k = due; k < n; k++) E.lvLater[k - due] = E.lvLater[k]; E.lvLaterN.store(n - due, std::memory_order_relaxed); }
@@ -234,8 +252,21 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
             const long pos = position >= 0 ? position : (long)E.playFrame.load(std::memory_order_relaxed);
             long frame = rolling ? g->placeOf(ni, pos) + off : pos;
             if (rolling && nd.partOn && off < nd.cutN && nd.cutOld >= 0) frame = nd.cutOld + off;
-            return nd.liveAttack(played, std::max(0L, frame), e.ns * 1e-6, rolling);
+            return nd.liveAttack(played, std::max(0L, frame), e.ns * 1e-6, rolling, off);
         };
+        const auto leaderBefore = nd.leaderKeys.state();
+        if (nd.magnetPitched) {
+            if (e.kind == LV_ON || e.kind == LV_OFF) {
+                const bool down = e.kind == LV_ON;
+                if (nd.leaderDown[p] != down) nd.leaderKeys.key(p, down);
+                nd.leaderDown[p] = down;
+            } else if (e.kind == LV_MON || e.kind == LV_MOFF) {
+                int& finger = nd.leaderFingers[(e.a >> 8) & 15];
+                nd.leaderKeys.key(finger, false);
+                finger = e.kind == LV_MON ? e.a & 127 : -1;
+                nd.leaderKeys.key(finger, true);
+            }
+        }
         const float vel = std::max(0.01f, std::min(1.f, e.v));
         switch (e.kind) {
             // task NB FX run 48: keys go through the track's Chord device too (nOn/nOff, bus_graph.h)
@@ -280,6 +311,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
             default: E.liveHeldN -= nd.npClear() + nd.clearKeys(); nd.clearClips();
                 I.allNotesOff(0); nd.livePress = 0; nd.chordClear(); I.ctl(2, 0, 0); I.ctl(1, 1, 0); I.ctl(1, 64, 0); I.ctl(3, 0, 0); break;
         }
+        if (nd.magnetLeader) g->rememberMagnet(ni, off, leaderBefore, nd.leaderKeys.state());
         E.liveApplied++;
     }
     if (E.liveHeldN < 0) E.liveHeldN = 0;
@@ -295,7 +327,11 @@ static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at
                          (kind == LV_CC && a == 64 && v < .5f) || (kind == LV_MAGNET_BYPASS && v < .5f);
     const bool key = kind == LV_ON || kind == LV_MON || release;
     const size_t room = kind == LV_ON || kind == LV_MON ? Eng::LIVEN / 16 * 15 : key ? Eng::LIVEN : Eng::LIVEN / 8 * 7;   // and strikes leave room for releases
-    if (w - E.lvR.load(std::memory_order_acquire) >= room) { E.liveDropped++; if (release) E.lvLost = true; return false; }
+    if (w - E.lvR.load(std::memory_order_acquire) >= room) {
+        E.liveDropped++;
+        if (release || id == magnet::pushSource) E.lvLost = true;
+        return false;
+    }
     Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];
     std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = kind; e.a = a; e.v = v; e.at = at; e.ahead = at != 0;
     e.ns = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();

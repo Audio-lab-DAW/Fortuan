@@ -11,6 +11,7 @@
 #include "ctl/push1.h"
 #include "ctl/song_pads.h"
 #include "keyboard/key_piano.h"
+#include "engine/core/key_magnet.h"
 
 namespace fn::ctl {
 
@@ -93,6 +94,7 @@ void Push1::direct(DirectRoute& r) {
   r.wheel = fO.strip == 1 ? DirectRoute::Mod : DirectRoute::Bend;
   auto pads = std::make_shared<DirectRoute::Pads>();
   const bool drums = mode() == Mode::Drum;
+  r.pushHarmony = !drums;
   for (int i = 0; i < 64; i++) {
     std::vector<int>& notes = (*pads)[(size_t)(36 + i)];
     if (drums) { if (const int d = drumIndex(36 + i); d >= 0) notes = {36 + d}; }
@@ -135,6 +137,14 @@ void Push1::noteOff(int track, int pitch) {
   fM.note(track, false, pitch, 0);
 }
 
+void Push1::lead(int voicing, bool down) {
+  if (!voicing) return;
+  using E = song::LiveEvent;
+  const E event{down ? E::VoicingOn : E::VoicingOff, voicing};
+  if (const auto* said = midiSounded(); said && said->has(al::magnet::pushSource, event)) return;
+  if (auto sink = fM.liveSink()) sink(al::magnet::pushSource, event);
+}
+
 void Push1::pressPad(int note, int pitch, float v, const std::vector<int>& tracks, bool chords) {
   const double now = fHub.now();
   releasePad(note);
@@ -149,8 +159,15 @@ void Push1::pressPad(int note, int pitch, float v, const std::vector<int>& track
     }
     fLastChord = notes;
   }
+  // The direct callback may have sent a voicing even with no instrument destination.
+  const auto* said = midiSounded();
+  const bool ledDirect = said && std::any_of(said->begin(), said->end(), [](const auto& event) {
+    return event.second.kind == song::LiveEvent::VoicingOn;
+  });
+  const int voicing = chords && !ledDirect ? al::magnet::packVoicing(notes) : 0;
   Held& h = fPlayed[note];
-  h = {tracks, notes, {}, fArp.on && !strum};
+  h = {tracks, notes, {}, fArp.on && !strum && !tracks.empty(), voicing};
+  lead(h.voicing, true);
   if (chords) {
     bool down = false;
     for (auto& l : fLamps) down |= l.down;
@@ -191,6 +208,7 @@ void Push1::releasePad(int note) {
   if (it == fPlayed.end()) return;
   const Held h = it->second;
   fPlayed.erase(it);
+  lead(h.voicing, false);
   fStrum.erase(std::remove_if(fStrum.begin(), fStrum.end(), [&](const StrumNote& s) { return s.pad == note; }), fStrum.end());
   for (size_t i = 0; i < h.notes.size(); i++) {
     if (h.arp) fArp.release(h.tracks[0], h.notes[i]);
