@@ -1,3 +1,6 @@
+v1.873 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
+v1.873 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
+v1.873 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
 v1.873 [new Sound] Fortuan inside other DAWs. Add the Fortuan Bridge plug-in there: sound and MIDI both ways, on its beat.
 v1.873 [fixed Sound] Sound comes back after a card change. Fortuan tries again by itself when an output does not open at once.
 v1.873 [better Files] Every edit kept while playing. If Fortuan stops in the middle of a song, your edits are back at the next start.
