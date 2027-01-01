@@ -169,7 +169,7 @@ private:
 struct RoomSweep {
     // the command thread; the streams are open. inCh: the input channel to listen to
     void arm(double outRate, double inRate, int inCh, double level, room::Plan p, bool withCorrection, bool fromRemote = false) {
-        disarm(); remote = fromRemote; early.clear(); found = false; through = withCorrection; plan = p; plan.top = std::min(room::topHz(outRate), room::topHz(inRate)); iRate = inRate; ch = std::max(0, inCh); sound.clear();
+        disarm(); remote = fromRemote; early.clear(); found = false; through = withCorrection; plan = p; plan.top = std::min({p.topOf(outRate), room::topHz(outRate), room::topHz(inRate)}); iRate = inRate; ch = std::max(0, inCh); sound.clear();
         for (int k = 0; k < plan.speakers; k++) sound.push_back(plan.sound(outRate, k, level));
         heard.assign((size_t)(plan.length() * inRate), 0.f); oPos = 0; iPos = 0; finished = false; run.store(true);
     }

@@ -18,9 +18,8 @@ and the AMS-24: `/mnt/project-files/room-correction/speaker-setups.md`. Several 
    sum and arrives at its speakers at the same sample as the rest. When its speakers are gone it is heard in left and right again.
 3. **A place between speakers.** A sound's place in the Mixer's Stage view becomes shares of the speakers around it (by distance and
    direction from the measured places), so it can move through the room. Speakers of different kinds are matched in level first.
-4. **A curve per speaker.** Room correction for each speaker, not only for left and right: the room correction's measuring
-   (`dsp/al_roomfit.h`, 1 to 8 speakers) gets `process(speaker, buffer)` behind the spreading of stage 1. A small speaker's missing bass
-   can go to a larger one.
+4. **A curve per speaker** (built, below). Measure each speaker from a microphone. Apply its own room correction after its share of
+   left, right and the speaker buses. A small speaker can hand part of its bass to a larger one.
 5. **Surround as named layouts** (quad, 5.1, 7.1) on top of 1 to 4, a sub's share, and export of one file per speaker.
 
 ## Stage 1, what there is
@@ -55,6 +54,31 @@ and the AMS-24: `/mnt/project-files/room-correction/speaker-setups.md`. Several 
 - Never in an export: there everything is in the master, as always.
 - With no routes not one sample differs (the live song against the offline render, sample for sample, still passes).
 
+## Stage 4, speaker curves
+
+Calibration plays a quiet sweep through one physical speaker at a time. It checks the signal against two timed reference chirps,
+checks the sweep's arrival and level above the noise, and keeps the previous curves if a speaker is missing or the signal is unclear.
+Each speaker gets up to six cuts. A cut is at most 3 dB and the sum of cut depths is at most 6 dB. Curves fade over 250 ms and
+add no delay. Cut frequencies are stored in Hz and prepared at the card's rate. The card UID and channel belong to the speaker's
+profile, so reordering or reconnecting the setup cannot move its curve to another output.
+
+- `{"cmd":"speakerroom","action":"measure","id":"small","ch":0,"db":-24,"sec":2}` measures one speaker. Omit `id` to measure
+  up to eight playing speakers. Each needs its own output. A microphone UID is optional. The song stops for the sweep and the
+  output level applies to the probe. The `speakerroom` event says whether the full batch was applied and gives a reason and the
+  speaker ID when a sweep failed.
+- `{"cmd":"speakerroom","action":"status"}` shows the curves, bass route, Freeze and Undo state, and a change list with Unix time in
+  milliseconds, reason and speaker IDs. Corrections and the list live for the engine session.
+- `{"cmd":"speakerroom","action":"freeze","on":true}` holds the curves and stops a running measurement. Use `false` to allow a
+  new measurement, `stop` to cancel only the measurement, `clear` to clear the correction, and `undo` for the last correction change.
+- `{"cmd":"speakerroom","action":"bass","from":"small","to":"large","hz":100}` transfers half of the filtered bass to a larger
+  speaker on the same card. Set `hz` from 40 to 150, or 0 to clear. The transfer comes before the two speakers' curves and fades
+  over 250 ms. It needs both outputs, so the small speaker keeps its bass if the destination is unavailable.
+- The curves are used only for monitoring. Recording bypasses them and the bass transfer. Exports follow the song's normal
+  offline signal path. During ordinary playback the curves hold. Calibration watches mic coherence while the known probe plays.
+  Existing stereo room correction remains a separate listening control.
+
+Checks: `native/tests/speaker_eq_check.cpp` and `tools/native-lab/np_speaker_room_check.py`.
+
 ## Distances
 
 - 1 ms = 34.3 cm. From one microphone spot `at` says how much **further** one speaker is than another, exact to about a centimetre for
@@ -71,7 +95,6 @@ and the AMS-24: `/mnt/project-files/room-correction/speaker-setups.md`. Several 
 - No window and nothing in the app's files: the engine's commands only.
 - A track inside a group cannot go alone. A routed track is missing in the master's meter and gets no limiter of its own: it is only
   held at full scale.
-- Room correction still corrects left and right before they are spread.
 - Not tried on a real card with more than two outputs (AMS-24: 1/2 = rear and headphones A, 3/4 = headphones B), on two real cards, on
   Windows or on a Mac: pretend cards with four outputs each, and a pretend room for the microphone.
 

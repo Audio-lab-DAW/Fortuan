@@ -85,7 +85,8 @@ struct HearRing {
 // how long ago the input's samples were played, in its frames
 static al::link::NetIn NETIN;                                       // sound from the network as an input (mix/np_link_audio.h)
 static double inLate() { return NETIN.on() ? NETIN.lateFrames() : (double)E.input.latencyFrames; }
-static void inStop() { NETIN.stop(); E.input.stop(); }
+static std::atomic<uint64_t> gInputEpoch{0};
+static void inStop() { gInputEpoch.fetch_add(1); NETIN.stop(); E.input.stop(); }
 static void onInput(void*, const float* const* in, int ch, int frames) {
     AL_RT_SCOPE;
     const int64_t nowNs = steadyNs();
@@ -95,6 +96,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     KEYD.in(in, ch, frames, nowNs);
     NPW.in(in, ch, frames);   // and the room correction's
     NPK.in(in, ch, frames);   // and the lining up of several cards
+    if (NPK.calibrating.load(std::memory_order_relaxed)) return;   // keep the probe out of input monitoring and Capture
     float pk = E.inPeak.load(std::memory_order_relaxed);
     for (int c = 0; c < ch && c < 8; c++) for (int i = 0; i < frames; i++) { const float a = std::fabs(in[c][i]); if (a > pk) pk = a; }
     E.inPeak.store(pk, std::memory_order_relaxed);
@@ -715,6 +717,8 @@ static std::string lineCmd(const Msg& m, bool each) {
     });
     return "\"ok\":true,\"seconds\":" + jnum(((double)was.size() + 1) * al::follow::kSlot + .3);
 }
+#include "speaker_room.inc"
+
 static std::string cardLineCmd(const Msg& m) { return lineCmd(m, false); }
 static std::string roomEqCmd(const Msg& m) {   // np_room.h; no sides = no correction
     JValue a; std::string err; al::np::RoomSet set; set.trimDb = m.num("trim", 0); set.guardHz = m.num("guard", 0);
@@ -863,6 +867,7 @@ static std::string recordCmd(const Msg& m) {
     bounceYield();   // task W1-E
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"already recording: send record off first\"";
+    if (NPK.calibrating.load()) return "\"ok\":false,\"error\":\"speaker calibration is running\"";
     // Capture's sound buffer may hold another device open than the one to record
     if (const bool was = E.monWant.load(); !E.inOn.load() || otherInput(m)) { if (was) gCxrReset.store(true); Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; gRecOpened = true; }
     // an input at another rate than the output (a USB microphone at 44.1 kHz): the take is written at the input's own rate
