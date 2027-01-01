@@ -66,6 +66,7 @@ class SoundPage {
   Asio asio() const;
   void asioGo();                     // the driver's own window, or change to the ASIO driver of the card in use
   void watchRanks(std::function<bool()> f) { fRankWatch.push_back(std::move(f)); }  // the lists or what is connected changed; false = stop asking
+  bool outputHere() const;           // the chosen output is connected
   std::function<bool()> taking;      // while it says true, a device that is still there is not swapped
   std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
   // the volume a player's own knob would have: the device's, or Fortuan's own level before it for a device with a fixed level

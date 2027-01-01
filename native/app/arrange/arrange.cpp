@@ -887,6 +887,7 @@ bool ArrangeScreen::linkPicked(const std::string& lead) {
 
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) {
   if (!s) return false;
+  finishAutoTrim();
   if (fSong && onSongLeaves) onSongLeaves();
   fSongOv->drop();
   if (scrubbing().on) scrubEnd();
@@ -1442,6 +1443,18 @@ void ArrangeScreen::play(double beat) {
   wake();
   if (onPlace) onPlace();
 }
+void ArrangeScreen::engineStarted() {
+  if (!fSong) return;
+  fStarting = true;  // its first answer is on the way
+  fStartingAt = -1;
+  fFresh = false;
+  fLaunch.transport = fPartPlay.transport = true;
+  fPlayBtn->setOn(true);
+  fPlayBtn->setText("❚❚ Stop");
+  frameStateChanged();
+  phKick();
+  wake();
+}
 void ArrangeScreen::clipOnly() {
   if (!fSong || playing() || fLaunch.only()) return;
   fLaunch.enterOnly();
@@ -1474,6 +1487,7 @@ void ArrangeScreen::stop() {
   crash::step("stop");
   if (!playing()) fEngine->send("{\"cmd\":\"stop\",\"hush\":true}", nullptr);  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
   fEngine->stop();
+  finishAutoTrim();
   fStarting = false;
   phFx.cinT = -1;
   phKick();

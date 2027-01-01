@@ -10,6 +10,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@
 namespace fn {
 class AppCore;
 }
+namespace fn::ctl { class MidiSystem; }
 namespace fn::song {
 class Song;
 }
@@ -126,6 +128,9 @@ int syncFollowApply(AppCore& app);   // what the followed device did since the l
 // Ableton Link (link_sync.cpp)
 void linkApply(AppCore& app);              // a link.* setting changed
 void linkTimeUp(AppCore& app, double now);  // AppCore::timeUp: the next look, when it is time
+// Fortuan Bridge (rest/daw_bridge.cpp): the system's MIDI plus the DAW's, and what to do when that DAW comes, goes, starts or changes tempo
+std::unique_ptr<ctl::MidiSystem> dawMidi(std::unique_ptr<ctl::MidiSystem> system, AppCore& app);
+void dawLook(AppCore& app);  // AppCore::engineReady
 bool linkStep(AppCore& app, double now);   // one look at the others: their tempo, Play and Stop; false = Link is off
 // task NGP8: Record computer audio (rec_computer.cpp)
 int computerTrack(const song::Song& s);   // the track marked for the computer's sound, -1 none

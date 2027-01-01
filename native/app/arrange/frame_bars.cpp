@@ -2050,7 +2050,7 @@ void ArrangeScreen::buildBottom() {
   ar->onInk = ar->signOn = 0xffffffff;  // colour: white on the red of Record in every theme
   ar->litTop = 0xffd8404a;              // colour: the name litColor knows Record by
   // red: every control moved while the song plays is written down (Ilja, 25 Dec 2026)
-  ar->tip = "Record automation: moving a control while the song plays writes a lane for it. Right-click: Write, Touch or Latch, and glide back time";
+  ar->tip = "Record automation while playing. Right-click for modes and Touch return time";
   ar->onRightClick = [this, ar] {
     std::vector<MenuItem> items = autoMenuItems();
     addControlItems(items, "track.recordAutomation");
@@ -2060,7 +2060,7 @@ void ArrangeScreen::buildBottom() {
   fAutoMode = am;
   am->showText = false;
   am->ink = 0xffc9ccd4;
-  am->tip = "How automation is written: Write, Touch or Latch, and the glide back time";
+  am->tip = "Automation mode: Write, Touch, Latch or Trim";
   am->onClick = [this, am] { openBarMenu(am, autoMenuItems()); };
   ga->lanesOff = [this] { return fSong ? std::max(0, fLanesOff) : 0; };
   ga->userHides = [this](const char* id) { return pref && pref(std::string("ui.hide.") + id) == "1"; };
@@ -2561,10 +2561,8 @@ void ArrangeScreen::modesScroll() {
 void ArrangeScreen::frameStateChanged() {
   if (fTopBar) fTopBar->invalidate();
   if (fTransport) fTransport->invalidate();
-  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Auto" : "Writing");
-  if (fAutoMode) {
-    fAutoMode->setText(autoMode == AutoRec::Touch ? "Touch" : autoMode == AutoRec::Latch ? "Latch" : "Write");
-  }
+  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Auto" : autoRec == AutoRec::Trim ? "Trim" : "Writing");
+  if (fAutoMode) fAutoMode->setText(autoModeName(autoMode));
   if (fAutoSync) fAutoSync(false);
   if (fSong && monitorHears) {  // an Auto input monitor lights and goes out with play and stop: drawn again only then
     std::string heard;

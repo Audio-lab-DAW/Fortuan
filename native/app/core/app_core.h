@@ -16,6 +16,7 @@
 #include "core/comfort.h"
 #include "core/energy.h"
 #include "core/hud.h"
+#include "core/magnet_learning.h"
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
@@ -291,6 +292,8 @@ class AppCore {
   void setDesktops(std::unique_ptr<DeskSystem> s);
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
+  void openAudioDevice(bool say, bool again = false);  // the output of Settings > Sound, or the DAW Fortuan sits in
+
  private:
   decks::Actions::App actionApp();  // what a macro key or a slot of the Tool Picker works on
   void pickerMods(uint32_t mods);
@@ -307,7 +310,10 @@ class AppCore {
   void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
-  void openAudioDevice(bool say);
+  void outputTimeUp();
+  double fOutDue = -1;        // when an output that did not open is tried again (steady clock, timeUp), -1 = not
+  int fOutTries = 0, fOutTurn = 0;
+  bool fOutByHand = false;
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
   double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for
@@ -506,6 +512,14 @@ class AppCore {
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   void feedNotes();
+  dev::DevicesDock::MagnetLearned magnetLearned(const std::string& track);
+  void magnetUndo(const fm::Value& before, const fm::Value& after);
+  void keepMagnetLearning(const song::MagnetLearning::Key& key);
+  void magnetProject(const song::Song* s, bool saved = false);
+  song::MagnetLearning fMagnetLearning;
+  std::string fMagnetProject, fMagnetSession;
+  std::map<std::string, song::MagnetInput> fMagnetInputs;
+  uint16_t fMagnetBypassGesture = 0;
   std::string fNotesOf;     // the track whose notes the engine writes down for its picture
   bool fNotesPlay = false;
   bench::B1Runner* fB1 = nullptr;

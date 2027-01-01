@@ -18,6 +18,7 @@
 
 #include "devices/canvas_paper.h"
 #include "frame/store.h"
+#include "engine/core/magnet_learning.h"
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
 #include "devices/drum_pads.h"
@@ -45,6 +46,9 @@ namespace fn::dev {
 using namespace fn::ui;
 
 namespace {
+constexpr const char* pullIds[] = {"auto", "gentle", "firm", "strict"};
+constexpr const char* pullNames[] = {"Auto", "Gentle", "Firm", "Strict"};
+
 std::string newId(const char* p) {
   static unsigned n = 0;
   auto t = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -157,7 +161,7 @@ DevicesDock::DevicesDock() {
     if (!touch || !q) return;
     DevicePanel* p = panelOf(s.id);
     ui::Dial* dl = p ? p->dial(k) : nullptr;
-    touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
+    touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase, phase == 0 && dl);
     if (phase == 2 && s.type == "vst3" && s.s.count("key")) plugMoved(s.s.at("key"), false);  // what it answered while the dial was held
   };
   fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
@@ -222,7 +226,7 @@ DevicesDock::DevicesDock() {
   fHost.modLook = [this](const std::string& pid) { return look ? look(pid) : ui::DialLook(); };
   fHost.modTouch = [this](const std::string& pid, double n, int phase) {
     if (phase == 0) fHeldKnobs.push_back(pid); else if (phase == 2) fHeldKnobs.clear();
-    return touch ? touch(pid, n, phase) : 0;
+    return touch ? touch(pid, n, phase, phase == 0) : 0;
   };
   fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
   fHost.modTrack = [this](const char* label, const std::function<fm::Value(const fm::Value&, int)>& f) { flush(); if (editTrack && !onMaster()) editTrack(fTrack, label, f); };
@@ -471,7 +475,7 @@ DevicesDock::DevicesDock() {
   fMods->knobMenu = fHost.modMenu;
 
   fMagnetRow = add<View>();
-  fMagnetRow->row().alignItems(1).padding(6, 0).gap(4).height(23).shrink(0);
+  fMagnetRow->row().alignItems(1).padding(6, 0).gap(4).height(52).shrink(0);
   fMagnetOn = fMagnetRow->add<FaceButton>(FaceButton::Tick, "", "Key Magnet", [this] {
     magnetSet("on", fm::Value::boolean(!trackValue().get("kmag").get("on").boolean()));
   });
@@ -484,7 +488,31 @@ DevicesDock::DevicesDock() {
     fMagnetBypass->setOn(true);
   });
   fMagnetBypass->tip = "Hold to bypass Key Magnet";
-  fMagnetNotes = fMagnetRow->add<Label>("", 1);
+  fMagnetStrength = fMagnetRow->add<Dial>("Strength", Dial::kTrim);
+  fMagnetStrength->steps = 4;
+  fMagnetStrength->defaultValue = 0;
+  fMagnetStrength->minWidth(49);
+  fMagnetStrength->format = [](float v) { return std::string(pullNames[std::lround(3 * v)]); };
+  const auto strength = [this](float v) { magnetSet("strength", fm::Value::str(pullIds[std::lround(3 * v)])); };
+  fMagnetStrength->onPress = [this] { fMagnetDragTrack = trackId(); };
+  fMagnetStrength->onChange = [this, strength](float v) { if (!fMagnetStrength->held()) strength(v); };
+  fMagnetStrength->onRelease = [this, strength] {
+    if (std::exchange(fMagnetDragTrack, {}) == trackId()) strength(fMagnetStrength->value());
+    else refreshMagnetLearning();
+  };
+  fMagnetStrength->refresh();
+  fMagnetReject = fMagnetRow->add<FaceButton>(FaceButton::Key, "", "Reject Correction", [this] {
+    if (magnetFeedback) magnetFeedback(trackId(), false);
+  });
+  fMagnetReset = fMagnetRow->add<FaceButton>(FaceButton::Key, "", "Reset Learning", [this] {
+    if (magnetFeedback) magnetFeedback(trackId(), true);
+  });
+  auto* report = fMagnetRow->add<View>();
+  report->grow(1).shrink(1).minWidth(0);
+  fMagnetPlayer = report->add<Label>("", 1, Label::Mut);
+  fMagnetPlayer->oneLine();
+  fMagnetNotes = report->add<Label>("", 1);
+  fMagnetNotes->oneLine();
   fMagnetRow->setHidden(true);
 
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
@@ -1766,11 +1794,45 @@ void DevicesDock::syncMagnet() {
   fMagnetRow->setHidden(!show);
   fMagnetOn->setOn(on);
   fMagnetBypass->setEnabled(on);
+  refreshMagnetLearning();
+}
+
+void DevicesDock::refreshMagnetLearning() {
+  const auto settings = trackValue().get("kmag");
+  const auto saved = settings.get("strength").str();
+  int strength = 0;
+  for (int i = 1; i < 4; ++i) if (saved == pullIds[i]) strength = i;
+  const bool on = fMagnetOn->on();
+  const auto mode = al::magnet::trackMode(settings.get("mode").str(), settings.get("role").str());
+  const bool learns = on && !strength && al::magnet::learnsIn(mode);
+  const auto learned = magnetLearned && !fMagnetTrack.empty() ? magnetLearned(fMagnetTrack) : MagnetLearned{};
+  fMagnetStrength->setEnabled(on);
+  if (!fMagnetStrength->held()) fMagnetStrength->setValue(strength / 3.f);
+  fMagnetStrength->tip = !on ? "Turn on Key Magnet" : learns ? "Auto range: Gentle to Strict" : "Choose pull strength";
+  DialLook range;
+  if (learns) {
+    range.mod = range.shown = true;
+    range.lo = 1.f / 3;
+    range.hi = 1;
+    range.now = learned.strength / 3.f;
+  }
+  fMagnetStrength->setLook(range);
+  fMagnetPlayer->setText(learns ? learned.player + " · Next phrase " + pullNames[learned.strength] : "");
+  fMagnetReject->setHidden(!learns);
+  fMagnetReject->setEnabled(learns && learned.canReject);
+  fMagnetReject->tip = learned.canReject ? "Ease Auto on later phrases" : "Play a note that Auto corrects";
+  fMagnetReset->setHidden(!learns && !learned.canReset);
+  fMagnetReset->setEnabled(learned.canReset);
+  fMagnetReset->tip = learned.canReset ? "Reset learning for this input" : "This input has no learned changes";
 }
 
 void DevicesDock::magnetSet(const char* key, fm::Value value) {
   if (fTrack < 0 || !write) return;
   fm::Value settings = trackValue().get("kmag");
+  if (std::string_view(key) == "strength") {
+    const auto saved = settings.get(key).str();
+    if (saved == value.str() || (saved.empty() && value.str() == "auto")) return;
+  }
   if (!settings.isObj()) settings = fm::objWith(fm::scene::magnetDefaults(), fm::key("on"), fm::Value::boolean(false));
   write(fTrack, "kmag", fm::objWith(settings, fm::key(key), std::move(value)), true);
 }
@@ -1799,7 +1861,6 @@ void DevicesDock::magnetMenu() {
   openMenu(*window(), {
     menu("Mode", "mode", "auto", {{"auto", "Auto"}, {"guide", "Guide"}, {"root", "Root"}, {"chord", "Chord"},
                                   {"colour", "Colour"}, {"scale", "Scale"}, {"melody", "Melody"}}),
-    menu("Strength", "strength", "auto", {{"auto", "Auto"}, {"gentle", "Gentle"}, {"firm", "Firm"}, {"strict", "Strict"}}),
     menu("Role", "role", "melody", {{"melody", "Melody"}, {"bass", "Bass"}, {"chords", "Chords"}}),
     menu("Keyboard Layout", "layout", "pitches", {{"pitches", "Pitches"}, {"key", "White Keys Follow Key"},
                                                    {"chord", "White Keys Follow Chord"}})
@@ -2735,8 +2796,8 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     const DeviceDef* d = defOf(s);
     if (const ParamDef* q = d ? d->param(key) : nullptr) {
       const std::string pid = pidOf(s.id, key);
-      owned = touch(pid, q->toNorm(s.get(*d, key)), std::find(fHeldKnobs.begin(), fHeldKnobs.end(), pid) != fHeldKnobs.end() ? 1 : 3);
-      if (owned == 2) return;  // Touch / Latch: the lane takes it
+      owned = touch(pid, q->toNorm(s.get(*d, key)), std::find(fHeldKnobs.begin(), fHeldKnobs.end(), pid) != fHeldKnobs.end() ? 1 : 3, false);
+      if (owned == 2) return;  // the lane takes it
       if (DevicePanel* p = panelOf(s.id)) if (p->state().v != s.v) p->setState(s);
       t = trackValue();        // (an automation that just went off came back through setTracks)
       F = t.get("fx");
@@ -2761,6 +2822,10 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     v = fm::makeArr(std::move(xs));
   } else return;
   put(k, v, !live && key != "c:an" && key != "eqs" && key != "rc" && key != "noteLen" && key != "gpos");  // the Pro EQ's spectrum, the Remote Controls and a note length let go are no sound: no new scene
+  if (s.type == "gaia" && (key == "pull" || key == "tone")) {  // the song's tuning follows, once the dial is written
+    fEarth = std::make_shared<DeviceState>(s);
+    if (!fPending.on) turnEarth();
+  }
 }
 
 fm::Value DevicesDock::fxList(const std::string& tid, const std::string& id, const char* key) const {
@@ -2825,6 +2890,7 @@ void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
   flush();
   ++writes;
   if (write) write(cur(), key, v, reload);
+  turnEarth();
 }
 
 void DevicesDock::flush() {
@@ -2835,6 +2901,14 @@ void DevicesDock::flush() {
   ++writes;
   if (p.key == "mods") { if (mods) mods(p.track, p.v, true); return; }
   if (write) write(p.track, p.key.c_str(), p.v, p.scene);
+  turnEarth();
+}
+
+void DevicesDock::turnEarth() {
+  if (!fEarth) return;
+  const auto s = std::move(fEarth);
+  fEarth.reset();
+  if (retune) retune(*s);
 }
 
 // the track's devices as the dock shows them: a drum pad's Kick designer stands beside its kit

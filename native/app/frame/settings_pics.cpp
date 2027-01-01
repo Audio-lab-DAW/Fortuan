@@ -625,6 +625,7 @@ const std::map<std::string, Entry>& table() {
       {"export.format=wav", {"WAV", [](const P& p) { p.sheet(-10, -11, 20, 22); p.text("WAV", 0, 5, 8, p.t.bg, true); }}},
       {"export.format=flac", {"FLAC", [](const P& p) { p.sheet(-10, -11, 20, 22); p.text("FLAC", 0, 5, 7, p.t.bg, true); }}},
       {"export.format=mp3", {"MP3", [](const P& p) { p.sheet(-8, -9, 16, 18); p.text("MP3", 0, 5, 6.5f, p.t.bg, true); }}},
+      {"export.format=iamf", {"IAMF", [](const P& p) { p.sheet(-10, -11, 20, 22); p.text("IAMF", 0, 5, 7, p.t.bg, true); }}},
       {"export.bitDepth=16", {"", [](const P& p) { p.num("16", "bit · CD"); }}},
       {"export.bitDepth=24", {"", [](const P& p) { p.num("24", "bit · studio"); }}},
       {"export.bitDepth=32", {"", [](const P& p) { p.num("32", "bit float"); }}},

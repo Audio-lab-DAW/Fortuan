@@ -6,6 +6,8 @@
 #pragma once
 #include "song_notes.h"
 #include <array>
+#include <string>
+#include <string_view>
 
 namespace al::magnet {
 
@@ -13,7 +15,51 @@ enum class Mode { Off, Guide, Root, Chord, Colour, Scale, Melody };
 enum class Strength { Auto, Gentle, Firm, Strict };
 enum class Held { Hold, Glide, Restrike };
 enum class Kind { Pitched, Drum, Keyswitch, Cast, Slice };
-enum class Follow { Auto, Song, Track };
+enum class Follow { Auto, Song, Track, Chord };
+inline constexpr char pushSource[] = "@push-chords";
+inline bool isPushSource(std::string_view id) { return id == pushSource || id.rfind("@push-chords:", 0) == 0; }
+inline std::string pushSourceFor(std::string_view box) {
+    if (box.empty()) return pushSource;
+    uint64_t id = 14695981039346656037ull;
+    for (unsigned char c : box) id = (id ^ c) * 1099511628211ull;
+    return std::string(pushSource) + ":" + std::to_string(id);
+}
+inline Mode trackMode(std::string_view mode, std::string_view role) {
+    if (mode == "off") return Mode::Off;
+    if (mode == "guide") return Mode::Guide;
+    if (mode == "root") return Mode::Root;
+    if (mode == "chord") return Mode::Chord;
+    if (mode == "colour") return Mode::Colour;
+    if (mode == "scale") return Mode::Scale;
+    if (mode == "melody") return Mode::Melody;
+    return role == "bass" ? Mode::Root : role == "chords" ? Mode::Colour : Mode::Melody;
+}
+inline Follow followMode(std::string_view mode) {
+    return mode == "song" ? Follow::Song : mode == "track" ? Follow::Track : mode == "chord" ? Follow::Chord : Follow::Auto;
+}
+inline bool leaderOnly(Follow follow) { return follow == Follow::Track || follow == Follow::Chord; }
+
+inline int pitchClasses(uint16_t notes) {
+    int count = 0;
+    for (; notes; notes &= notes - 1) ++count;
+    return count;
+}
+
+template<class Pitches>
+inline int packVoicing(const Pitches& pitches) {
+    int notes = 0, bass = 128;
+    for (int p : pitches) if (p >= 0 && p < 128) {
+        notes |= 1u << (p % 12);
+        bass = std::min(bass, p);
+    }
+    return notes ? (bass << 12) | notes : 0;
+}
+
+// Chord Match's pitch-class score. Extra played tones cost more than omissions.
+inline int chordMatchScore(uint16_t played, uint16_t candidate) {
+    return 3 * pitchClasses(played & candidate) - 4 * pitchClasses(played & ~candidate)
+           - 2 * pitchClasses(candidate & ~played);
+}
 
 struct Settings {
     Mode mode = Mode::Melody;
@@ -46,10 +92,11 @@ struct Source {
     double untilMs = -1; // time to a known change, never a request to wait
     int leader = -1;     // -1 song, nonnegative track slot, -2 missing
     Chord played;        // leader's original held pitches, separate from the written chord and key
+    Chord inferred;
 
     Chord active() const {
         if (leader == -2) return {};
-        return leader < 0 ? now : played;
+        return leader < 0 ? now : inferred.notes ? inferred : played;
     }
 };
 
@@ -58,12 +105,46 @@ struct Link {
     int leader = -1;
 };
 
+// Prefer a compatible written voicing for an incomplete chord. With no
+// written evidence, a third and fifth/seventh can identify a voiced root.
+// In either case keep the real bass and all the actual pitch classes.
+inline Chord infer(Chord held, const Chord& written) {
+    const int size = pitchClasses(held.notes);
+    if (size < 2) return held;
+    const uint16_t thirds = written.root < 0 ? 0 : (1u << ((written.root + 3) % 12)) | (1u << ((written.root + 4) % 12));
+    const bool evidence = size >= 3 || (held.notes & written.notes & thirds);
+    if (evidence && written.notes && !(held.notes & ~written.notes)) {
+        Chord match = written;
+        match.bass = held.bass;
+        return match;
+    }
+    if (size < 3) return held;
+    constexpr uint16_t shapes[] = {0x091, 0x089, 0x049, 0x111, 0x491, 0x891, 0x489, 0x449};
+    int best = 0;
+    for (int root = 0; root < 12; ++root) {
+        if (!SongNotes::in(held.notes, root)) continue;
+        for (const uint16_t shape : shapes) {
+            const uint16_t candidate = uint16_t(((shape << root) | (shape >> (12 - root))) & 0xFFF);
+            if (pitchClasses(candidate & held.notes) < 3) continue;
+            const int score = chordMatchScore(held.notes, candidate) + (root == held.bass);
+            if (score > best) { best = score; held.root = root; }
+        }
+    }
+    return held;
+}
+
+inline uint16_t compatibleColours(uint16_t notes, uint16_t key) {
+    const uint16_t rubs = ((notes << 1) | (notes >> 11)) & 0xFFF;
+    if (!key || key == 0xFFF) key = ((notes << 2) | (notes >> 10)) & 0xFFF;
+    return key & ~rubs & ~notes;
+}
+
 // Slots refer to one prepared graph. Reject a bad edit before replacing the old link.
 // The same check works with a partly restored or malformed chain.
 inline bool connect(Link* links, int count, int follower, Link link) {
     if (follower < 0 || follower >= count) return false;
     if (link.follow == Follow::Song) link.leader = -1;
-    if (link.leader < -1 || (link.follow == Follow::Track && link.leader < 0)) return false;
+    if (link.leader < -1 || (leaderOnly(link.follow) && link.leader < 0)) return false;
     int at = link.leader;
     for (int n = 0; at >= 0; ++n) {
         if (at >= count || at == follower || n >= count) return false;
@@ -75,15 +156,30 @@ inline bool connect(Link* links, int count, int follower, Link link) {
 
 // A leader supplies its played pitches. Scale mode still sees the song's key.
 // The written chord remains available even when it is not the active source.
-inline Source resolve(Link link, const Source& song, const Chord* played, int count) {
+template<class ReadHeld, class NextLink>
+inline Source resolve(Link link, const Source& song, int count, ReadHeld held, NextLink next) {
     if (link.follow == Follow::Song) return song;
-    const int i = link.leader;
     Source source = song;
-    if (i >= 0 && i < count && played[i].notes) {
-        source.leader = i;
-        source.played = played[i];
-    } else if (link.follow == Follow::Track) source.leader = -2;
+    int i = link.leader;
+    for (int depth = 0; depth < count && i >= 0 && i < count; ++depth) {
+        if (const Chord chord = held(i, link.follow); chord.notes) {
+            source.leader = i;
+            source.played = chord;
+            source.inferred = link.follow == Follow::Track ? chord : infer(chord, song.now);
+            // Use the same tension rule as the chord lane, with the current song key.
+            if (pitchClasses(source.inferred.notes) >= 3)
+                source.inferred.colours |= compatibleColours(source.inferred.notes, song.key.notes);
+            return source;
+        }
+        const Link upstream = next(i);
+        i = upstream.follow == Follow::Song ? -1 : upstream.leader;
+    }
+    if (leaderOnly(link.follow)) source.leader = -2;
     return source;
+}
+
+inline Source resolve(Link link, const Source& song, const Chord* played, int count) {
+    return resolve(link, song, count, [&](int i, Follow) { return played[i]; }, [](int) { return Link{}; });
 }
 
 inline double beatMs(double bpm) { return bpm > 0 && std::isfinite(bpm) ? 60000.0 / bpm : 500.0; }
@@ -161,6 +257,8 @@ inline int nearest(int p, uint16_t mask, uint16_t chord, const Settings& s, int 
     return s.preferUp ? up : down;
 }
 
+inline constexpr double phraseMemoryMs = 1000;
+
 // A null history is appropriate for a chord or unidentified voice. Simultaneous
 // attacks are never treated as a run. Repetition and steps use original keys.
 inline int decide(int p, const Source& src, const Settings& s, Time t, const History* last = nullptr,
@@ -182,7 +280,7 @@ inline int decide(int p, const Source& src, const Settings& s, Time t, const His
     const bool soft = expressive && strength != Strength::Strict;
     if (soft || s.mode == Mode::Melody) {
         if (gap <= 140 || (delta && std::abs(delta) <= 2 &&
-                           gap <= std::clamp(1.2 * beatMs(t.bpm), 600., 1000.))) return p;
+                           gap <= std::clamp(1.2 * beatMs(t.bpm), 600., phraseMemoryMs))) return p;
         if (t.fromBeatMs > 60 || (t.fromBeatMs < 0 && gap <= 300)) return p;
         if (strength == Strength::Gentle && gap <= 600) return p;
     }
@@ -193,7 +291,7 @@ inline int decide(int p, const Source& src, const Settings& s, Time t, const His
             SongNotes::in(c.notes, c.root + 4) && p % 12 == (c.root + 5) % 12) return p;
         if (strength == Strength::Gentle && SongNotes::in(src.key.notes, p)) return p;
     }
-    return nearest(p, soft && c.notes ? c.notes : mask, c.notes, s, gap <= 1000 ? delta : 0, soft, counts);
+    return nearest(p, soft && c.notes ? c.notes : mask, c.notes, s, gap <= phraseMemoryMs ? delta : 0, soft, counts);
 }
 
 // A later chord tone can confirm a short chromatic approach without delaying

@@ -270,9 +270,15 @@ class Edges {
 }  // namespace
 std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
-Song::Song() {
+Song::Song() : magnetSession(fm::pf::uuid()) {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
   fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); settleKinds(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
+}
+
+std::string Song::magnetProject() const {
+  if (path.empty()) return "unsaved:" + magnetSession;
+  const auto file = std::filesystem::u8path(path).lexically_normal().generic_u8string();
+  return "file:" + std::string(fFile.manifest.get("fileId").str()) + ":" + std::string(file.begin(), file.end());
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -435,6 +441,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
 
 bool Song::undoInFile = true;
 int Song::undoKeep = 40;
+std::function<void(Song&)> Song::atSave;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
 std::function<void(const Song&)> Song::beforeWrite;
@@ -520,6 +527,7 @@ bool Song::save(const std::string& to, std::string& err) {
   if (fFile.isAudiolab)  // never a new file without the sounds of the old one
     for (size_t i = 0; i < fFile.manifest.get("audio").size(); ++i)
       if (!audio.count(text(fFile.manifest.get("audio").at(i).get("id")))) { err = "a recording in the old file could not be read, so the song is not saved without it"; return false; }
+  if (atSave && beforeSave) atSave(*this);  // (without beforeSave: a save the app makes by itself)
   if (beforeWrite) beforeWrite(*this);
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;
