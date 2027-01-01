@@ -95,6 +95,12 @@ void trouble(const PluginInfo& info, bool all) {
         // (a hosted machine sometimes takes the processor away for 20 ms: that is one block. A wait that does not end in time holds up each of the ten or more)
         need((longest < 12 || over < 3) && gone > 20 && gone < 250 && !p->dead(), line); need(!lost, "and it gets every note, once");
         s.c.offline = true; play(false, 100, longest, gone); s.c.offline = false; need(!gone && longest > 20, "an export waits for it");
+        p->setParam(3, .00001); rest(150); s.block(*p, kN); rest(50); s.block(*p, kN); lost = 0;
+        {   // its settings are read while the song plays, and it holds its own sound up for that
+            std::vector<uint8_t> st; bool read = false; std::thread ask([&] { rest(60); read = p->getState(st); });
+            play(true, 100, longest, gone); ask.join(); std::snprintf(line, sizeof line, "its settings are read while it plays, 80 ms: the longest block %.1f ms, left out of %d of 100, %d held up", longest, gone, over);
+            need(read && (longest < 12 || over < 3) && gone > 10 && gone < 60 && !lost, line);
+        }
         p->setParam(3, 0); rest(150); s.block(*p, kN); rest(50); s.block(*p, kN); need(s.block(*p, kN) && std::fabs(s.a[5] - .125f) < 1e-4f, "and it sounds again after");
     }
     const std::string poison = "ALCPcrash"; bool took = true;
@@ -102,6 +108,10 @@ void trouble(const PluginInfo& info, bool all) {
     for (int i = 0; i < 200 && !p->dead(); i++) rest(5);
     need(!took && p->dead(), "broken settings end its process alone");
     plugUiSync([&] { need(!p->revive(std::vector<uint8_t>(poison.begin(), poison.end()), err), "and with them it does not come back (" + err + ")"); });
+    const std::string odd = "ALCPnope"; const std::vector<uint8_t> no(odd.begin(), odd.end());
+    bool back = true; plugUiSync([&] { back = p->revive(no, err); });
+    need(!back && p->dead() && err.find("settings") != std::string::npos, "one that does not take its settings stays away (" + err + ")");
+    plugUiSync([&] { need(p->revive(no, err, true) && !p->dead(), "by hand it comes back without them"); }); need(s.block(*p, kN), "and plays");
     plugUiSync([&] { p.reset(); other.reset(); });
     need(apartJson() == "[]", "no process is left");
     {   // taken away while they call the app without a break: once a call came to one that was half gone (31 Dec 2026)

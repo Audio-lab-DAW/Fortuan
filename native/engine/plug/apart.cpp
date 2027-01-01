@@ -246,15 +246,20 @@ public:
         Setup s = setUp(*ln(), r, b, offline); err = s.err; if (!s.ok) return false;
         take(s); lat = ln()->sh->latency.load(); prepared = true; return true;
     }
-    // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first)
-    bool revive(const std::vector<uint8_t>& state, std::string& err) override {
+    // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first). One that does not take
+    // its settings stays away, or it would play on with another sound; anyway: it may come back without them
+    bool revive(const std::vector<uint8_t>& state, std::string& err, bool anyway) override {
         if (!dead()) return true;
         std::unique_lock<std::mutex> away(gFarM, std::defer_lock); if (araRoom) away.lock();
         PluginInfo same = pinfo;   // (the reader of the old one may still be saying whose doing it was)
         std::shared_ptr<Line> l = lineOf(same, room(), err, nullptr, nullptr); if (!l) return false;
         if (ara && !ara->bindTo(*l, err)) return false;
         Setup s = setUp(*l, sr, block, off); err = s.err; if (!s.ok) return false;
-        if (!state.empty()) { In r; l->proc->call(opSetState, l->id, Out().d(state), r, 60); }
+        if (!state.empty()) {
+            In r; const bool said = l->proc->call(opSetState, l->id, Out().d(state), r, 60), took = said && r.v<bool>() && !r.bad;
+            if (!said) { const char* w = l->proc->stopWhy; err = l->proc->dead.load() ? l->proc->why : w ? w : "it ended while it got its settings"; return false; }
+            if (!took && !anyway) { err = "it did not take its settings"; return false; }
+        }
         if (ara) ara->giveTo(*l);
         if (l->proc->dead.load()) { err = l->proc->why; return false; }
         { std::lock_guard<std::mutex> g(l->proc->listM); l->proc->list[l->id] = this; }

@@ -188,7 +188,7 @@ public:
     virtual bool stuck() const { return false; }   // dead, or not back from its last block; the audio thread asks
     // audio thread, after process() answered false: the notes of that block are not lost, the plug-in has them or gets them (they must not come twice)
     virtual bool tookNotes() const { return false; }
-    virtual bool revive(const std::vector<uint8_t>& state, std::string& err) { (void)state; err = "it can not be loaded again"; return false; }
+    virtual bool revive(const std::vector<uint8_t>& state, std::string& err, bool anyway = false) { (void)state; (void)anyway; err = "it can not be loaded again"; return false; }
 };
 
 struct ScanResult {

@@ -15,6 +15,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <mutex>
 #include <thread>
 #ifdef _WIN32
 #include <windows.h>
@@ -32,6 +33,7 @@ const clap_plugin_descriptor_t kDesc = {CLAP_VERSION_INIT, "com.fortuan.test.tro
 struct P {
     clap_plugin_t plug{}; const clap_host_t* host = nullptr;
     std::atomic<double> trouble{0}, level{1}, slow{0}, chatter{0}; int nth = 0;
+    std::mutex held;   // Slow on: writing its settings takes 80 ms and holds its own sound up meanwhile, as some real ones do
     int w = 320, h = 200;
 #ifdef __APPLE__
     void* view = nullptr;
@@ -62,7 +64,8 @@ const clap_plugin_params_t params = {
     [](const clap_plugin_t*, clap_id, const char*, double*) { return false; },
     [](const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t*) { for (uint32_t i = 0; i < in->size(in); i++) event(me(p), in->get(in, i)); }};
 const clap_plugin_state_t state = {   // the level alone: one that made trouble comes back well
-    [](const clap_plugin_t* p, const clap_ostream_t* s) { const double v = me(p)->level; return s->write(s, &v, sizeof v) == (int64_t)sizeof v; },
+    [](const clap_plugin_t* p, const clap_ostream_t* s) { std::unique_lock<std::mutex> l(me(p)->held, std::defer_lock); if (me(p)->slow > 0) { l.lock(); std::this_thread::sleep_for(std::chrono::milliseconds(80)); }
+        const double v = me(p)->level; return s->write(s, &v, sizeof v) == (int64_t)sizeof v; },
     [](const clap_plugin_t* p, const clap_istream_t* s) { char b[8] = {}; const int64_t n = s->read(s, b, sizeof b); if (n >= 5 && !std::memcmp(b, "crash", 5)) crash(); if (n != 8) return false; double v; std::memcpy(&v, b, 8); me(p)->level = v; return true; }};
 #if defined(__APPLE__) || defined(_WIN32)
 const clap_plugin_gui_t gui = {   // a plain window that changes its size when asked
@@ -128,6 +131,7 @@ const clap_plugin_t* make(const clap_host_t* host) {
         if (t == 1) crash();
         if (t == 2) hang();
         if (const double s = p->slow; s > 0 && ++p->nth % 32 == 0) std::this_thread::sleep_for(std::chrono::microseconds((int64_t)(s * 1000)));
+        std::unique_lock<std::mutex> l(p->held, std::defer_lock); if (p->slow > 0) l.lock();
         const float g = (float)p->level.load();
         for (uint32_t i = 0; i < x->frames_count; i++) for (int c = 0; c < 2; c++)
             x->audio_outputs[0].data32[c][i] = t == 3 ? std::numeric_limits<float>::quiet_NaN() : t == 4 ? 1e12f : x->audio_inputs[0].data32[c][i] * g;

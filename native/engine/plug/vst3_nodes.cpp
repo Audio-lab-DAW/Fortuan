@@ -60,6 +60,7 @@ struct Entry {
     std::string path, uid, stateApplied, preset;   // preset: the one its device in the song came with ("prs", plugin_api.h presetRefs)
     double sr = 0;
     bool instrument = false, used = false;
+    bool refuses = false;   // it said no to the song's settings when it was made: no news when it comes back after a crash
     bool ahead = false;   // made for the next song of a set, which is loaded beside the one that plays (vst3Ahead)
     // task NB, item 6 (the user's report: one 30 ms block, Phase Plant): the 5 s read-back asks the plug-in for its state
     // only when it changed (an edit, a gesture or a restart since the last read), its window is open, or a minute passed;
@@ -201,7 +202,8 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         *e.setAt = steadyMs();
         if (b64dec(st, bytes) && !bytes.empty()) { BusyMark bm; plugUiSync([&] { took = e.p->setState(bytes); }); }
         if (took) { e.stateApplied = st; *e.touched = false; }
-        else gLog.push_back("state not taken by " + plugLabel(spec));
+        else if (!bytes.empty()) gLog.push_back("state not taken by " + plugLabel(spec));
+        e.refuses = !took;
     }
     // a device the Browser made from one of the plug-in's own presets: loaded once, until the song has settings for it
     if (const std::string prs = spec["prs"].str(); prs != e.preset) {
@@ -612,7 +614,7 @@ std::string vst3Renew(const std::string& key) {
 // Plug-ins kept apart: the ones whose process ended come back by themselves, in place, while the song plays (no lock is held while
 // they load). One that ends again within half a minute waits for a hand (plugrenew).
 std::vector<std::string> vst3Revive(const std::string& key) {
-    struct D { std::string key, name; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> state; };
+    struct D { std::string key, name; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> state; bool anyway; };
     std::vector<D> all; std::vector<std::string> say, off;
     {
         std::lock_guard<std::mutex> g(gM);
@@ -625,7 +627,7 @@ std::vector<std::string> vst3Revive(const std::string& key) {
                 if (was >= 0) { say.push_back(downSay(kv.first, "gone", r.why, kv.second.path, kv.second.uid, kv.second.p->info().name, r.mine)); offIn(kv.first, kv.second.open); off.push_back(kv.first); }
                 continue;
             }
-            D d{kv.first, kv.second.p->info().name, kv.second.p, {}}; b64dec(kv.second.stateApplied, d.state); all.push_back(std::move(d));
+            D d{kv.first, kv.second.p->info().name, kv.second.p, {}, !key.empty() || kv.second.refuses}; b64dec(kv.second.stateApplied, d.state); all.push_back(std::move(d));
         }
     }
     for (const std::string& k : off) { bool shown = false; plugUiSync([&] { shown = winClose(k); }); if (shown) vpwSayClosed(k, true); }
@@ -633,7 +635,7 @@ std::vector<std::string> vst3Revive(const std::string& key) {
         bool shown = false; std::string err; plugUiSync([&] { shown = winClose(d.key); });
         if (shown) vpwSayClosed(d.key, true);
         const std::string why = d.p->runState().why; const bool mine = d.p->runState().mine;
-        const bool ok = d.p->revive(d.state, err);
+        const bool ok = d.p->revive(d.state, err, d.anyway);   // (by hand: also without its settings, or it could never come back)
         std::lock_guard<std::mutex> g(gM);
         gLog.push_back(d.name + " (" + d.key + ") " + why + (ok ? ", loaded again" : ", could not be loaded again: " + err));
         const auto e = gCache.find(d.key);
