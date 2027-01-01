@@ -13,8 +13,10 @@ using E = song::LiveEvent;
 
 void DirectNotes::say(const std::string& t, const E& e) {
   if (!fSink) return;
-  fSink(t, e);
-  if (fSaid) fSaid->push_back({t, e});
+  E sent = e;
+  if (e.kind == E::On || e.kind == E::FingerOn) sent.take = song::nextTakeAttack();
+  fSink(t, sent);
+  if (fSaid) fSaid->push_back({t, sent});
 }
 
 void DirectNotes::route(Routes r, song::LiveSink sink) {
@@ -48,26 +50,30 @@ void DirectNotes::press(const std::string& t, int note, float v) {
 // pads may share a note (chords do): it is struck again, and ends with the last pad that holds it
 void DirectNotes::strike(Port& p, int key, Held h, float v) {
   if (const auto was = p.held.find(key); was != p.held.end() && (h.pad || was->second.tracks != h.tracks)) lift(p, was);
-  if (h.voicing) say(al::magnet::pushSource, {E::VoicingOn, h.voicing});
+  if (h.voicing) {
+    h.harmony = p.r.pushId.empty() ? al::magnet::pushSource : p.r.pushId;
+    say(h.harmony, {E::VoicingOn, h.voicing});
+  }
   for (int note : h.notes)
     for (auto& t : h.tracks) {
-      if (h.pad && fPads[{t, note}]++ > 0) say(t, {E::Off, note, 0});
-      say(t, {E::On, note, v, 0, 0, p.player});
+      if (h.pad && p.pads[{t, note}]++ > 0) say(t, {E::Off, note, 0, 0, 0, p.player});
+      say(t, {E::On, note, v, h.pad ? 0 : key >> 8, 0, p.player});
     }
   p.held[key] = std::move(h);
 }
 void DirectNotes::lift(Port& p, std::map<int, Held>::iterator it) {
+  const int channel = it->first >> 8;
   const Held h = std::move(it->second);
   p.held.erase(it);
-  if (h.voicing) say(al::magnet::pushSource, {E::VoicingOff, h.voicing});
+  if (h.voicing) say(h.harmony, {E::VoicingOff, h.voicing});
   for (int note : h.notes)
     for (auto& t : h.tracks) {
       if (h.pad) {
-        const auto n = fPads.find({t, note});
-        if (n != fPads.end() && --n->second > 0) continue;
-        if (n != fPads.end()) fPads.erase(n);
+        const auto n = p.pads.find({t, note});
+        if (n != p.pads.end() && --n->second > 0) continue;
+        if (n != p.pads.end()) p.pads.erase(n);
       }
-      say(t, {E::Off, note, 0});
+      say(t, {E::Off, note, 0, h.pad ? 0 : channel, 0, p.player});
       press(t, note, 0);
     }
 }

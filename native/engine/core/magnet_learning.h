@@ -25,25 +25,36 @@ inline bool learnsIn(Mode mode) {
 }
 inline constexpr uint16_t bypassGestureMask = 0x1FFF;
 
-// The producer supplies the current preference with the attack. Keep the
-// first preference for each input until a gap with all keys and sustain up.
-// The track's note ownership and release mappings remain with the live engine.
-class LiveStrength {
-    struct Player { uint32_t id = 0; Strength strength = Strength::Gentle; };
+// Phrase timing, pitch history and learned strength belong to one input.
+class LivePlayers {
+    struct Player {
+        uint32_t id = 0;
+        Strength strength = Strength::Gentle;
+        double lastMs = -1;
+        History phrase;
+    };
     std::array<Player, 32> players{};
     size_t count = 0;
-    double lastMs = -1;
+    History anonymous, overflow;
 public:
+    struct Attack { Strength strength; History& phrase; };
     template<class Held>
-    Strength attack(uint32_t input, Strength preferred, double ms, Held&& held) {
-        if (!input) return Strength::Gentle;
-        if (lastMs < 0 || (ms - lastMs > phraseMemoryMs && !held())) count = 0;
-        lastMs = std::max(lastMs, ms);
-        for (size_t i = 0; i < count; ++i)
-            if (players[i].id == input) return players[i].strength;
-        if (count == players.size()) return Strength::Gentle;
-        players[count++] = {input, preferred};
-        return preferred;
+    Attack attack(uint32_t input, Strength preferred, double ms, Held&& held) {
+        if (!input) return {Strength::Gentle, anonymous};
+        Player* expired = nullptr;
+        for (size_t i = 0; i < count; ++i) {
+            auto& p = players[i];
+            if (p.id == input) {
+                if (ms - p.lastMs > phraseMemoryMs && !held(input)) p = {input, preferred, ms, {}};
+                p.lastMs = std::max(p.lastMs, ms);
+                return {p.strength, p.phrase};
+            }
+            if (count == players.size() && ms - p.lastMs > phraseMemoryMs && !held(p.id)) expired = &p;
+        }
+        Player* p = count < players.size() ? &players[count++] : expired;
+        if (!p) { overflow = {}; return {preferred, overflow}; }
+        *p = {input, preferred, ms, {}};
+        return {p->strength, p->phrase};
     }
 };
 

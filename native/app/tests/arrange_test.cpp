@@ -3266,7 +3266,8 @@ int main(int argc, char** argv) {
             testSong->trackValue(second).get("kmag").get("leader").str() == a, "a paused cable retains its leader and cannot hide a loop");
       check(rail->remove(ab) && testSong->trackValue(second).get("kmag").get("leader").isNull(), "removing a Magnet clears its leader");
 
-      const TrackCable pushPlay{Cable::Play, "usb-push", b}, pushMagnet{Cable::Magnet, al::magnet::pushSource, b};
+      const auto sourceId = al::magnet::pushSourceFor("usb-push");
+      const TrackCable pushPlay{Cable::Play, "usb-push", b}, pushMagnet{Cable::Magnet, sourceId, b};
       inputs.push_back({"usb-push", "Push", {}, true});
       rail->refresh();
       check(testSong->setTrackDevices(second, "kmag", fm::scene::magnetDefaults(), false) && rail->connect(pushPlay),
@@ -3277,8 +3278,15 @@ int main(int argc, char** argv) {
           return link.cable == pushMagnet && link.automatic == automatic && link.off == off;
         });
       };
-      check(shown(true, false) && fm::scene::magnetLeader(testSong->trackValue(second)) == al::magnet::pushSource,
+      check(shown(true, false) && fm::scene::magnetLeader(testSong->trackValue(second)) == sourceId,
             "a Push Play pin exposes its automatic Magnet cable");
+      inputs.back() = {"usb-other-push", "Other Push", {}, true};
+      rail->refresh();
+      const auto links = TrackCableRailTest::links(*rail);
+      check(std::any_of(links.begin(), links.end(), [&](const auto& link) { return link.cable == pushMagnet && link.missing; }),
+            "a different connected Push cannot satisfy a disconnected pinned source");
+      inputs.back() = {"usb-push", "Push", {}, true};
+      rail->refresh();
       check(rail->setOn(pushMagnet, false) && shown(false, true) && rail->setOn(pushMagnet, true),
             "the automatic Push cable can be paused and re-enabled");
       check(rail->remove(pushMagnet) && !shown(false, false) && !shown(true, false) &&

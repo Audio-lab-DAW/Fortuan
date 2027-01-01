@@ -97,7 +97,8 @@ bool command(const std::string& line);   // one protocol line; false after "quit
 // controller's number. Finger*: one finger of an MPE controller (channel 0..15), it moves its own note: bend in semitones, the rest 0..1.
 // at: when it sounds (steady clock, ns), 0 = now; a release that is for now also takes back what was still to come of that note.
 enum class Live { On, Off, Cc, Bend, Press, Panic, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide, MagnetBypass };
-void live(const std::string& trackId, Live kind, int a, float v, int channel = 0, int64_t at = 0, uint32_t player = 0);
+void live(const std::string& trackId, Live kind, int a, float v, int channel = 0, int64_t at = 0, uint32_t player = 0, uint64_t take = 0);
+int recordedPitch(uint64_t attack); // before note effects; -1 pending, -2 sounded with correction off
 // Local preference for attacks from this input. 0 removes the preference.
 void magnetStrength(const std::string& trackId, uint32_t player, int strength);
 bool hasTrack(const std::string& trackId);   // the scene that plays has it

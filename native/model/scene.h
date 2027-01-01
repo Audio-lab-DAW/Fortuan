@@ -173,7 +173,8 @@ inline std::string magnetLeader(const Value& track) {
     const Value pins = track.get("playCables");
     for (size_t i = 0; i < pins.size(); ++i) {
         const Value pin = pins.at(i), on = pin.get("on");
-        if (pin.get("push").boolean() && (!on.isBool() || on.boolean())) return al::magnet::pushSource;
+        if (pin.get("push").boolean() && (!on.isBool() || on.boolean()))
+            return al::magnet::pushSourceFor(pin.get("source").str());
     }
     return {};
 }
@@ -837,7 +838,7 @@ private:
     // Same packing as ledByChords. Keep the written root even where successive chords have identical pitch sets.
     static int ledMask(int kp, int m, int root) {
         if (!m) return 0;
-        const int rubs = rot12(m, 1) & ~m, fit = m | ((kp == 4095 ? rot12(m, 2) : kp) & ~rubs);
+        const int fit = m | al::magnet::compatibleColours(m, kp);
         return fit | (m << 12) | ((root + 1) << 24);
     }
     Value keystoneChords(int harmonyKey = 0) const {   // the chord lane; a gap between two chords is a step to 0

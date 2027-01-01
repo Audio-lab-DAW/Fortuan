@@ -21,7 +21,7 @@ bool soundCard(const std::string& id) { return id == "audio.output" || id == "au
 }  // namespace
 
 bool ownData(const Prefs& p, const std::string& id) {
-  if (id == "keyMagnet.learning") return true;  // learned from this machine's inputs
+  if (id == "keyMagnet.learning" || id == "midi.pushBoxes") return true;  // specific to this machine's inputs
   if (id == "audio.deviceVolume") return true;  // read from the sound card: no backup or reset may make it loud
   if (id == "workshop.commands" || findSetting(id)) return false;
   // hidden and renamed controls, and choices made in a window of their own

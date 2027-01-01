@@ -153,10 +153,13 @@ struct Eng {
         char id[48]; int kind = 0, a = 0; float v = 0;
         int64_t ns = 0, at = 0; bool ahead = false; // see steadyHold for immediate attacks
         uint32_t player = 0;
+        uint8_t channel = 0;
+        uint64_t take = 0;
         magnet::Strength strength = magnet::Strength::Gentle;
     };
     static constexpr size_t LIVEN = 1024;
     LiveEv liveQ[LIVEN]; std::atomic<uint64_t> lvW{0}, lvR{0};
+    std::array<std::atomic<uint64_t>, 4096> recordedPitches{}; // attack id and pitch, published in one word
     LiveEv lvLater[256]; std::atomic<int> lvLaterN{0}; std::atomic<bool> lvLost{false};   // what is to sound later, in order (device's thread)
     al::link::CallbackClock lvClock; int64_t lvT0 = 0; int lvOff = 0;   // when this callback's first sample leaves; callbacks in a row that came off that line (device's thread)
     std::mutex lvPushM;   // one writer of liveQ at a time: the commands, and liveNote (thalamus.h) from a MIDI thread

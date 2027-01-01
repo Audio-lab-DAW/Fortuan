@@ -87,6 +87,7 @@ float Push1::hitVel(int vel) const {
   return fAccent ? 1.f : fO.vel == 1 ? std::pow(v, .6f) : fO.vel == 2 ? std::pow(v, 1.6f) : fO.vel == 3 ? 100 / 127.f : v;
 }
 void Push1::direct(DirectRoute& r) {
+  r.pushId = fHub.pushHarmonySource(*this);
   if (songOn() && fAttached && !fCheck.on() && fHub.songPads().ready()) { r.song = fHub.songPads().shared(); return; }
   if (!padsPlay()) return;
   for (int t : playTracks()) if (std::string id = fM.soundId(t); !id.empty()) r.tracks.push_back(std::move(id));
@@ -141,8 +142,9 @@ void Push1::lead(int voicing, bool down) {
   if (!voicing) return;
   using E = song::LiveEvent;
   const E event{down ? E::VoicingOn : E::VoicingOff, voicing};
-  if (const auto* said = midiSounded(); said && said->has(al::magnet::pushSource, event)) return;
-  if (auto sink = fM.liveSink()) sink(al::magnet::pushSource, event);
+  const auto id = fHub.pushHarmonySource(*this);
+  if (const auto* said = midiSounded(); said && said->has(id, event)) return;
+  if (auto sink = fM.liveSink()) sink(id, event);
 }
 
 void Push1::pressPad(int note, int pitch, float v, const std::vector<int>& tracks, bool chords) {

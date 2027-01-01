@@ -391,11 +391,14 @@ class Engine {
   bool scopesOn = false;
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
   // Counted here so the headless tests see what would sound.
-  void note(const std::string& track, bool on, int pitch, float vel) {
+  uint64_t note(const std::string& track, bool on, int pitch, float vel, bool record = false) {
     (on ? notesOn : notesOff)++;
     if (on && onSound) onSound();
-    liveNote(track, on, pitch, vel);
+    uint64_t attack = 0;
+    if (record) attack = liveRecorded(track, {on ? LiveEvent::On : LiveEvent::Off, pitch, vel});
+    else liveNote(track, on, pitch, vel);
     if (onNote) onNote();
+    return attack;
   }
   std::function<void()> onNote;  // a note was played live: the pictures should look (frames may be standing)
   // the notes the shown track's instrument gets (the song's and live ones), for its picture; "" = none
@@ -566,6 +569,8 @@ class Engine {
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // What is played live, the app's thread: a finger's note moves alone on a track of Song::mpeTracks, on any other it plays without the bend.
   virtual void live(const std::string& trackId, const LiveEvent& e) { (void)trackId; (void)e; }
+  virtual uint64_t liveRecorded(const std::string& trackId, const LiveEvent& e) { live(trackId, e); return 0; }
+  virtual int recordedPitch(uint64_t attack) const { (void)attack; return -1; }
   // The same from any thread, before the app's thread hears of it (a MIDI system's own); empty = there is none.
   virtual LiveSink liveSink() { return {}; }
 

@@ -156,7 +156,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     auto heard = [&](int oi) { return !again && (rolling || (live && oi < Eng::TBN && E.ovsMask[oi])); };
     auto isDirty = [&](size_t oi) { return !again && oi < dirty.size() && (dirty[oi] & DT_DEV); };   // 31 Dec: also when everything is made anew (a dial that moved and was undone)
     g->follow(*old);   // the devices kept from it hear this graph's tempo changes
-    g->pushKeys = old->pushKeys;
+    g->carryMagnet(*old);
     auto ears = [&](Ears& n, Ears& o) {   // the lines of the keys they have in common
         for (size_t q = 0; q < n.keys.size(); q++) for (size_t j = 0; j < o.keys.size(); j++)
             if (n.keys[q].first == o.keys[j].first && g->nodes[(size_t)n.keys[q].second].id == old->nodes[(size_t)o.keys[j].second].id) { stLine(n.keyLines[q].dl, o.keyLines[j].dl, n.keyLines[q].late); break; }
@@ -193,8 +193,10 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             }
             n.clipEpoch = o.clipEpoch;
             n.clipOwners = o.clipOwners;
-            n.clipPhrase = o.clipPhrase;
-            if (n.kmag.on) for (const auto& e : n.notes) e.owned = 0;  // throw away the prepared graph's chase
+            static_cast<magnet::History&>(n.clipPhrase) = o.clipPhrase;
+            n.clipPhrase.silent = {};
+            n.clipPhrase.silentCount = 0;
+            for (const auto& e : n.notes) { e.owned = e.replayed = 0; } // throw away the prepared graph's chase
             if (p.lanes) { std::swap(n.nx, o.nx); n.nxTick = o.nxTick; }
             bool placed = false, reset = false;
             if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; if (o.sgDrums) { n.sgDrums = true; std::memcpy(n.sgEnds, o.sgEnds, sizeof n.sgEnds); } n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
@@ -268,15 +270,7 @@ static void clipsMove(BusGraph* old, BusGraph* g, const std::vector<uint8_t>& cl
         if (c->hasNotes) {
             n.notes = o.notes; n.cenv = o.cenv;
             n.notePos = BusGraph::firstAt(n.notes, (long)std::max(0LL, E.playFrame.load()));
-            if (n.magnetLeader) {
-                n.leaderClips.spans.clear();
-                n.leaderClips.add(n.notes);
-                n.leaderClips.prepare();
-                if (!o.magnetLeader) {
-                    c->leaderClips.add(c->notes);
-                    c->leaderClips.prepare();
-                }
-            }
+            std::swap(n.leaderClips, o.leaderClips);
         }
         if (c->hasAc) { n.aclips = o.aclips; n.joinsSeen(); }
         c->node = k; c->gen = E.gen + 1;

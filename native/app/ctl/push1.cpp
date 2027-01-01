@@ -304,6 +304,7 @@ void Push1::sayAgain() {
 }
 
 void Push1::detach() {
+  const song::PlayingFrom player(fHub.inputPlayer(*this));
   if (fCmSink) fCmSink->release();
   fArp.setOn(false, fHub.now());
   if (auto* cm = fM.chordMatch(); cm && fAttached) {
@@ -361,10 +362,19 @@ std::vector<int> Push1::bankTracks() const {
   return r;
 }
 
-bool Push1::drumTrack() const {
+int Push1::drumTarget() const {
   auto ts = fM.tracks();
+  if (const auto pins = fHub.pushTargets(*this)) {
+    int first = -1;
+    for (int i = 0; i < (int)ts.size(); ++i) {
+      if (!ts[i].inst || std::find(pins->begin(), pins->end(), ts[i].id) == pins->end()) continue;
+      if (!ts[i].drum) return -1;
+      if (first < 0) first = i;
+    }
+    return first;
+  }
   const int s = fM.selectedTrack();
-  return s >= 0 && s < (int)ts.size() && ts[s].drum;
+  return s >= 0 && s < (int)ts.size() && ts[s].drum ? s : -1;
 }
 
 Push1::Mode Push1::mode() const {
@@ -686,7 +696,7 @@ void Push1::padMsg(int note, int vel, bool on) {
   if (md == Mode::Drum && y < 4 && x > 3) { drumExtra(x, y, on); return; }
   if (md == Mode::Drum && y >= 4) {  // the step lane: 32 steps of 1/16 of the selected pad, top row first
     // a new step is there at once; one that was there goes when the pad is let go, unless it was held to change its shape
-    const int sel = fM.selectedTrack(), pitch = 36 + fDrumSel;
+    const int sel = drumTarget(), pitch = 36 + fDrumSel;
     stepPages();
     const int step = fStepPage * kSteps + (7 - y) * 8 + x;
     if (!on) {
@@ -1419,7 +1429,7 @@ void Push1::sayLine(const std::string& t) {
 
 // the step lane shows 32 steps of the clip: another track or a shorter clip brings it back into the clip
 int Push1::stepPages() {
-  const int sel = fM.selectedTrack();
+  const int sel = drumTarget();
   if (sel != fStepTrack) { fStepTrack = sel; fStepPage = 0; }
   const int n = std::max(1, (int)std::ceil(fM.stepBeats(sel) / (kSteps * .25) - 1e-6));
   fStepPage = std::clamp(fStepPage, 0, n - 1);
@@ -1853,7 +1863,8 @@ void Push1::wantPads(Want& w) {
     return;
   }
   if (md == Mode::Drum) {
-    auto pads = fM.drumPads(sel);
+    const int drum = drumTarget();
+    auto pads = fM.drumPads(drum);
     for (int d = 0; d < 16; d++) {
       const int i = (d / 4) * 8 + d % 4;
       if (d >= (int)pads.size() || pads[d].empty) { w.pad[i] = 0; continue; }
@@ -1866,7 +1877,7 @@ void Push1::wantPads(Want& w) {
     const uint8_t sc = fDrumSel < (int)pads.size() && !pads[fDrumSel].empty ? colorOf(pads[fDrumSel].rgb) : kPadGreen;
     int ps = -1;
     stepPages();
-    auto st = fM.steps(sel, 36 + fDrumSel, kSteps, 0.25, &ps, fStepPage * kSteps);
+    auto st = fM.steps(drum, 36 + fDrumSel, kSteps, 0.25, &ps, fStepPage * kSteps);
     for (int k = 0; k < kSteps; k++) {
       const int i = (7 - k / 8) * 8 + k % 8;
       const bool on = k < (int)st.size() && st[k];

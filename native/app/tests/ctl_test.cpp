@@ -51,7 +51,7 @@ struct Fake : Model {
   std::vector<CTrack> ts;
   int sel = 0;
   std::map<std::string, double> vals;
-  struct N { int t; bool on; int p; float v; };
+  struct N { int t; bool on; int p; float v; uint32_t player = 0; };
   std::vector<N> notes;
   std::vector<std::pair<int, float>> press;
   struct M { std::string kind; int t, ch, p; float v; };
@@ -123,7 +123,7 @@ struct Fake : Model {
     };
   }
   float strength = 0;
-  void note(int t, bool on, int p, float v) override { notes.push_back({t, on, p, v}); saidAlready += midiSounded() != nullptr; }
+  void note(int t, bool on, int p, float v) override { notes.push_back({t, on, p, v, song::livePlayer}); saidAlready += midiSounded() != nullptr; }
   void pressure(int t, int p, float v) override { press.push_back({p, v}); }
   void bend(int t, float v) override { bent = v; }
   void mpe(int t, const song::LiveEvent& e) override {
@@ -909,7 +909,27 @@ static void pushLeaderChecks() {
   check(events.size() == 5 && events[1].second.player == song::playerId("push") &&
         events[4].second.player == song::playerId("in:keyboard") && events[1].second.player != events[4].second.player,
         "Push and MIDI keyboard attacks identify separate players on the same track");
+  const uint8_t secondChannel[] = {0x92, 36, 100}, releaseSecond[] = {0x82, 36, 0};
+  direct.play("in:keyboard", secondChannel, sizeof secondChannel);
+  direct.play("in:keyboard", releaseSecond, sizeof releaseSecond);
+  check(events.size() == 7 && events[5].second.ch == 2 && events[6].second.ch == 2 &&
+        events[5].second.player == events[6].second.player && events[6].second.player == song::playerId("in:keyboard"),
+        "direct MIDI releases carry the same player and channel as their attack");
   direct.route({}, {});
+  const MidiPort first{"in:push-a", "Ableton Push Live Port", "Ableton"}, second{"in:push-b", first.name, first.maker};
+  auto midi = std::make_unique<VirtualMidi>();
+  auto* virtualMidi = midi.get();
+  Fake model;
+  Hub hub(std::move(midi), model, nullptr, [] { return 100.; });
+  virtualMidi->setPorts({first, second});
+  const auto box = [&](const std::string& id) {
+    for (const auto& device : hub.devices()) if (device->inId == id) return device->box;
+    return std::string{};
+  };
+  const auto a = box(first.id), b = box(second.id);
+  virtualMidi->setPorts({second});
+  check(!a.empty() && !b.empty() && a != b && box(second.id) == b,
+        "disconnecting the first same-model Push leaves the second controller's cable id intact");
 }
 
 int main(int argc, char** argv) {
@@ -1001,6 +1021,23 @@ int main(int argc, char** argv) {
         "pad pressure goes to the note's pressure");
   m.inject("in:p1", {0x80, 36, 0});
   check(!model.notes.back().on && model.notes.back().p == 36, "release: note off");
+  {
+    std::string target = "t0";
+    hub.pushPins = [&](const std::string&) -> std::optional<std::vector<std::string>> { return std::vector<std::string>{target}; };
+    model.sel = 1;
+    DirectRoute melodic;
+    p->direct(melodic);
+    check(p->mode() == Push1::Mode::Note && melodic.pushHarmony && melodic.pads &&
+          !melodic.pads->at(36 + 32).empty(),
+          "Push pinned to a synth keeps upper melodic pads and harmony when a drum track is selected");
+    target = "t1";
+    model.sel = 0;
+    DirectRoute drums;
+    p->direct(drums);
+    check(p->mode() == Push1::Mode::Drum && !drums.pushHarmony && drums.pads && drums.pads->at(36 + 32).empty(),
+          "Push pinned to drums keeps its step rows when a synth is selected");
+    hub.pushPins = {};
+  }
   m.inject("in:p1", {0xB0, p1::OctUp, 127});
   m.inject("in:p1", {0xB0, p1::OctUp, 0});
   check(p->padPitch(0, 0) == 48, "Octave up: the bottom-left pad is C2");
@@ -1280,6 +1317,9 @@ int main(int argc, char** argv) {
     advance(.1);
     for (auto& x : model.notes) if (x.on) order.push_back(x.p);
     check(order == C({36, 40, 43}), "a step strums the chord upwards");
+    check(!order.empty() && std::all_of(model.notes.begin(), model.notes.end(), [](const auto& note) {
+            return !note.on || note.player == song::playerId("in:p1");
+          }), "scheduled Repeat and strum attacks keep the physical Push input");
     m.inject("in:p1", {0x80, 36, 0});
     advance(.8);
     check(sounding().empty(), "let go: every strummed note ends");
@@ -1293,6 +1333,9 @@ int main(int argc, char** argv) {
     check(sounding() == C({36, 40}), "then the next");
     advance(1);
     check(sounding() == C({36, 40, 43}) && model.notes.size() == 3, "the chord once, held as long as the pad");
+    check(model.notes.size() == 3 && std::all_of(model.notes.begin(), model.notes.end(), [](const auto& note) {
+            return note.player == song::playerId("in:p1");
+          }), "immediate and delayed standalone strum attacks keep the same learning input");
     m.inject("in:p1", {0x80, 36, 0});
     m.inject("in:p1", {0x90, 36, 100});
     m.inject("in:p1", {0x80, 36, 0});

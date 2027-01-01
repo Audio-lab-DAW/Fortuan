@@ -219,6 +219,16 @@ inline void rules(void (*check)(bool, const std::string&)) {
     const Chord inversion{triad, 0, 4, 4};
     check(infer(inversion, {}).root == 0 && infer(inversion, {}).bass == 4,
           "an inversion keeps its played bass and identifies the voiced chord root");
+    const Chord cEandG{triad, 0, 0, 0};
+    const auto exact = resolve({Follow::Track, 0}, maj7, &cEandG, 1);
+    const auto interpreted = resolve({Follow::Chord, 0}, maj7, &cEandG, 1);
+    check(decide(71, exact, strict, {}) == 72 && decide(71, interpreted, strict, {}) == 71,
+          "Leader Only uses played pitches, while Leader Chords can infer a written extension");
+    const Chord heldSeventh{seventh, 0, 0, 0};
+    const auto heldColours = resolve({Follow::Track, 0}, {{}, {major, 0}}, &heldSeventh, 1);
+    check(decide(62, heldColours, colour, {}) == 62 && decide(69, heldColours, colour, {}) == 69 &&
+          decide(65, heldColours, colour, {}) != 65,
+          "a live Cmaj7 allows the ninth and thirteenth while the unapproved eleventh still moves");
 }
 
 } // namespace al::magnet::test

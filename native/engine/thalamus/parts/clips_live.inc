@@ -21,7 +21,7 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
         if (c.at >= at + g->quantum && !(la >= 0 && lb > la && P < lb && c.at >= lb)) { pend++; continue; }
         if (!c.frz) g->frzThaw(c.node, true, E.playing.load());   // background freeze: other clips than the recorded ones
         auto& node = g->nodes[c.node];
-        if (c.hasNotes && node.magnetLeader) std::swap(node.leaderClips, c.leaderClips);
+        if (c.hasNotes) std::swap(node.leaderClips, c.leaderClips);
         const int ended = BusGraph::swapClips(node, c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)at, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr, c.at, E.playing.load());
         if (c.at >= 0 && P > c.at) E.clipLate++;
         E.clipEnded += (uint64_t)ended; E.clipApplied++; c.state = 1;
@@ -47,10 +47,8 @@ static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::str
         if (plugs) scenePlugFingers(npX, c.notes);
         if (!npX.empty()) return "the clips have slides or pressure";
         BusGraph::sortNotes(c.notes); c.hasNotes = true;
-        if (nd.magnetLeader) {
-            c.leaderClips.add(c.notes);
-            c.leaderClips.prepare();
-        }
+        c.leaderClips.add(c.notes);
+        c.leaderClips.prepare();
     }
     if (v["aclips"].t == JValue::Array) {
         if (nd.hasSrc) return "the track is not an audio clip track here";
@@ -111,13 +109,10 @@ static inline Eng::AutoSet* mgTakeNext();
 enum { LV_ON, LV_OFF, LV_CC, LV_BEND, LV_PRESS, LV_PANIC, LV_MON, LV_MOFF, LV_MBEND, LV_MPRESS, LV_MSLIDE, LV_MAGNET_BYPASS };
 static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now, int off = 0, long position = -1);
 static void applyLiveTo(BusGraph* g, const Eng::LiveEv& e, int64_t now, int off = 0, long position = -1) {
-    if (std::strcmp(e.id, magnet::pushSource) == 0) {
+    if (magnet::isPushSource(e.id)) {
         if (!g) return;
-        const auto before = g->pushKeys.state();
-        if (e.kind == LV_PANIC) g->pushKeys = {};
-        else if (e.kind == LV_ON || e.kind == LV_OFF)
-            g->pushKeys.change(e.a & 0xFFF, e.a >> 12, e.kind == LV_ON);
-        g->rememberMagnet((int)g->nodes.size(), off, before, g->pushKeys.state());
+        if (e.kind == LV_ON || e.kind == LV_OFF || e.kind == LV_PANIC)
+            g->pushVoicing(e.id, e.a, e.kind == LV_ON, e.kind == LV_PANIC, off);
         return;
     }
     int ni = -1;
@@ -152,7 +147,9 @@ static void dropLater(const Eng::LiveEv& e) {
     int k = 0; const int n = E.lvLaterN.load(std::memory_order_relaxed);
     for (int i = 0; i < n; i++) {
         const Eng::LiveEv& x = E.lvLater[i];
-        if (std::strcmp(x.id, e.id) == 0 && (e.kind == LV_PANIC || (x.ahead && x.a == e.a))) continue;
+        if (std::strcmp(x.id, e.id) == 0 && (e.kind == LV_PANIC ||
+            (x.ahead && (x.kind == LV_ON || x.kind == LV_OFF) && x.a == e.a &&
+             x.player == e.player && x.channel == e.channel))) continue;
         if (k != i) E.lvLater[k] = x;
         k++;
     }
@@ -171,14 +168,16 @@ static void liveClock(int frames) {
 static void applyLive(BusGraph* g, int frames) {
     const int64_t now = steadyNs(); const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed));
     uint64_t r = E.lvR.load(std::memory_order_relaxed); const uint64_t w = E.lvW.load(std::memory_order_acquire);
-    const bool lost = E.lvLost.exchange(false, std::memory_order_acq_rel);
+    bool lost = E.lvLost.exchange(false, std::memory_order_acq_rel);
     if (r == w && !lost) return;
     const int64_t hold = steadyHold(frames, g ? g->quantum : frames, rate);
     for (; r < w; r++) {
         Eng::LiveEv e = E.liveQ[r % Eng::LIVEN];
         if (e.kind == LV_PANIC) { dropLater(e); applyLiveTo(g, e, now); continue; }
         if (!e.ahead) { if (e.kind == LV_OFF) dropLater(e); e.at = e.ns + hold; }
-        if (!g || E.lvLaterN.load(std::memory_order_relaxed) >= 256) applyLiveTo(g, e, now); else keepLater(e);
+        if (!g) applyLiveTo(g, e, now);
+        else if (E.lvLaterN.load(std::memory_order_relaxed) >= 256) { ++E.liveDropped; lost = true; }
+        else keepLater(e);
     }
     E.lvR.store(r, std::memory_order_release);
     if (lost) {
@@ -186,7 +185,7 @@ static void applyLive(BusGraph* g, int frames) {
         // release too, so cancel them before ending the sounding keys and sustain.
         E.lvLaterN.store(0, std::memory_order_relaxed);
         E.tbDefN = 0;
-        if (g) g->pushKeys = {};
+        if (g) g->clearPush();
         if (g) for (auto& n : g->nodes) if (n.inst && (n.pedalDown || n.magnetBypass || n.heldKeys())) {
             Eng::LiveEv e;
             const size_t len = std::min(sizeof e.id - 1, n.id.size());
@@ -206,7 +205,7 @@ static void applyLiveQuantum(BusGraph* g, int i, long position = -1) {
         const double off = (double)(E.lvLater[due].at - E.lvT0) * 1e-9 * rate - i;
         if (off >= Q) break;
         if ((E.lvLater[due].kind == LV_ON || E.lvLater[due].kind == LV_MON) &&
-            std::strcmp(E.lvLater[due].id, magnet::pushSource) != 0)
+            !magnet::isPushSource(E.lvLater[due].id))
             KEYD.note(E.lvLater[due].ns, i + std::max(0, (int)off));   // key_delay.h
         applyLiveTo(g, E.lvLater[due], steadyNs(), std::max(0, (int)off), position);
     }
@@ -230,6 +229,11 @@ static void applyLiveDeferred(BusGraph* g, long position = -1) {
         else if (ni >= 0) E.tbDef[k++] = e;
     }
     E.tbDefN = k;
+}
+static void applyQuantumInput(BusGraph* g, int sample, long position, int path) {
+    applyClips(g, position, path, nullptr);
+    applyLiveQuantum(g, sample, position);
+    applyLiveDeferred(g, position);
 }
 static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now, int off, long position) {
     if (e.kind == LV_MAGNET_BYPASS) {
@@ -255,33 +259,30 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
             if (rolling && nd.partOn && off < nd.cutN && nd.cutOld >= 0) frame = nd.cutOld + off;
             return nd.liveAttack(played, std::max(0L, frame), e.ns * 1e-6, rolling, off, e.player, e.strength);
         };
+        auto recordPitch = [&](int heard) {
+            if (!e.take) return;
+            auto& slot = E.recordedPitches[e.take % E.recordedPitches.size()];
+            if ((slot.load(std::memory_order_relaxed) >> 8) <= e.take)
+                slot.store(e.take << 8 | (nd.kmag.on ? heard : 128), std::memory_order_release);
+        };
         const auto leaderBefore = nd.leaderKeys.state();
-        if (nd.magnetPitched) {
-            if (e.kind == LV_ON || e.kind == LV_OFF) {
-                const bool down = e.kind == LV_ON;
-                if (nd.leaderDown[p] != down) nd.leaderKeys.key(p, down);
-                nd.leaderDown[p] = down;
-            } else if (e.kind == LV_MON || e.kind == LV_MOFF) {
-                int& finger = nd.leaderFingers[(e.a >> 8) & 15];
-                nd.leaderKeys.key(finger, false);
-                finger = e.kind == LV_MON ? e.a & 127 : -1;
-                nd.leaderKeys.key(finger, true);
-            }
-        }
         const float vel = std::max(0.01f, std::min(1.f, e.v));
         switch (e.kind) {
             // task NB FX run 48: keys go through the track's Chord device too (nOn/nOff, bus_graph.h)
             case LV_ON: {
                 const int heard = attack(p);
                 nd.liveOns++; nd.liveLast = (uint8_t)heard;
-                E.liveHeldN += nd.strikeKey(p, heard, off, vel, g->quantum, g->sr);
+                E.liveHeldN += nd.strikeKey(p, heard, off, vel, g->quantum, g->sr, e.player, e.channel);
+                if (e.take && nd.keyPitch(p, e.player, e.channel) == heard) recordPitch(heard);
                 break;
             }
-            case LV_OFF:
-                if (nd.pedal && nd.livePitch[p]) nd.pedKey[p] = 1;
-                else if (nd.releaseKey(p, off, g->quantum)) --E.liveHeldN;
-                else if (!nd.kmag.on && !nd.liveSounds(p) && !nd.clipOwners[p]) nd.nOff(off, p, g->quantum);
+            case LV_OFF: {
+                const bool instrumentPedal = nd.magnetPitched && nd.pedalDown && !nd.pedal;
+                if ((nd.pedal || instrumentPedal) && nd.sustainKey(p, e.player, e.channel, instrumentPedal, off, g->quantum)) break;
+                if (nd.releaseKey(p, off, g->quantum, e.player, e.channel)) --E.liveHeldN;
+                else if (!e.player && !nd.kmag.on && !nd.liveSounds(p) && !nd.clipOwners[p]) nd.nOff(off, p, g->quantum);
                 break;
+            }
             case LV_CC: {
                 const float v = std::max(0.f, std::min(1.f, e.v));
                 const bool own = I.ctl(1, p, v);
@@ -296,11 +297,19 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
             // task NP 23: live MPE (e.a = pitch | channel << 8)
             case LV_MON: {
                 const int heard = attack(e.a & 127);
+                nd.setLeaderFinger((e.a >> 8) & 15, e.a & 127, e.player);
                 nd.liveOns++; nd.liveLast = (uint8_t)heard;
                 if (nd.npOn(e.a >> 8, heard, vel, g->quantum, g->sr, off)) ++E.liveHeldN;
+                recordPitch(heard);
                 break;
             }
-            case LV_MOFF: if (nd.npOff(e.a >> 8, g->quantum, off)) E.liveHeldN--; break;
+            case LV_MOFF: {
+                const int ch = (e.a >> 8) & 15;
+                if (nd.pedalDown) nd.leaderFingerUp[ch] = true;
+                else nd.setLeaderFinger(ch, -1, 0);
+                if (nd.npOff(ch, g->quantum, off)) E.liveHeldN--;
+                break;
+            }
             case LV_MBEND: nd.npBend(e.a >> 8, e.v); break;
             case LV_MPRESS: nd.npPress(e.a >> 8, e.v); break;
             case LV_MSLIDE: nd.npSlide(e.a >> 8, e.v); break;
@@ -312,6 +321,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
             default: E.liveHeldN -= nd.npClear() + nd.clearKeys(); nd.clearClips();
                 I.allNotesOff(0); nd.livePress = 0; nd.chordClear(); I.ctl(2, 0, 0); I.ctl(1, 1, 0); I.ctl(1, 64, 0); I.ctl(3, 0, 0); break;
         }
+        if (nd.magnetPitched) g->recogniseMagnet(nd.leaderKeys, leaderBefore, off);
         if (nd.magnetLeader) g->rememberMagnet(ni, off, leaderBefore, nd.leaderKeys.state());
         E.liveApplied++;
     }
@@ -321,7 +331,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
 // task NB, live notes: the command thread's side ({"cmd":"live","n":"<track id>","t":"on"|"off"|"cc"|"bend"|"press"|"panic",
 // "p":pitch or controller number,"v":velocity or value}); answered only when it carries "req" (the page sends without)
 // into the live queue, from any thread; false: the queue is full. It never waits for a command.
-static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at = 0, uint32_t player = 0) {
+static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at = 0, uint32_t player = 0, int channel = 0, uint64_t take = 0) {
     std::lock_guard<std::mutex> push(E.lvPushM);
     const uint64_t w = E.lvW.load(std::memory_order_relaxed);
     const bool release = kind == LV_OFF || kind == LV_MOFF || kind == LV_PANIC ||
@@ -330,12 +340,12 @@ static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at
     const size_t room = kind == LV_ON || kind == LV_MON ? Eng::LIVEN / 16 * 15 : key ? Eng::LIVEN : Eng::LIVEN / 8 * 7;   // and strikes leave room for releases
     if (w - E.lvR.load(std::memory_order_acquire) >= room) {
         E.liveDropped++;
-        if (release || id == magnet::pushSource) E.lvLost = true;
+        if (release || magnet::isPushSource(id)) E.lvLost = true;
         return false;
     }
     Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];
     std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = kind; e.a = a; e.v = v; e.at = at; e.ahead = at != 0;
-    e.player = player;
+    e.player = player; e.channel = channel & 15; e.take = take;
     e.strength = magnet::Strength::Gentle;
     if (player && (kind == LV_ON || kind == LV_MON)) {
         const auto track = E.magnetPreferences.find(id);

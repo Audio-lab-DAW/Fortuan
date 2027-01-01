@@ -23,7 +23,9 @@
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "core/live_parts.h"
+#include "devices/dock.h"
 #include "engine/mix/harmony.h"
+#include "files/note_rec.h"
 #include "frame/frame.h"
 #include "frame/settings_backup.h"
 #include "include/core/SkCanvas.h"
@@ -125,11 +127,41 @@ void magnetTrackChecks(AppCore& app, const std::string& out) {
   const auto off = fm::objWith(settings, fm::key("on"), fm::Value::boolean(false));
   check(keys >= 0 && s.setTrackDevices(keys, "kmag", off, false) && s.undo() && s.trackValue(keys).get("kmag").get("on").boolean(),
         "undo restores the track's Key Magnet setting");
+  auto* dock = app.devicesDock();
+  dock->setTrack(keys);
+  std::function<ui::Dial*(ui::View*)> strengthDial = [&](ui::View* view) -> ui::Dial* {
+    if (auto* dial = dynamic_cast<ui::Dial*>(view); dial && dial->tip == "Auto range: Gentle to Strict") return dial;
+    for (const auto& child : view->children()) if (auto* dial = strengthDial(child.get())) return dial;
+    return nullptr;
+  };
+  if (auto* dial = strengthDial(dock)) {
+    const auto steps = s.history().undoSteps().size();
+    const auto value = [&] { return s.trackValue(keys).get("kmag").get("strength").str(); };
+    dial->pointer({PointerEvent::Down, 0, 0, 0, 1}, {0, -5});
+    for (float y : {-55.f, -105.f, -155.f}) dial->pointer({PointerEvent::Move, 0, 0}, {0, y});
+    const bool waiting = value() == "auto" && s.history().undoSteps().size() == steps;
+    dial->pointer({PointerEvent::Up, 0, 0}, {0, -155});
+    check(waiting && value() == "strict" && s.history().undoSteps().size() == steps + 1 &&
+          s.undo() && value() == "auto", "a continuous strength drag writes once and one Undo returns to Auto");
+  } else check(false, "find the Key Magnet strength dial");
+  files::NoteRec rec;
+  rec.begin(0, false, 0, 0);
+  const auto tid = s.tracks[(size_t)keys].id;
+  rec.noteOn(tid, 61, .8, 0, 0, 0, 60);
+  rec.noteOff(tid, 61, .25, 0);
+  rec.noteOn(tid, 65, .8, 1, 0, 0, 64);
+  rec.noteOff(tid, 65, 1.25, 0);
+  rec.write(s, true, 2, 0);
   const std::string path = out + "/key-magnet.421";
   song::Song reopened;
   check(s.saveCopy(path, err, false) && reopened.open(path, err) &&
         reopened.trackValue(keys).get("kmag").get("on").boolean() && reopened.trackValue(0).get("kmag").isNull(),
         "a 421 file keeps Key Magnet settings and the distinction from old tracks");
+  const auto recorded = reopened.trackValue(keys).get("clips").at(0).get("notes");
+  check(recorded.size() == 2 && recorded.at(0).get("p").num() == 61 && recorded.at(0).get("kmPlayed").at(1).num() == 60 &&
+        recorded.at(1).get("p").num() == 65 && recorded.at(1).get("kmPlayed").at(1).num() == 64 &&
+        reopened.sceneJson(48000, out).find("kmPlayed") != std::string::npos,
+        "saving a take keeps the original keys and their engine attack pitches through scene preparation");
   const size_t count = s.tracks.size();
   check(app.placeTracks(path, {"old"}, 0) && s.tracks.size() == count + 1 &&
         s.trackValue(0).get("kmag").isNull(), "adding an old pitched track from another song keeps Key Magnet off");
@@ -180,7 +212,7 @@ void magnetLearningChecks() {
   using Learning = song::MagnetLearning;
   using S = Learning::Strength;
   const auto left = song::playerId("in:left"), right = song::playerId("in:right");
-  const Learning::Key first{"keys", left}, second{"keys", right}, other{"bass", left};
+  const Learning::Key first{"project-a", "keys", left}, second{"project-a", "keys", right}, other{"project-a", "bass", left};
   Learning learn;
   check(!learn.feedback(first, -1) && learn.score(first).strength() == S::Gentle, "Auto starts at its lower bound");
   for (int i = 0; i < 10; ++i) learn.feedback(first, 1);
@@ -194,10 +226,19 @@ void magnetLearningChecks() {
   check(input.observe(left, false, 5) && !input.canReject && input.observe(right, false, 5) &&
         !input.observe(left, false, 5) && !input.observe(right, false, 5) && input.observe(left, false, 6),
         "bypass counts once per input and gesture, and uses the input that played");
-  const auto undo = song::magnetUndoDirection;
+  using M = al::magnet::Mode;
+  const auto undo = [](bool wasOn, std::string_view was, bool on, std::string_view now, S strength) {
+    return song::magnetUndoDirection(wasOn, was, on, now, strength, M::Chord, M::Chord);
+  };
   check(undo(true, "firm", true, "gentle", S::Gentle) == -1 && undo(true, "gentle", true, "firm", S::Gentle) == 1 &&
         undo(true, "auto", false, "auto", S::Firm) == -1 && undo(true, "auto", true, "auto", S::Firm) == 0,
         "undo gives feedback only if it changes the amount of pull");
+  for (const M mode : {M::Guide, M::Root, M::Scale}) {
+    Learning ignored;
+    for (int i = 0; i < 2; ++i)
+      ignored.feedback(first, song::magnetUndoDirection(false, "auto", true, "auto", S::Gentle, mode, mode));
+    check(ignored.score(first).strength() == S::Gentle, "undo in a mode without learned correction gives no learning evidence");
+  }
   learn.feedback(first, -1);
   check(learn.score(first).strength() == S::Firm, "negative feedback backs off at the upper bound");
   learn.feedback(second, 1);
@@ -206,6 +247,19 @@ void magnetLearningChecks() {
   check(reopened.score(first).strength() == S::Firm && reopened.score(second).evidence == 1 &&
         reopened.reset(first) && reopened.score(first).strength() == S::Gentle &&
         reopened.score(second).evidence == 1, "local profiles round-trip and reset one input at a time");
+  song::Song a, b;
+  const auto templ = fm::objWith(fm::emptyObj(), fm::key("tracks"), fm::makeArr({}));
+  a.openValue(templ, "Template"); b.openValue(templ, "Template");
+  const Learning::Key instanceA{a.magnetProject(), "template-keys", left};
+  const Learning::Key instanceB{b.magnetProject(), "template-keys", left};
+  for (int i = 0; i < 4; ++i) learn.feedback(instanceA, 1);
+  check(learn.score(instanceB).strength() == S::Gentle && !learn.reset(instanceB) &&
+        learn.score(instanceA).strength() == S::Strict, "unsaved projects from one template cannot share or reset each other's learning");
+  const Learning::Key saved{"file:project-a.421", "template-keys", left};
+  learn.firstSave(a.magnetProject(), std::get<0>(saved));
+  reopened.read(frame::Json::parse(learn.write().dump()));
+  check(reopened.score(saved).strength() == S::Strict && reopened.score(instanceA).evidence == 0,
+        "first save moves template-instance learning into the saved project's local profile");
   frame::Prefs prefs("");
   check(frame::ownData(prefs, "keyMagnet.learning"), "settings backups exclude learned Magnet profiles");
 }

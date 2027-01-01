@@ -926,14 +926,20 @@ void pluginsOff(bool off) {
 }
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
-void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at, uint32_t player) {
+void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at, uint32_t player, uint64_t take) {
     static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE &&
                   (int)Live::MagnetBypass == LV_MAGNET_BYPASS);
     if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id) || !std::isfinite(v)) return;
     if (kind >= Live::FingerOn && kind <= Live::FingerSlide) a = (a & 127) | (channel & 15) << 8;
     if (kind == Live::FingerBend) v = std::max(-48.f, std::min(48.f, v));
     else if (kind > Live::Panic) v = std::max(0.f, std::min(1.f, v));
-    pushLive(id, (int)kind, a, v, at, player);
+    pushLive(id, (int)kind, a, v, at, player, channel, take);
+}
+int recordedPitch(uint64_t attack) {
+    if (!attack) return -1;
+    const auto value = E.recordedPitches[attack % E.recordedPitches.size()].load(std::memory_order_acquire);
+    if ((value >> 8) != attack) return -1;
+    return (value & 128) ? -2 : (int)(value & 127);
 }
 void magnetStrength(const std::string& id, uint32_t player, int strength) {
     if (id.empty() || !player || strength < 0 || strength > (int)magnet::Strength::Strict) return;

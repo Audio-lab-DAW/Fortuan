@@ -493,7 +493,13 @@ DevicesDock::DevicesDock() {
   fMagnetStrength->defaultValue = 0;
   fMagnetStrength->minWidth(49);
   fMagnetStrength->format = [](float v) { return std::string(pullNames[std::lround(3 * v)]); };
-  fMagnetStrength->onChange = [this](float v) { magnetSet("strength", fm::Value::str(pullIds[std::lround(3 * v)])); };
+  const auto strength = [this](float v) { magnetSet("strength", fm::Value::str(pullIds[std::lround(3 * v)])); };
+  fMagnetStrength->onPress = [this] { fMagnetDragTrack = trackId(); };
+  fMagnetStrength->onChange = [this, strength](float v) { if (!fMagnetStrength->held()) strength(v); };
+  fMagnetStrength->onRelease = [this, strength] {
+    if (std::exchange(fMagnetDragTrack, {}) == trackId()) strength(fMagnetStrength->value());
+    else refreshMagnetLearning();
+  };
   fMagnetStrength->refresh();
   fMagnetReject = fMagnetRow->add<FaceButton>(FaceButton::Key, "", "Reject Correction", [this] {
     if (magnetFeedback) magnetFeedback(trackId(), false);
@@ -1801,7 +1807,7 @@ void DevicesDock::refreshMagnetLearning() {
   const bool learns = on && !strength && al::magnet::learnsIn(mode);
   const auto learned = magnetLearned && !fMagnetTrack.empty() ? magnetLearned(fMagnetTrack) : MagnetLearned{};
   fMagnetStrength->setEnabled(on);
-  fMagnetStrength->setValue(strength / 3.f);
+  if (!fMagnetStrength->held()) fMagnetStrength->setValue(strength / 3.f);
   fMagnetStrength->tip = !on ? "Turn on Key Magnet" : learns ? "Auto range: Gentle to Strict" : "Choose pull strength";
   DialLook range;
   if (learns) {
@@ -1823,6 +1829,10 @@ void DevicesDock::refreshMagnetLearning() {
 void DevicesDock::magnetSet(const char* key, fm::Value value) {
   if (fTrack < 0 || !write) return;
   fm::Value settings = trackValue().get("kmag");
+  if (std::string_view(key) == "strength") {
+    const auto saved = settings.get(key).str();
+    if (saved == value.str() || (saved.empty() && value.str() == "auto")) return;
+  }
   if (!settings.isObj()) settings = fm::objWith(fm::scene::magnetDefaults(), fm::key("on"), fm::Value::boolean(false));
   write(fTrack, "kmag", fm::objWith(settings, fm::key(key), std::move(value)), true);
 }

@@ -6,6 +6,7 @@
 #pragma once
 #include "song_notes.h"
 #include <array>
+#include <string>
 #include <string_view>
 
 namespace al::magnet {
@@ -14,8 +15,15 @@ enum class Mode { Off, Guide, Root, Chord, Colour, Scale, Melody };
 enum class Strength { Auto, Gentle, Firm, Strict };
 enum class Held { Hold, Glide, Restrike };
 enum class Kind { Pitched, Drum, Keyswitch, Cast, Slice };
-enum class Follow { Auto, Song, Track };
+enum class Follow { Auto, Song, Track, Chord };
 inline constexpr char pushSource[] = "@push-chords";
+inline bool isPushSource(std::string_view id) { return id == pushSource || id.rfind("@push-chords:", 0) == 0; }
+inline std::string pushSourceFor(std::string_view box) {
+    if (box.empty()) return pushSource;
+    uint64_t id = 14695981039346656037ull;
+    for (unsigned char c : box) id = (id ^ c) * 1099511628211ull;
+    return std::string(pushSource) + ":" + std::to_string(id);
+}
 inline Mode trackMode(std::string_view mode, std::string_view role) {
     if (mode == "off") return Mode::Off;
     if (mode == "guide") return Mode::Guide;
@@ -27,8 +35,9 @@ inline Mode trackMode(std::string_view mode, std::string_view role) {
     return role == "bass" ? Mode::Root : role == "chords" ? Mode::Colour : Mode::Melody;
 }
 inline Follow followMode(std::string_view mode) {
-    return mode == "song" ? Follow::Song : mode == "track" ? Follow::Track : Follow::Auto;
+    return mode == "song" ? Follow::Song : mode == "track" ? Follow::Track : mode == "chord" ? Follow::Chord : Follow::Auto;
 }
+inline bool leaderOnly(Follow follow) { return follow == Follow::Track || follow == Follow::Chord; }
 
 inline int pitchClasses(uint16_t notes) {
     int count = 0;
@@ -124,12 +133,18 @@ inline Chord infer(Chord held, const Chord& written) {
     return held;
 }
 
+inline uint16_t compatibleColours(uint16_t notes, uint16_t key) {
+    const uint16_t rubs = ((notes << 1) | (notes >> 11)) & 0xFFF;
+    if (!key || key == 0xFFF) key = ((notes << 2) | (notes >> 10)) & 0xFFF;
+    return key & ~rubs & ~notes;
+}
+
 // Slots refer to one prepared graph. Reject a bad edit before replacing the old link.
 // The same check works with a partly restored or malformed chain.
 inline bool connect(Link* links, int count, int follower, Link link) {
     if (follower < 0 || follower >= count) return false;
     if (link.follow == Follow::Song) link.leader = -1;
-    if (link.leader < -1 || (link.follow == Follow::Track && link.leader < 0)) return false;
+    if (link.leader < -1 || (leaderOnly(link.follow) && link.leader < 0)) return false;
     int at = link.leader;
     for (int n = 0; at >= 0; ++n) {
         if (at >= count || at == follower || n >= count) return false;
@@ -147,21 +162,24 @@ inline Source resolve(Link link, const Source& song, int count, ReadHeld held, N
     Source source = song;
     int i = link.leader;
     for (int depth = 0; depth < count && i >= 0 && i < count; ++depth) {
-        if (const Chord chord = held(i); chord.notes) {
+        if (const Chord chord = held(i, link.follow); chord.notes) {
             source.leader = i;
             source.played = chord;
-            source.inferred = infer(chord, song.now);
+            source.inferred = link.follow == Follow::Track ? chord : infer(chord, song.now);
+            // Use the same tension rule as the chord lane, with the current song key.
+            if (pitchClasses(source.inferred.notes) >= 3)
+                source.inferred.colours |= compatibleColours(source.inferred.notes, song.key.notes);
             return source;
         }
         const Link upstream = next(i);
         i = upstream.follow == Follow::Song ? -1 : upstream.leader;
     }
-    if (link.follow == Follow::Track) source.leader = -2;
+    if (leaderOnly(link.follow)) source.leader = -2;
     return source;
 }
 
 inline Source resolve(Link link, const Source& song, const Chord* played, int count) {
-    return resolve(link, song, count, [&](int i) { return played[i]; }, [](int) { return Link{}; });
+    return resolve(link, song, count, [&](int i, Follow) { return played[i]; }, [](int) { return Link{}; });
 }
 
 inline double beatMs(double bpm) { return bpm > 0 && std::isfinite(bpm) ? 60000.0 / bpm : 500.0; }

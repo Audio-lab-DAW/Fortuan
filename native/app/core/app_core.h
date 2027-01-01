@@ -507,7 +507,9 @@ class AppCore {
   dev::DevicesDock::MagnetLearned magnetLearned(const std::string& track);
   void magnetUndo(const fm::Value& before, const fm::Value& after);
   void keepMagnetLearning(const song::MagnetLearning::Key& key);
+  void magnetProject(const song::Song* s, bool saved = false);
   song::MagnetLearning fMagnetLearning;
+  std::string fMagnetProject, fMagnetSession;
   std::map<std::string, song::MagnetInput> fMagnetInputs;
   uint16_t fMagnetBypassGesture = 0;
   std::string fNotesOf;     // the track whose notes the engine writes down for its picture

@@ -383,7 +383,8 @@ class Push1 : public Surface {
   void setFocus();
   int drumIndex(int padNote) const;
   uint32_t hitRgb() const;
-  bool drumTrack() const;
+  int drumTarget() const;
+  bool drumTrack() const { return drumTarget() >= 0; }
 
   Hub& fHub;
   Model& fM;

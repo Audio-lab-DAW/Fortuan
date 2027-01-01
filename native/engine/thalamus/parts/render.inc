@@ -211,7 +211,7 @@ static void renderProject(float* L, float* R, int frames) {
     if (E.hushPend && !E.playing.load() && E.fade == 0) {   // the notes, held keys, pedal and delay lines end; the live gain fades in 64 samples
         E.hushPend = false; E.liveIdle = 0; E.liveStopped = true;
         if (g) {
-            g->pushKeys = {};
+            g->clearPush();
             for (auto& n : g->nodes) if (n.inst) {
                 E.liveHeldN -= n.npClear();
                 n.clearKeys(); n.clearClips();
@@ -262,10 +262,10 @@ static void renderProject(float* L, float* R, int frames) {
     if (sk >= 0) {
         if (E.wasLiveOnly) { g->liveOnly = false; E.wasLiveOnly = false; g->clearDelays(); }   // task NB, live notes
         E.liveStopped = false; E.lvHead = false; BRG.cut.store(true, std::memory_order_relaxed);
-        for (auto& n : g->nodes) if (n.inst)
-            for (int k = 0; k < 128; k++) if (n.pedKey[k]) E.liveHeldN -= n.releaseKey(k, 0, g->quantum);
+        for (auto& n : g->nodes) if (n.inst) E.liveHeldN -= n.releasePedalKeys(0, g->quantum);
         E.passDev = ++E.passGen; g->seek((size_t)sk); g->forgetSeams(); partsSeek(g, sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
-        for (auto& n : g->nodes) if (n.inst) n.restoreLive(0, g->quantum, g->sr);
+        for (auto& n : g->nodes) if (n.inst)
+            n.restoreLive(0, g->quantum, g->sr, E.playing.load() && !n.noteBus && n.inst->chases());
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
         // played in the last 4 s; the rest goes (back) to the playback path.
@@ -330,11 +330,9 @@ static void renderProject(float* L, float* R, int frames) {
             E.tbLiveN.store(nl, std::memory_order_relaxed); E.tbPlayN.store((int)N - nl, std::memory_order_relaxed);
             g->beginMagnetBlock((long)pf);
             if (sl.pn.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, E.cbLive.data(), 1);
-            applyLiveQuantum(g, i, (long)pf);
-            applyLiveDeferred(g, (long)pf);
             E.passDev = sl.pass;
+            applyQuantumInput(g, i, (long)pf, 1);
             applyAuto(g, pf);
-            applyClips(g, pf, 1, nullptr);   // task NB launch
             monFetch(g); outb::hub().quantum(i, g->quantum);
             g->renderLive((size_t)pf, E.cbLive.data(), E.cbSrcL.data(), E.cbSrcR.data(), E.qL.data(), E.qR.data());
             dfHear(g, &sl, Q);
@@ -352,10 +350,8 @@ static void renderProject(float* L, float* R, int frames) {
             pf = E.lvDev.pos; if (E.lvDev.cut >= 0) E.passDev = ++E.passGen;
             g->beginMagnetBlock((long)pf);
             g->loopHere(E.lvDev); if (E.lvDev.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, nullptr, 0);
-            applyLiveQuantum(g, i, (long)pf);
-            applyLiveDeferred(g, (long)pf);
+            applyQuantumInput(g, i, (long)pf, 0);
             applyAuto(g, pf);   // task NB, automation in the engine
-            applyClips(g, pf, 0, nullptr);   // task NB launch
             monFetch(g); outb::hub().quantum(i, g->quantum);        // task NB, input monitoring
             g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data()); dfHear(g, nullptr, g->quantum);
             E.qRead = 0; E.qFill = g->quantum;

@@ -581,7 +581,7 @@ class DevicesDock : public ui::View {
   ui::FaceButton *fMagnetReset = nullptr, *fMagnetReject = nullptr;
   ui::Label* fMagnetPlayer = nullptr;
   ui::Label* fMagnetNotes = nullptr;
-  std::string fMagnetTrack, fMagnetHeld;
+  std::string fMagnetTrack, fMagnetHeld, fMagnetDragTrack;
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);
   std::string shape() const;

@@ -125,6 +125,11 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
             if (ns < off || ns >= off + cl) continue;
             const double endBeat = std::min(cs + ns - off + nl, cs + cl);   // cut at the clip's end
             NoteEv on; on.frame = std::lround((cs + ns - off) * fpb); on.on = 1; on.pitch = (int)nt["p"].num(60); on.vel = nt["v"].num(0.8);
+            const auto& take = nt["kmPlayed"].a;
+            if (take.size() == 2 && take[0].num(-1) == on.pitch) {
+                const double heard = take[1].num(-1);
+                if (heard >= 0 && heard <= 127 && heard == (int)heard) on.takePitch = (int)heard;
+            }
             on.pair = ++pair;
             noteChance(nt, on.luck);
             NoteEv offE = on; offE.on = 0; offE.frame = std::max(on.frame + 1, std::lround(endBeat * fpb));

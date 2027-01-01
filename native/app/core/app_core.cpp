@@ -311,7 +311,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->magnetLearned = [this](const std::string& track) { return magnetLearned(track); };
   fDevices->magnetFeedback = [this](const std::string& track, bool reset) {
     auto& input = fMagnetInputs[track];
-    const song::MagnetLearning::Key key{track, input.player ? input.player : song::computerPlayer};
+    const song::MagnetLearning::Key key{fMagnetProject, track, input.player ? input.player : song::computerPlayer};
     if (reset) {
       input.canReject = false;
       if (fMagnetLearning.reset(key)) keepMagnetLearning(key);
@@ -641,6 +641,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
+    magnetProject(s);
     if (!s) return;
     themeTrack();
     if (fSet) fSet->screenChanged();
@@ -755,8 +756,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->begin();
   fFrame->prefs.define("keyMagnet.learning", frame::Json::array());
   fMagnetLearning.read(fFrame->prefs.get("keyMagnet.learning"));
-  for (const auto& [key, score] : fMagnetLearning.scores())
-    fArr->engine().magnetStrength(key.first, key.second, (int)score.strength());
+  fMagnetProject.clear();
+  magnetProject(fArr->song());
   fFrame->prefs.define("voice.mouthKit", frame::Json());          // the sounds the user taught the Mouth Kit (files/voice_in.h)
   fFrame->prefs.define("voice.headphonesHint", frame::Json(false));  // the headphones hint was shown
   rest::installDeviceMaker(*this);
@@ -1856,14 +1857,44 @@ dev::DevicesDock::MagnetLearned AppCore::magnetLearned(const std::string& track)
   if (player != song::computerPlayer && fCtl)
     for (const auto& device : fCtl->hub().devices())
       if (song::playerId(device->inId) == player) { name = device->name; break; }
-  const auto score = fMagnetLearning.score({track, player});
+  const auto score = fMagnetLearning.score({fMagnetProject, track, player});
   return {std::move(name), (int)score.strength(), score.evidence != 0,
           input != fMagnetInputs.end() && input->second.canReject};
 }
 
 void AppCore::keepMagnetLearning(const song::MagnetLearning::Key& key) {
-  fArr->engine().magnetStrength(key.first, key.second, (int)fMagnetLearning.score(key).strength());
+  const auto& [project, track, player] = key;
+  if (project == fMagnetProject) fArr->engine().magnetStrength(track, player, (int)fMagnetLearning.score(key).strength());
   fFrame->prefs.set("keyMagnet.learning", fMagnetLearning.write());
+}
+
+void AppCore::magnetProject(const song::Song* s, bool saved) {
+  if (!fFrame) return;
+  const auto session = s ? s->magnetSession : std::string{};
+  if (session == fMagnetSession && !fMagnetProject.empty() && !saved) return;
+  const auto project = s ? s->magnetProject() : std::string{};
+  if (session != fMagnetSession) {
+    fMagnetInputs.clear();
+    fNotesOf.clear();
+    fArr->engine().watchNotes("");
+  }
+  if (project != fMagnetProject) {
+    auto& engine = fArr->engine();
+    for (const auto& [key, score] : fMagnetLearning.scores()) {
+      const auto& [owner, track, player] = key;
+      if (owner == fMagnetProject) engine.magnetStrength(track, player, 0);
+    }
+    if (saved && session == fMagnetSession && fMagnetProject.rfind("unsaved:", 0) == 0) {
+      fMagnetLearning.firstSave(fMagnetProject, project);
+      fFrame->prefs.set("keyMagnet.learning", fMagnetLearning.write());
+    }
+    fMagnetProject = project;
+    for (const auto& [key, score] : fMagnetLearning.scores()) {
+      const auto& [owner, track, player] = key;
+      if (owner == project) engine.magnetStrength(track, player, (int)score.strength());
+    }
+  }
+  fMagnetSession = session;
 }
 
 void AppCore::magnetUndo(const fm::Value& before, const fm::Value& after) {
@@ -1876,9 +1907,12 @@ void AppCore::magnetUndo(const fm::Value& before, const fm::Value& after) {
     if (was.sameNode(now) || !fm::scene::magnetPitched(track.get("inst"))) continue;
     const auto input = fMagnetInputs.find(std::string(track.get("id").str()));
     if (input == fMagnetInputs.end() || !input->second.player) continue;
-    const song::MagnetLearning::Key key{input->first, input->second.player};
+    const song::MagnetLearning::Key key{fMagnetProject, input->first, input->second.player};
+    const auto mode = [](const fm::Value& settings) {
+      return al::magnet::trackMode(settings.get("mode").str(), settings.get("role").str());
+    };
     const int direction = song::magnetUndoDirection(was.get("on").boolean(), was.get("strength").str(),
-      now.get("on").boolean(), now.get("strength").str(), fMagnetLearning.score(key).strength());
+      now.get("on").boolean(), now.get("strength").str(), fMagnetLearning.score(key).strength(), mode(was), mode(now));
     input->second.canReject = false;
     if (fMagnetLearning.feedback(key, direction)) keepMagnetLearning(key);
   }
@@ -1920,7 +1954,7 @@ void AppCore::feedNotes() {
       const bool bypass = input.observe(q.player, showNotes && q.corrected, q.bypassGesture);
       learningChanged |= player != input.player || couldReject != input.canReject;
       if (bypass) {
-        const song::MagnetLearning::Key key{id, q.player};
+        const song::MagnetLearning::Key key{fMagnetProject, id, q.player};
         if (fMagnetLearning.feedback(key, -1)) { keepMagnetLearning(key); learningChanged = true; }
       }
     }

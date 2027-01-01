@@ -849,7 +849,7 @@ bool TrackCableRail::change(const TrackCable& cable, std::optional<bool> on, boo
   const int t = s ? s->trackIndex(cable.target) : -1;
   if (t < 0 || (create && !cableTrack(s, t))) return false;
   if (create && cable.kind == Cable::Magnet &&
-      (!magnetTrack(s, t) || (!cable.source.empty() && cable.source != al::magnet::pushSource &&
+      (!magnetTrack(s, t) || (!cable.source.empty() && !al::magnet::isPushSource(cable.source) &&
                              !magnetTrack(s, s->trackIndex(cable.source))))) {
     if (window()) window()->notify("Magnet needs a pitched instrument", 0);
     return false;
@@ -917,8 +917,10 @@ std::vector<TrackCableRail::Link> TrackCableRail::links() const {
     const auto& id = s->tracks[t].id;
     const Value track = s->trackValue(t), magnet = track.get("kmag");
     const std::string leader = fm::scene::magnetLeader(track);
-    const bool missing = leader == al::magnet::pushSource ?
-        std::none_of(fKeyboards.begin(), fKeyboards.end(), [](const CableKeyboard& k) { return k.push; }) :
+    const bool missing = al::magnet::isPushSource(leader) ?
+        std::none_of(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) {
+          return k.push && (leader == al::magnet::pushSource || al::magnet::pushSourceFor(k.id) == leader);
+        }) :
         !leader.empty() && !magnetTrack(s, fScreen->trackRowOf(leader));
     if (magnet.get("on").boolean() || magnet.get("source").str() == "song" || !leader.empty()) {
       const bool automatic = leader.empty() ? magnet.get("source").str().empty() : magnet.get("leader").str().empty();
@@ -1034,6 +1036,13 @@ float TrackCableRail::targetY(const Link& link) const {
 SkPoint TrackCableRail::plug(Cable::Kind kind, const std::string& id) const {
   if (kind == Cable::Magnet && id.empty()) return {kSourceX, kSongY};
   if (kind == Cable::Magnet && id == al::magnet::pushSource) return {kSourceX, kPushY};
+  if (kind == Cable::Magnet && al::magnet::isPushSource(id)) {
+    const auto it = std::find_if(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) {
+      return k.push && al::magnet::pushSourceFor(k.id) == id;
+    });
+    if (it == fKeyboards.end()) return {kSourceX, kPushY};
+    return {kSourceX + 13, kInputY + (it - fKeyboards.begin() - fFirstKeyboard) * kSourceStep};
+  }
   if (kind == Cable::Magnet) return {bounds().right() - 7, trackY(id, kind, true)};
   const auto it = std::find_if(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) { return k.id == id; });
   if (it == fKeyboards.end()) return {kSourceX, kInputY};
@@ -1049,6 +1058,10 @@ std::vector<TrackCableRail::Source> TrackCableRail::plugs() const {
     const SkPoint p = plug(Cable::Play, k.id);
     if (p.y() > bounds().bottom() - 6) break;
     result.push_back({Cable::Play, k.id, k.name, p});
+    if (k.push) {
+      const auto id = al::magnet::pushSourceFor(k.id);
+      result.push_back({Cable::Magnet, id, k.name, plug(Cable::Magnet, id)});
+    }
   }
   if (const auto* s = fScreen->song()) {
     for (int t = 0; t < (int)s->tracks.size(); ++t) if (magnetTrack(s, t)) {
@@ -1065,6 +1078,11 @@ std::string TrackCableRail::sourceName(const TrackCable& cable) const {
   if (cable.kind == Cable::Magnet) {
     if (cable.source.empty()) return "Song chords";
     if (cable.source == al::magnet::pushSource) return "Push chords";
+    if (al::magnet::isPushSource(cable.source)) {
+      for (const auto& k : fKeyboards)
+        if (k.push && al::magnet::pushSourceFor(k.id) == cable.source) return k.name;
+      return "Missing Push";
+    }
     const int i = s ? fScreen->trackRowOf(cable.source) : -1;
     return i < 0 ? "Missing leader" : s->tracks[i].name;
   }
@@ -1507,19 +1525,25 @@ void TrackCableRail::inspect(const Link& link, SkPoint win) {
     songOnly.checked = cable.source.empty();
     items.push_back(std::move(songOnly));
     if (!cable.source.empty()) {
-      if (link.missing) info(cable.source == al::magnet::pushSource ? "Push disconnected" : "Leader missing");
+      if (link.missing) info(al::magnet::isPushSource(cable.source) ? "Push disconnected" : "Leader missing");
       else info("Live chord", true);
       if (link.automatic) info("Automatic route");
       MenuItem both{"Song and Leader", [edit, on = !link.off] { edit(on, false, "auto"); }};
       both.check = true;
-      both.checked = source != "track";
+      both.checked = !al::magnet::leaderOnly(al::magnet::followMode(source));
       items.push_back(std::move(both));
       MenuItem leader{"Leader Only", [edit, on = !link.off] { edit(on, false, "track"); }};
       leader.check = true;
       leader.checked = source == "track";
+      leader.sub = "Follow pitches played by leader";
       items.push_back(std::move(leader));
+      MenuItem chords{"Leader Chords", [edit, on = !link.off] { edit(on, false, "chord"); }};
+      chords.check = true;
+      chords.checked = source == "chord";
+      chords.sub = "Recognise chords across closely spaced notes";
+      items.push_back(std::move(chords));
     }
-    if (cable.source.empty() || source != "track") {
+    if (cable.source.empty() || !al::magnet::leaderOnly(al::magnet::followMode(source))) {
       const auto* piano = fScreen->pianoRoll();
       std::string chord = piano && piano->scale > 0 ? piano->keyName() : "No song key";
       const auto lane = s->chords();

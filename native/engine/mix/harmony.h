@@ -50,12 +50,22 @@ struct HeldInput {
     struct State {
         uint16_t notes = 0;
         int low = 128;
+        Chord settled;
+        double changedMs = -1;
         Chord chord() const { return low < 128 ? Chord{notes, 0, low % 12, low % 12} : Chord{}; }
+        Chord interpreted(double ms) const {
+            if (settled.notes && ms - changedMs < recognitionMs) return settled;
+            if (pitchClasses(notes) >= 3) return chord();
+            return notes ? settled : Chord{};
+        }
     };
+    static constexpr double recognitionMs = 40;
     std::array<unsigned, 12> classes{};
     std::array<unsigned, 128> basses{};
     uint16_t notes = 0;
     int low = 128;
+    Chord settled;
+    double changedMs = -1;
 
     void change(uint16_t mask, int bass, bool down) {
         if (!mask || bass < 0 || bass > 127) return;
@@ -74,7 +84,14 @@ struct HeldInput {
     }
 
     void key(int p, bool down) { if (p >= 0 && p < 128) change(1u << (p % 12), p, down); }
-    State state() const { return {notes, low}; }
+    State state() const { return {notes, low, settled, changedMs}; }
+    void recognise(State before, double ms) {
+        if (before.notes == notes && before.low == low) return;
+        if (pitchClasses(before.notes) >= 3 && (!settled.notes || ms - before.changedMs >= recognitionMs))
+            settled = before.chord();
+        else if (!before.notes && ms - before.changedMs >= recognitionMs) settled = {};
+        changedMs = ms;
+    }
 };
 
 class Harmony {

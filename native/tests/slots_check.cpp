@@ -107,11 +107,142 @@ static void livePedalOverflow() {
     check(host.heldKeys() == 0 && E.liveHeldN == 0, "a key played after the overflow releases normally");
 }
 
+static void magnetTimingAndOwnership() {
+    auto d = scene({{"follow"}, {"lead"}});
+    auto head = std::make_shared<JValue>(*d.head);
+    auto follower = std::make_shared<JValue>(*d.nodes.front());
+    auto leader = std::make_shared<JValue>(*d.nodes.back());
+    JValue harmony, settings, oldClips, newClips, flag;
+    std::string err;
+    if (!parseJson(R"({"src":"bass","kp":2741,"kr":0,"tl":[0,17371281]})", harmony, err) ||
+        !parseJson(R"({"on":true,"mode":"chord","strength":"auto","source":"track","leader":"lead"})", settings, err) ||
+        !parseJson(R"([{"s":0,"l":4,"notes":[{"p":60,"s":0,"l":4},{"p":64,"s":0,"l":4},{"p":67,"s":0,"l":4}]}])", oldClips, err) ||
+        !parseJson(R"({"clips":[{"s":0,"l":4,"notes":[{"p":60,"s":0,"l":0.1},{"p":64,"s":0,"l":0.1},{"p":67,"s":0,"l":0.1},{"p":62,"s":0.1,"l":3},{"p":66,"s":0.1,"l":3},{"p":69,"s":0.1,"l":3}]}]})", newClips, err) ||
+        !parseJson("true", flag, err)) {
+        check(false, "Magnet timing fixture reads", err);
+        return;
+    }
+    head->o.emplace_back("harmony", harmony);
+    d.head = head;
+    follower->o.emplace_back("kmag", settings);
+    leader->o.emplace_back("magnetPitched", flag);
+    for (auto& [key, value] : leader->o) if (key == "clips") value = oldClips;
+    d.nodes = {follower, leader};
+    auto load = [&](const SceneDoc& doc) {
+        auto g = std::make_unique<BusGraph>();
+        size_t frames = 0;
+        if (!loadScene(doc, *g, frames, {}, err)) { check(false, "load Magnet timing graph", err); g.reset(); }
+        return g;
+    };
+    auto g = load(d);
+    if (!g) return;
+    auto& n = g->nodes[0];
+    n.kmag.pull.strength = magnet::Strength::Strict;
+    auto queue = std::make_unique<Eng::ClipSwap>();
+    const bool ready = clipsRead(g.get(), 1, newClips, d.dir, *queue).empty();
+    check(ready, "prepare a leader's new clip index");
+    if (!ready) return;
+    queue->at = 2400;   // sample 48 of a quantum starting at frame 2352
+    const auto* queuedIndex = queue->leaderClips.spans.data();
+    clipsQueue(std::move(queue));
+    g->beginMagnetBlock(2352);
+    E.playing = true;
+    E.lvT0 = steadyNs();
+    Eng::LiveEv early{}, late{};
+    std::strcpy(early.id, "follow");
+    early.kind = LV_ON; early.a = 60; early.v = .8f; early.ns = E.lvT0;
+    late = early;
+    early.at = E.lvT0 + 500000; // sample 24
+    late.at = E.lvT0 + 1500000; // sample 72
+    early.player = 1; late.player = 2;
+    keepLater(early);
+    keepLater(late);
+    applyQuantumInput(g.get(), 0, 2352, 0);
+    check(n.keyPitch(60, 1) == 60 && n.keyPitch(60, 2) == 62 &&
+          g->nodes[1].leaderClips.spans.data() == queuedIndex,
+          "a live key on each side of a launch follows the corresponding leader clip");
+    E.playing = false;
+    E.liveHeldN = 0;
+    E.clipQ.clear();
+
+    // A prepared list survives an edit that makes a track a leader while its
+    // launch is waiting, with the original storage used until the launch.
+    auto unlinked = d;
+    auto songFollower = std::make_shared<JValue>(*follower);
+    songFollower->o.pop_back();
+    unlinked.nodes[0] = songFollower;
+    auto old = load(unlinked);
+    auto next = load(d);
+    if (!old || !next) return;
+    const auto* playingIndex = old->nodes[1].leaderClips.spans.data();
+    queue = std::make_unique<Eng::ClipSwap>();
+    if (!clipsRead(old.get(), 1, newClips, d.dir, *queue).empty()) { check(false, "prepare pending clip before making its track a leader"); return; }
+    const auto* pendingIndex = queue->leaderClips.spans.data();
+    clipsQueue(std::move(queue));
+    clipsMove(old.get(), next.get(), {1, 1});
+    check(playingIndex && pendingIndex && next->nodes[1].leaderClips.spans.data() == playingIndex &&
+          E.clipQ.front()->leaderClips.spans.data() == pendingIndex,
+          "a graph swap transfers both prepared leader indexes without rebuilding either");
+    E.clipQ.clear();
+    E.clipPend = 0;
+
+    const int packed = magnet::packVoicing(std::array<int, 3>{60, 64, 67});
+    auto pushDoc = d;
+    auto pushFollower = std::make_shared<JValue>(*follower);
+    JValue source;
+    if (!parseJson(R"({"on":true,"mode":"chord","strength":"auto","source":"track","leader":"@push-chords"})", source, err)) return;
+    pushFollower->o.back().second = source;
+    pushDoc.nodes[0] = pushFollower;
+    g = load(pushDoc);
+    if (!g) return;
+    E.lvT0 = steadyNs();
+    const int ni = g->find("follow");
+    // Fill the inner queue, leaving one slot for a voicing on. The matching
+    // off must not run ahead of that attack when the slot is taken.
+    g->beginMagnetBlock(-1);
+    Eng::LiveEv filler{};
+    std::strcpy(filler.id, "absent");
+    filler.kind = LV_CC; filler.at = E.lvT0 + 1000000000;
+    for (size_t i = 1; i < sizeof(E.lvLater) / sizeof(E.lvLater[0]); ++i) keepLater(filler);
+    pushLive(magnet::pushSource, LV_ON, packed, 1);
+    pushLive(magnet::pushSource, LV_OFF, packed, 0);
+    applyLive(g.get(), 128);
+    const bool cleared = E.lvLaterN == 0;
+    applyLiveQuantum(g.get(), 48000);
+    check(cleared && g->magnetSource(g->nodes[0], 0, 0, false, 0).leader == -2,
+          "delayed queue overflow clears a queued Push attack before its release can overtake it");
+
+    // Two learned players can make two different pitches with the same key.
+    auto event = [&](int kind, uint32_t player, int ch, magnet::Strength strength, uint64_t take = 0) {
+        Eng::LiveEv e{};
+        e.kind = kind; e.a = 65; e.v = .8f; e.player = player; e.channel = ch;
+        e.ns = steadyNs(); e.strength = strength; e.take = take;
+        applyLiveOne(g.get(), ni, e, e.ns);
+    };
+    for (const uint32_t first : {11u, 22u}) {
+        auto& keys = g->nodes[0];
+        g->beginMagnetBlock(-1);
+        g->pushVoicing(magnet::pushSource, packed, true, false, 0);
+        event(LV_ON, 11, 2, magnet::Strength::Strict, 100 + first);
+        event(LV_ON, 22, 3, magnet::Strength::Gentle, 200 + first);
+        const bool both = keys.keyPitch(65, 11, 2) == 64 && keys.keyPitch(65, 22, 3) == 65;
+        event(LV_OFF, first, first == 11 ? 2 : 3, magnet::Strength::Gentle);
+        const bool remains = first == 11 ? keys.liveHeld[65] == 1 && !keys.liveHeld[64] : keys.liveHeld[64] == 1 && !keys.liveHeld[65];
+        const uint32_t last = 33 - first;
+        event(LV_OFF, last, last == 11 ? 2 : 3, magnet::Strength::Gentle);
+        check(both && remains && !keys.heldKeys(), "two inputs own distinct corrections of the same original key through both release orders");
+        check(thal::recordedPitch(100 + first) == 64 && thal::recordedPitch(200 + first) == 65,
+              "the recorder can retrieve the original attack's actual Push and Auto pitch decision");
+        g->pushVoicing(magnet::pushSource, packed, false, false, 0);
+    }
+}
+
 int main(int argc, char** argv) {
     dir = argc > 1 ? argv[1] : "."; std::filesystem::create_directories(dir);
     thal::setSink([](const std::string&) {}, [] {});
     E.rate = 48000; SincTable::get();
     livePedalOverflow();
+    magnetTimingAndOwnership();
     const std::vector<Tr> two = {{"a", .5, {{"x", 0}}}, {"b", 0}};
     take(scene(two), ++stamp, 1, false, true); some();
 
@@ -235,7 +366,7 @@ int main(int argc, char** argv) {
         for (auto& [key, value] : off->o.back().second.o) if (key == "on") value.b = false;
         d.nodes.front() = off;
         check(thal::applyScene(d, false, 4, ++stamp).compare(0, 9, "\"ok\":true") == 0, "publish Key Magnet off");
-        check(trackNow().livePitch[61] == 60 + 1 && trackNow().npMainP[2] == 66 && !trackNow().kmag.on,
+        check(trackNow().keyPitch(61) == 60 && trackNow().npMainP[2] == 66 && !trackNow().kmag.on,
               "changing the track setting keeps each held key at its sounding pitch");
         event(LV_OFF, 61, 0);
         event(LV_MOFF, 66 | 2 << 8, 0);
@@ -310,45 +441,106 @@ int main(int argc, char** argv) {
         follow(2, "auto", "middle");
         if (const bool loaded = publish(true); loaded) {
             auto node = [](const char* id) -> BusNode& { return E.graph->nodes[(size_t)E.graph->find(id)]; };
-            auto event = [](const char* id, int kind, int p, int sample = 0) {
+            auto event = [](const char* id, int kind, int p, int sample = 0, uint32_t player = 0, int channel = 0, float val = .8f) {
                 Eng::LiveEv e;
                 std::strcpy(e.id, id);
-                e.ns = steadyNs(); e.kind = kind; e.a = p; e.v = .8f;
+                e.ns = steadyNs(); e.kind = kind; e.a = p; e.v = val; e.player = player; e.channel = channel;
                 applyLiveTo(E.graph, e, e.ns, sample, 0);
             };
             E.graph->beginMagnetBlock(0);
             event("lead", LV_MON, 61 | 2 << 8);
             event("follow", LV_ON, 61);
-            check(node("lead").liveLast == 60 && node("follow").livePitch[61] == 62,
+            check(node("lead").liveLast == 60 && node("follow").keyPitch(61) == 61,
                   "a silent intermediate leader inherits the upstream player's original MPE pitch");
             event("middle", LV_ON, 65);
             event("follow", LV_ON, 64);
-            check(node("follow").livePitch[64] == 66, "the closest held leader wins");
+            check(node("follow").keyPitch(64) == 65, "the closest held leader wins");
             event("middle", LV_OFF, 65);
             event("lead", LV_MOFF, 2 << 8);
             event("follow", LV_ON, 63);
-            check(node("follow").livePitch[63] == 65 && node("follow").livePitch[64] == 66,
+            check(node("follow").keyPitch(63) == 64 && node("follow").keyPitch(64) == 65,
                   "Auto returns to the written chord on a new attack while the earlier pitch stays held");
             follow(2, "track", magnet::pushSource);
             check(publish(false), "switch the follower to Push only");
             event("follow", LV_OFF, 64);
-            check(!node("follow").liveHeld[65] && node("follow").livePitch[61] == 62,
+            check(!node("follow").liveHeld[65] && node("follow").keyPitch(61) == 61,
                   "a source edit carries the original release mapping");
             event("follow", LV_ON, 66);
-            check(node("follow").livePitch[66] == 67, "an idle Push-only cable passes the input pitch");
+            check(node("follow").keyPitch(66) == 66, "an idle Push-only cable passes the input pitch");
             const int packed = magnet::packVoicing(std::array<int, 2>{61, 68});
             E.graph->beginMagnetBlock(0);
             event(magnet::pushSource, LV_ON, packed, 24);
             event(magnet::pushSource, LV_ON, packed, 28);
             event(magnet::pushSource, LV_OFF, packed, 32);
             event("follow", LV_ON, 67, 36);
-            check(node("follow").livePitch[67] == 69 &&
+            check(node("follow").keyPitch(67) == 68 &&
                   E.graph->magnetSource(node("follow"), 0, 0, false, 8).leader == -2,
                   "one Push pad can release a shared voicing and an earlier sample sees no future chord");
             event(magnet::pushSource, LV_OFF, packed, 40);
             event("follow", LV_ON, 64, 44);
-            check(node("follow").livePitch[64] == 65 && node("follow").livePitch[67] == 69,
+            check(node("follow").keyPitch(64) == 64 && node("follow").keyPitch(67) == 68,
                   "the last Push release removes the voicing and leaves follower notes held");
+
+            const auto pushA = magnet::pushSourceFor("push-a"), pushB = magnet::pushSourceFor("push-b");
+            follow(1, "track", pushB.c_str());
+            follow(2, "track", pushA.c_str());
+            check(publish(false), "attach two distinct Push harmony sources");
+            E.graph->beginMagnetBlock(0);
+            event(pushA.c_str(), LV_ON, magnet::packVoicing(std::array<int, 3>{60, 64, 67}));
+            event(pushB.c_str(), LV_ON, magnet::packVoicing(std::array<int, 3>{66, 70, 73}));
+            event("follow", LV_ON, 66);
+            event("middle", LV_ON, 66);
+            check(node("follow").keyPitch(66) == 67 && node("middle").keyPitch(66) == 66,
+                  "Push B cannot add notes to Push A's harmony");
+            event(pushA.c_str(), LV_PANIC, 0);
+            check(E.graph->magnetSource(node("follow"), 0, 0, false, 0).leader == -2 &&
+                  E.graph->magnetSource(node("middle"), 0, 0, false, 0).active().notes == 0x442,
+                  "unplugging one Push leaves the other source available");
+
+            follow(2, "auto", "lead");
+            check(publish(false), "return the follower to an ordinary keyboard leader");
+            E.graph->beginMagnetBlock(0);
+            event("lead", LV_ON, 61, 0, 11);
+            event("lead", LV_ON, 61, 0, 22);
+            event("lead", LV_OFF, 61, 0, 11);
+            event("follow", LV_ON, 60);
+            check(node("lead").keyPitch(61, 22) == 60 && node("follow").keyPitch(60) == 61,
+                  "a second keyboard remains a leader when the first releases the same key");
+            event("lead", LV_CC, 64, 0, 22, 0, 1);
+            event("lead", LV_OFF, 61, 0, 22);
+            const auto pedal = E.graph->magnetSource(node("follow"), 0, 0, false, 0);
+            event("lead", LV_CC, 64, 0, 22, 0, 0);
+            const auto raised = E.graph->magnetSource(node("follow"), 0, 0, false, 0);
+            JValue clip;
+            const bool read = parseJson(R"([{"s":0,"l":4,"notes":[{"p":61,"s":0,"l":1}],
+                                             "cc":{"64":[{"b":0.5,"v":1},{"b":3,"v":0}]}}])", clip, err);
+            std::vector<NoteEv> notes;
+            sceneClipNotes(clip, 24000, false, notes, nullptr);
+            LeaderClips playback;
+            playback.add(notes);
+            playback.prepare();
+            uint16_t pedalClip = 0, raisedClip = 0;
+            int low = 128;
+            playback.held(48000, 0, pedalClip, low);
+            playback.held(72000, 0, raisedClip, low);
+            check(read && pedal.active().notes == (1 << 1) && pedalClip == pedal.active().notes &&
+                  raised.active().notes == 0x091 && !raisedClip,
+                  "live and clip leader harmony agree before and after pedal-up");
+
+            follow(2, "chord", "lead");
+            check(publish(false), "use interpreted leader chords");
+            E.graph->beginMagnetBlock(0);
+            for (int p : {60, 64, 67}) event("lead", LV_ON, p);
+            for (int i = 0; i < 20; ++i) E.graph->beginMagnetBlock(0);
+            for (int p : {60, 64, 67}) event("lead", LV_OFF, p);
+            event("lead", LV_ON, 65);
+            event("follow", LV_ON, 60, 16);
+            check(node("follow").keyPitch(60) == 60, "the first finger of a new chord keeps the settled harmony");
+            event("lead", LV_ON, 69, 32);
+            event("lead", LV_ON, 72, 48);
+            for (int i = 0; i < 20; ++i) E.graph->beginMagnetBlock(0);
+            check(E.graph->magnetSource(node("follow"), 0, 0, false, 0).active().notes == 0x221,
+                  "a complete new chord takes over after the recognition window");
         } else check(false, "load the leader chain");
     }
     printf("%d checks, %d failed\n", good + bad, bad); fflush(stdout);
