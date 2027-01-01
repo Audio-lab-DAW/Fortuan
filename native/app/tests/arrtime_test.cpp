@@ -130,7 +130,7 @@ void magnetTrackChecks(AppCore& app, const std::string& out) {
   auto* dock = app.devicesDock();
   dock->setTrack(keys);
   std::function<ui::Dial*(ui::View*)> strengthDial = [&](ui::View* view) -> ui::Dial* {
-    if (auto* dial = dynamic_cast<ui::Dial*>(view); dial && dial->tip == "Auto range: Gentle to Strict") return dial;
+    if (view->tip == "Auto range: Gentle to Strict") return static_cast<ui::Dial*>(view);  // no RTTI: only the dial has this tip
     for (const auto& child : view->children()) if (auto* dial = strengthDial(child.get())) return dial;
     return nullptr;
   };
