@@ -95,6 +95,7 @@ void PianoRoll::setKey(int r, const std::string& name) {
   if (scale == was && root == wasRoot) return;
   refreshBar();
   fCanvas->invalidate();
+  if (fWinRefresh[WFeel]) fWinRefresh[WFeel]();
 }
 
 void PianoRoll::refreshBar() {

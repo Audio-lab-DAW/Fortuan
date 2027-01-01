@@ -346,7 +346,7 @@ StepGrid::StepGrid(PianoRoll* r) : fR(r) {
     fRes.push_back(b);
   }
   bar->add<View>()->width(8);
-  bar->add<Button>("Clear", [this] { for (auto& a : fR->steps.on) std::fill(a.begin(), a.end(), 0); fR->steps.cells.clear(); fR->stepsChanged("Clear steps"); })->tip = "Clear every step";
+  bar->add<Button>("Clear", [this] { for (auto& a : fR->steps.on) std::fill(a.begin(), a.end(), std::nullopt); fR->stepsChanged("Clear steps"); })->tip = "Clear every step";
   bar->add<Button>("Edit as notes", [this] { fR->stepsToNormal(); })->tip = "Make it a normal MIDI clip: the notes stay, the step pattern goes";
 }
 

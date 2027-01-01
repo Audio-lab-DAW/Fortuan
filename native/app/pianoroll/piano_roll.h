@@ -429,7 +429,7 @@ class PianoRoll : public View {
   std::function<void(std::vector<MenuItem>& to)> moreKey;  // rows at the end of the key menu: the song's tuning (rest/tuning_menu.cpp)
   std::string scaleKey() const;
   void setKey(int root, const std::string& scale);  // from the song; tells nobody
-  void keyPicked() { if (onKey) onKey(root, scaleKey()); }
+  void keyPicked() { if (onKey) onKey(root, scaleKey()); if (fWinRefresh[WFeel]) fWinRefresh[WFeel](); }
   void settingsChanged() { if (onSettings) onSettings(settingsJson()); }
   // the arrangement's track / clip menu entries this stage adds (step clips, follow, takes)
   void trackMenuMore(int track, std::vector<MenuItem>& items, double beat = -1);  // beat: where new clips go (-1 = the play position)
@@ -717,6 +717,7 @@ class PrCanvas : public View {
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
   std::string emptyHint;  // the line an editor without notes shows now
   int notesDrawn = 0, namesDrawn = 0, keyNames = 0, ghostsDrawn = 0, wavesBehind = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
+  size_t ccPointsDrawn = 0;         // interior controller points submitted to the last lane path
   // ---- the lane (canvas_lane.cpp): its names stand in the key column. A click on another name shows that lane, on the lit
   // one closes it; its arrow or a right-click = how it is shown; "" = More, the list of every lane
   struct LaneName { std::string key; SkRect r; };
