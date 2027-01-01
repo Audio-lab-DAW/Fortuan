@@ -3,6 +3,20 @@ on:
   pull_request:
     paths:
       - 'native/tests/foresight_check.cpp'
+      - 'native/CMakeLists.txt'
+      - 'native/engine/**'
+      - 'native/common/**'
+      - 'native/dsp/**'
+      - 'native/host/ctl_params.h'
+      - 'native/instruments/**'
+      - 'native/third_party/fdlibm/**'
+      - 'native/third_party/llvm-libc/**'
+      - 'native/third_party/rustfft_ffi/**'
+      - 'native/third_party/signalsmith/**'
+      - 'tools/catch-lab/catch.net'
+      - 'tools/cortex-lab/models/**'
+      - 'tools/piano-lab/piano.pnm'
+      - 'tools/synapse-lab/models/**'
       - '.github/workflows/foresight.yml'
   workflow_dispatch:
 
@@ -23,5 +37,5 @@ jobs:
         run: |
           cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4 --target alforesightcheck
-      - name: Compare the forecast with four minutes of playback
+      - name: Check cache reuse and playback audio
         run: build/alforesightcheck

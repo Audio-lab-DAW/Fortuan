@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Foresight proof. Like alrestcheck, call the real device callback without opening a card.
-// Run alforesightcheck in Release on an idle machine. Playback takes four minutes.
+// alforesightcheck checks audio and cache reuse without pacing.
+// On a dedicated, idle machine, use a Release build with --check-load (about 25 minutes).
+#include <algorithm>
 #include <array>
-#include <future>
 #include <iterator>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include "../engine/thalamus/engine.cpp"
 
 namespace foresight {
@@ -16,6 +18,7 @@ using Clock = std::chrono::steady_clock;
 constexpr int rate = 48000, block = 128, seconds = 240, phrase = 8;
 constexpr int beatsPerSecond = 2, beatsPerBar = 4;
 static_assert(rate % block == 0 && seconds % phrase == 0 && phrase * beatsPerSecond % beatsPerBar == 0);
+constexpr int blocksPerSecond = rate / block;
 using Song = std::array<int, seconds / phrase>;  // voices in each four-bar chord part at 120 BPM
 
 std::shared_ptr<JValue> json(const std::string& text) {
@@ -69,12 +72,13 @@ Reading measure(Render renderOne, Clock::time_point due = {}) {
     al::seal::Taker seal;
     seal.reset(rate);
     Clock::duration work{};
+    const bool paced = due != Clock::time_point{};
     for (int frame = 0; frame < rate; frame += block) {
-        if (due != Clock::time_point{})
+        if (paced)
             std::this_thread::sleep_until(due + std::chrono::nanoseconds(frame * 1000000000LL / rate));
-        const auto start = Clock::now();
+        const auto start = paced ? Clock::now() : Clock::time_point{};
         renderOne(frame, left, right);
-        work += Clock::now() - start;
+        if (paced) work += Clock::now() - start;
         // The seal maps non-finite samples to zero, so reject them before hashing.
         for (int i = 0; i < block; ++i) {
             if (!std::isfinite(left[i]) || !std::isfinite(right[i]))
@@ -105,47 +109,50 @@ void checkNonFinite() {
     }
 }
 
-int peak(const Profile& p) {
-    return int(std::max_element(p.begin(), p.end(), [](const Reading& a, const Reading& b) {
-        return a.percent < b.percent;
-    }) - p.begin());
-}
-
 struct Forecast {
     Song cached{};
     Profile profile{};
     int rendered = 0;
 
-    int update(const Song& song) {
-        return std::async(std::launch::async, [&] {
-            al::aj::lowPriority();  // same as a background bounce
-            auto graph = std::make_unique<BusGraph>();
-            size_t frames = 0;
-            std::string error;
-            if (!loadScene(scene(song), *graph, frames, {}, error)) throw std::runtime_error(error);
-            if (frames != rate * seconds || graph->quantum != block || graph->sr != rate || graph->sourceDelay())
-                throw std::runtime_error("unexpected render format or latency");
-            graph->costsInit();  // include the per-track timing work done in playback
-            rendered = 0;
-            for (size_t i = 0; i < song.size(); ++i) {
-                if (song[i] == cached[i]) continue;
-                const int first = int(i) * phrase;
-                if (!i || song[i - 1] == cached[i - 1]) graph->seek(first * rate);
-                for (int s = first; s < first + phrase; ++s) {
-                    profile[s] = measure([&](int f, float* l, float* r) {
-                        graph->renderQuantum(s * rate + f, l, r);
-                    });
+    void update(const Song& song, bool paced = false) {
+        auto graph = std::make_unique<BusGraph>();
+        size_t frames = 0;
+        std::string error;
+        if (!loadScene(scene(song), *graph, frames, {}, error)) throw std::runtime_error(error);
+        if (frames != rate * seconds || graph->quantum != block || graph->sr != rate || graph->sourceDelay())
+            throw std::runtime_error("unexpected render format or latency");
+        graph->costsInit();  // include the per-track timing work done in playback
+        rendered = 0;
+        const auto start = Clock::now();
+        for (size_t i = 0; i < song.size(); ++i) {
+            if (song[i] == cached[i]) continue;
+            const int first = int(i) * phrase;
+            if (!i || song[i - 1] == cached[i - 1]) graph->seek(first * rate);
+            for (int s = first; s < first + phrase; ++s) {
+                const auto due = paced ? start + std::chrono::seconds(rendered / blocksPerSecond) : Clock::time_point{};
+                profile[s] = measure([&](int f, float* l, float* r) {
+                    graph->renderQuantum(s * rate + f, l, r);
                     ++rendered;
-                }
+                }, due);
             }
-            cached = song;
-            return peak(profile);
-        }).get();
+        }
+        cached = song;
     }
 };
 
-// Fresh playback from frame zero, at the device cadence, after the prediction is fixed.
-Profile playback(const Song& song) {
+bool reusedOtherPhrases(const Profile& before, const Forecast& prediction, int edit) {
+    if (prediction.rendered != phrase * blocksPerSecond) return false;
+    for (int s = 0; s < seconds; ++s) {
+        const bool edited = s / phrase == edit;
+        const Reading& after = prediction.profile[s];
+        if ((after.sound != before[s].sound) != edited) return false;
+        if (!edited && after.percent != before[s].percent) return false;
+    }
+    return true;
+}
+
+// Fresh playback from frame zero, after the prediction is fixed.
+Profile playback(const Song& song, bool paced = false) {
     auto require = [](const std::string& reply) {
         if (reply.compare(0, 9, "\"ok\":true")) throw std::runtime_error(reply);
     };
@@ -157,60 +164,119 @@ Profile playback(const Song& song) {
     Profile actual;
     const auto start = Clock::now();
     for (int s = 0; s < seconds; ++s) {
+        const auto due = paced ? start + std::chrono::seconds(s) : Clock::time_point{};
         actual[s] = measure([](int, float* l, float* r) {
             float* out[] = {l, r};
             render(nullptr, out, 2, block);
-        }, start + std::chrono::seconds(s));
+        }, due);
     }
     if (E.playFrame.load() != seconds * rate || E.nonFinite.load()) throw std::runtime_error("invalid playback");
+    E.playing = false;  // leave the transport stopped for the next fresh scene
     return actual;
 }
 
-int run() {
+bool checkAudio(const Song& song, const Song& editedSong, int edit, bool checkTiming) {
+    Forecast prediction;
+    prediction.update(song);
+    if (prediction.rendered != seconds * blocksPerSecond) throw std::runtime_error("incomplete first scan");
+    const Profile before = prediction.profile;
+
+    const auto start = Clock::now();
+    prediction.update(editedSong);
+    const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
+    const bool changed = reusedOtherPhrases(before, prediction, edit);
+    printf("%s recheck at %d s: %d blocks rendered, %d reused\n", changed ? "PASS" : "FAIL",
+           edit * phrase, prediction.rendered, seconds * blocksPerSecond - prediction.rendered);
+    const bool fastEnough = !checkTiming || elapsed < 10;
+    if (checkTiming) printf("%s recheck %.6f s (<10 s)\n", fastEnough ? "PASS" : "FAIL", elapsed);
+    fflush(stdout);
+
+    const Profile actual = playback(editedSong);
+    int matched = 0;
+    for (int s = 0; s < seconds; ++s) matched += prediction.profile[s].sound == actual[s].sound;
+    printf("%s cached audio matches full playback in %d/%d seconds\n", matched == seconds ? "PASS" : "FAIL", matched, seconds);
+    return changed && fastEnough && matched == seconds;
+}
+
+constexpr int trials = 3;
+struct Peak { int second = 0; double percent = 0; };
+
+// Find the peak after taking the median at each second, so one slow callback
+// in one trial cannot take over the peak or move it to another phrase.
+Peak medianPeak(const std::array<Profile, trials>& runs) {
+    Peak peak;
+    for (int s = 0; s < seconds; ++s) {
+        std::array<double, trials> load;
+        for (int i = 0; i < trials; ++i) load[i] = runs[i][s].percent;
+        std::sort(load.begin(), load.end());
+        if (load[trials / 2] > peak.percent) peak = {s, load[trials / 2]};
+    }
+    return peak;
+}
+
+constexpr bool samePeakPhrase(int predicted, int observed) {
+    return predicted / phrase == observed / phrase;
+}
+static_assert(samePeakPhrase(phrase, 2 * phrase - 1));
+static_assert(!samePeakPhrase(phrase - 1, phrase));
+
+void checkMedianPeak() {
+    std::array<Profile, trials> runs{};
+    runs[1][phrase].percent = 4;
+    runs[2][phrase].percent = 6;
+    runs[0][phrase - 1].percent = 100;
+    const Peak peak = medianPeak(runs);
+    if (peak.second != phrase || peak.percent != 4) throw std::runtime_error("load outlier moved the peak");
+}
+
+bool checkLoad(const Song& song, const Song& editedSong, int edit) {
+    checkMedianPeak();
+    std::array<Profile, trials> forecasts, playbacks;
+    for (int i = 0; i < trials; ++i) {
+        printf("Load trial %d/%d\n", i + 1, trials);
+        fflush(stdout);
+        // Both paths use this thread and the same block cadence on an idle machine.
+        Forecast prediction;
+        prediction.update(song, true);
+        if (prediction.rendered != seconds * blocksPerSecond) throw std::runtime_error("incomplete first scan");
+        const Profile before = prediction.profile;
+        prediction.update(editedSong, true);
+        if (!reusedOtherPhrases(before, prediction, edit)) throw std::runtime_error("timed forecast failed cache reuse");
+        forecasts[i] = prediction.profile;
+        playbacks[i] = playback(editedSong, true);
+    }
+    const Peak predicted = medianPeak(forecasts), observed = medianPeak(playbacks);
+    if (!(observed.percent > 0 && predicted.percent > 0)) throw std::runtime_error("missing load measurement");
+    const double error = std::abs(predicted.percent - observed.percent) / observed.percent;
+    const bool accurate = error <= 0.20;
+    const bool samePhrase = samePeakPhrase(predicted.second, observed.second);
+    printf("%s predicted peak %.3f%% at %d s, playback peak %.3f%% at %d s, relative error %.3f%% (<=20%%)\n",
+           accurate ? "PASS" : "FAIL", predicted.percent, predicted.second, observed.percent, observed.second, 100 * error);
+    printf("%s peak phrase: predicted %d, observed %d\n", samePhrase ? "PASS" : "FAIL",
+           predicted.second / phrase + 1, observed.second / phrase + 1);
+    return accurate && samePhrase;
+}
+
+int run(bool checkTiming) {
     checkNonFinite();
     Song song;
     for (size_t i = 0; i < song.size(); ++i) song[i] = 2 + i % 3;
-    Forecast prediction;
-    const int initial = prediction.update(song);
     const int edit = int(song.size() / 2);
-    const Profile before = prediction.profile;
-    if (prediction.rendered != seconds) throw std::runtime_error("incomplete first scan");
-    printf("Foresight: %d s, %d Hz, %d frames/block, initial peak %.3f%%\n", seconds, rate, block, prediction.profile[initial].percent);
-
-    const auto start = Clock::now();
-    song[edit] = 16;
-    const int predicted = prediction.update(song);
-    const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
-    const double estimate = prediction.profile[predicted].percent;
-    bool changed = prediction.rendered == phrase;
-    for (int s = 0; s < seconds; ++s) {
-        const bool edited = s / phrase == edit;
-        const Reading& now = prediction.profile[s];
-        if ((now.sound != before[s].sound) != edited) changed = false;
-        if (!edited && now.percent != before[s].percent) changed = false;
-    }
-    const bool rechecked = changed && elapsed < 10;
-    printf("%s recheck %.6f s (<10 s), edit at %d s, %d s rendered, %d s reused, predicted peak %.3f%% at %d s\n",
-           rechecked ? "PASS" : "FAIL", elapsed, edit * phrase, prediction.rendered, seconds - prediction.rendered, estimate, predicted);
-    fflush(stdout);
-
-    const Profile actual = playback(song);
-    const int observed = peak(actual);
-    const double real = actual[observed].percent;
-    if (!(real > 0 && estimate > 0)) throw std::runtime_error("missing load measurement");
-    const double error = std::abs(estimate - real) / real;
-    int matched = 0;
-    for (int s = 0; s < seconds; ++s) matched += prediction.profile[s].sound == actual[s].sound;
-    const bool accurate = error <= 0.20;
-    printf("%s playback peak %.3f%% at %d s, relative error %.3f%% (<=20%%)\n", accurate ? "PASS" : "FAIL", real, observed, 100 * error);
-    printf("%s cached audio matches full playback in %d/%d seconds\n", matched == seconds ? "PASS" : "FAIL", matched, seconds);
-    return rechecked && accurate && matched == seconds ? 0 : 1;
+    Song editedSong = song;
+    editedSong[edit] = 16;
+    if (!checkAudio(song, editedSong, edit, checkTiming)) return 1;
+    return (!checkTiming || checkLoad(song, editedSong, edit)) ? 0 : 1;
 }
 }  // namespace foresight
 
-int main() {
+int main(int argc, char** argv) {
+    const bool checkTiming = argc == 2 && std::string_view(argv[1]) == "--check-load";
+    if (argc != 1 && !checkTiming) {
+        fprintf(stderr, "Usage: alforesightcheck [--check-load]\n");
+        return 2;
+    }
     int result = 1;
-    try { result = foresight::run(); }
+    try { result = foresight::run(checkTiming); }
     catch (const std::exception& e) { printf("FAIL %s\n", e.what()); }
     printf("%s Foresight\n", result == 0 ? "PASS" : "FAIL");
     fflush(stdout);
