@@ -203,7 +203,7 @@ std::string renderFx(const std::string& chainJson, std::vector<float>& L, std::v
 // task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
 // made since the last call (UI thread or a MIDI thread): ns = steady-clock time the message's sample leaves for the device.
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
-void syncOut(bool on, bool clock, bool mtc, double fps);
+void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc = false);
 size_t syncDrain(std::vector<SyncEvent>& out);
 // Audio time code, LTC (parts/ltc.inc, mix/np_ltc.h): sent on one output of the device, followed from one input. Off until asked.
 struct LtcWant {

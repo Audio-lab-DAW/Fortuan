@@ -1,3 +1,6 @@
+v1.873 [new Controllers, Mac] Other programs see Fortuan. Pick the MIDI port Fortuan in another DAW, with nothing to set up.
+v1.873 [new Controllers] Machine Control. Play, Stop and Locate go to and from Pro Tools or a recorder, under MIDI clock and time code.
+v1.873 [better Controllers] Stay locked while following. Drift from another device is corrected as you play.
 v1.873 [better Look] Grey means not now. A box or switch that cannot be pressed is never blue.
 v1.873 [fixed Files] Cloud sign-in says what is missing. An empty field is named and gets the caret.
 v1.873 [fixed Sound] Device lists follow your cards. Switch a sound card on and an open list shows it at once.
@@ -1112,3 +1115,4 @@ v1.872 [better Plug-ins] A slow plug-in no longer stops the song. It is left out
 v1.872 [better Controllers] Push 1 pads light at once. The light goes out with the note, not after the screen.
 v1.873 [better Look] One beat counter in the bar. The dots by the bar number count; the Play button stays plain.
 v1.873 [new! Sound] Audio time code. Send it or follow it, for video, lights and other DAWs. Transport menu, Audio Time Code.
+v1.873 [new Help] Loop tutorial. Under ? > Tutorials, Loops and their keys teaches L, the next best loop and your own loop.
