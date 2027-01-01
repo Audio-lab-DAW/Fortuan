@@ -533,13 +533,17 @@
      "sub": "sound and design picks",
      "about": false,
      "list": [
+      "Picks page: every open pick",
+      "Picks send themselves to Claude",
       "Sound Lab, straight to the DAC: key layouts, melodies that learn your taste",
       "Desktop SDK",
       "The same picks on phone and here",
       "Notes by voice"
      ],
      "code": [
-      "native/app/labs"
+      "native/app/labs",
+      "native/app/rest/picks_page.cpp",
+      "native/app/rest/pick_send.cpp"
      ]
     },
     {

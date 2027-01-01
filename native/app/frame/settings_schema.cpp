@@ -598,6 +598,7 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"developer", "Developer", {
     H("Labs"),
+    A("dev.picks", "Picks…", "Everything waiting for your pick, on one page", "Open"),
     A("dev.soundLab", "Sound Lab…", "Pick sounds, straight through your sound card", "Open"),
     A("dev.sdk", "Desktop SDK…", "Pick how Fortuan looks and works", "Open"),
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
