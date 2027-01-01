@@ -179,11 +179,13 @@ void AppCore::wireAra() {
   // after wirePlugs: a file of the open song is about to be made, the plug-ins' edits go in first
   auto prev = song::Song::beforeWrite;
   song::Song::beforeWrite = [this, prev](const song::Song& s) {
-    if (prev) prev(s);
-    if (&s != fArr->song() || !fAra || fAraSettling) return;
+    if (prev && !prev(s)) return false;
+    if (&s != fArr->song() || !fAra) return true;
+    if (fAraSettling) return false;
     fAraSettling = true;
-    fAra->settle();
+    const bool ready = fAra->settle();
     fAraSettling = false;
+    return ready;
   };
 }
 
