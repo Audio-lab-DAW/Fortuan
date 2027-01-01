@@ -156,6 +156,11 @@ struct SyncFollow {
     int qn[8] = {}; int qHave = 0;
     uint8_t sx[16] = {}; int sxN = 0;
     double timeAt = -1;   // when timeSec came
+    void stop() {
+        running = false;
+        // The UI can receive several transport commands in one poll. A later Stop cancels any queued start.
+        changed = (changed & ~(kStart | kContinue | kPlay)) | kStop;
+    }
     void byte(uint8_t b, double t) {
         if (b == 0xF0) { sxN = 0; sx[sxN++] = b; return; }
         if (sxN > 0 && b < 0x80) { if (sxN < 16) sx[sxN++] = b; return; }
@@ -164,7 +169,7 @@ struct SyncFollow {
                 fpsCode = (sx[5] >> 5) & 3; setTime(sx[5] & 31, sx[6], sx[7], sx[8], t);
             } else if (sxN >= 5 && sx[1] == 0x7F && sx[3] == 0x06) {   // Machine Control
                 const uint8_t c = sx[4];
-                if (c == 0x01 || c == 0x09) { running = false; changed |= kStop; }
+                if (c == 0x01 || c == 0x09) stop();
                 else if (c == 0x02 || c == 0x03) { running = true; changed |= kPlay; }
                 else if (c == 0x44 && sxN >= 11 && sx[6] == 0x01) {
                     fpsCode = (sx[7] >> 5) & 3; setTime(sx[7] & 31, sx[8], sx[9], sx[10], t); changed |= kLocate;
@@ -190,7 +195,7 @@ struct SyncFollow {
             }
             case 0xFA: running = true; posBeats = 0; changed |= kStart; break;
             case 0xFB: running = true; changed |= kContinue; break;
-            case 0xFC: running = false; changed |= kStop; break;
+            case 0xFC: stop(); break;
             default: break;
         }
     }
