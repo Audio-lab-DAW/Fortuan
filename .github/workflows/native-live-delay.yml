@@ -24,7 +24,7 @@ jobs:
         run: |
           cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2 --target allivedelaycheck alvoicecheck
-      - name: Check pad response, Voice Effects delay and reference sound
+      - name: Check pad response, Voice Effects delay, reference sound and null buffer
         run: build/allivedelaycheck native/tests/fixtures/live
       - name: Check Voice Effects presets and wet correction
         run: build/alvoicecheck

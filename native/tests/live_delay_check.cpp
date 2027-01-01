@@ -86,8 +86,7 @@ Stereo voiceRender(double sampleRate, const std::string& settings, const std::ve
 }
 
 void checkVoice(const std::string& references) {
-    // Each of the three ranges in both latency modes. The additional settings exercise both
-    // low-delay algorithms, plus the One note, pitch and formant fallbacks.
+    // Each of the three ranges in both latency modes, plus the limits of Low delay.
     constexpr int rates[] = {44100, rate, 96000};
     constexpr int full[][3] = {{1357, 1038, 630}, {1477, 1129, 686}, {2954, 2259, 1371}};
     constexpr int low[] = {176, 192, 384};
@@ -103,7 +102,12 @@ void checkVoice(const std::string& references) {
             const int right = onset(sound.r, 0, static_cast<int>(sound.r.size()));
             std::printf("     Voice Effects impulse delay L/R: %d / %d frames\n",
                         left < 0 ? -1 : left - impulseAt, right < 0 ? -1 : right - impulseAt);
-            check(left == impulseAt + expected && right == left, "Voice Effects rendered impulse delay");
+            auto dryMatches = [&](const std::vector<float>& audio) {
+                for (int i = 0; i < static_cast<int>(audio.size()); ++i)
+                    if (audio[i] != (i == impulseAt + expected ? .25f : 0.f)) return false;
+                return true;
+            };
+            check(dryMatches(sound.l) && dryMatches(sound.r), "Voice Effects dry impulse and alignment");
         };
 
         for (size_t range = 0; range < std::size(full[0]); ++range) {
@@ -111,17 +115,17 @@ void checkVoice(const std::string& references) {
             latency(setting + ",\"corr\":100", full[sr][range]);
             latency(setting + ",\"corr\":100,\"live\":true", low[sr]);
         }
-        for (const char* settings : {"\"ch\":\"man\"", "\"ch\":\"woman\"", "\"fm\":12", "\"pitch\":-12",
-                                     "\"nv\":3,\"harm\":\"triad\"", "\"corr\":100,\"part\":\"0,1,57\""})
+        for (const char* settings : {"\"pitch\":2", "\"pitch\":-2", "\"nv\":3,\"harm\":\"uni\""})
             latency(std::string("\"live\":true,") + settings, low[sr]);
-        for (const char* settings : {"\"one\":true", "\"pitch\":13", "\"fm\":-13"})
+        for (const char* settings : {"\"one\":true", "\"ch\":\"woman\"", "\"pitch\":2.01", "\"pitch\":-2.01",
+                                     "\"fm\":0.5", "\"nv\":3,\"harm\":\"triad\""})
             latency(std::string("\"live\":true,") + settings, full[sr][1]);
     }
 
     // The effect's wet taps read a changing position during voiced sound. A lone transient
-    // starts unvoiced, so both low-delay paths have a stable first reading near 4.5 ms.
-    for (const char* settings : {R"({"live":true,"corr":100})", R"({"live":true,"ch":"woman"})"}) {
-        const auto sound = voiceRender(rate, settings, impulse, 192);
+    // starts unvoiced, so the low-delay correction path has a stable first reading near 4.5 ms.
+    {
+        const auto sound = voiceRender(rate, R"({"live":true,"corr":100})", impulse, 192);
         const int left = onset(sound.l, 0, static_cast<int>(sound.l.size()));
         const int right = onset(sound.r, 0, static_cast<int>(sound.r.size()));
         std::printf("     Wet Voice Effects transient delay L/R: %d / %d frames\n",
@@ -146,42 +150,46 @@ void checkVoice(const std::string& references) {
 struct PadSource : thal::LiveSource {
     fn::perform::Deck deck;
     bool active() const override { return deck.active(); }
-    bool wanted() const override { return deck.shown(); }
     void mix(float* l, float* r, int frames, double sampleRate, int64_t ns) override {
         deck.mix(l, r, frames, sampleRate, ns);
     }
 };
 
-void checkPads(const std::string& references) {
-    using namespace fn::perform;
+void checkBuffer() {
     constexpr int normal = 256;
-    constexpr int frames = 2816;
-    constexpr int hits[] = {128, 1152, 2176};
-    auto source = std::make_shared<PadSource>();
-    thal::liveSource(source);
 
-    // Mark a settled automatic null output as open. Run its real buffer policy on the command
-    // side and inspect the device's actual size. Callbacks below are driven without its timer.
+    // Run the real buffer policy with a fixed and an automatic null output.
     E.dev = al::deviceByUid("al-null-1");
     E.rate = rate;
     E.isOpen = true;
     std::string error;
     uint32_t out = 0;
     check(E.dev != 0 && al::setDeviceBuffer(E.dev, normal, out, error) && out == normal, "null output setup");
+    E.loudNs = steadyNs() - LowBuffer::QUIET;
+    E.recArmed = true;
     E.steady = false;
-    source->deck.shown(true);
     lowTick(false);
-    check(al::deviceBuffer(E.dev) == normal, "fixed buffer stays at 256 frames while pads are shown");
+    check(al::deviceBuffer(E.dev) == normal, "fixed buffer stays at 256 frames when armed");
 
     E.steady = true;
     lowTick(false);
     const auto small = al::deviceBuffer(E.dev);
-    std::printf("     Null output automatic buffer while pads are shown: %u frames\n", small);
-    check(small == block && !source->active(), "visible idle pads engage 128 frames");
+    std::printf("     Null output automatic buffer when armed: %u frames\n", small);
+    check(small == block, "arming engages the 128-frame automatic buffer");
 
-    source->deck.shown(false);
+    E.recArmed = false;
     lowTick(false);
-    check(al::deviceBuffer(E.dev) == normal, "hiding idle pads restores 256 frames");
+    check(al::deviceBuffer(E.dev) == normal, "disarming restores the 256-frame buffer");
+    E.isOpen = false;
+    E.dev = 0;
+}
+
+void checkPads(const std::string& references) {
+    using namespace fn::perform;
+    constexpr int frames = 2816;
+    constexpr int hits[] = {128, 1152, 2176};
+    auto source = std::make_shared<PadSource>();
+    thal::liveSource(source);
 
     auto stems = std::make_shared<Stems>();
     stems->rate = rate;
@@ -210,8 +218,6 @@ void checkPads(const std::string& references) {
     source->deck.band(false);
     source->deck.follow(0);
     source->deck.play(true);
-    lowTick(false);
-    check(al::deviceBuffer(E.dev) == block, "active pads keep 128 frames when hidden");
 
     Stereo pattern(frames);
     size_t next = 0;
@@ -230,9 +236,6 @@ void checkPads(const std::string& references) {
     }
     checkSound("Shapeshift pad pattern", pattern, references + "/pads.wav");
     thal::liveSource(nullptr);
-    lowTick(false);
-    E.isOpen = false;
-    E.dev = 0;
 }
 } // namespace
 
@@ -242,6 +245,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     checkVoice(argv[1]);
+    checkBuffer();
     checkPads(argv[1]);
     std::printf("live_delay_check: %d failed\n", failures);
     return failures ? 1 : 0;
