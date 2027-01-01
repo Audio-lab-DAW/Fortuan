@@ -298,7 +298,7 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
   if (es.format == Format::Wav) {
     const fm::Value info = fSong.value().get("info");
     fBroadcast.description = info.get("title").str();
-    if (fBroadcast.description.empty()) fBroadcast.description = fSong.title();
+    if (fBroadcast.description.empty()) fBroadcast.description = fSong.name;
     fBroadcast.originator = info.get("artist").str();
     if (fBroadcast.originator.empty()) fBroadcast.originator = kMadeBy;
     fBroadcast.isrc = info.get("isrc").str();
