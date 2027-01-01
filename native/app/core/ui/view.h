@@ -113,6 +113,8 @@ class View {
   // 1 = a row wider than its room, 2 = a part under the main view that leaves it too little height. Windows (layers) always.
   View& fit(int how) { fFit = how; return *this; }
   float fitScale() const { return fScale; }
+  // a view that sizes itself to the screen: drawn, laid out around and pressed at s times its own size (the setup's card)
+  void drawAt(float s) { if (s != fScale) { fScale = s; relayout(); } }
   float winScale() const { float s = fScale; for (const View* p = fParent; p; p = p->fParent) s *= p->fScale; return s; }
   SkRect winRect() const;                  // in window points
   // The arrangement goes on under the bars that float over its foot (Ilja, 22 Dec 2026): `under` = how far a view is drawn

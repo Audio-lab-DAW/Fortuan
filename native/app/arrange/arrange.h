@@ -141,6 +141,7 @@ class LoopButton;
 class PlayStop;
 class RecordButton;
 class MixerPanel;
+class TrackCableRail;
 class CaptureButton;
 class ShelfButton;
 class HistoryButton;
@@ -992,6 +993,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
+  int trackRowOf(const std::string& id) const {
+    const auto it = fTrackIndex.find(id);
+    return it == fTrackIndex.end() ? -1 : it->second;
+  }
   // while a track is dragged: how far each row is drawn from its place, and the dragged rows, which are drawn last
   std::vector<float> rowShift;
   int heldRow = -1, heldRows = 0;
@@ -1411,6 +1416,8 @@ class ArrangeScreen : public View, public ClipsHost {
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
+  TrackCableRail* trackCables() const { return fTrackCables; }
+  void showTrackCables(bool on);
   HintLine* hintLine() const { return fStatus; }
   ArrRuler* ruler() const { return fRuler; }
   ArrOverview* overview() const { return fOverview; }
@@ -1673,6 +1680,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrTimeline* fTimeline = nullptr;
   std::string fMarkTrack;
   ArrHeaders* fHeaders = nullptr;
+  TrackCableRail* fTrackCables = nullptr;
+  Button* fTrackCableButton = nullptr;
   ArrRuler* fRuler = nullptr;
   ArrOverview* fOverview = nullptr;        // mapPanel()'s picture of the song
   std::vector<ArrOverview*> fOverviews;    // and those of the other Maps
@@ -1706,7 +1715,7 @@ class ArrangeScreen : public View, public ClipsHost {
   AskButton* fAsk = nullptr;
   const void* fSeqOf = nullptr;  // the song and the state of its history the Time Machine's hands were last turned for
   uint64_t fSeqSeen = 0;
-  double fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
+  double fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
   uint32_t fChance = 0x2f6fe6;
   void historySeen();
   song::Launcher fLaunch;

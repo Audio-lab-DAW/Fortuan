@@ -96,7 +96,7 @@ bool command(const std::string& line);   // one protocol line; false after "quit
 // What is played, for a track, from any thread: straight into the live queue, past the commands (which may be busy). a: the pitch, or a
 // controller's number. Finger*: one finger of an MPE controller (channel 0..15), it moves its own note: bend in semitones, the rest 0..1.
 // at: when it sounds (steady clock, ns), 0 = now; a release that is for now also takes back what was still to come of that note.
-enum class Live { On, Off, Cc, Bend, Press, Panic, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide };
+enum class Live { On, Off, Cc, Bend, Press, Panic, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide, MagnetBypass };
 void live(const std::string& trackId, Live kind, int a, float v, int channel = 0, int64_t at = 0);
 bool hasTrack(const std::string& trackId);   // the scene that plays has it
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one
@@ -284,7 +284,7 @@ double upsampleMs();         // what upsampling adds to the output's delay; 0 = 
 
 // The notes one track's instrument gets while it plays (the song's, after its MIDI devices, and keys played live), for its picture.
 // Lock-free; one reader. vel 0 = the key was let go; seconds = the note's length when it is known, else 0.
-struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };
+struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0; };
 void watchNotes(const std::string& track);   // "" = none; notes not yet read are dropped
 void playedNotes(std::vector<PlayedNote>& out);
 
