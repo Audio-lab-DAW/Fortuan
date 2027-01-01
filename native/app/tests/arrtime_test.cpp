@@ -21,17 +21,20 @@
 #include "arrange/swatches.h"
 #include "core/app_core.h"
 #include "core/live_parts.h"
+#include "engine/mix/harmony.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "model/scene.h"
 #include "platform/fontmgr.h"
 #include "song/arrange_range.h"
 #include "song/arrange_time.h"
 #include "song/shape.h"
 #include "song/song.h"
+#include "tests/key_magnet_checks.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -44,6 +47,53 @@ void check(bool ok, const std::string& what) {
   if (!ok) ++gFails;
 }
 bool eq(double a, double b, double t = 1e-6) { return std::fabs(a - b) < t; }
+
+al::magnet::Harmony harmonyOf(const fm::Value& root) {
+  const fm::Value settings = fm::scene::build(root).get("harmony");
+  al::JValue h;
+  std::string err;
+  check(al::parseJson(fm::json::toText(settings), h, err), "song harmony reads back");
+  al::magnet::Harmony table;
+  table.read(h);
+  return table;
+}
+
+void harmonyChecks() {
+  using namespace al::magnet;
+  fm::Value song;
+  std::string err;
+  check(fm::json::read(R"({"prKey":{"root":0,"scale":"major"},"chords":[
+    {"b":4,"l":1,"r":1,"q":"maj"},{"b":0,"l":4,"r":0,"q":"maj7"},
+    {"b":6,"l":1,"r":0,"q":"7b9"},{"b":7,"l":1,"r":0,"q":"sus4"},
+    {"b":8,"l":1,"r":0,"q":"6"},{"b":9,"l":1,"r":9,"q":"min7"}]})", song, err), "harmony example reads");
+  const auto table = harmonyOf(song);
+  const auto early = table.at(3.75, 120), gap = table.at(5, 120);
+  check(early.now.notes == 0x891 && early.now.colours == 0x204 && early.next == 0x122 && early.untilMs == 125 &&
+        table.at(4, 120).now.root == 1, "Cmaj7, ninth and thirteenth, then D flat at beat four");
+  check(!gap.now.notes && gap.now.scale == 0xAB5 && !table.at(-1, 120).now.notes && !table.at(10, 120).now.notes &&
+        decide(66, gap, {Mode::Chord, Strength::Strict}, {}) == 65, "key before the lane, in a gap and at its end");
+  check((table.at(6, 120).now.notes & 2) && table.at(7, 120).now.notes == 0x0A1, "written flat ninth and suspended fourth");
+  check(table.at(8, 120).now.root == 0 && table.at(9, 120).now.root == 9, "C6 and Am7 share notes but change root");
+  check(fm::json::read(R"({"prKey":{"root":2,"scale":"major"},"tracks":[{"id":"a","inst":{"preset":"saw"},
+    "clips":[{"start":0,"len":4,"notes":[{"p":60,"s":0,"l":4}]}]}]})", song, err), "key-only song reads");
+  const auto key = harmonyOf(song).at(0, 120);
+  check(!key.now.notes && key.now.root == 2 && decide(60, key, {Mode::Root}, {}) == 62, "no lane uses the key without guessing chords from clips");
+
+  std::vector<fm::Value> chords;
+  for (int i = 0; i <= al::SongNotes::kMax; ++i) {
+    fm::ObjBuilder b;
+    b.set(fm::key("b"), fm::Value::num(i));
+    b.set(fm::key("l"), fm::Value::num(1));
+    b.set(fm::key("r"), fm::Value::num(i % 2));
+    b.set(fm::key("q"), fm::Value::str("maj"));
+    chords.push_back(b.build());
+  }
+  const auto longSong = harmonyOf(fm::objWith(fm::emptyObj(), fm::key("chords"), fm::makeArr(std::move(chords))));
+  const double end = al::SongNotes::kMax;
+  const auto before = longSong.at(end - 0.25, 120);
+  check(before.now.root == 1 && before.next == 0x091 && before.untilMs == 125 && longSong.at(end, 120).now.root == 0 &&
+        !longSong.at(end + 1, 120).now.notes && !longSong.at(end + 1, 120).now.scale, "anticipate across a full SongNotes page and end on time without a key");
+}
 struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -99,6 +149,8 @@ int main(int argc, char** argv) {
   fm::Value V;
   std::string perr;
   check(fm::json::read(kSong, V, perr), "the test song reads " + perr);
+  al::magnet::test::rules(check);
+  harmonyChecks();
   {  // songs of the old app say 1 where this one says true (Fractals v9's Bass)
     fm::Value O;
     std::string text = kSong;
@@ -130,10 +182,15 @@ int main(int argc, char** argv) {
     check(s.undo() && heard(s) == h0 && names(s) == names(o) && eq(lane(s, 40), lane(o, 40)), "one undo step brings all of it back");
     // moved to the right: A behind C
     check(s.moveBlock(0, 16, 48, false) && names(s) == "B:0+16 C:16+16 A:32+16 " && heard(s).count({33000, 60}), "A moves behind C (" + names(s) + ")");
+    const auto moved = harmonyOf(s.value());
+    check(moved.at(0, 120).now.root == 5 && moved.at(32, 120).now.root == 0, "A takes its C major chord to beat 32");
     s.undo();
     check(!s.moveBlock(16, 32, 20, false) && !s.moveBlock(16, 32, 32, false), "a drop inside itself or at its own edge changes nothing");
     // a copy
     check(s.moveBlock(0, 16, 32, true) && names(s) == "A:0+16 B:16+16 A:32+16 C:48+16 ", "Alt: a copy of A before C (" + names(s) + ")");
+    const auto copied = harmonyOf(s.value());
+    check(copied.at(0, 120).now.root == 0 && copied.at(16, 120).now.root == 5 &&
+          copied.at(32, 120).now.root == 0 && copied.at(48, 120).now.root == 5, "the copied section carries its own chord between the two F minors");
     std::set<std::string> ids;
     size_t n = 0;
     for (auto& t : s.tracks) for (auto& c : t.clips) { ids.insert(c.id); ++n; }
