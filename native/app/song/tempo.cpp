@@ -286,17 +286,8 @@ std::string lineScene(const std::string& scene, const TempoMap& m) {
   return fm::json::toText(fm::objWith(sc, fm::key("tmap"), tmapOf(m)));
 }
 
-std::string lineNode(const std::string& node, const TempoMap& m) {
-  Value n;
-  std::string err;
-  if (!m.on() || !fm::json::read(node, n, err)) return node;
-  return fm::json::toText(lineNodeValue(n, m));
-}
-
-std::string lineAuto(const std::string& list, const TempoMap& m) {
-  Value L;
-  std::string err;
-  if (!m.on() || !fm::json::read(list, L, err) || !L.isArr()) return list;
+Value lineAutoValue(const Value& L, const TempoMap& m) {
+  if (!m.on() || !L.isArr()) return L;
   std::vector<Value> out;
   for (size_t i = 0; i < L.size(); ++i) {
     Value o = L.at(i), p = o.get("pts");
@@ -316,7 +307,14 @@ std::string lineAuto(const std::string& list, const TempoMap& m) {
     }
     out.push_back(o);
   }
-  return fm::json::toText(fm::makeArr(std::move(out)));
+  return fm::makeArr(std::move(out));
+}
+
+std::string lineAuto(const std::string& list, const TempoMap& m) {
+  Value L;
+  std::string err;
+  if (!m.on() || !fm::json::read(list, L, err) || !L.isArr()) return list;
+  return fm::json::toText(lineAutoValue(L, m));
 }
 
 std::string unlineTakes(const std::string& body, const TempoMap& m) {

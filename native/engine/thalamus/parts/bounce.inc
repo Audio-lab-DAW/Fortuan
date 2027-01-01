@@ -145,6 +145,9 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         // "auto" given = lanes the old way. The same value law as live, by construction.
         std::string amiss, aerr, pmiss, perr; int pok = 0; std::unique_ptr<ParamTable> XTu; Eng::AutoSet* AS = nullptr;
         const bool pgArg = m.has("pgraph"), usePg = pgArg || (!hasAuto && E.pgOn);
+        JValue exportLanes;
+        const bool autoOk = usePg || !hasAuto || readAuto(autoText, exportLanes, aerr);
+        const JValue& lanes = hasAuto ? exportLanes : E.autoList;
         auto resolve = [&](BusGraph* g) -> std::string {   // the lanes and values against this copy of the song
         if (m.has("pmap") || (usePg && !E.pmapText.empty())) {
             XTu = pmapBuild(m.has("pmap") ? m.str("pmap") : E.pmapText, (uint64_t)std::max(0.0, m.num("pgen", (double)E.pmapGen)), g, pmiss, pok, perr);
@@ -152,13 +155,13 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
             if (m.has("pv")) { int n = 0, unk = 0, badN = 0; pvPost(XTu.get(), m.str("pv"), n, unk, badN); }
         }
         if (usePg) { AS = resolveGraph(pgArg ? m.str("pgraph") : E.pgText, g, XTu.get(), amiss, aerr); if (!AS) return "\"ok\":false,\"error\":" + jstr("pgraph: " + aerr); }
-        else { AS = resolveAuto(hasAuto ? autoText : E.autoText, g, amiss, aerr, XTu.get()); if (!AS) return "\"ok\":false,\"error\":" + jstr("auto: " + aerr); }
+        else { if (autoOk) AS = resolveAuto(lanes, g, amiss, aerr, XTu.get()); if (!AS) return "\"ok\":false,\"error\":" + jstr("auto: " + aerr); }
         return ""; };
         if (const std::string bad = resolve(g.get()); !bad.empty()) return bad;
         mgFlags(nullptr, AS);
         Eng::AutoSet* const AS1 = AS; ParamTable* XT = XTu.release();   // freed by the export's thread (or below, when it does not start)
         const double loadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        DtlJob dj; dtlPlan(dj, g.get(), doc, hasAuto ? autoText : E.autoText, usePg);
+        DtlJob dj; dtlPlan(dj, g.get(), doc, lanes, usePg);
         for (int k = 0; k < dj.rows; k++) {   // Detail: more copies of the song, to record what reaches it
             DtlPass P; P.G.reset(new BusGraph()); AS = nullptr; std::string bad = loadScene(doc, *P.G, sceneFrames, {}, err, o) ? resolve(P.G.get()) : "\"ok\":false,\"error\":" + jstr(err);
             if (!bad.empty()) { delete AS1; delete XT; return bad; }

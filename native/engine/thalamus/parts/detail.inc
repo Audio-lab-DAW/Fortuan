@@ -86,7 +86,6 @@ static std::string dtlSig(BusGraph* g, const DtlAt& at, const SceneDoc& doc, con
     for (unsigned char c : o) { a = (a ^ c) * 1099511628211ULL; b = (b + c) * 0xD6E8FEB86659FD93ULL; b ^= b >> 32; }
     char h[40]; snprintf(h, sizeof h, "%016llx%016llx", (unsigned long long)a, (unsigned long long)b); return h;
 }
-static JValue dtlLanes(const std::string& autoText) { JValue a; std::string err; if (!autoText.empty()) parseJson(autoText, a, err); return a; }
 
 // ---- the render thread: the seconds that the dials as they stand do not have yet, the ones at the playhead first
 struct DtlWork {
@@ -131,7 +130,7 @@ static std::atomic<uint64_t> dtlEpoch{0};
 static void valsMoved();   // parts/slots.inc
 static void dtlNow() {
     BusGraph* g = E.graph; const std::vector<DtlAt> v = dtlAll(g); if (v.empty()) return;
-    dtlEpoch.fetch_add(1); const JValue lanes = dtlLanes(E.autoText); bool put = false;
+    dtlEpoch.fetch_add(1); const JValue& lanes = E.autoList; bool put = false;
     std::vector<std::string> sigs; for (auto& a : v) sigs.push_back(E.pgOn ? std::string() : dtlSig(g, a, E.doc, lanes));   // a dial may move meanwhile: it does not wait for this
     std::unique_lock<std::mutex> vl(valM);
     for (size_t i = 0; i < v.size(); i++) {
@@ -191,9 +190,9 @@ static std::string dtlRecord(BusGraph* G, Eng::AutoSet* AS, const std::vector<Dt
 // another; the ones whose recording from the playing song still fits need none
 struct DtlPass { std::unique_ptr<BusGraph> G; std::unique_ptr<Eng::AutoSet> AS; std::unique_ptr<ParamTable> XT; };
 struct DtlJob { std::vector<std::shared_ptr<al::detail::Rec>> rec; std::vector<int> row; int rows = 0; std::vector<DtlPass> pass; };   // by dtlAll's order; row -1: recorded already
-static void dtlPlan(DtlJob& j, BusGraph* g, const SceneDoc& doc, const std::string& autoText, bool graph) {
+static void dtlPlan(DtlJob& j, BusGraph* g, const SceneDoc& doc, const JValue& lanes, bool graph) {
     const auto v = dtlAll(g); j.rec.resize(v.size()); j.row.assign(v.size(), 0); if (v.empty()) return;
-    const JValue lanes = dtlLanes(autoText); std::map<std::string, std::shared_ptr<const al::detail::Rec>> have;
+    std::map<std::string, std::shared_ptr<const al::detail::Rec>> have;
     for (auto& s : DTLW.stores()) { std::lock_guard<std::mutex> l(s->m); for (auto& t : {s->take, s->was}) if (t) have[t->rec->sig] = t->rec; }
     for (size_t i = 0; i < v.size(); i++) {
         if (!graph) if (auto it = have.find(dtlSig(g, v[i], doc, lanes)); it != have.end()) { j.rec[i] = std::const_pointer_cast<al::detail::Rec>(it->second); j.row[i] = -1; continue; }
@@ -232,7 +231,7 @@ static std::string dtlOffline(DtlJob& j, BusGraph* G, int threads, bool& cancell
 static std::map<std::string, std::string> dtlNo;   // the signatures that cannot be recorded, and why
 static std::mutex dtlNoM;
 static std::string dtlState() {
-    BusGraph* g = E.graph; std::string o = "\"ok\":true,\"devices\":["; const auto v = dtlAll(g); const JValue lanes = v.empty() ? JValue() : dtlLanes(E.autoText);
+    BusGraph* g = E.graph; std::string o = "\"ok\":true,\"devices\":["; const auto v = dtlAll(g); const JValue& lanes = E.autoList;
     for (size_t i = 0; i < v.size(); i++) {
         auto& s = *v[i].dev->st; const auto t = s.playing(); uint32_t gen = 0; s.dials(gen); size_t n = 0; if (t) for (size_t k = 0; k < t->count; k++) { al::detail::Readers::In in(t->in); n += t->genOf(k) == gen; }
         std::string why; if (E.pgOn) why = "modulated"; else if (!t) { std::lock_guard<std::mutex> l(dtlNoM); auto it = dtlNo.find(dtlSig(g, v[i], E.doc, lanes)); if (it != dtlNo.end()) why = it->second; }
@@ -250,7 +249,7 @@ static std::string detailCmd(const Msg& m, const std::string& re) {
     const uint64_t epoch = dtlEpoch.load();   // before the look at what moved: a dial from here on makes this recording void
     std::vector<uint8_t> marks; { std::lock_guard<std::mutex> l(valM); marks = E.dirty; }
     const auto v = dtlAll(g); if (v.empty()) return idle;
-    const JValue lanes = dtlLanes(E.autoText); std::vector<std::string> sig(v.size()); std::vector<size_t> now; bool waits = false, dirty = false; size_t held = 0;
+    const JValue& lanes = E.autoList; std::vector<std::string> sig(v.size()); std::vector<size_t> now; bool waits = false, dirty = false; size_t held = 0;
     std::vector<uint8_t> miss(v.size(), 0);
     auto off = [&](const DtlAt& a) {   // switched off by hand: it is recorded when it is on again
         const JValue& fx = a.node < 0 ? (*E.doc.head)["masterFx"] : (*E.doc.nodes[(size_t)a.node])["fx"]; const std::vector<int>& map = a.node < 0 ? g->masterFxMap : g->nodes[(size_t)a.node].fxMap;
@@ -277,7 +276,7 @@ static std::string detailCmd(const Msg& m, const std::string& re) {
     auto G = std::make_shared<BusGraph>(); size_t frames = 0; std::string err, miss2; std::vector<std::string> skipped;
     SceneOpts o; o.lenient = true; o.sr = g->sr; o.quantum = g->quantum; o.skipped = &skipped; o.cache = &E.audioCache;
     if (!loadScene(E.doc, *G, frames, {}, err, o)) return "\"ok\":false,\"error\":" + jstr(err);
-    std::shared_ptr<Eng::AutoSet> AS(resolveAuto(E.autoText, G.get(), miss2, err, nullptr)); if (!AS) return "\"ok\":false,\"error\":" + jstr(err);
+    std::shared_ptr<Eng::AutoSet> AS(resolveAuto(E.autoList, G.get(), miss2, err, nullptr)); if (!AS) return "\"ok\":false,\"error\":" + jstr(err);
     const auto w2 = dtlAll(G.get()); std::vector<DtlAt> w(v.size());   // the same devices there; one that is off is missing
     for (size_t i = 0; i < v.size(); i++) for (auto& x : w2) if (x.id == v[i].id && x.node == v[i].node) w[i] = x;
     for (size_t i : now) if (!w[i].dev) return idle;

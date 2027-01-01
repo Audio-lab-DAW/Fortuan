@@ -11,7 +11,7 @@ struct SongHead {   // made by setPrepare, handed to the device's thread as BRG.
     uint32_t id = 0; double sr = 0;
     std::vector<float> L, R;                        // the first second as it leaves the device: L[0] is the song's first sample there
     std::unique_ptr<BusGraph> g; Eng::AutoSet* as = nullptr; PartNow pn; PartCfg cfg; uint32_t pass = 1; uint64_t quanta = 0;   // the graph, right after it
-    SceneDoc doc; std::string autoText, partsText; std::map<std::string, SceneOpts::Buf> files; std::vector<std::string> skipped; double ms = 0;
+    SceneDoc doc; JValue autoList; std::string partsText; std::map<std::string, SceneOpts::Buf> files; std::vector<std::string> skipped; double ms = 0;
     ~SongHead() { delete as; }
 };
 struct SongBridge {

@@ -296,9 +296,9 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     // last 'pmap' built again for the new graph (the same handles, found by name), so its lanes and modulation play on through the
     // reload; the editor's next pmap and pgraph replace both.
     std::string amiss, aerr, pmiss, perr; int pok = 0; std::unique_ptr<ParamTable> NT;
-    if (head) { E.pgOn = false; E.autoText = head->autoText; }
+    if (head) { E.pgOn = false; E.autoList = std::move(head->autoList); }
     if (E.pgOn && !E.pmapText.empty()) NT = pmapBuild(E.pmapText, E.pmapGen, g.get(), pmiss, pok, perr);
-    Eng::AutoSet* AS = head ? std::exchange(head->as, nullptr) : E.pgOn ? resolveGraph(E.pgText, g.get(), NT.get(), amiss, aerr) : resolveAuto(E.autoText, g.get(), amiss, aerr);
+    Eng::AutoSet* AS = head ? std::exchange(head->as, nullptr) : E.pgOn ? resolveGraph(E.pgText, g.get(), NT.get(), amiss, aerr) : resolveAuto(E.autoList, g.get(), amiss, aerr);
     const int was = E.source.load();
     // task SM: everything that needs only the new graph is done before the device's thread is taken off (the swap is short)
     for (auto& n : g->nodes) n.specR = al::eqs::attach("trk:" + n.id);   // task RST-A: the tracks' live spectra (written only while shown)

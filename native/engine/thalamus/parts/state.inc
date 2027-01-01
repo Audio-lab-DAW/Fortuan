@@ -95,13 +95,13 @@ struct Eng {
     // task NB, automation in the engine (the 'auto' command): the project's automation lanes, resolved against the playing
     // graph and handed to the device's thread through 'autoNext' (it takes it at its next callback; the one it let go
     // waits in 'autoOld' until the command thread frees it). Evaluated at every quantum (128 frames) from the play
-    // position, so a lane reaches the sound to the quantum, not at the page's 33 ms tick. autoText: the last list, so a
+    // position, so a lane reaches the sound to the quantum, not at the page's 33 ms tick. autoList: the last list, so a
     // reloaded project resolves it again.
     typedef ModGraph AutoSet;   // task VE7 (alengine 1.45): the automation set became the modulation graph (core/mod_graph.h)
-    std::atomic<AutoSet*> autoNext{nullptr}, autoOld{nullptr}; AutoSet* autoCur = nullptr; std::string autoText;
+    std::atomic<AutoSet*> autoNext{nullptr}, autoOld{nullptr}; AutoSet* autoCur = nullptr; JValue autoList;
     // task VE7: the command thread's own notes. mgLast: the newest graph it made for the playing project (its state goes on into
     // the next one; 'px' writes into it). pgOn: the project's graph came by 'pgraph' (pgText, against the table of pmapText/pmapGen),
-    // not by 'auto' (autoText): a reloaded project or an export resolves the same text again.
+    // not by 'auto' (autoList): a reloaded project or an export resolves the same graph again.
     AutoSet* mgLast = nullptr; bool pgOn = false; std::string pgText, pmapText; uint64_t pmapGen = 0;
     std::atomic<uint64_t> pgSets{0}, pxIn{0}, pxVals{0}, pxUnknown{0}, pxStale{0}, mgNoBase{0}, mgHeldQ{0}, mgStandQ{0};
     std::atomic<bool> autoDirty{false}; std::atomic<uint64_t> autoQuanta{0}, autoSets{0}; std::atomic<int> autoLanes{0};

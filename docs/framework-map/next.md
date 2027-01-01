@@ -22,18 +22,17 @@ The order that everything follows: what is played goes to the engine first, the 
   what is drawn; `edgeBeat()` is the engine's, for what is sent to it.
 
 - Two keyboards, a track each (Ilja's pick `framework.two`): `ctl/key_tracks.h`.
+- Live automation and clip launches go to 421Thalamus through plain calls (`thal::setAuto` and `thal::launchClips`).
 
 ## Next, in this order
 1. Measure computer keys on a real Mac, Windows and Fortuan OS computer: `quickKeys().first` counts the presses that came the short way,
    `late` the ones that the window had first. If the Mac's stays 0, the way left is Input Monitoring, a permission: ask Ilja first.
 2. Play still waits behind a part of the song that is being loaded (`ThalEngine::post`, the engine's `cmdM`): 10 to 17 ms for a whole
    small song on Linux, 190 ms for a very heavy one, nothing otherwise. (Stop: `thal::stopAtOnce`. Dials: see Done.)
-3. Commands as JSON text (`thal::command`, about 20 places): none of them is a note. Turn the ones used while playing (automation,
-   clips) into plain calls, one at a time.
-4. Fortuan OS: a processor core for sound, then blocks of 64 (1.3 ms, not 2.7).
-5. A test that plays a million notes and finds every lost or stuck one.
-6. Key to sound, measured with a cable from the output to the input.
-7. MIDI 2.0 moves of single named notes still go by the app's thread.
-8. Pad lights: done on Mac and Linux (31 Dec 2026, `DirectRoute::hit`, `DirectNotes::lamp`). Open: Windows (WinMM may not send from the thread that brings a message, so the light needs a sender of its own) and the Launchpad.
-9. The played tracks render 128 samples at once (`scene.inc`, `quantum`), so a buffer of 32 or 64 does not make a key faster yet. A
+3. Fortuan OS: a processor core for sound, then blocks of 64 (1.3 ms, not 2.7).
+4. A test that plays a million notes and finds every lost or stuck one.
+5. Key to sound, measured with a cable from the output to the input.
+6. MIDI 2.0 moves of single named notes still go by the app's thread.
+7. Pad lights: done on Mac and Linux (31 Dec 2026, `DirectRoute::hit`, `DirectNotes::lamp`). Open: Windows (WinMM may not send from the thread that brings a message, so the light needs a sender of its own) and the Launchpad.
+8. The played tracks render 128 samples at once (`scene.inc`, `quantum`), so a buffer of 32 or 64 does not make a key faster yet. A
    shorter quantum for them alone; check first that automation and modulators sound the same.

@@ -42,6 +42,50 @@ static void some() { for (int i = 0; i < 400; i++) block(); }
 static std::string num(double v) { char s[40]; snprintf(s, sizeof s, "%.3f", v); return s; }
 static bool near(double a, double b, double e = 1e-3) { return std::fabs(a - b) < e; }
 
+static std::string commandAnswer(const std::string& line, const std::string& prefix) {
+    std::string answer;
+    thal::setSink([&](const std::string& l) { if (l.rfind(prefix, 0) == 0) answer = l; }, [] {});
+    thal::command(line);
+    thal::setSink([](const std::string&) {}, [] {});
+    return answer;
+}
+
+static void clipLaunchCalls(const std::vector<Tr>& tracks) {
+    const std::string text = R"({"clips":[{"s":2,"l":4,"notes":[{"s":0,"l":1,"p":72,"v":0.9}]}]})";
+    JValue clips;
+    std::string err;
+    if (!parseJson(text, clips, err)) { check(false, "read the clip launch fixture", err); return; }
+    for (bool plain : {false, true}) {
+        take(scene(tracks), ++stamp, 1, true, true);
+        BusGraph* g = E.graph;
+        const int track = g->find("a"), q = g->quantum;
+        const long long at = std::llround(2 * framesPerBeat());
+        const auto applied = E.clipApplied.load();
+        const auto pitch = [&] {
+            for (const auto& note : g->nodes[(size_t)track].notes) if (note.on == 1) return note.pitch;
+            return -1;
+        };
+        if (plain) {
+            const auto r = thal::launchClips("a", clips, 2);
+            check(r.error.empty() && r.notes == 2 && r.audioClips == 0, "plain call queues the MIDI clip");
+        } else {
+            const auto r = commandAnswer(R"({"cmd":"clips","req":1,"n":"a","at":2,"node":)" + jstr(text) + "}", "{\"re\":\"clips\",\"req\":1,");
+            check(r == R"({"re":"clips","req":1,"ok":true,"notes":2,"audioClips":0})", "clip command queues the MIDI clip", r);
+        }
+        applyClips(g, at - q, 0, nullptr);
+        check(E.clipPend == 1 && E.clipApplied == applied && pitch() == 45, "old notes play until the launch quantum");
+        applyClips(g, at, 0, nullptr);
+        check(E.clipPend == 0 && E.clipApplied == applied + 1 && pitch() == 72 &&
+              sameValue((*E.doc.nodes[(size_t)track])["clips"], clips["clips"]), "new notes take over on the requested beat and stay in the scene");
+    }
+    const auto refused = E.clipRefused.load();
+    const auto r = thal::launchClips("missing", clips, 2);
+    const auto line = commandAnswer(R"({"cmd":"clips","req":2,"n":"missing","at":2,"node":)" + jstr(text) + "}", "{\"re\":\"clips\",\"req\":2,");
+    check(r.error == "no track missing" && E.clipRefused == refused + 2 && E.clipPend == 0 &&
+          line == R"({"re":"clips","req":2,"ok":false,"reload":true,"error":"no track missing"})",
+          "both launch paths refuse a missing track and ask for a reload", line);
+}
+
 struct PedalProbe : inst::Instrument {
     bool takesPedal = false, down = false;
     const std::vector<inst::ParamInfo>& params() const override {
@@ -244,6 +288,7 @@ int main(int argc, char** argv) {
     livePedalOverflow();
     magnetTimingAndOwnership();
     const std::vector<Tr> two = {{"a", .5, {{"x", 0}}}, {"b", 0}};
+    clipLaunchCalls(two);
     take(scene(two), ++stamp, 1, false, true); some();
 
     {   // the command thread is busy: it has its lock all the while
@@ -281,14 +326,24 @@ int main(int argc, char** argv) {
     }
     {   // a modulated knob's own value, and lists of lanes
         take(scene(two), ++stamp, 1, true); const std::string lanes = "[{\"n\":\"@master\",\"k\":\"gain\",\"pts\":[],\"b\":1,\"map\":[0,1],\"mods\":[{\"t\":\"lfo\",\"sh\":\"sine\",\"rt\":1,\"amt\":0,\"d\":0}]}]";
-        std::string r = thal::setAuto(lanes, ++stamp); const double l0 = level();
-        JValue e; std::string err; parseJson("{\"n\":\"@master\",\"k\":\"gain\",\"b\":0.1}", e, err);
+        const auto line = commandAnswer(R"({"cmd":"auto","req":3,"list":)" + jstr(lanes) + "}", "{\"re\":\"auto\",\"req\":3,");
+        block();
+        const double legacyGain = E.graph->master;
+        JValue list, e; std::string err;
+        check(parseJson(lanes, list, err), "read the automation fixture", err);
+        const std::string r = thal::setAuto(list, ++stamp); const double l0 = level();
+        check(r == R"("ok":true,"lanes":1,"missing":[])" && line == "{\"re\":\"auto\",\"req\":3," + r + "}" &&
+              near(legacyGain, 1) && near(E.graph->master, legacyGain),
+              "the plain automation call installs the same lane and sets the same master gain", r);
+        parseJson("{\"n\":\"@master\",\"k\":\"gain\",\"b\":0.1}", e, err);
         const uint64_t made = ++stamp; { std::lock_guard<std::mutex> busy(E.cmdM); thal::setBase(e, ++stamp, 1); level(.05); }
         const double l1 = level(); check(near(l1 - l0, -20, .5), "a modulated knob's own value while the command thread is busy", num(l1 - l0) + " dB; " + r);
         take(scene(two), made, 1, true); const double l2 = level(); check(near(l2 - l0, -20, .5), "it goes on in a song made anew", num(l2 - l0) + " dB");
-        thal::setAuto(lanes, made); const double l3 = level(); check(near(l3 - l0, -20, .5), "a list of lanes made before it does not undo it", num(l3 - l0) + " dB");
-        thal::setAuto(lanes, ++stamp); const double l4 = level(); check(near(l4 - l0, 0, .5), "one made after it does", num(l4 - l0) + " dB");
-        thal::setAuto("[]", ++stamp);
+        thal::setAuto(list, made); const double l3 = level(); check(near(l3 - l0, -20, .5), "a list of lanes made before it does not undo it", num(l3 - l0) + " dB");
+        thal::setAuto(list, ++stamp); const double l4 = level(); check(near(l4 - l0, 0, .5), "one made after it does", num(l4 - l0) + " dB");
+        list.a.clear();
+        check(thal::setAuto(std::move(list), ++stamp) == R"("ok":true,"lanes":0,"missing":[])" && E.autoLanes == 0,
+              "an empty list removes the lane");
     }
     {   // another song with a track of the same name
         take(scene(two), ++stamp); const uint64_t made = ++stamp; const int n = dial("[{\"n\":\"a\",\"k\":\"vol\",\"v\":0.11}]", 2); some();
