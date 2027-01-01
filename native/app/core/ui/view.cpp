@@ -2035,6 +2035,7 @@ void Window::route(const PointerEvent& in) {
     if (layer) raiseLayer(layer);
     else if (inOver(h)) raiseOver();
     bool grab = layer && layer->movable && !layer->filled && e.button == 0;  // nobody takes the press: it moves the window
+    if (onLayerPress && layer && h && e.button == 0) onLayerPress(*layer, *h);
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
       fPressed = v;

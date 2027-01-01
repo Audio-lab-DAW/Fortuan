@@ -19,8 +19,8 @@ constexpr const char* kOwn = "screen.own";  // {"<screen>": {"zoom": 1.875, "kin
 constexpr double kLaptop = 0.92;            // a laptop is looked at from a little nearer: Ilja's own two sizes, 185 % and 135 %, differ by this
 constexpr double kPoint = 0.24;             // millimetres a point for somebody who picked no size yet, at arm's length
 // Never tiny (Ilja, 31 Dec 2026, a 4K screen at 100 %): however a size is come by, the screen's height is never more than
-// kMostHigh points, and the usual size leaves it kUsualHigh of them (4K shown pixel by pixel: 187.5 %, Ilja's own pick).
-constexpr double kMostHigh = 1800, kUsualHigh = 1150;
+// kMostHigh points, and the usual size leaves it kUsualHigh of them (4K shown pixel by pixel: 200 %, Ilja's own pick with a ruler, 1 Jan 2027).
+constexpr double kMostHigh = 1800, kUsualHigh = 1080;
 
 const char* wordOf(ScreenDots d) {
   switch (d) {
