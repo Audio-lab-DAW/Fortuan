@@ -102,7 +102,7 @@ async function waiting(env, req) {
 // Always the same answer, whether the address has an account or not.
 async function sendLink(env, req, id, to) {
   const r = await open(env, id); if (!r) return { error: 'Sign-in expired. Start again in Fortuan.', status: 410 };
-  if (!to) return { error: 'Check the address.', status: 400 };
+  if (!to) return { error: 'The email address is not complete. It looks like name@example.com.', status: 400 };
   const ip = req.headers.get('cf-connecting-ip') || 'local';
   if (!await allow(env, 'to:' + to, 5, HOUR) || !await allow(env, 'from:' + ip, 15, HOUR)) return { error: 'Too many mails. Try again in an hour.', status: 429 };
   const list = await mail.state(env), share = mail.used(list);
@@ -201,10 +201,10 @@ c.oninput=()=>{if(!sent&&c.value.replace(/\\D/g,'').length===6){sent=1;c.form.re
 const t=setInterval(async()=>{try{const s=await(await fetch('/api/sent?r=${encodeURIComponent(id)}')).json();
 if(s.mail==='bounced')said.textContent='That address refused the mail. Check it or use another way.';if(s.mail==='gone')clearInterval(t)}catch{}},5000);`;
 
-async function chooser(env, id) {
+async function chooser(env, id, typed = '') {
   const r = await open(env, id); if (!r) return gone();
   const q = encodeURIComponent(id);
-  const email = `<form method="post" action="/in"><input type="hidden" name="r" value="${esc(id)}"><input type="email" name="email" placeholder="Email" autocomplete="email" required><button class="main">Email me a sign-in mail</button></form>`;
+  const email = `<form method="post" action="/in"><input type="hidden" name="r" value="${esc(id)}"><input type="email" name="email" placeholder="Email" aria-label="Email" autocomplete="email" value="${esc(typed)}" required><button class="main">Email me a sign-in mail</button></form>`;
   const other = ready(env).map(p => `<a class="b" href="/auth/${p}?r=${q}">${SERVICES[p].name}</a>`).join('') + (r.adding ? '' : `<button id="pk" data-t="${esc(id)}">Passkey</button>`);
   // After two mails, the ways that need none come first.
   const { n } = await sql(env, 'SELECT COUNT(*) AS n FROM sends WHERE request = ?', r.id).first();
@@ -359,10 +359,10 @@ async function route(req, env) {
   if (path === '/api/wait' && m === 'GET') return waiting(env, req);
   if (path === '/api/mail' && m === 'POST') { const b = await input(req), a = await sendLink(env, req, str(b.id, 60), address(b.email)); return json(a.error ? { error: a.error } : a, a.status || 200); }
   if (path === '/api/ways' && m === 'GET') return json({ services: ready(env), mail: mail.used(await mail.state(env)) < 1 });
-  if (path === '/in' && m === 'GET') return chooser(env, url.searchParams.get('r') || '');
+  if (path === '/in' && m === 'GET') return chooser(env, url.searchParams.get('r') || '', str(url.searchParams.get('e'), 255));
   if (path === '/in' && m === 'POST') {
     const b = await input(req), a = await sendLink(env, req, str(b.r, 60), address(b.email));
-    if (a.error) return page('Not sent', `<p>${a.error}</p><a class="b" href="/in?r=${encodeURIComponent(str(b.r, 60))}">Back</a>`, { status: a.status });
+    if (a.error) return page('Not sent', `<p>${a.error}</p><a class="b" href="/in?r=${encodeURIComponent(str(b.r, 60))}&e=${encodeURIComponent(str(b.email, 255))}">Back</a>`, { status: a.status });
     return codePage(str(b.r, 60), a.busy ? 'Mail is busy today. Nothing after 2 minutes? Use another way in.' : 'Mail sent. Press its button on your computer, or type its code here.');
   }
   if (path === '/in/code' && m === 'POST') {

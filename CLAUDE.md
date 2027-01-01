@@ -25,6 +25,9 @@
 ## On-screen wording (Ilja, 26 Dec 2026)
 - Every text the app shows is short: no needless "the", no long sentences. Rules in docs/design/wording.md; check with tools/native-app/check_wording.py. Menus show Title Case: run tools/native-app/check_capitals.py --fix after adding or renaming a menu entry.
 
+## Clear controls (Ilja, 1 Jan 2027)
+- No control that can be misread and no vague error: rules in docs/design/clear-controls.md; check with tools/native-app/check_clear.py. Read them before adding a form, a tick box, a switch or an error message.
+
 ## Heavy work on the Mac mini goes through the gate (Ilja, 30 Dec 2026)
 - Builds, test suites and anything else heavy on Ilja's Mac mini: `~/.fortuan-gate/heavy --name "what it is" -- command`, never directly. It crashed on 30 Dec from four builds at once. Exit 75 = refused or stopped: use GitHub's Mac (`machine: github`), which comes first anyway. It gives a job all cores when nobody uses the Mac and only what is free beside Ilja, second by second, so ask for no fewer jobs yourself. A watchdog holds builds that go around the gate to the same, and ends them when memory is short. tools/mac-gate/README.md.
 - Analysis, scans, music AI and any other long or big program (Python too): `heavy --analysis`. It works only while nobody uses the Mac (Ilja, 31 Dec 2026), is held or ended when Ilja is back, and never gets over 6 GB, so save after each file and carry on from there.
