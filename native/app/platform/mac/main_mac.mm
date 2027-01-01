@@ -753,6 +753,7 @@ class MacWindow : public fn::Host {
     r.pxPerMm = pixelsPerMm();
     r.scale = (float)s.backingScaleFactor;
     r.laptop = CGDisplayIsBuiltin(d);
+    r.high = (int)std::lround(std::min(s.frame.size.width, s.frame.size.height) * s.backingScaleFactor);
     if (@available(macOS 10.15, *)) r.name = s.localizedName.UTF8String ?: "";
     const uint32_t maker = CGDisplayVendorNumber(d), model = CGDisplayModelNumber(d);
     if (!r.laptop) r.code = fn::codeOf(maker, model);

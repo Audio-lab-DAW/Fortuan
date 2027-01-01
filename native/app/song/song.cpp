@@ -1856,6 +1856,18 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       }
       return any ? fm::objWith(inst, fm::key(list), fm::makeArr(std::move(o))) : inst;
     };
+    auto gridFiles = [&](Value at) {  // the Grid's Sample modules, in an instrument's "g" or an effect's
+      const Value M = at.get("g").get("mods");
+      std::vector<Value> o;
+      bool any = false;
+      for (size_t i = 0; i < M.size(); ++i) {
+        Value m = M.at(i);
+        if (text(m.get("type")) == "samp")
+          if (const std::string f = fileOf(text(m.get("p").get("buf"))); !f.empty()) { m = fm::objWith(m, fm::key("p"), fm::objWith(m.get("p"), fm::key("file"), Value::str(f))); any = true; }
+        o.push_back(m);
+      }
+      return any ? fm::objWith(at, fm::key("g"), fm::objWith(at.get("g"), fm::key("mods"), fm::makeArr(std::move(o)))) : at;
+    };
     auto ownSounds = [&](Value at, const char* list) {  // Talavera's My sounds: ids with commas between (engine: p.sfiles, scene_load.h)
       const Value L = at.get(list);
       std::vector<Value> o;
@@ -1872,6 +1884,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           }
           if (!files.empty()) { f = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("sfiles"), fm::makeArr(std::move(files)))); any = true; }
         }
+        if (text(f.get("type")) == "grfx") if (const Value q = gridFiles(p); !q.sameNode(p)) { f = fm::objWith(f, fm::key("p"), q); any = true; }
         if (dev::isFxCopy(text(f.get("type")))) {  // a copy of an effect (song/copy_fx.cpp): what it learned or recorded
           f = fm::objWith(fm::objWith(f, fm::key("type"), Value::str("fcopy")), fm::key("p"), fm::objWith(p, fm::key("fc"), withFiles(p.get("fc"), "runs", "buf")));
           f = fm::objWithout(f, fm::key("orig"));
@@ -1887,6 +1900,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
         const std::string kind = text(inst.get("preset"));
         if (kind == "sampler" || kind == "emit" || kind == "vgrain" || kind == "canvs")
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));
+        if (kind == "grid") inst = gridFiles(inst);
         if (kind == "sampler") inst = withFiles(inst, "npz", "f");
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");
         if (dev::isCopy(kind)) {  // a changeable copy (song/copy_track.cpp): its recorded runs and its map; the engine needs nothing of the original

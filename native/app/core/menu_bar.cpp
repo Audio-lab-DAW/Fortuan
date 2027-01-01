@@ -640,7 +640,7 @@ const BarLine kBar[] = {
     line(),
     fixed("Bigger Interface", Command::ZoomIn, Key::Plus),
     fixed("Smaller Interface", Command::ZoomOut, Key::Minus),
-    fixed("Actual Size", Command::ZoomReset, Key::Num0),
+    fixed("Standard Size", Command::ZoomReset, Key::Num0),
     fixed("Full Screen", Command::FullScreen),
     line(),
     sub("Customise"),
