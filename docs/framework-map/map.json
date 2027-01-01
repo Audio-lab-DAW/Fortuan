@@ -55,7 +55,7 @@
     {"id": "ears", "kind": "work", "icon": "ear", "name": "Fortuan Ears", "sub": "says what it hears", "code": ["native/app/ai/ears.h", "tools/listening"], "note": "Measures a track or the song and, with the sound search model, says what it sounds like. The assistant asks it."},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},
-    {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments, effects", "code": ["native/app/copies"]}
+    {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments, effects", "list": ["Snapshots start at Standard for the whole keyboard", "Choose Song notes for a smaller copy"], "code": ["native/app/copies"]}
    ]
   },
   {
