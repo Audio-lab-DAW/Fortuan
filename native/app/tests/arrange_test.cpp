@@ -2575,6 +2575,19 @@ int main(int argc, char** argv) {
     tp = S->pauto.find(pp);
     check(!A->recording() && tp != S->pauto.end() && tp->second.back().b > endB - 0.5 && song::ptsAt(tp->second, endB - 0.3, 0) > 0.7,
           "Stop ends Latch; the lane holds the knob's last value to there (" + std::to_string(tp == S->pauto.end() ? 0 : tp->second.back().b) + ")");
+    // The header's relative pan drag starts at the track's base value.
+    A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Trim);
+    A->locate(endB - 0.3);
+    A->play(endB - 0.3);
+    frame();
+    const auto panBefore = S->value().get("pauto").get(pp);
+    const SkRect panTrim = A->headers()->panRect(pad).makeOffset(hwp.left(), hwp.top());
+    press(panTrim.centerX(), panTrim.centerY());
+    check(A->recording(), "Trim: pressing the header pan takes its automation lane");
+    release(panTrim.centerX(), panTrim.centerY());
+    check(S->value().get("pauto").get(pp).sameNode(panBefore), "Trim: clicking the header pan without a drag keeps its curve");
+    A->stop();
+    frame();
     A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Off);
     // Read mode: moving an automated knob turns its automation off
     SkRect pr2 = A->headers()->panRect(pad);

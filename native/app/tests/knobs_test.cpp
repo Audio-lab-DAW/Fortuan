@@ -812,6 +812,85 @@ int main(int argc, char** argv) {
     }
   }
 
+  {
+    using Mode = ui::ArrangeScreen::AutoRec;
+    using Touch = ui::ArrangeScreen::Touched;
+    A->setAutoRec(Mode::Trim);
+    auto playTrim = [&] {
+      A->locate(2);
+      A->play(2);
+      frame();
+    };
+    playTrim();
+    A->touchKnob(FQ, 0.3, 0, true);
+    A->touchKnob(FQ, 0.4, 1);
+    check(A->save(&err), "Trim: Save works during a held turn (" + err + ")");
+    song::Song saved;
+    check(saved.open(file, err) && std::fabs(saved.value().get("pauto").get(FQ).at(0).get("v").num() - 0.3) < 0.001,
+          "Trim: the reopened file contains the offset that was audible at Save");
+    A->touchKnob(FQ, 0.4, 2);
+    A->stop();
+    check(A->undo(), "Trim: undo the saved turn before the next check");
+    settle();
+
+    playTrim();
+    A->touchKnob(FQ, 0.3, 0, true);
+    A->touchKnob(FQ, 0.4, 1);
+    A->autoChanged();
+    const auto preview = E.lastAuto;
+    S->setTrackValue(0, "pan", 0.2, false);
+    A->edited(false);
+    check(std::fabs(S->pauto.at(FQ).front().v - 0.3) < 0.001 && E.lastAuto == preview,
+          "Trim: editing a different track keeps the held curve audible");
+    auto replacement = line;
+    replacement.front().v = 0.55;
+    S->setPoints(1, "p:" + FQ, "", replacement, false);
+    const auto editedCurve = S->value().get("pauto").get(FQ);
+    A->autoChanged();
+    A->touchKnob(FQ, 0.45, 2);
+    check(S->value().get("pauto").get(FQ).sameNode(editedCurve) && std::fabs(S->pauto.at(FQ).front().v - 0.55) < 0.001,
+          "Trim: a late release preserves edits made to the same lane during the turn");
+    A->stop();
+    check(A->undo(), "Trim: restore the original filter curve");
+    check(A->undo(), "Trim: undo the other track's pan edit");
+    settle();
+
+    auto volume = line;
+    volume.front().v = 0;
+    volume.back().v = 0.3;
+    S->setPoints(1, "p:" + VOL, "", volume, false);
+    A->autoChanged();
+    playTrim();
+    A->touchKnob(VOL, 0, 0, true);
+    A->touchKnob(VOL, 0.1, 1);
+    A->touchKnob(VOL, 0.1, 2);
+    const double trimmedVolume = S->value().get("pauto").get(VOL).at(1).get("v").num();
+    check(trimmedVolume > 0.3 && S->pauto.at(VOL).front().v == 0,
+          "Trim: raising a volume control from silence lifts audible points and leaves silent points silent");
+    A->stop();
+    check(A->undo(), "Trim: undo the volume offset");
+    check(A->undo(), "Trim: remove the temporary volume curve");
+    settle();
+
+    // A turn can enter the recorder after its original press, when playback begins.
+    S->setLaneOff(1, "p:" + FQ, true);
+    A->autoChanged();
+    A->touchKnob(FQ, 0.3, 0);
+    playTrim();
+    check(A->touchKnob(FQ, 0.45, 1) == Touch::Written && A->recording(), "Trim: a held control starts trimming on playback");
+    A->stop();
+    A->setAutoRec(Mode::Off);
+    const auto lateMove = A->touchKnob(FQ, 0.5, 1);
+    const auto lateRelease = A->touchKnob(FQ, 0.5, 2);
+    check(lateMove == Touch::Written && lateRelease == Touch::Written,
+          "Trim: a turn started after press still owns its move and release after Stop");
+    S->setPoints(1, "p:" + FQ, "", {}, false);  // remove the trim metadata as well as the curve
+    S->setPoints(1, "p:" + FQ, "", line, false);
+    S->setLaneOff(1, "p:" + FQ, false);
+    A->autoChanged();
+    settle();
+  }
+
   // Touch from the dial
   A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
   A->locate(2);

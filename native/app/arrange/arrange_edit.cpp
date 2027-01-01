@@ -299,6 +299,15 @@ double ArrangeScreen::laneRest(const song::Lane& L) const {
 // removed) goes to its own value; a send that was closed until now needs its connection, so the scene loads again.
 void ArrangeScreen::pushAuto(bool fresh) {
   if (!fSong || (!fresh && fEngine->loading())) return;  // a load brings its own list
+  if (fRec.trim) {
+    // Song edits rebuild the typed curves even when they leave this lane alone.
+    const auto refresh = [this](Rec& rec) {
+      if (rec.trim->level != rec.trimLevel && rec.trimPreviewSeq != fSong->history().seq() && trimSourceSame(rec))
+        showTrimPreview(rec);
+    };
+    refresh(fRec);
+    for (Rec& rec : fRecAlong) refresh(rec);
+  }
   if (!fresh)
     for (const std::string& l : fSong->sendLinks())
       if (!fLinks.count(l)) { reloadEngine(); return; }
@@ -547,7 +556,7 @@ void ArrangeScreen::updateHdrNumbers() {
 }
 
 bool ArrangeScreen::undo() {
-  if (fRec.trim) recEnd(fEdge);
+  finishAutoTrim();
   if (!fSong || !fSong->undo()) return false;
   fTimeline->dropPictures();
   edited(true);
@@ -561,6 +570,7 @@ bool ArrangeScreen::redo() {
 }
 bool ArrangeScreen::save(std::string* errOut) {
   if (!fSong) return false;
+  finishAutoTrim();
   std::string err;
   bool ok = fSong->save("", err);
   if (ok && onSaved) onSaved();
@@ -3877,7 +3887,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fP0 = p;
         fVolV0 = e.clicks >= 2 ? 1.0 : T.vol;
         fS->withStart((e.mods & kPrimary) ? -1 : ti, "vol", T.vol);  // several selected: all of them (Cmd: only this one)
-        fS->touchParam(ti, "vol", fVolV0, 0);
+        fS->touchParam(ti, "vol", fVolV0, 0, !fVolTwice);
         if (e.clicks >= 2) fS->withMove(fVolV0);
         return true;
       }
@@ -3892,7 +3902,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       fP0 = p;
       fPanV0 = e.clicks >= 2 ? 0.5 : (S->tracks[ti].pan + 1) / 2;
       fS->withStart((e.mods & kPrimary) ? -1 : ti, "pan", (S->tracks[ti].pan + 1) / 2, e.clicks >= 2);
-      fS->touchParam(ti, "pan", fPanV0, 0);
+      fS->touchParam(ti, "pan", fPanV0, 0, e.clicks < 2);
       if (e.clicks >= 2) fS->withMove(fPanV0);
       return true;
     }
@@ -4151,14 +4161,14 @@ void ArrangeScreen::setAutoRec(AutoRec m) {
   frameStateChanged();
 }
 
-void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase) {
+void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase, bool atPressValue) {
   if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size()) return;
   const bool vol = k == "vol";
   v = std::clamp(v, 0.0, vol ? 2.0 : 1.0);
   if (clipWrite(ti, k, v, phase)) return;
   const std::string id = "t:" + fSong->tracks[ti].id + ":" + k;
   const double n = vol ? song::gainPos(v) : v;  // a lane draws the fader's travel, the song keeps the gain
-  const Touched t = touchKnob(id, n, phase);
+  const Touched t = touchKnob(id, n, phase, atPressValue);
   if (t == Touched::Written) return;
   fMixer->alongBegin(ti);  // a sound in the Stage's room goes along
   fSong->setTrackValue(ti, k.c_str(), vol ? v : v * 2 - 1, true);
@@ -4184,6 +4194,7 @@ bool ArrangeScreen::pullKnobs(const std::vector<std::string>& pids) {
 
 ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v, int phase, bool atPressValue) {
   if (!fSong) return Touched::Free;
+  if (phase == 0) fTrimHands.erase(id);  // a new press replaces a gesture whose release was lost
   const bool trimRelease = phase == 2 && fTrimHands.erase(id);
   if ((trimRelease || (phase == 1 && fTrimHands.count(id))) && !recTo(id)) {
     if (trimRelease) {
@@ -4225,6 +4236,8 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
       if (it != fSong->pauto.end()) fRec.old = it->second;
       if (trim) {
         fRec.trim = fSong->trimOf(id);
+        fRec.trimSource = fSong->value().get("pauto").get(id);
+        fRec.trimSettings = fSong->value().get("pautoT").get(id);
         fRec.trimLevel = fRec.trim->level;
         // A dial press already has the displayed value, which can be a frame behind the playhead.
         if (atPressValue) fRec.trimFrom = v;
@@ -4240,7 +4253,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
         edited(false);
       }
     }
-    if (trim && phase == 0) fTrimHands.insert(id);
+    if (trim && phase != 3) fTrimHands.insert(id);
     fRec.held = true;
     fRec.letGo = phase == 3 ? now() + 0.4 : 0;
     fRecStill = v;
@@ -4257,14 +4270,19 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   if (fRec.active && fRec.id == id) {
     fRec.last = v;
     if (auto& t = fRec.trim) {
-      const bool db = song::trimInDb(id);
+      if (!trimSourceSame(fRec)) {
+        finishAutoTrim();
+        return Touched::Written;
+      }
       const double most = song::trimMost(id);
-      const double by = std::fabs(v - fRec.trimFrom) < 1e-4 ? 0 : song::trimFor(fRec.trimFrom, v, db);
+      double by = v - fRec.trimFrom;
+      if (std::fabs(by) < 1e-4) by = 0;
+      else if (song::trimInDb(id)) by = song::taperDb(v) - song::taperDb(fRec.trimFrom);
       const double level = std::clamp(fRec.trimLevel + by, -most, most);
       if (t->level != level) {
         t->level = level;
         // The usual automation list keeps playing this curve while the hand changes its offset.
-        fSong->pauto[id] = level == fRec.trimLevel ? fRec.old : song::trimBake(t->base, *t, db);
+        showTrimPreview(fRec);
         fRec.trimPending = true;
         fTimeline->invalidate();
       }
@@ -4290,6 +4308,22 @@ bool ArrangeScreen::recTo(const std::string& id) {
   for (Rec& r : fRecAlong) if (r.id == id) { std::swap(r, fRec); return true; }
   return false;
 }
+bool ArrangeScreen::trimSourceSame(const Rec& rec) const {
+  const fm::Value& root = fSong->value();
+  return root.get("pauto").get(rec.id).sameNode(rec.trimSource) &&
+         root.get("pautoT").get(rec.id).sameNode(rec.trimSettings);
+}
+
+void ArrangeScreen::showTrimPreview(Rec& rec) {
+  fSong->pauto[rec.id] = rec.trim->level == rec.trimLevel ? rec.old
+      : song::trimBake(rec.trim->base, *rec.trim, song::trimInDb(rec.id));
+  rec.trimPreviewSeq = fSong->history().seq();
+}
+
+void ArrangeScreen::finishAutoTrim() {
+  if (fRec.trim) recEnd(fEdge);
+}
+
 void ArrangeScreen::recEnd(double beat) {
   const bool many = !fRecAlong.empty();
   const bool trim = fRec.trim.has_value();
@@ -4338,7 +4372,7 @@ void ArrangeScreen::recStep(double beat, bool force) {
 void ArrangeScreen::recFinish(double beat) {
   if (!fRec.active || !fSong) return;
   if (const auto& t = fRec.trim) {
-    if (t->level != fRec.trimLevel && fSong->pauto.count(fRec.id))
+    if (t->level != fRec.trimLevel && trimSourceSame(fRec))
       fSong->setTrim(fSong->trackIndex(song::pidTrack(fRec.id)), fRec.id, *t, "Trim automation", fRecMany);
     fRec = Rec{};
     return;

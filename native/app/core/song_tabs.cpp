@@ -263,6 +263,7 @@ bool AppCore::closeTab(int i, Close how) {
   if (i < 0 || i >= (int)fTabs.size()) return false;
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
+  if (i == fTab) fArr->finishAutoTrim();
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;

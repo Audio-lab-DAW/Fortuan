@@ -852,7 +852,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<MenuItem> lanesMenuItems(int track, SkPoint listAt);
   void setAutoRec(AutoRec m);
   // a track's own knob: key "vol" (v = its volume number, a gain) | "pan" (v = 0..1), phase 0 press, 1 move, 2 release
-  void touchParam(int track, const std::string& key, double v, int phase);
+  void touchParam(int track, const std::string& key, double v, int phase, bool atPressValue = false);
+  void finishAutoTrim();
   // split stereo pan (arrange/split_pan.cpp): one side to a place -1..1 as it is heard; on or off for the track, or for all
   // selected ones when it is one of them; the pan's right-click menu
   void moveSide(int track, bool right, double at, int phase);
@@ -1800,7 +1801,9 @@ class ArrangeScreen : public View, public ClipsHost {
     double b0 = 0, last = 0, letGo = 0;  // letGo: a knob moved without a press is let go at this time
     std::vector<song::Pt> old, pts;
     std::optional<song::AutoTrim> trim;
+    fm::Value trimSource, trimSettings;
     double trimFrom = 0, trimLevel = 0;  // the knob position and trim level at the start of the move
+    uint64_t trimPreviewSeq = 0;
     bool trimPending = false;
   } fRec;
   std::vector<Rec> fRecAlong;              // the other knobs of the same pull (pullKnobs), written at the same time
@@ -1808,6 +1811,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::set<std::string> fTrimHands;        // held trim controls still own their release after Stop or a mode change
   bool fRecMany = false;
   bool recTo(const std::string& id);       // the one that is written as `id` becomes fRec
+  bool trimSourceSame(const Rec& rec) const;
+  void showTrimPreview(Rec& rec);
   void recEnd(double beat);                // all of them, one undo step
   void recStep(double beat, bool force = false);
   void recFinish(double beat);
