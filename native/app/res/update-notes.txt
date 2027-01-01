@@ -3,6 +3,18 @@ v1.873 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to
 v1.873 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
 v1.873 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
 v1.873 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
+v1.873 [better Live] Easier to see. Live keeps your theme, shows pure colours and notes on clips, and a bar on top fills with each part.
+v1.873 [new Effects] Build your own note effect. Grid Notes has chance, repeats, chords, steps and more to patch.
+v1.873 [new Effects] Steps or Cables. See your own device as a row of steps, or with every cable.
+v1.873 [new Effects] Formula in Grid. Shape sound or modulation with a line of maths, like tanh(x*a).
+v1.873 [new Instruments] Your own sounds in Grid. The Sample module plays any file, once, looped or triggered, and it travels in the device file.
+v1.873 [new Effects] Whole devices in Grid. Echo Tape, Hall, Drive and 50 more as modules, with their presets and every dial.
+v1.873 [new Effects] Wishes in Grid. Dirtier, Wider, More Space or Pump on Beat add real modules with a dial on the front.
+v1.873 [new Help] First steps for your own device. One step at a time, ticked off as you go, in the Grid editor.
+v1.873 [new Files] Share Device. Name, picture, maker, licence, 10 seconds of sound and a level check in one file. Remixes keep the first maker.
+v1.873 [new Look] Picture and moving screen. Give your own device a face, under Device… in its front.
+v1.873 [fixed Look] No more tiny size on 4K. Default gives the size made for your screen, and sizes go up to 300 %.
+v1.873 [better Look] Size changes as you drag. Settings keeps still until you let go, and shows the size keys.
 v1.873 [better Tracks] Smooth zoom into overview. Keep zooming out and the whole song comes in, in one movement.
 v1.873 [better Automation] Click a line to open it. On a clip, the line that lights up opens its own lane, and only that one.
 v1.873 [better Controllers] Push screen draws your pad shapes. In Shapeshift, performing, each shape flashes with the song. The picked item has a triangle in front.
