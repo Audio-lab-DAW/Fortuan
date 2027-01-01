@@ -44,6 +44,7 @@
 #include <limits>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <memory>
@@ -553,7 +554,7 @@ struct BusNode : Ears {
     // task NB, input monitoring (alengine 0.17, the user's H22 pick R3): the engine sets monOn (device's thread) from the
     // track's mode; the input's channels monC0/monC1 replace the track's source, crossfaded over 64 frames (monG)
     bool monOn = false; int monC0 = 0, monC1 = 0; float monG = 0;
-    bool ovsRamp = false;   // task OVS: this quantum's output fades in over 64 frames (a track's frozen song state joining the stopped render)
+    int ovsRamp = 0;   // frames left in the 64-frame fade when a frozen track joins the stopped render
     bool hw() const { return (chain && chain->hardware) || (inst && inst->hardware()); }   // it plays through the sound card's other outputs and inputs (core/dev_outboard.h): always live
     bool plug = false;   // task OVS: holds a VST3 plug-in (instrument or effect): kept called while the transport stands, if plug-ins are kept
     // task NP 25 (alengine 0.89): mode "add" (the Voice device's Live): the input times monGain is added to the track's sound
@@ -928,10 +929,10 @@ public:
     magnet::Source harmonyAt(double beat, double frame) const {
         return harmony.atWithTiming(beat, [&](double next) { return (magnetFrame(next) - frame) * 1000 / sr; });
     }
-    void beginMagnetBlock(long frame) {
+    void beginMagnetBlock(long frame, int frames = 0) {
         magnetBlockFrame = frame;
         ++magnetBlock;
-        magnetBlockMs += quantum * 1000.0 / sr;
+        magnetBlockMs += (frames ? frames : quantum) * 1000.0 / sr;
         magnetChangeCount = 0;
         magnetLastSample = 0;
     }
@@ -1212,8 +1213,8 @@ public:
         RenderContext::rolling() = !g.liveOnly; g.songAt((long)j.pos);   // this thread's clock
         g.timedNode(ni, j.pos, w, j.in, j.meter);
     }
-    void liveNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn) {
-        const uint64_t t0 = costNow(); renderNode(ni, pos, w, srcL, srcR, monIn, true);
+    void liveNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, int frames = 0) {
+        const uint64_t t0 = costNow(); renderNode(ni, pos, w, srcL, srcR, monIn, true, frames);
         const float d = (float)(costNow() - t0); float& s = nodes[ni].nsLive; s += (d - s) * (d > s ? 0.25f : 0.02f);
     }
     void timedNode(int ni, size_t pos, float* const* w, const float* in, bool meter) {
@@ -2013,11 +2014,21 @@ public:
     }
     // one node's quantum (task NB H26: split out of renderQuantum so the live path and the playback path each run their own
     // nodes). w: eight scratch blocks; srcL/srcR: every node's output this quantum; monIn: the input for monitoring or null
-    void renderNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool meter) {
+    void renderNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool meter, int frames = 0) {
         NodeFloatState fp;
-        const int Q = quantum;
+        const int Q = frames ? frames : quantum;
         float *L = w[0], *R = w[1], *tL = w[2], *tR = w[3], *vL = w[4], *vR = w[5];
         BusNode& nd = nodes[ni];
+        // Keep a full block of output for a Sidechain modulator added while a key rings.
+        const int past = quantum - Q;
+        float* outL = nd.oL.data();
+        float* outR = nd.oR.data();
+        if (past) {
+            std::memmove(outL, outL + Q, sizeof(float) * past);
+            std::memmove(outR, outR + Q, sizeof(float) * past);
+            outL += past;
+            outR += past;
+        }
         const bool first = nd.fresh; nd.fresh = false;
         const bool tc = timeCosts && (size_t)ni < costN;   // task NB costs
         const uint64_t tc0 = tc ? costNow() : 0; uint64_t tcI = 0, tcD = 0;
@@ -2027,7 +2038,7 @@ public:
         if (liveOnly) { nd.lowRest = false; nd.cutN = -1; }
         if (at != (long)pos) songAt(at);
         if (nd.frzM == BusNode::FRZ_ON && !liveOnly) { frzRead(nd, (long)pos, L, R, Q); nd.srcSeam.forget(); }   // the background freeze: the recording in place of the instrument and the devices
-        else nodeSound(ni, (size_t)at, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD);
+        else nodeSound(ni, (size_t)at, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD, Q);
         const bool low = isLow(ni);
         const bool after = laterClips(nd, 1, w[6], w[7], Q, (size_t)at, liveOnly || nd.lowRest, low ? nd.joined[1].late - nd.head - nd.delay + nd.playedDelay : nd.joined[1].late);
         if (at != (long)pos) songAt((long)pos);
@@ -2067,30 +2078,31 @@ public:
             // pan still gives is its loudness (stagePanGain): the song was balanced with it, and so it keeps its balance
             // when Space goes on or off. A change glides over the quantum.
             const float g = stagePanGain(pan), g0 = first ? g : stagePanGain(panWas); const float* vr = mono ? vL : vR;
-            if (g0 == g) { gainFixed(g, vL, nd.oL.data(), Q); gainFixed(g, vr, nd.oR.data(), Q); }
-            else { gainGlide(g0, g, vL, nd.oL.data(), Q); gainGlide(g0, g, vr, nd.oR.data(), Q); }
+            if (g0 == g) { gainFixed(g, vL, outL, Q); gainFixed(g, vr, outR, Q); }
+            else { gainGlide(g0, g, vL, outL, Q); gainGlide(g0, g, vr, outR, Q); }
         }
         else if (split) {
             const SplitGains g = splitGains(nd.panL, nd.panR, pan, mono);
-            panSplit(first ? g : splitGains(nd.panLNow, nd.panRNow, nd.panNow, mono), g, vL, vR, mono, nd.oL.data(), nd.oR.data(), (size_t)Q);
+            panSplit(first ? g : splitGains(nd.panLNow, nd.panRNow, nd.panNow, mono), g, vL, vR, mono, outL, outR, (size_t)Q);
         }
         else if (law.kind != PanLaw::Own) {
             const float l = (float)law.at(-pan, mono), r = (float)law.at(pan, mono); const float* vr = mono ? vL : vR;
-            if (nd.panNow == pan || first) { gainFixed(l, vL, nd.oL.data(), Q); gainFixed(r, vr, nd.oR.data(), Q); }
-            else { gainGlide((float)law.at(-nd.panNow, mono), l, vL, nd.oL.data(), Q); gainGlide((float)law.at(nd.panNow, mono), r, vr, nd.oR.data(), Q); }
+            if (nd.panNow == pan || first) { gainFixed(l, vL, outL, Q); gainFixed(r, vr, outR, Q); }
+            else { gainGlide((float)law.at(-nd.panNow, mono), l, vL, outL, Q); gainGlide((float)law.at(nd.panNow, mono), r, vr, outR, Q); }
         }
-        else if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
+        else if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, outL, outR, Q, first);   // pan.value set at the start: the first quantum is sample-accurate
         else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step
             panFixed(nd.panNow, vL, vR, mono, tL, tR, Q, false);
-            panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
-            for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
+            panFixed(pan, vL, vR, mono, outL, outR, Q, false);
+            for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; outL[i] = tL[i] + (outL[i] - tL[i]) * k; outR[i] = tR[i] + (outR[i] - tR[i]) * k; }
         }
         nd.panNow = nd.pan; nd.panLNow = nd.panL; nd.panRNow = nd.panR;
         if (after && (open || openWas))   // the clips that hold the fader and the pan already
-            for (int i = 0; i < Q; i++) { const float g = openWas + (open - openWas) * (float)(i + 1) / Q; nd.oL[i] += w[6][i] * g; nd.oR[i] += w[7][i] * g; }
+            for (int i = 0; i < Q; i++) { const float g = openWas + (open - openWas) * (float)(i + 1) / Q; outL[i] += w[6][i] * g; outR[i] += w[7][i] * g; }
         if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
-            nd.ovsRamp = false; const int F = std::min(Q, 64);
-            for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }
+            const int F = std::min(Q, nd.ovsRamp);
+            for (int i = 0; i < F; i++) { const float k = (float)(64 - nd.ovsRamp + i) / 64; outL[i] *= k; outR[i] *= k; }
+            nd.ovsRamp -= F;
         }
         if (tc) {   // task NB costs: the rest (source, sums, delay, fader, pan) and the frames timed
             CostAcc& ca = costs[ni]; const uint64_t all = costNow() - tc0;
@@ -2098,7 +2110,7 @@ public:
             if (full && !liveOnly) { costAdd(ca.full, all); costAdd(ca.fullFrames, (uint64_t)Q); }   // what the track costs when it is not played from a recording
         }
         if (meter) {   // task NB, meters: after the fader and the pan, where the page's track meters listen
-            const float* a = nd.oL.data(); const float* b = nd.oR.data(); float pl = nd.mtPkL, pr = nd.mtPkR; double sl = 0, sr2 = 0, slr = 0;
+            const float* a = outL; const float* b = outR; float pl = nd.mtPkL, pr = nd.mtPkR; double sl = 0, sr2 = 0, slr = 0;
             for (int i = 0; i < Q; i++) { const float x = a[i], y = b[i]; pl = std::max(pl, std::fabs(x)); pr = std::max(pr, std::fabs(y)); sl += (double)x * x; sr2 += (double)y * y; slr += (double)x * y; }
             nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;
             scopeAdd(nd, a, b, Q);   // task NB scopes
@@ -2109,8 +2121,8 @@ public:
         const double bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); const double b = (double)ctx.beat0 + (double)(long)pos * bpf; in.keyBeat(b); in.songLoop(bars.loopA.load(std::memory_order_relaxed), bars.loopB.load(std::memory_order_relaxed)); in.songBeat(b, bpf, !liveOnly);
     }
     // a node's sound before the delay compensation: its source (instrument, clips or inputs), the monitored input and the devices
-    void nodeSound(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool& mono, bool tc, uint64_t tc0, uint64_t& tcI, uint64_t& tcD) {
-        const int Q = quantum; float *L = w[0], *R = w[1], *sL = w[6], *sR = w[7];
+    void nodeSound(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool& mono, bool tc, uint64_t tc0, uint64_t& tcI, uint64_t& tcD, int Q) {
+        float *L = w[0], *R = w[1], *sL = w[6], *sR = w[7];
         BusNode& nd = nodes[ni]; const bool rest = liveOnly || nd.lowRest;   // the track's clips stand still
         if (nd.inst) {                   // an instrument: this quantum's notes at their frames, then its block
             while (!rest && nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < (long)(pos + Q)) {
@@ -2440,12 +2452,12 @@ public:
         for (int ni : topo) if (!live[ni]) timedNode(ni, pos, w, nullptr, false);
     }
     // the live path's quantum: srcL/srcR already point at the queue for playback nodes and at oL/oR for live ones
-    void renderLive(size_t pos, const uint8_t* live, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
-        const int Q = quantum;
+    void renderLive(size_t pos, const uint8_t* live, const float* const* srcL, const float* const* srcR, float* outL, float* outR, int frames = 0) {
+        const int Q = frames ? frames : quantum;
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
         RenderContext::rolling() = !liveOnly; songAt((long)pos);   // task NB tempo
         for (int ni : topo) {
-            if (live[ni]) liveNode(ni, pos, w, srcL, srcR, monIn);
+            if (live[ni]) liveNode(ni, pos, w, srcL, srcR, monIn, Q);
             else meterAdd(nodes[ni], srcL[ni], srcR[ni], Q);
         }
         mixMaster(Q, srcL, srcR, outL, outR);

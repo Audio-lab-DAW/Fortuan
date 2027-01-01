@@ -165,12 +165,12 @@ static void liveClock(int frames) {
     E.lvT0 = (int64_t)(at * 1e3);
 }
 // once a callback: what came since the last one gets its moment
-static void applyLive(BusGraph* g, int frames) {
+static void applyLive(BusGraph* g, int frames, int quantum) {
     const int64_t now = steadyNs(); const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed));
     uint64_t r = E.lvR.load(std::memory_order_relaxed); const uint64_t w = E.lvW.load(std::memory_order_acquire);
     bool lost = E.lvLost.exchange(false, std::memory_order_acq_rel);
     if (r == w && !lost) return;
-    const int64_t hold = steadyHold(frames, g ? g->quantum : frames, rate);
+    const int64_t hold = steadyHold(frames, quantum, rate);
     for (; r < w; r++) {
         Eng::LiveEv e = E.liveQ[r % Eng::LIVEN];
         if (e.kind == LV_PANIC) { dropLater(e); applyLiveTo(g, e, now); continue; }
@@ -196,10 +196,10 @@ static void applyLive(BusGraph* g, int frames) {
     }
 }
 // before each quantum, whose first sample is the callback's sample i: what sounds inside it
-static void applyLiveQuantum(BusGraph* g, int i, long position = -1) {
+static void applyLiveQuantum(BusGraph* g, int i, long position = -1, int frames = 0) {
     const int n = E.lvLaterN.load(std::memory_order_relaxed);
     if (!n) return;
-    const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed)); const int Q = g->quantum;
+    const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed)); const int Q = frames ? frames : g->quantum;
     int due = 0;
     for (; due < n; due++) {
         const double off = (double)(E.lvLater[due].at - E.lvT0) * 1e-9 * rate - i;

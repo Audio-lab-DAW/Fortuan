@@ -195,6 +195,7 @@ protected:
         for (auto& x : hits_.v) if (x.on && !x.fade) x.fade = x.fadeN = (int)(.005 * sr_);
         for (SV& v : sv_) if (v.on && !v.fade) v.fade = v.fadeN = (int)(.005 * sr_);
     }
+    bool shortLiveBlocks() const override { return true; }
     void renderSpan(float* L, float* R, int n) override {
         for (int i = 0; i < n; i++) L[i] = R[i] = 0;
         for (DV& v : dv_) if (v.on) run(v, L, R, n);

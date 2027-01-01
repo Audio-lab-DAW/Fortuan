@@ -187,6 +187,7 @@ protected:
     }
     void onAllOff() override { for (V& v : v_) if (v.on && !v.fade) v.fade = v.fadeN = std::max(1, (int)(.005 * sr_)); }
 
+    bool shortLiveBlocks() const override { return true; }
     void renderSpan(float* L, float* R, int n) override {
         for (int i = 0; i < n; i++) {
             tune_.tick(); cut_.tick(); res_.tick(); fenv_.tick(); lfoa_.tick(); lfor_.tick();
