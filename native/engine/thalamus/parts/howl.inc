@@ -117,8 +117,10 @@ static struct HowlGuard {
             return;  // the previous speaker quantum belongs to the old route
         }
 
-        if (mode.load(std::memory_order_acquire) == Watch) feed.push(epoch.load(std::memory_order_relaxed), mask, rate, g.monIn,
-                                         E.qL.data(), E.qR.data(), g.quantum);
+        if (mode.load(std::memory_order_acquire) == Watch) {
+            const bool probing = static_cast<int>((applied >> 21) & 31) == -al::howl::probeDb;
+            feed.push(epoch.load(std::memory_order_relaxed), mask, rate, g.monIn, E.qL.data(), E.qR.data(), g.quantum, probing);
+        }
         const uint64_t value = target.load(std::memory_order_acquire);
         if (value != applied) {
             applied = value;
@@ -180,14 +182,14 @@ static struct HowlGuard {
                             std::rotate(memory.hz.begin(), memory.hz.begin() + 1, memory.hz.end());
                             memory.hz.back() = event.cut.hz;
                         }
-                        report("cut", event.cut, "Matched tone kept growing at a steady rate");
+                        report("cut", event.cut, "Mic tone fell during monitor test");
                         break;
                     case Action::Deepen: report("cut", event.cut, "Tone kept growing"); break;
                     case Action::Release: report("release", event.cut, "Tone settled"); break;
                     case Action::Return: report("cut", event.cut, "Tone returned. Holding longer"); break;
                 }
             });
-            publish(detector.setting(), now);
+            publish(detector.monitorSetting(), now);
         });
     }
 } HG;
@@ -238,8 +240,9 @@ static std::string howlCommand(const Msg& m) {
     } else if (HG.mode.load() == HowlGuard::Off) {
         return "\"ok\":false,\"error\":\"Howl guard is off\"";
     } else if (action == "freeze" || action == "resume") {
-        HG.mode = action == "freeze" ? HowlGuard::Freeze : HowlGuard::Watch;
+        if (HG.detector.monitorSetting().db == al::howl::probeDb) HG.target = 0;
         HG.detector.forgetEvidence();
+        HG.mode = action == "freeze" ? HowlGuard::Freeze : HowlGuard::Watch;
     } else if (action == "undo") {
         HG.mode = HowlGuard::Freeze;
         HG.undo = true;

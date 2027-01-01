@@ -237,5 +237,5 @@ static bool renderShielded(float** out, int frames) {
 static void render(void*, float** out, int, int frames) {
     const bool monitored = renderShielded(out, frames);
     const bool active = monitored && HG.outputEligible();
-    SHD.monitorLimiter.process(out[0], out[1], frames, active ? E.rate.load(std::memory_order_relaxed) : 0, active);
+    SHD.monitorLimiter.process(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed), active);
 }

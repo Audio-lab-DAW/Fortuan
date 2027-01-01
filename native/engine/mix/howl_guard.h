@@ -16,6 +16,7 @@ namespace al::howl {
 constexpr int inputs = 8, maxWindow = 16384;
 constexpr double pi = 3.14159265358979323846;
 constexpr float minHz = 120.f;
+constexpr int probeDb = -3;
 struct Setting { float hz = 0; int input = -1, db = 0; };
 struct Memory { std::array<float, 16> hz{}; };
 enum class Action { Warn, Cut, Deepen, Release, Return };
@@ -35,7 +36,9 @@ public:
             z1 = z2 = mix = 0;
         }
         target = 1 - std::pow(10., cut.db / 20.);
-        glide = 1 - std::exp(-1 / (rate * (target > mix ? .012 : .6)));
+        if (cut.db) testing = cut.db == probeDb;
+        const double seconds = target > mix ? .012 : testing ? .04 : .6;
+        glide = 1 - std::exp(-1 / (rate * seconds));
     }
     float tick(float x) {
         if (target == 0 && mix < 1e-5) { mix = z1 = z2 = 0; return x; }
@@ -51,6 +54,7 @@ public:
 private:
     double hz = 0, b = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
     double target = 0, mix = 0, glide = 0;
+    bool testing = false;
 };
 
 // Stereo sample-peak limiter for the speaker pair. Immediate attack leaves
@@ -60,16 +64,17 @@ public:
     static constexpr float level = .5011872f;  // -6 dBFS
 
     void process(float* left, float* right, int frames, double rate, bool active) {
-        if (!active) { gain = 1; return; }
+        if (!active && gain == 1) return;
         if (rate != sr) {
             sr = rate;
-            gain = 1;
+            if (active) gain = 1;
             release = 1 - std::exp(-1 / (.06 * rate));
         }
         for (int i = 0; i < frames; ++i) {
+            if (!active && gain == 1) break;
             const float l = std::isfinite(left[i]) ? left[i] : 0.f;
             const float r = std::isfinite(right[i]) ? right[i] : 0.f;
-            const float peak = std::max(std::abs(l), std::abs(r));
+            const float peak = active ? std::max(std::abs(l), std::abs(r)) : 0.f;
             if (peak <= level && gain == 1) {
                 left[i] = l;
                 right[i] = r;
@@ -93,7 +98,7 @@ struct Window {
     unsigned mask = 0;
     int size = 0;
     double rate = 0;
-    bool continuous = true;
+    bool continuous = true, probing = false;
 };
 
 // One window writer (device), one reader (existing meter thread). A late
@@ -101,7 +106,8 @@ struct Window {
 class Feed {
 public:
     void reset() { pos = 0; }
-    void push(uint64_t epoch, unsigned mask, double rate, const float* dry, const float* left, const float* right, int frames) {
+    void push(uint64_t epoch, unsigned mask, double rate, const float* dry, const float* left, const float* right, int frames,
+              bool probing = false) {
         const int n = rate <= 64000 ? 4096 : rate <= 128000 ? 8192 : maxWindow;
         for (int i = 0; i < frames; ++i) {
             const auto w = write.load(std::memory_order_relaxed);
@@ -110,6 +116,8 @@ public:
                 return;
             }
             Window& f = windows[w % windows.size()];
+            if (pos == 0) f.probing = probing;
+            else if (i == 0 && !probing) f.probing = false;
             for (int ch = 0; ch < inputs; ++ch)
                 if (mask & (1u << ch)) f.samples[ch][pos] = dry[i * inputs + ch];
             f.samples[inputs][pos] = left[i];
@@ -141,30 +149,38 @@ private:
 class Detector {
     using Complex = std::complex<float>;
     struct Tone {
-        float hz = 0, power = 0, logPower = 0, start = 0, seconds = 0, rise = 0;
+        float hz = 0, power = 0, highPower = 0, start = 0, seconds = 0;
+        std::array<float, 6> levels{};
+        int count = 0;
         int bin = 0;
         Complex previous{};
         std::array<Complex, 2> cross{};
         std::array<float, 2> weight{};
-        bool warned = false;
+        bool warned = false, rising = false;
     };
 
 public:
-    void forgetEvidence() { tones = {}; }
+    void forgetEvidence() { tones = {}; probe = {}; }
     Setting setting() const { return cut; }
-    void reset() { tones = {}; cut = {}; quiet = sinceCut = lastPower = 0; returns = 0; armedAgain = false; }
+    Setting monitorSetting() const { return probe.db ? probe : cut; }
+    void reset() { forgetEvidence(); cut = {}; quiet = sinceCut = lastPower = 0; returns = 0; armedAgain = false; }
 
     template<class Report> void run(const Window& f, const Memory& memory, Report&& report) {
         if (!f.continuous) {
             forgetEvidence();
             quiet = 0;
         }
+        if (f.probing && !probe.db) return;  // queued windows from a cancelled probe
         const int n = f.size;
         if (!fft || fft->size() != static_cast<unsigned>(n)) {
             fft = std::make_unique<cr::FFTFrame>(n);
             for (int i = 0; i < n; ++i) taper[i] = static_cast<float>(.5 - .5 * std::cos(2 * pi * i / n));
         }
         const float binHz = static_cast<float>(f.rate / n), dt = 1.f / binHz;
+        if (probe.db) {
+            runProbe(f, binHz, dt, report);
+            return;
+        }
         const int low = std::max(5, static_cast<int>(std::lround(minHz / binHz)));
         const int high = std::min(n / 2 - 6, static_cast<int>(9000 / binHz));
         for (int side = 0; side < 2; ++side) {
@@ -177,6 +193,7 @@ public:
             Tone& t = tones[ch];
             if (!(f.mask & (1u << ch))) { t = {}; continue; }
             transform(f.samples[ch].data(), n);
+            power[0] = 0;  // the lowest searched peak can look back to bin zero
             for (int k = 1; k < n / 2; ++k) power[k] = std::norm(spectrum(k));
             if (ch == cut.input) {
                 const int k = static_cast<int>(std::lround(cut.hz / binHz));
@@ -194,7 +211,7 @@ public:
             for (int h = 2; h <= 4; ++h)
                 for (int k = std::max(1, peak / h - 1); k <= peak / h + 1; ++k)
                     harmonics = std::max(harmonics, power[k]);
-            if (!(p > 1e-8f && p > 32 * nearby && p > 32 * harmonics)) { t = {}; continue; }
+            if (!(p > 1e-8f && p > 32 * nearby)) { t = {}; continue; }
 
             const float a = std::log(std::max(1e-20f, power[peak - 1]));
             const float b = std::log(p);
@@ -217,28 +234,28 @@ public:
                 t.previous = in;
                 continue;
             }
-            if (t.seconds == 0 || std::abs(t.hz - hz) > .12f * binHz) {
+            if (t.seconds == 0 || std::abs(t.hz - hz) > .12f * binHz ||
+                (p < .65f * t.highPower && t.power < .65f * t.highPower)) {
                 t = {};
                 t.hz = hz;
             }
-            // A feedback loop adds roughly the same level in dB on each
-            // pass. An ordinary amplitude ramp loses dB per window as it
-            // gets louder. Keep a fixed reference for the run so it cannot
-            // drift along with the envelope.
-            const float rise = b - t.logPower;
-            constexpr float minRise = .03922f;  // log(1.04), a 4% power rise
-            if (t.seconds == 0 || rise < minRise ||
-                (t.rise > 0 && (rise < .75f * t.rise || rise > 1.25f * t.rise))) {
-                t.seconds = dt;
-                t.start = p;
-                t.rise = 0;
-                t.warned = false;
-            } else {
-                t.seconds += dt;
-                if (t.rise == 0) t.rise = rise;
+            // Clipping can add harmonics to an already warned tone.
+            if (!t.warned && p <= 32 * harmonics) { t = {}; continue; }
+            t.highPower = std::max(t.highPower, std::min(p, t.power));
+            if (t.count == static_cast<int>(t.levels.size())) {
+                for (int i = 1; i < t.count; ++i) t.levels[i - 1] = t.levels[i];
+                --t.count;
             }
+            t.levels[t.count++] = b;
+            t.rising = t.count >= 3 && fitsRise(t);
+            if (!t.warned && (t.seconds == 0 || (t.count >= 4 && !t.rising))) {
+                t.seconds = 0;
+                t.start = p;
+                t.levels[0] = b;
+                t.count = 1;
+            }
+            t.seconds += dt;
             t.power = p;
-            t.logPower = b;
             t.bin = peak;
             t.previous = in;
             for (int s = 0; s < 2; ++s) {
@@ -249,6 +266,7 @@ public:
                 t.cross[s] = .7f * t.cross[s] + .3f * (xy / weight);
                 t.weight[s] = .7f * t.weight[s] + .3f;
             }
+            if (t.warned && !coherent(t)) t = {};
         }
 
         if (cut.input >= 0) {
@@ -256,7 +274,7 @@ public:
             const bool ringing = coherent(t) && std::abs(t.hz - cut.hz) < .55f * binHz && t.power > 1e-7f;
             sinceCut += dt;
             if (ringing) {
-                if (cut.db && sinceCut > .24f && t.seconds >= .23f && t.power > lastPower * 1.8f && cut.db > -18) {
+                if (cut.db && sinceCut > .24f && t.seconds >= .23f && t.rising && t.power > lastPower * 1.8f && cut.db > -18) {
                     cut.db -= 3;
                     sinceCut = 0;
                     lastPower = t.power;
@@ -282,24 +300,81 @@ public:
             const bool known = returning || std::any_of(memory.hz.begin(), memory.hz.end(), [&](float hz) {
                 return std::abs(t.hz - hz) < .5f * binHz;
             });
-            if (t.seconds >= .23f && t.power >= 1.8f * t.start && !t.warned) {
+            if (t.rising && t.seconds >= .23f && t.power >= 1.8f * t.start && !t.warned) {
                 if (!returning) report(Event{Action::Warn, {t.hz, ch, 0}});
                 t.warned = true;
                 continue;
             }
-            if (t.warned && t.seconds >= (known ? .34f : .45f) && t.power >= 4.f * t.start && t.power >= 1e-6f) {
-                cut = {t.hz, ch, -6};
-                quiet = sinceCut = 0;
-                lastPower = t.power;
-                returns = returning ? std::min(returns + 1, 4) : 0;
-                armedAgain = false;
-                report(Event{returning ? Action::Return : Action::Cut, cut});
+            if (t.warned && t.seconds >= (known ? .34f : .45f) && t.power >= 1e-6f &&
+                t.power >= .65f * t.highPower && (!t.rising || t.power >= 4.f * t.start)) {
+                probe = {t.hz, ch, probeDb};
+                probePower = std::min(t.power, t.highPower);
+                probeWait = probeTime = 0;
+                probeDrops = 0;
+                probeReturning = returning;
                 break;
             }
         }
     }
 
 private:
+    template<class Report> void runProbe(const Window& f, float binHz, float dt, Report& report) {
+        if (!(f.mask & (1u << probe.input))) { forgetEvidence(); return; }
+        probeWait += dt;
+        if (f.probing) {
+            probeTime += dt;
+            transform(f.samples[probe.input].data(), f.size);
+            const int k = static_cast<int>(std::lround(probe.hz / binHz));
+            const float p = std::max({std::norm(spectrum(k - 1)), std::norm(spectrum(k)), std::norm(spectrum(k + 1))});
+            // Look for a sustained drop in the raw mic after reducing
+            // only its monitor return. A steady dB rise is ambiguous.
+            if (p <= .16f * probePower) ++probeDrops;  // about 8 dB down
+            else probeDrops = 0;
+            if (probeDrops >= 2) {
+                const Action action = probeReturning ? Action::Return : Action::Cut;
+                cut = {probe.hz, probe.input, -6};
+                quiet = sinceCut = 0;
+                lastPower = p;
+                returns = probeReturning ? std::min(returns + 1, 4) : 0;
+                armedAgain = false;
+                forgetEvidence();
+                report(Event{action, cut});
+                return;
+            }
+        } else probeDrops = 0;
+        if (probeTime >= .45f || probeWait >= .65f) forgetEvidence();
+    }
+
+    static bool fitsRise(const Tone& t) {
+        // Fit log power against window number. With enough samples, one
+        // noisy reading can be left out without breaking the run.
+        const int omissions = t.count >= 4 ? t.count : 0;
+        for (int skip = -1; skip < omissions; ++skip) {
+            float x = 0, y = 0, xx = 0, xy = 0;
+            const int count = t.count - (skip >= 0 ? 1 : 0);
+            for (int i = 0; i < t.count; ++i) {
+                if (i == skip) continue;
+                const float level = t.levels[i] - t.levels[0];
+                x += i;
+                y += level;
+                xx += i * i;
+                xy += i * level;
+            }
+            const float slope = (count * xy - x * y) / (count * xx - x * x);
+            if (slope < .035f) continue;  // allow a little error around 4% power rise per window
+            const float intercept = (y - slope * x) / count;
+            bool fits = true;
+            for (int i = 0; i < t.count; ++i) {
+                if (i != skip && std::abs(t.levels[i] - t.levels[0] - intercept - slope * i) > .06f) {
+                    fits = false;
+                    break;
+                }
+            }
+            if (fits) return true;  // absolute tolerance of about 0.26 dB
+        }
+        return false;
+    }
+
     static bool coherent(const Tone& t) {
         for (int s = 0; s < 2; ++s)
             if (t.weight[s] > .62f && std::abs(t.cross[s]) > .88f * t.weight[s]) return true;
@@ -316,10 +391,11 @@ private:
     std::array<float, maxWindow / 2> power;
     std::array<std::array<Complex, maxWindow / 2>, 2> output;
     std::array<Tone, inputs> tones{};
-    Setting cut;
+    Setting cut, probe;
     float quiet = 0, sinceCut = 0, lastPower = 0;
-    int returns = 0;
-    bool armedAgain = false;
+    float probePower = 0, probeWait = 0, probeTime = 0;
+    int returns = 0, probeDrops = 0;
+    bool armedAgain = false, probeReturning = false;
 };
 
 }  // namespace al::howl

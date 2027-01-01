@@ -21,7 +21,7 @@ public:
     const double rate;
     float loopGain = 1.08f;
     std::vector<Event> events;
-    int windowsAnalyzed = 0;
+    int windowsAnalyzed = 0, probeWindows = 0;
     Detector detector;
     Notch notch;
     void excite() { seedAt = frame; }
@@ -29,7 +29,8 @@ public:
     // A resonant acoustic path, propagation delay, mic, Fortuan monitor,
     // speaker, then back through the same acoustic path. The synth is mixed
     // beside the monitor after its notch.
-    void run(double seconds, float songLevel, float voiceLevel, bool monitored, bool returning, bool swellSong = false) {
+    void run(double seconds, float songLevel, float voiceLevel, bool monitored, bool returning, bool swellSong = false,
+             double songDbPerSecond = 0) {
         const double w = 2 * pi * hz / rate, alpha = std::sin(w) / 24;
         const double b = alpha / (1 + alpha), a1 = -2 * std::cos(w) / (1 + alpha), a2 = (1 - alpha) / (1 + alpha);
         for (int q = 0; q < int(seconds * rate / quantum); ++q) {
@@ -45,19 +46,22 @@ public:
                 const double band = b * acoustic + z1;
                 z1 = z2 - a1 * band; z2 = -b * acoustic - a2 * band;
                 const float mic = static_cast<float>(band) + voice;
-                const double songEnvelope = monitored && !swellSong ? 1. : std::min(1., t);
+                const double songEnvelope = songDbPerSecond > 0 ? std::min(1., .05 * std::pow(10., songDbPerSecond * t / 20)) :
+                    monitored && !swellSong ? 1. : std::min(1., t);
                 const float synth = songLevel * songEnvelope * std::sin(w * frame);
                 dry[i * inputs + 2] = mic;
                 const float speaker = (monitored ? notch.tick(mic) : 0.f) + synth;
                 delay[k] = std::clamp(speaker, -.3f, .3f);
                 out[i] = delay[k];
             }
-            feed.push(1, 1u << 2, rate, dry.data(), last.data(), last.data(), quantum);
+            feed.push(1, 1u << 2, rate, dry.data(), last.data(), last.data(), quantum, lastProbing);
             last = out;
+            lastProbing = monitored && detector.monitorSetting().db == probeDb;
             feed.pop([&](const Window& f) {
                 ++windowsAnalyzed;
+                if (f.probing) ++probeWindows;
                 detector.run(f, {}, [&](Event e) { events.push_back(e); });
-                notch.set(detector.setting(), rate);
+                notch.set(detector.monitorSetting(), rate);
             });
         }
     }
@@ -70,6 +74,7 @@ private:
     std::array<float, quantum * inputs> dry{};
     std::array<float, quantum> out{}, last{};
     Feed feed;
+    bool lastProbing = false;
 };
 
 static void loop(double rate) {
@@ -121,21 +126,28 @@ static void notes() {
 // Short synthetic notes heard on a mic and on its monitor. The speaker
 // copy is coherent and delayed, just as it would be in a real monitor path.
 template<class Sample>
-static void monitoredNote(double rate, Sample sample, const char* message) {
+static void monitoredNote(double rate, Sample sample, const char* message, bool expectProbe = false) {
     Detector detector;
+    Notch monitor;
+    bool probed = false;
     auto f = std::make_unique<Window>();
     f->rate = rate;
     f->size = rate > 64000 ? 8192 : 4096;
     f->mask = 1u;
     for (int step = 0; step < 32; ++step) {
+        const auto setting = detector.monitorSetting();
+        monitor.set(setting, rate);
+        f->probing = setting.db == probeDb;
+        probed |= f->probing;
         for (int i = 0; i < f->size; ++i) {
             const double t = (step * f->size + i) / rate;
             f->samples[0][i] = sample(t);
-            f->samples[inputs][i] = sample(t - .004);
+            f->samples[inputs][i] = monitor.tick(sample(t - .004));
             f->samples[inputs + 1][i] = .7f * f->samples[inputs][i];
         }
         detector.run(*f, {}, [&](Event e) { check(e.cut.db == 0, message); });
     }
+    if (expectProbe) check(probed, "the crescendo must reach the monitor test");
 }
 
 static void swellingNotes(double rate) {
@@ -158,6 +170,23 @@ static void swellingNotes(double rate) {
         const double breath = .95 + .05 * std::cos(2 * pi * 2.5 * t);
         return .16 * swell(t) * breath * (std::sin(phase) + .12 * std::sin(2 * phase) + .06 * std::sin(3 * phase));
     }, "a tuned vocal swelling on a soft vowel triggered a cut");
+
+    // Constant dB per second is exponential amplitude growth. Exercise
+    // independent mic sound and a synth heard through a stable acoustic loop.
+    for (double dbPerSecond : {6., 12., 24.}) {
+        monitoredNote(rate, [&](double t) {
+            const double level = std::min(.16, .01 * std::pow(10., dbPerSecond * t / 20));
+            const double phase = 2 * pi * 661.2 * t;
+            return level * (std::sin(phase) + .08 * std::sin(2 * phase));
+        }, "a dB-linear vocal crescendo triggered a cut", true);
+
+        auto rig = std::make_unique<Rig>(rate);
+        rig->loopGain = .65f;
+        rig->run(4, .14f, 0, true, true, true, dbPerSecond);
+        check(rig->probeWindows > 0, "exponential synth spill must reach the monitor test");
+        check(std::none_of(rig->events.begin(), rig->events.end(), [](const Event& e) { return e.cut.db < 0; }),
+              "exponential synth spill into a stable loop triggered a cut");
+    }
 }
 
 static void frequencyFloor() {
@@ -166,11 +195,12 @@ static void frequencyFloor() {
         auto f = std::make_unique<Window>();
         f->rate = 48000; f->size = 4096; f->mask = 1u;
         int warnings = 0, cuts = 0;
-        for (int step = 0; step < 9; ++step) {
+        for (int step = 0; step < 12; ++step) {
+            f->probing = detector.monitorSetting().db == probeDb;
             for (int i = 0; i < f->size; ++i) {
                 const double t = (step * f->size + i) / f->rate;
                 const double phase = 2 * pi * hz * t;
-                const double gain = .005 * std::exp(3.2 * t);
+                const double gain = f->probing ? .001 : .005 * std::exp(3.2 * t);
                 f->samples[0][i] = gain * std::sin(phase);
                 f->samples[inputs][i] = f->samples[inputs + 1][i] = gain * std::sin(phase + .5);
             }
@@ -190,7 +220,8 @@ static void continuedGrowth(bool matched) {
     f->rate = 48000; f->size = 4096; f->mask = 1u;
     int deepest = 0, cuts = 0;
     for (int step = 0; step < 28; ++step) {
-        const double gain = std::min(.7, .001 * std::pow(1.31, step));
+        f->probing = detector.monitorSetting().db == probeDb;
+        const double gain = f->probing ? .0005 : std::min(.7, .001 * std::pow(1.31, step));
         for (int i = 0; i < f->size; ++i) {
             const double phase = 2 * pi * Rig::hz * (step * f->size + i) / f->rate;
             f->samples[0][i] = static_cast<float>(gain * std::sin(phase));
@@ -206,6 +237,34 @@ static void continuedGrowth(bool matched) {
     else check(cuts == 0, "an incoherent input and speaker tone must never cut");
 }
 
+static void plateauAndNoisyGrowth(bool plateau) {
+    Detector detector;
+    auto f = std::make_unique<Window>();
+    f->rate = 48000; f->size = 4096; f->mask = 1u;
+    int warnings = 0, cuts = 0;
+    for (int step = 0; step < (plateau ? 12 : 42) && !cuts; ++step) {
+        f->probing = detector.monitorSetting().db == probeDb;
+        const double jitter = (step % 2 ? .018 : -.018) - (step == 10 ? .22 : 0);
+        const double envelope = plateau ? 1 + .3 * std::min(step, 2) : std::exp((.03922 * step + jitter) / 2);
+        const double gain = f->probing ? .001 : .01 * envelope;
+        const double harmonic = plateau && step >= 3 && !f->probing ? .22 : 0;
+        for (int i = 0; i < f->size; ++i) {
+            const double phase = 2 * pi * Rig::hz * (step * f->size + i) / f->rate;
+            f->samples[0][i] = gain * (std::sin(phase) - harmonic * std::sin(3 * phase));
+            f->samples[inputs][i] = f->samples[inputs + 1][i] = gain * std::sin(phase + .5);
+        }
+        detector.run(*f, {}, [&](Event e) {
+            if (e.action == Action::Warn) ++warnings;
+            if (e.action == Action::Cut) {
+                check(f->probing, "a cut must follow an applied monitor test");
+                ++cuts;
+            }
+        });
+    }
+    check(warnings == 1 && cuts == 1, plateau ? "a warned howl that levelled off was missed" :
+          "slow growth with jitter and an outlier was missed");
+}
+
 static void droppedWindow() {
     constexpr int size = 4096;
     auto feed = std::make_unique<Feed>();
@@ -214,13 +273,14 @@ static void droppedWindow() {
     Detector detector;
     int warnings = 0, cuts = 0;
     const auto push = [&](int step) {
-        const double gain = .01 * std::pow(1.35, step);
+        const bool probing = detector.monitorSetting().db == probeDb;
+        const double gain = probing ? .001 : .01 * std::pow(1.35, step);
         for (int i = 0; i < size; ++i) {
             const double phase = 2 * pi * Rig::hz * (step * size + i) / 48000;
             (*dry)[i * inputs] = static_cast<float>(gain * std::sin(phase));
             speaker[i] = static_cast<float>(gain * std::sin(phase + .5));
         }
-        feed->push(1, 1u, 48000, dry->data(), speaker.data(), speaker.data(), size);
+        feed->push(1, 1u, 48000, dry->data(), speaker.data(), speaker.data(), size, probing);
     };
     const auto drain = [&] {
         while (feed->pop([&](const Window& f) {
@@ -238,7 +298,13 @@ static void droppedWindow() {
     check(warnings == 2 && cuts == 0, "a dropped window must break confirmation");
     for (int step = 7; step < 10; ++step) push(step);
     drain();
-    check(cuts == 1, "fresh contiguous windows must still confirm a cut");
+    check(cuts == 0 && detector.monitorSetting().db == probeDb, "fresh contiguous windows must start a monitor test");
+    push(10);
+    drain();
+    check(cuts == 0, "one low window must not confirm a cut");
+    push(11);
+    drain();
+    check(cuts == 1, "fresh contiguous windows and a mic response must confirm a cut");
 }
 
 static void newToneAfterRelease() {
@@ -249,6 +315,8 @@ static void newToneAfterRelease() {
     f->mask = 1u;
     std::vector<Event> events;
     const auto run = [&](double hz, float gain, int step) {
+        f->probing = detector.monitorSetting().db == probeDb;
+        if (f->probing) gain = .001f;
         for (int i = 0; i < f->size; ++i) {
             const double phase = 2 * pi * hz * (step * f->size + i) / f->rate;
             f->samples[0][i] = gain * std::sin(phase);
@@ -256,14 +324,14 @@ static void newToneAfterRelease() {
         }
         detector.run(*f, {}, [&](Event e) { events.push_back(e); });
     };
-    for (int step = 0; step < 7; ++step) run(Rig::hz, .01 * std::pow(1.35, step), step);
+    for (int step = 0; step < 8; ++step) run(Rig::hz, .01 * std::pow(1.35, step), step);
     check(detector.setting().db < 0, "the first tone must cut");
     for (int step = 0; step < 19; ++step) run(Rig::hz, 0, step);
     check(detector.setting().db == 0 && detector.setting().hz > 0, "the first tone must still be eligible to return");
     events.clear();
     for (int step = 0; step < 8; ++step) run(Rig::hz, .08f, step);
     check(events.empty(), "a steady note at a released frequency must not restore the notch");
-    for (int step = 0; step < 7; ++step) run(1500, .01 * std::pow(1.35, step), step);
+    for (int step = 0; step < 8; ++step) run(1500, .01 * std::pow(1.35, step), step);
     check(events.size() == 2 && events[0].action == Action::Warn && events[1].action == Action::Cut &&
           std::abs(events[1].cut.hz - 1500) < 4, "a different tone must warn and cut while the first can still return");
 }
@@ -308,7 +376,18 @@ static void peakCeiling() {
     ceiling.process(left, right, 1, 96000, true);
     left[0] = -2; right[0] = 2;
     ceiling.process(left, right, 1, 96000, false);
-    check(left[0] == -2 && right[0] == 2, "bypassed ceiling altered the samples");
+    check(left[0] == -right[0] && right[0] > PeakCeiling::level / 2 && right[0] < .252f,
+          "bypassing the ceiling must start a linked gain ramp");
+    for (int i = 0; i < 96000; ++i) {
+        const float was = right[0];
+        left[0] = -2; right[0] = 2;
+        ceiling.process(left, right, 1, 96000, false);
+        check(left[0] == -right[0] && right[0] >= was && right[0] - was < .001f,
+              "bypass gain must rise smoothly to unity in both channels");
+        if (i == 5758) check(std::abs(right[0] - (2 - (2 - PeakCeiling::level / 2) / std::exp(1.))) < .001,
+                            "bypass release must follow the sample rate");
+    }
+    check(left[0] == -2 && right[0] == 2, "the ceiling must eventually bypass");
     left[0] = right[0] = .25f;
     ceiling.process(left, right, 1, 96000, true);
     check(left[0] == .25f && right[0] == .25f, "re-enabled ceiling kept stale gain");
@@ -323,6 +402,8 @@ int main() {
     frequencyFloor();
     continuedGrowth(true);
     continuedGrowth(false);
+    plateauAndNoisyGrowth(true);
+    plateauAndNoisyGrowth(false);
     droppedWindow();
     newToneAfterRelease();
     notch();
