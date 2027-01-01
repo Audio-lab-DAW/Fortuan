@@ -1,4 +1,4 @@
-v1.873 [new Files] Clean up a messy project. Names, colours, order and groups before you share it, under File. Your own layout comes back with one click.
+v1.873 [better Tracks] Smooth zoom into overview. Keep zooming out and the whole song comes in, in one movement.
 v1.873 [better Automation] Click a line to open it. On a clip, the line that lights up opens its own lane, and only that one.
 v1.873 [better Controllers] Push screen draws your pad shapes. In Shapeshift, performing, each shape flashes with the song. The picked item has a triangle in front.
 v1.873 [new Files] Open FL Studio, Studio One, Pro Tools. Use File > Import. Check sounds by ear: not every device or setting comes along.
@@ -1092,3 +1092,4 @@ v1.872 [new Files] Second place for song backups. Each save is also copied to a 
 v1.872 [better Plug-ins] A slow plug-in no longer stops the song. It is left out for a moment, everything else plays on.
 v1.872 [better Controllers] Push 1 pads light at once. The light goes out with the note, not after the screen.
 v1.873 [better Look] One beat counter in the bar. The dots by the bar number count; the Play button stays plain.
+v1.873 [new Files] Clean up a messy project. Names, colours, order and groups before you share it, under File. Your own layout comes back with one click.
