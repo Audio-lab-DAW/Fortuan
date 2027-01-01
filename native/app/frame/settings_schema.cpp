@@ -439,7 +439,7 @@ std::vector<SettingTab> build() {
     A("export.savePreset", "Save as a preset", "Keeps the export choices below under a name, on this computer", "Save"),
     A("export.deletePreset", "Delete picked preset", "Your own only", "Delete"),
     H("File"),
-    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3"}),
+    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3", "iamf|IAMF (stereo, 24-bit / 48 kHz)"}),
     C("export.bitDepth", "Bit depth", "24", {"16|16 bit (CD)", "24|24 bit (studio)", "32|32-bit float (no rounding)"}, "WAV and FLAC; FLAC goes up to 24 bit"),
     C("export.flac", "FLAC compression", "best", {"best|Best (smaller file)", "fast|Fast"}, "Sound is identical either way", "size"),
     C("export.mp3", "MP3 quality", "320", {"320|320 kbit/s", "256|256 kbit/s", "192|192 kbit/s", "128|128 kbit/s"}),

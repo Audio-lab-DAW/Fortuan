@@ -113,6 +113,20 @@ int main(int argc, char** argv) {
   fs::remove_all(out);
   fs::create_directories(out + "/state");
 
+  {  // The Linux check decodes this with libiamf and compares it with the PCM WAV.
+    files::Pcm p = sine(441, 0.4, 0.2);
+    p.R = sine(917, 0.2, 0.2).L;
+    p.L.resize(9503);  // the last IAMF frame must be trimmed, and both channels must survive it
+    p.R.resize(p.L.size());
+    files::WriteOpts wo;
+    wo.dither = false;
+    std::string err;
+    check(files::writeAudio(out + "/iamf-reference.wav", p, wo, err), "write the IAMF reference PCM");
+    wo.format = files::Format::Iamf;
+    wo.madeBy = true;
+    check(files::writeAudio(out + "/iamf-roundtrip.iamf", p, wo, err), "export the stereo IAMF decoder fixture");
+  }
+
   // ---- codecs
   {
     files::Pcm a = sine(441, 0.5, 1.0);
@@ -558,6 +572,19 @@ int main(int argc, char** argv) {
     settle(0.3);
     fr.prefs.set("export.midi", frame::Json(false));
     fr.prefs.set("export.preset", frame::Json("custom"));
+
+    const auto previousRate = fr.prefs.get("export.rate"), previousBits = fr.prefs.get("export.bitDepth");
+    fr.prefs.set("export.format", frame::Json("iamf"));
+    fr.prefs.set("export.rate", frame::Json("96000"));
+    fr.prefs.set("export.bitDepth", frame::Json("32"));
+    host.nextSave = out + "/Fractals IAMF.wav";  // the selected format supplies the extension
+    check(fr.cmds.run("file.quickMix"), "Quick Export Mixdown accepts the IAMF preference");
+    ex = FS.exporter();
+    check(ex && until([&] { return !ex->busy(); }, 30) && ex->ok() && fs::exists(out + "/Fractals IAMF.iamf"),
+          "IAMF export uses its own rate, bit depth and extension");
+    fr.prefs.set("export.format", frame::Json("mp3"));
+    fr.prefs.set("export.rate", previousRate);
+    fr.prefs.set("export.bitDepth", previousBits);
 
     song::Song q;
     fm::Value v;
