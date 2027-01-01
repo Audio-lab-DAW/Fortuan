@@ -1045,6 +1045,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtl->hub().appPaint[cableRail] = [cableRail] { if (ui::View::alive(cableRail)) cableRail->refresh(); };
   fCtl->livePage = [this] { return makeLiveSetup(*this); };
   fCtl->addConnected = [this](ui::View* into) { into->add<ctl::Connected>(*this); };
+  playable().apply();
   fKeys->setHub(&fCtl->hub());
   fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
@@ -2704,6 +2705,7 @@ void AppCore::key(const KeyEvent& ev) {
   if (phoneKey && phoneKey(ev)) return;
   if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
+  if (e.down && e.key == Key::Escape && fPlayable && fPlayable->fingers()) { fPlayable->setLayout(ctl::PlayFrom::Fingers, "off"); return; }
   touched();
   if (fFillKey && !e.down && partKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
@@ -2751,7 +2753,21 @@ void AppCore::key(const KeyEvent& ev) {
 
 void AppCore::pickerMods(uint32_t mods) { if (fPicker) fPicker->mods(mods); }
 
+ctl::Playable& AppCore::playable() {
+  if (!fPlayable) fPlayable = std::make_unique<ctl::Playable>(*this);
+  return *fPlayable;
+}
+void AppCore::playButton(ctl::PlayFrom from, int code, bool down, float vel) {
+  if (down) touched();
+  playable().button(from, code, down, vel);
+}
+void AppCore::playFinger(int finger, float x, float y, bool down) {
+  if (down) touched();
+  playable().finger(finger, x, y, down);
+}
+
 void AppCore::keysLost() {
+  if (fPlayable) fPlayable->release();
   if (fKeys) fKeys->sayKeys(false);
   if (fPicker) fPicker->lost();
   fUi.keysLost();  // the press in the hand first: it ends with the tool it began with
