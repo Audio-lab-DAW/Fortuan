@@ -1,4 +1,5 @@
 v1.873 [fixed Look] Smooth round corners at big sizes. Outlines no longer show steps, and the Name Lab’s line is as tall as its ring.
+v1.873 [better Sound] Sound Lab melodies and keys. 70 melodies that learn your taste, Last goes back, and three new key layouts, Low Row with Z for A.
 v1.873 [better Live] Easier to see. Live keeps your theme, shows pure colours and notes on clips, and a bar on top fills with each part.
 v1.873 [new Effects] Build your own note effect. Grid Notes has chance, repeats, chords, steps and more to patch.
 v1.873 [new Effects] Steps or Cables. See your own device as a row of steps, or with every cable.

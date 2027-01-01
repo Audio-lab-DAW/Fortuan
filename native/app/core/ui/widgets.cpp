@@ -2445,6 +2445,13 @@ View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from) {
   return v;
 }
 
+View* openMenuAbove(Window& w, std::vector<MenuItem> items, SkPoint foot, View* from) {
+  View* v = openMenu(w, std::move(items), foot, from);
+  YGNodeCalculateLayout(v->node(), YGUndefined, YGUndefined, YGDirectionLTR);
+  w.placeLayer(v, {foot.x(), foot.y() - YGNodeLayoutGetHeight(v->node()) - 2});
+  return v;
+}
+
 // ======================================================================= ScrollView
 
 ScrollView::ScrollView() {
