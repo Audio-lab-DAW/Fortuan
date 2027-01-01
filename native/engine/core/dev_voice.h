@@ -428,7 +428,7 @@ struct Voice : Processor {
             if (one) { tg = note; sh = tg + tune / 100 - m; s2 = sh; }
             else if (ch == "robot") { const double mr = key + 12 * std::round(((mhz ? midiOf(mhz) : m) - key) / 12); tg = mr; sh = mr - m; s2 = sh; }
             else {
-                const int lm = part.empty() || !RenderContext::rolling() ? -1 : learnedAt(blockBeat + (pos - (double)blockStart) * beatsPerFrame);
+                const int lm = part.empty() || !RenderContext::performedRolling() ? -1 : learnedAt(blockBeat + (pos - (double)blockStart) * beatsPerFrame);
                 tg = lm >= 0 ? lm + 12 * std::round((m - lm) / 12) : snap(m, key, sc, ptg, .15); ptg = tg; const double want = (tg + tune / 100 - m) * corr;
                 if (!mv[(h - 1) & M] || spd <= .5) sh = want; else sh += (want - sh) * (1 - std::exp(-T / sr * 1000 / spd));
                 s2 = sh;

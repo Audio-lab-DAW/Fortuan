@@ -193,6 +193,7 @@ class ThalEngine : public Engine {
     struct Source : thal::LiveSource {
       std::shared_ptr<perform::Deck> d;
       bool active() const override { return d->active(); }
+      al::PerformedClock beginBlock(double rate, int64_t ns) override { return d->beginBlock(rate, ns); }
       void mix(float* l, float* r, int frames, double rate, int64_t ns) override { d->mix(l, r, frames, rate, ns); }
     };
     auto s = std::make_shared<Source>();

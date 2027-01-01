@@ -36,7 +36,7 @@ static long long linkStart(BusGraph* g, long long sk) {
     }
     return to;
 }
-static void linkRender(BusGraph* g, float** out, int frames) {
+static void linkRender(BusGraph* g, float** out, int frames, const al::PerformedClock& pads) {
     const bool on = E.playing.load(), jump = E.seekReq.load() >= 0; int made = frames; bool again = false;
     if (on && !jump && E.waitFrames.load() > 0 && !E.lvHead) E.waitFrames = (long long)std::llround(LNK.waitOn((double)E.waitFrames.load()));
     if (on && !jump && !gLinkPend && g) {
@@ -47,8 +47,8 @@ static void linkRender(BusGraph* g, float** out, int frames) {
         if (again) { const long long behind = E.qFill - E.qRead; E.seekReq = E.lvDev.loop ? E.lvDev.placeAgo(behind) : std::max(0LL, E.playFrame.load() - behind); }
     }
     const long long wait = std::max(0LL, E.waitFrames.load());
-    if (made == frames) renderProject(out[0], out[1], frames);
-    else { renderProject(gSlip[2], gSlip[3], made); for (int c = 0; c < 2; c++) al::link::slip(gSlip[2 + c], made, out[c], frames); }
+    if (made == frames) renderProject(out[0], out[1], frames, pads);
+    else { renderProject(gSlip[2], gSlip[3], made, pads); for (int c = 0; c < 2; c++) al::link::slip(gSlip[2 + c], made, out[c], frames); }
     NPB.slip(made, frames, gSlip[1]); LKB.slip(made, frames, gSlip[1]);
     if (made != frames) outb::hub().slipped([&](float* o) { al::link::slip(o, made, gSlip[1], frames); std::copy(gSlip[1], gSlip[1] + frames, o); });
     if (!g || !E.playing.load() || !E.madeN) return;

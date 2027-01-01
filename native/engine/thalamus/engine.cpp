@@ -782,7 +782,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 #include "parts/difference.inc"
 #include "parts/levels.inc"
 #include "parts/rest.inc"
-static void renderProject(float* L, float* R, int frames);
+static void renderProject(float* L, float* R, int frames, const al::PerformedClock& pads);
 #include "parts/link.inc"
 #include "parts/render.inc"
 #include "parts/shield.inc"   // a block that is late is not heard as a hole
