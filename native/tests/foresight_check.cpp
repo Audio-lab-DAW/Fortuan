@@ -6,6 +6,7 @@
 #include <array>
 #include <future>
 #include <iterator>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include "../engine/thalamus/engine.cpp"
@@ -74,11 +75,34 @@ Reading measure(Render renderOne, Clock::time_point due = {}) {
         const auto start = Clock::now();
         renderOne(frame, left, right);
         work += Clock::now() - start;
+        // The seal maps non-finite samples to zero, so reject them before hashing.
+        for (int i = 0; i < block; ++i) {
+            if (!std::isfinite(left[i]) || !std::isfinite(right[i]))
+                throw std::runtime_error("non-finite sample");
+        }
         seal.take(left, right, block);
     }
     const auto& point = seal.finish();
     if (!(point.energy() > 0) || !std::isfinite(point.energy())) throw std::runtime_error("invalid or silent second");
     return {100 * std::chrono::duration<double>(work).count(), {point.h[0], point.h[1]}};
+}
+
+void checkNonFinite() {
+    for (float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        for (bool rightChannel : {false, true}) {
+            try {
+                measure([=](int frame, float* left, float* right) {
+                    std::fill_n(left, block, 0.125f);
+                    std::fill_n(right, block, 0.f);
+                    left[0] = 0.f;
+                    if (frame == block) (rightChannel ? right : left)[0] = bad;
+                });
+            } catch (const std::runtime_error&) {
+                continue;
+            }
+            throw std::runtime_error("accepted a non-finite sample");
+        }
+    }
 }
 
 int peak(const Profile& p) {
@@ -143,6 +167,7 @@ Profile playback(const Song& song) {
 }
 
 int run() {
+    checkNonFinite();
     Song song;
     for (size_t i = 0; i < song.size(); ++i) song[i] = 2 + i % 3;
     Forecast prediction;
