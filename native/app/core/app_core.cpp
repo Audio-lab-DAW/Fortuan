@@ -1294,6 +1294,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fB1->silent = [this](bool on) { if (fSound) fSound->hush(on); rest::syncHold(on); };
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  if (dev::DevicesDock* d = devicesDock()) d->convertVoice = [this] { fFrame->cmds.tap("audio.voiceAi"); };
   fAi->assistant.moved = [this] {
     if (fArr && fArr->askButton()) fArr->askButton()->think(fAi->assistant.busy());
   };
