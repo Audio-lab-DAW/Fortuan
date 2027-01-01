@@ -63,7 +63,7 @@ static void monFetch(BusGraph* g) {
             LNK.input -= j; E.monR.store(r + (uint64_t)m, std::memory_order_release); HG.monitor(*g, false); return;
         }
     }
-    if (!E.monPrimed) { memset(d, 0, sizeof(float) * (size_t)Q * M); E.monR.store(r, std::memory_order_release); HG.idle(); return; }
+    if (!E.monPrimed) { memset(d, 0, sizeof(float) * (size_t)Q * M); E.monR.store(r, std::memory_order_release); HG.feed.reset(); return; }
     for (int i = 0; i < Q; i++) memcpy(d + (size_t)i * M, E.monRing.data() + ((r + (uint64_t)i) % Eng::MONCAP) * M, sizeof(float) * M);
     E.monR.store(r + (uint64_t)Q, std::memory_order_release);
     HG.monitor(*g, continuous);
