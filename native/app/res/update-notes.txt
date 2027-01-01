@@ -1,3 +1,5 @@
+v1.873 [fixed Look] No more tiny size on 4K. Default gives the size made for your screen, and sizes go up to 300 %.
+v1.873 [better Look] Size changes as you drag. Settings keeps still until you let go, and shows the size keys.
 v1.873 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.
 v1.873 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One notch no longer jumps a whole page.
 v1.873 [new Sound] Skip slow effects while you play. You hear yourself sooner. Choose over 3, 6 or 12 ms under Settings, Audio.

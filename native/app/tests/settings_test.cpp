@@ -1874,13 +1874,20 @@ void testWindows(const std::string& out) {
     check(sl != nullptr, "Interface size: has a slider");
     if (sl) {
       SkRect b = sl->winRect();
+      const SkRect wasSv = sv->winRect();
       auto ev = [&](PointerEvent::Kind k, float x) { r.app->pointer({k, x, b.centerY(), 0, 1, 0}); r.settle(0.05); };
-      ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 3);
-      check(r.win().zoom() == 1 && P.number("look.zoom") == 1 && sl->winRect() == b && sl->read() == "2.00 ×", "Interface size: dragging shows the number and moves nothing");
-      ev(PointerEvent::Up, b.right() - 3);
-      check(r.win().zoom() == 2 && P.number("look.zoom") == 2, "Interface size: 200 % when the mouse lets go");
+      ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 1);
+      // in device pixels: the window stays put under the hand while everything behind it is sized
+      auto px = [&](View* v) { const SkRect q = v->winRect(); const float z = r.win().zoom(); return SkRect::MakeLTRB(q.left() * z, q.top() * z, q.right() * z, q.bottom() * z); };
+      auto near = [](const SkRect& a, const SkRect& c) { return std::fabs(a.left() - c.left()) < 2 && std::fabs(a.top() - c.top()) < 2 && std::fabs(a.width() - c.width()) < 2 && std::fabs(a.height() - c.height()) < 2; };
+      check(r.win().zoom() > 2.5 && P.number("look.zoom") == 3 && sl->read() == "3.00 ×", "Interface size: everything behind is sized while the knob moves");
+      check(near(px(sv), SkRect::MakeLTRB(wasSv.left(), wasSv.top(), wasSv.right(), wasSv.bottom())) && near(px(sl), b), "Interface size: Settings and its slider stay as they were");
+      r.shot("settings-size-held");
+      ev(PointerEvent::Up, b.right() - 1);
+      r.settle(0.3);
+      check(P.number("look.zoom") == 3 && !near(px(sl), b), "Interface size: Settings takes the size when the mouse lets go");
     }
-    for (double z : {0.5, 1.0, 1.5, 2.0}) {
+    for (double z : {0.5, 1.0, 1.5, 2.0, 3.0}) {
       P.set("look.zoom", Json(z));
       r.settle(0.3);
       SkRect w = sv->winRect();
@@ -1895,7 +1902,7 @@ void testWindows(const std::string& out) {
     check(r.win().zoom() < 2 && r.win().size().width() >= 479, "A small window takes less than the size asked for");
     r.W = W0; r.H = H0;
     r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
-    check(r.win().zoom() == 2, "A bigger window takes it again");
+    check(r.win().zoom() > 2.5, "A bigger window takes it again");
     P.reset("look.zoom");
     r.closeAll();
   }
