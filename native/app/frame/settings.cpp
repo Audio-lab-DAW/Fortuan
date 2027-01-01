@@ -441,9 +441,9 @@ class RowView : public View {
   }
   // "as fast as the screen" names the rate of the screen the window is on, and the window can go to another one
   bool ofScreen() const { return fChoice && fRow.kind == SettingRow::Choice && fRow.def.str() == "display"; }
-  bool live() const { return fLive || ofScreen(); }
+  bool live() const { return fLive || ofScreen() || (fChoice && ofSound()); }
   void syncLive() {
-    if (ofScreen()) syncChoice(fPrefs.get(fRow.id));
+    if (ofScreen() || (fChoice && ofSound())) syncChoice(fPrefs.get(fRow.id));  // the chosen card went or came back
     if (!fLive) return;
     auto put = [](Label* l, const std::string& s) { if (l && l->text() != s) l->setText(s); };
     if (fRow.kind == SettingRow::Info && fLive->value) put(fValue, fLive->value());
@@ -543,7 +543,27 @@ class RowView : public View {
     double x = fRow.lo + v * (fRow.hi - fRow.lo);
     return std::clamp(std::round(x / fRow.step) * fRow.step, fRow.lo, fRow.hi);
   }
+  // a sound card list can change while it is open (a card plugged in): it is filled again where it stands
+  bool ofSound() const { return fRow.id.rfind("audio.", 0) == 0 && settingChoices().count(fRow.id); }
   void openChoices() {
+    if (ofSound()) {
+      auto list = [prefs = &fPrefs, row = &fRow] {
+        std::vector<ui::MenuItem> items;
+        const std::string cur = prefs->get(row->id).str();
+        for (auto& c : choices(*row)) {
+          ui::MenuItem m;
+          m.label = c.second;
+          m.check = true;
+          m.checked = c.first == cur;
+          m.run = [prefs, id = row->id, v = c.first] { prefs->set(id, Json(v)); };
+          items.push_back(std::move(m));
+        }
+        return items;
+      };
+      const SkRect r = fChoice->winRect();
+      ui::liveMenu(openMenu(*window(), list(), {r.x(), r.bottom() + 2}), list);
+      return;
+    }
     std::vector<ui::MenuItem> items;
     std::string cur = fPrefs.get(fRow.id).str();
     for (auto& c : choices(fRow)) {

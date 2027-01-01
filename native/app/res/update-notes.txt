@@ -1,3 +1,4 @@
+v1.873 [fixed Sound] Device lists follow your cards. Switch a sound card on and an open list shows it at once.
 v1.873 [better Look] Quieter Developer entry. In Settings it is barely lit until the pointer is on it or it is open.
 v1.873 [fixed Look] Smooth round corners at big sizes. Outlines no longer show steps, and the Name Lab’s line is as tall as its ring.
 v1.873 [better Sound] Sound Lab melodies and keys. 70 melodies that learn your taste, Last goes back, and three new key layouts, Low Row with Z for A.
