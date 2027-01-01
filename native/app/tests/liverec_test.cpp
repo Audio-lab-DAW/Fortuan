@@ -495,8 +495,9 @@ void retryLiveTake(const std::string& dir) {
   fs::create_directories(autosave);
   fs::rename(autosave, held);
   std::ofstream(autosave) << "temporarily block the autosave directory";
-  auto* source = r.A()->song();
-  const std::string name = r.app->fileServices().live()->onTake(source->value());
+  // The pending take must differ from its source, so a retry that saves the source fails this check.
+  const fm::Value take = parse("{\"bpm\":120,\"tracks\":[" + track("t1", clip("take", 0, 4, 99, 4)) + "]}");
+  const std::string name = r.app->fileServices().live()->onTake(take);
   check(!name.empty() && fs::is_regular_file(autosave), "the Live take stays pending after its save fails");
   const bool closed = r.app->switchTab(other) && r.app->closeTab(sourceTab, AppCore::Close::Keep);
   check(closed, "close the source song while the take still needs it");
@@ -505,10 +506,12 @@ void retryLiveTake(const std::string& dir) {
   if (!closed) return;
   const int takeTab = r.app->tabCount() - 1;
   const bool reopened = r.app->tabName(takeTab) == name && r.app->switchTab(takeTab);
-  bool played = false;  // a pasted clip gets an id of its own: look for its note
+  std::vector<int> pitches;
   if (reopened)
-    for (auto& t : r.A()->song()->tracks) for (auto& k : t.clips) for (auto& q : k.notes) played = played || q.p == 67;
-  check(reopened && played, "the pending Live take reopens after its source tab is closed");
+    for (const auto& t : r.A()->song()->tracks)
+      for (const auto& c : t.clips)
+        for (const auto& n : c.notes) pitches.push_back(n.p);
+  check(reopened && pitches == std::vector<int>{99}, "the pending Live take reopens with its own notes after its source tab is closed");
 }
 
 // layers split by play style (task PS1): a run, a chord, a pad and a slow note, each where it belongs
