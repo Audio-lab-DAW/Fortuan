@@ -19,11 +19,15 @@ static double BPM = 120;
 using Buf = std::vector<float>;
 
 static std::string note(double s, double l, int p, double v = .8) { char b[96]; snprintf(b, sizeof b, "{\"s\":%.9g,\"l\":%.9g,\"p\":%d,\"v\":%g}", s, l, p, v); return b; }
-static std::unique_ptr<BusGraph> load(const std::string& inst, const std::string& notes, int Q = 128, const std::string& fx = "", const std::string& extra = "") {
+static std::unique_ptr<BusGraph> load(const std::string& inst, const std::string& notes, int Q = 128, const std::string& fx = "", const std::string& extra = "", bool parallel = false) {
     const std::string f = dir + "/s.json";
     { std::ofstream o(f);
       o << "{\"sr\":48000,\"bpm\":" << BPM << "," << extra << "\"frames\":0,\"quantum\":128,\"nodes\":[{\"id\":\"a\",\"kind\":\"midi\",\"inst\":{\"preset\":\"psyb\"" << (inst.empty() ? "" : ",") << inst
-        << "},\"fx\":[" << fx << "],\"clips\":[{\"s\":0,\"l\":32,\"off\":0,\"notes\":[" << notes << "]}]}],\"inputs\":{\"@master\":[{\"from\":\"a\"}]}}"; }
+        << "},\"fx\":[" << fx << "],\"clips\":[{\"s\":0,\"l\":32,\"off\":0,\"notes\":[" << notes << "]}]}";
+      if (parallel) o << R"(,{"id":"dry","kind":"midi","inst":{"preset":"psyb"},"fx":[]})";
+      o << R"(],"inputs":{"@master":[{"from":"a"})";
+      if (parallel) o << R"(,{"from":"dry"})";
+      o << "]}}"; }
     std::unique_ptr<BusGraph> g(new BusGraph()); size_t fr = 0; std::string err; SceneOpts o; o.quantum = Q; o.lenient = true;
     if (!loadScene(f, *g, fr, {}, err, o)) { printf("FAIL load: %s\n", err.c_str()); fails++; }
     return g;
@@ -107,6 +111,32 @@ int main() {
         auto g = load(on, note(0, 1, 33)); auto n = load(on, note(0, 1, 33) + "," + note(1.5, 8, 40)); Buf o; play(*g, 0, 48000, o);
         std::vector<NoteEv> v = n->nodes[0].notes; BusGraph::swapClips(g->nodes[0], &v, nullptr, 48000, 128, g->sr);
         o.clear(); play(*g, 48000, 96000, o); ok(heard(o, 4, 8) == "01110111", "a long note drawn over the playhead rolls from there");
+    }
+    {
+        const std::string roll = on + ",\"pat\":\"1111111111111111\"";
+        auto g = load(roll, note(0, 8, 33));
+        auto muted = load(roll, R"({"s":0,"l":8,"p":33,"v":0.8,"ch":0})");
+        if (!g->nodes.empty() && !muted->nodes.empty()) {
+            Buf before, after;
+            play(*g, 0, 48000, before);
+            std::vector<NoteEv> edited = muted->nodes[0].notes;
+            const int released = BusGraph::swapClips(g->nodes[0], &edited, nullptr, 48000, 128, g->sr);
+            play(*g, 48000, 96000, after);
+            ok(released == 1 && peak(before, 24000, 48000) > .05 && peak(after, 12000, 48000) < 1e-3,
+               "changing Chance to zero releases a note which already started");
+        }
+    }
+    {
+        constexpr int count = 30, latency = count * 2048;
+        std::string fx;
+        for (int i = 0; i < count; ++i) {
+            if (i) fx += ",";
+            fx += "{\"id\":\"eq" + std::to_string(i) + "\",\"type\":\"eq\",\"on\":true,\"p\":{\"lin\":true}}";
+        }
+        auto g = load("", note(0, 1, 33), 128, fx, "", true);
+        ok(g->nodes.size() == 2 && g->target == latency
+           && g->nodes[0].ownLat == latency && g->nodes[1].delay == latency,
+           "the parallel dry track compensates the full 61440-frame effect chain");
     }
     {   // a tempo change inside the note, 90 bpm from the third beat: the steps stay on the song's beats
         const std::string tm = "\"tmap\":[[0,0,120],[2,2,120],[2.0000001,2,90]],"; auto line = [](double b) { return b < 2 ? b : 2 + (b - 2) / .75; };

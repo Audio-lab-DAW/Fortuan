@@ -322,6 +322,26 @@ static int cmdPfcheck() {
     std::string good; pf::pack(song, Value(), nullptr, info, cache, good, err);
     pf::Song base; check(pf::open421(good, base, err), "a fresh file opens: " + err);
     pf::Song s;
+    // Saving a regenerated standby recording replaces its old archive entry.
+    {
+        const std::string part = "standby/a.flac";
+        const std::string other = "standby/b.flac";
+        pf::SaveInfo take = info;
+        take.parts = {{part, "old take", {}}, {other, "untouched take", {}}};
+        std::string first, second, bytes;
+        pf::Song previous, reopened;
+        const bool saved = pf::pack(song, Value(), nullptr, take, cache, first, err)
+            && pf::open421(first, previous, err);
+        check(saved, "the song with its first standby recording reopens");
+        take.parts = {{part, "new take", {}}};
+        zip::Reader archive;
+        check(saved && pf::pack(song, Value(), &previous, take, cache, second, err)
+              && pf::open421(second, reopened, err) && archive.open(second, err)
+              && archive.get(part, 64, bytes, err) && bytes == "new take",
+              "resaving replaces the standby recording under the same name");
+        check(archive.get(other, 64, bytes, err) && bytes == "untouched take",
+              "resaving keeps the other standby recording");
+    }
     auto withEntries = [&](std::vector<std::pair<std::string, std::string>> es) { zip::Writer w; for (auto& e : es) w.add(e.first, e.second, false); w.finish(); return w.bytes(); };
     // bad names, duplicates, wrong mimetype
     { std::string b = withEntries({{"mimetype", pf::kMime}, {"obj/x", "{}"}}); size_t p = b.find("obj/x"); b.replace(p, 5, "../xx"); p = b.find("obj/x"); b.replace(p, 5, "../xx");
