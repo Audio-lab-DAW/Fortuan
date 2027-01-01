@@ -367,7 +367,14 @@ public:
     int64_t tailSamples() const override { return 0; }   // LV2 does not say
 
     // ---- its settings
-    bool getState(std::vector<uint8_t>& o) const override { Settings s; const_cast<Instance*>(this)->read(s); o = s.pack(); return true; }
+    bool getState(std::vector<uint8_t>& o) const override {
+        Settings s;
+        const_cast<Instance*>(this)->read(s);
+        auto bytes = s.pack();
+        if (bytes.empty()) return false;
+        o = std::move(bytes);
+        return true;
+    }
     bool setState(const std::vector<uint8_t>& in) override {
         Settings s; if (!s.unpack(in.data(), in.size())) return false;
         apply(s);
