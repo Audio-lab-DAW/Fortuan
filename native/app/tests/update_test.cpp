@@ -91,6 +91,86 @@ bool zipFolder(const fs::path& parent, const std::string& name, const fs::path& 
   return std::system(c.c_str()) == 0;
 }
 
+void testDownloadServer(const fs::path& out) {
+  const std::string server = "https://downloads.fortuan421.com/", owner = "https://github.com/Audio-lab-DAW/";
+  const std::string base = owner + "Fortuan421/releases/download/";
+  const std::string feed = server + "latest/fortuan-native-manifest.json", index = "older-versions/older-versions.json";
+  const std::string path = "older-versions/Fortuan-Native-2.1-build8-mac-universal.zip";
+  Json m = Json::object();
+  m.set("version", "2.1").set("url", base + path).set("size", 4).set("sha256", sha256Hex("good"));
+  Json old = m;
+  old.set("version", "1.9").set("url", base + "fortuan-1.9-build7/mac.zip");
+  Json versions = Json::array();
+  versions.push(old);
+  const auto list = Json::object().set("versions", versions).dump();
+  std::vector<std::string> requests;
+  std::string primary = m.dump(), backup = m.dump(), older = list, bytes = "good", githubBytes = "good";
+  UpdateIO io;
+  io.fetch = [&](const std::string& url, auto done) {
+    requests.push_back(url);
+    const auto& body = url == feed ? primary : url == "github" ? backup : url == server + index ? older : list;
+    done(!body.empty(), body);
+  };
+  io.download = [&](const std::string& url, const std::string& dest, auto, UpdateIO::Done done) {
+    requests.push_back(url);
+    const auto& data = url.rfind(server, 0) == 0 ? bytes : githubBytes;
+    if (!data.empty()) put(fs::u8path(dest), data);
+    done(!data.empty(), "");
+  };
+  auto updater = [&] {
+    requests.clear();
+    Updater u("2.0", "mac-arm64", U(out), io);
+    u.setOrigin(owner, {}, {}, server);
+    u.setFeeds({feed, "github"});
+    u.setOlderFeed(server + index, base + index);
+    return u;
+  };
+  using URLs = std::vector<std::string>;
+  for (const char* data : {"good", "", "short", "evil"}) {
+    bytes = data;
+    auto u = updater();
+    u.check();
+    u.download(true);
+    URLs expected{feed, server + path};
+    if (bytes != "good") expected.push_back(base + path);
+    check(requests == expected && u.state() == Updater::Ready && u.going() && u.manifest().url == base + path,
+          "Server first, retry only on failure or wrong bytes: " + bytes);
+  }
+  githubBytes = "evil";
+  auto bad = updater();
+  bad.check();
+  bad.download();
+  check(bad.state() == Updater::Failed && requests.size() == 3, "The fallback must pass the same checksum");
+  githubBytes = bytes = "good";
+  for (const auto& body : {std::string(), std::string("{"), std::string("{}"), old.dump()}) {
+    primary = body;
+    auto u = updater();
+    u.check();
+    check(requests == URLs{feed, "github"} && u.state() == Updater::Available, "Missing, broken, incomplete or stale server manifest");
+  }
+  backup.clear();
+  auto stale = updater();
+  stale.check();
+  check(stale.state() == Updater::UpToDate && stale.newest().valid, "Keep a valid answer when GitHub is offline");
+  for (const char* url : {"https://downloads.fortuan421.com.example/tag/file.zip", "https://github.com/foreign/r/releases/download/tag/file.zip"}) {
+    primary = backup = m.set("url", url).dump();
+    auto u = updater();
+    u.check();
+    u.download();
+    check(requests == URLs{feed, "github"} && u.state() != Updater::Available && !u.error().empty(), "Foreign address refused before mapping");
+  }
+  for (const auto& body : {list, std::string(), std::string(R"({"versions":[]})")}) {
+    older = body;
+    auto u = updater();
+    u.findOlder();
+    URLs expected{server + index};
+    if (older != list) expected.push_back(base + index);
+    if (!u.older().empty()) u.revert(u.older().front());
+    expected.push_back(server + "fortuan-1.9-build7/mac.zip");
+    check(requests == expected && u.state() == Updater::Ready && u.reverting(), "Older list fallback and tagged download");
+  }
+}
+
 // The steps the app takes, from the manifest on: the "server" is a folder.
 struct Shop {
   fs::path root, zip;
@@ -213,6 +293,8 @@ int main(int argc, char** argv) {
     std::printf("%s\n", gFails ? "FAIL" : "PASS");
     return gFails ? 1 : 0;
   }
+
+  testDownloadServer(out / "server");
 
   // ---- the new version = this program in a folder named like the app's
   const fs::path pkg = out / "build" / "Fortuan Native";

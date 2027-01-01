@@ -35,6 +35,12 @@ class Prefs {
   bool isDefault(const std::string& id) const { return fVals.find(id) == fVals.end(); }
   void set(const std::string& id, Json v);  // equal to the default = removed (the file holds only changes)
   void reset(const std::string& id);
+  void resetsTo(const std::string& id, std::function<Json()> f) { fResets[id] = std::move(f); }  // a default that depends on the machine
+  Json resetValue(const std::string& id) const {
+    if (auto f = fResets.find(id); f != fResets.end()) return f->second();
+    const Json* d = defaultOf(id);
+    return d ? *d : Json();
+  }
   int changedCount() const { return (int)fVals.size(); }
   std::vector<std::string> changedIds() const;
   std::vector<std::string> definedIds() const;
@@ -52,6 +58,7 @@ class Prefs {
  private:
   std::string fDir;
   std::map<std::string, Json> fDefs, fVals;
+  std::map<std::string, std::function<Json()>> fResets;
   std::vector<std::pair<int, std::function<void(const std::string&)>>> fObs;
   int fNext = 1;
   bool fDirty = false;

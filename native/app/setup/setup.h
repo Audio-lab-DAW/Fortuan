@@ -68,7 +68,7 @@ class Setup : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool tick(double now) override;
   void wake(double now) override;
-  void laidOut() override;
+  void cardLaid();  // after every layout of the card
   std::string describe() const override { return "Setup"; }
 
  private:
@@ -100,6 +100,7 @@ class Setup : public ui::View {
   SkRect fStands = SkRect::MakeEmpty(), fSeen = SkRect::MakeEmpty(), fPart = SkRect::MakeEmpty(), fLater = SkRect::MakeEmpty();
   ui::Glide fCover[kCovers];
   double fFresh = 0;
+  float fMost = -1;  // the tallest the card may be: the window less its margins
   int fReached = 0;
 };
 

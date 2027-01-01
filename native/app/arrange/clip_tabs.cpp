@@ -61,7 +61,7 @@ SkColor ArrTimeline::clipHead(const Theme& th, const song::Track& t, const song:
     const SkColor head = seld ? mix(base, SK_ColorWHITE, 0.35f) : pureLook(th) && !dim ? th.tone(t.color, kPureStrip)
                        : th.lkHead > 8 ? mix(base, th.lkLane, clipFill(th, dim, seld)) : shade(base, clipFull && th.flat ? -0.2f : th.lkHead);
     const bool bright = th.flat && !seld ? false : 0.299f * SkColorGetR(head) + 0.587f * SkColorGetG(head) + 0.114f * SkColorGetB(head) > 118;
-    *ink = withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f);
+    *ink = withAlpha(th.pure && !dim ? inkOn(head) : bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f);
     return head;
   }
   *ink = seld ? shade(base, -0.74f) : dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);
@@ -89,7 +89,8 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
     if (strip < 1 && seld) c->drawRect(rim, fillP(head));
     if (strip < 1) {  // the name stands on the body
       const bool bright = 0.299f * SkColorGetR(body) + 0.587f * SkColorGetG(body) + 0.114f * SkColorGetB(body) > 150;
-      ink = mix(ink, withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f), strip);  // colour: dark or light by the clip under it
+      if (th.pure && !dim) ink = inkOn(body);
+      ink = mix(ink, withAlpha(th.pure && !dim ? inkOn(body) : bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f), strip);  // colour: dark or light by the clip under it
     }
     return ink;
   }

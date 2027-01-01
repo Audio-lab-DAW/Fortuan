@@ -13,6 +13,8 @@ F O R T U A N   -   A L P H A
 
 **Ideas and wishes:** [Vote on the wish list](https://fortuan-feedback.fortuan421.workers.dev/wishes) · [Suggest something](https://fortuan-feedback.fortuan421.workers.dev/?from=github). No account needed.
 
+**Contact:** [hello@fortuan421.com](mailto:hello@fortuan421.com)
+
 ## Features
 
 **Arrange and record**

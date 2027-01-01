@@ -286,6 +286,7 @@ class View {
   float fUnder = 0, fUnderL = 0, fUnderR = 0, fOver = 0;
   SkRect widened(SkRect r, float s) const { r.fLeft -= fUnderL * s; r.fRight += fUnderR * s; r.fBottom += fUnder * s; r.fTop -= fOver * s; return r; }
   float fScale = 1;  // see fit(): my units to my parent's
+  float fHeldZoom = 0, fZoomSeen = 0;  // Window::holdSize: the zoom my layer keeps (0 = none), and the one its frame is in now
   float fShift = 0;  // see setShift()
   uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
@@ -336,8 +337,10 @@ class Window {
   void setTheme(const std::string& id);
   void wordsChanged();  // another language (core/lang.h): every text is set and measured again
   // interface size; layout happens in points / zoom. A small window takes less than asked: Settings must stay reachable
-  static constexpr float kZoomMin = 0.5f, kZoomMax = 2.f;
+  static constexpr float kZoomMin = 0.5f, kZoomMax = 3.f;
   void setZoom(float z);
+  // `v`'s window stays as big, and where it is, on the screen while the size of everything changes (the Size slider in it)
+  void holdSize(View* v, bool on);
   float zoom() const { return fTheme.zoom; }
   float devicePixels() const { return fScale; }  // of the screen, for a point at 100 %
   const TextKit& text() const { return fText; }
@@ -449,9 +452,12 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
-  void raise(View* v);  // to the front, under open menus and dialogs
+  void raise(View* v, bool unfold = false);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
+  // Every button of every open window that can be neither seen whole nor scrolled to: none, always (Ilja, 31 Dec 2026:
+  // "any important button should always be accessible"). tests/reach_test.cpp opens every window and asks this
+  std::vector<std::string> outOfReach() const;
   void foldLayer(View* v, float to);    // a window folds to its top, `to` points high; 0 = as it was
   void fillLayer(View* v, bool on);     // a window takes all the room of fillRoom, or its own size and place again
   std::function<SkRect()> fillRoom;     // that room, window points; without it the whole window
@@ -459,7 +465,9 @@ class Window {
   void placeLayer(View* v, SkPoint at, bool byHand = false);  // move (keeps it inside the window; byHand: a piece of it)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
+  std::map<std::string, SkPoint> hangs;  // beside places: how far the user left that window over the right and bottom edge
   std::function<void()> onPlaced;
+  std::function<void(const View& layer, const View& hit)> onLayerPress;  // a press inside a window, before it is handled
   std::function<void(View* layer, SkPoint at, bool done)> onLayerMove;  // a window follows the hand; done: it was let go there (it may be closed now)
   bool movingLayer() const { return fMove != nullptr; }
   // A part of the main view that takes part in the order of the windows (the Mixer; Ilja, 24 Dec 2026: "the mixer goes over
@@ -577,6 +585,7 @@ class Window {
     bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
+    SkPoint hang{0, 0};  // how far past the right and the bottom edge the user left it; it never goes further by itself
     View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
     std::string by;        // the command that opened it
     View* opener = nullptr;  // a dialog: the small button that was pressed for it

@@ -23,6 +23,11 @@ Run over the whole collection (143,283 readouts), 92 % get a kind, 8 % stay unkn
 ## What follows from it (`frame/screens.cpp`, `core/ui/screen_profile.h`)
 - **Size**: each screen keeps its own `look.zoom` (`screen.own`). A new one gets the same real size as the screen picked last, 8 %
   smaller on a laptop, in steps of 1/8 device pixel a point.
+- **Never tiny** (Ilja, 31 Dec 2026): without a pick elsewhere the usual size leaves the screen's height 1080 points (4K pixel by
+  pixel: 200 %). No size goes under the one that leaves 1800 (4K: 125 %). Every reset (Default in Set up again, the arrow, reset
+  all, Cmd/Ctrl + 0) gives the usual size, not 100 %, and a smaller size saved before is replaced by it.
+- **While the slider is dragged** everything behind is sized at once; Settings keeps its size until the mouse lets go
+  (`Window::holdSize`).
 - **Lines**: `hairline()` in `core/ui/sharp.h` is a whole number of pixels; `hairlineLight()` makes good what rounding adds or takes.
 - **Verified**: said once per screen, never when the system rescales the picture, because then no pixel is exact.
 - **Own choice**: Settings > Look > Screen, and a setup question when the screen is not known.

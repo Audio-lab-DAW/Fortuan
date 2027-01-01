@@ -107,7 +107,7 @@ void ArrTimeline::paintPads(SkCanvas* c, const Ctx& x, const std::function<float
       const SkRect r = SkRect::MakeLTRB(at(k * P.beats) + 2, y + 3, at((k + 1) * P.beats) - 2, y + h - 4);
       if (r.width() < 2 || !SkRect::Intersects(r, clip)) continue;
       c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(withAlpha(x.th.ink, 0.03f)));
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q, q), lineP(withAlpha(x.th.ink, 0.07f)));
+      ui::frameRR(c, SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q, q), withAlpha(x.th.ink, 0.07f));
     }
   }
 }
@@ -154,7 +154,7 @@ void ArrTimeline::paintLivePlaying(SkCanvas* c, const Ctx& x) {
       const float l = std::max(x0, xOf(s) + 1), r = std::min(x1, xOf(e) - 1);
       if (r - l < 3) continue;
       const float t = beat < s ? 0 : (float)std::clamp((beat - s) / (e - s), 0.0, 1.0), dim = kBase * 0.45f;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l + 1, y + 1, r - 1, y + h - 1), cr, cr), lineP(withAlpha(pageC(0xffffffff), dim + (1 - dim) * t * (2 - t)), 2));
+      ui::frameRR(c, SkRRect::MakeRectXY(SkRect::MakeLTRB(l + 1, y + 1, r - 1, y + h - 1), cr, cr), withAlpha(pageC(0xffffffff), dim + (1 - dim) * t * (2 - t)), 2);
     }
     if (!any) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y, x1, y + h), cr, cr), fillP(withAlpha(x.th.ink, 0.07f)));
   }

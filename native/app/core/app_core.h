@@ -7,7 +7,9 @@
 #pragma once
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/ui/hdr.h"
@@ -170,6 +172,7 @@ class AppCore {
   bool hudSimple() const { return fFrame->prefs.text("performance.hudStyle") == "simple"; }
   SkRect hudBox() const;  // where it is drawn, platform points
   frame::AppFrame& frame() { return *fFrame; }
+  void openPlaceLink(std::string_view url);  // on the UI thread, from the system
   const std::string& typed() const { static const std::string none; return fG.name ? fG.name->value() : none; }  // the gallery's Name field
   const std::vector<std::string>& files() const { return fFiles; }
   int shapeCount() const { return fG.shapes ? fG.shapes->scene().count() : 0; }
@@ -254,6 +257,8 @@ class AppCore {
   std::vector<Missing> missingSounds() const;
   void collectSamples();
   void findMissing();
+  void huntMissing(std::vector<std::string> known, std::vector<std::string> roots, double seconds);  // looks, then asks
+  void askForMissing();
   void foundSounds(const std::vector<std::string>& paths);
   bool newDefault();  // the template picked for new songs (Start screen, right-click), else the plain one
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
@@ -584,6 +589,8 @@ class AppCore {
   std::unique_ptr<picker::System> fPicker;  // as the macro devices
   std::unique_ptr<tbar::Bar> fBar;         // the touch strip above the keyboard
   bool fStartup = false;
+  std::optional<std::string> fPlaceLink;  // the latest destination while the app starts
+  void showPlaceLink();
   FrameStats fStats;
   std::vector<std::string> fFiles;
   rest::Sealer* fSealer = nullptr;      // Settings > Project: Sound seal

@@ -7,7 +7,7 @@
 // `skipped`, so a real song plays with what there is; the checks use strict mode, where it is an error.
 // Audio clips (the bridge): "aclips":[{"file":"k.wav","at":beat,"off":seconds,"dur":seconds,"gain":1,"fi":s,"fo":s,"ki":1,"ko":1,"si":0,"so":0}] on a node (with an instrument too: they join behind it, before the devices; "ain":true hands them to an instrument that listens instead); the
 // file is a 32-bit float WAV (mono or stereo), read once per load (and kept in `cache` across loads), resampled
-// (dsp/al_resample.h) when its rate is not the graph's.
+// (dsp/al_resample.h, its fine grade) when its rate is not the graph's.
 #pragma once
 #include "../../common/json.h"
 #include "../../common/wav.h"
@@ -16,6 +16,7 @@
 #include "../../dsp/al_resample.h"
 #include "scene_doc.h"
 #include "../plug/plug_hooks.h"   // task NB, N4: VST3 plug-ins (filled in by alengine when built with the SDK)
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -24,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <sstream>
+#include <thread>
 
 namespace al {
 
@@ -58,12 +60,17 @@ inline bool loadAudioFile(const std::string& path, double sr, SceneOpts& o, Scen
     if ((double)w.sr == sr) {
         L->resize(m); R->resize(m);
         for (size_t i = 0; i < m; i++) { (*L)[i] = w.data[i * w.ch]; (*R)[i] = w.ch > 1 ? w.data[i * w.ch + 1] : (*L)[i]; }
-    } else {                                     // another rate (44.1 kHz audio in a 48 kHz song): the shared band-limited converter
+    } else {                                     // another rate (44.1 kHz audio in a 48 kHz song): the shared band-limited converter, its fine grade
         const size_t n = m ? (size_t)std::floor((m - 1) * sr / (double)w.sr) + 1 : 0;
+#ifdef __EMSCRIPTEN__
+        const int threads = 1;
+#else
+        const int threads = std::clamp((int)std::thread::hardware_concurrency() / 2, 1, 4);
+#endif
         L->resize(n);
-        const dsp::Resampler rs((double)w.sr, sr);
-        rs.run(w.data.data(), m, (size_t)w.ch, L->data(), n);
-        if (w.ch > 1) { R->resize(n); rs.run(w.data.data() + 1, m, (size_t)w.ch, R->data(), n); } else *R = *L;
+        const dsp::Resampler rs((double)w.sr, sr, dsp::Resampler::fine);
+        rs.runSplit(w.data.data(), m, (size_t)w.ch, L->data(), n, threads);
+        if (w.ch > 1) { R->resize(n); rs.runSplit(w.data.data() + 1, m, (size_t)w.ch, R->data(), n, threads); } else *R = *L;
     }
     out.L = L; out.R = R;
     if (o.cache) (*o.cache)[key] = out;
@@ -389,6 +396,19 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             }
             ch.slot(ch.size() - 1).dev->proc().giveRuns(runs);
         }
+        else if (type == "grfx") {   // the Grid as an effect: the sounds its Sample modules play, one place for each module
+            std::vector<Processor::Run> runs; bool any = false;
+            for (const JValue& m : d["p"]["g"]["mods"].a) {
+                Processor::Run q; std::string e2;
+                if (m["p"]["file"].t == JValue::String) {
+                    SceneOpts::Buf b;
+                    if (loadAudioFile(sceneRel(dir, m["p"]["file"].s), g.sr, opt, b, e2) && b.L) { q.l = b.L; q.r = b.R; q.sr = g.sr; any = true; }
+                    else if (opt.skipped) opt.skipped->push_back("sample " + m["p"]["file"].s + ": " + e2);
+                }
+                runs.push_back(std::move(q));
+            }
+            if (any) ch.slot(ch.size() - 1).dev->proc().giveRuns(runs);
+        }
         gateOf(ch, d);
         made.sig.push_back(sig); made.from.push_back(j);
         return true;
@@ -509,6 +529,16 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 if (f.t == JValue::String && !f.s.empty()) I.setText(std::string(k) + "path", sceneRel(dir, f.s));
             }
             // ---- end task CX-E1 ----
+            // the Grid: the sound of each Sample module
+            if (J["preset"].str() == "grid") {
+                const auto& U = J["g"]["mods"].a;
+                for (size_t i = 0; i < U.size(); i++) {
+                    if (U[i]["p"]["file"].t != JValue::String) continue;
+                    SceneOpts::Buf ub; std::string ue;
+                    if (loadAudioFile(sceneRel(dir, U[i]["p"]["file"].s), g.sr, opt, ub, ue)) { I.setZoneSample(i, ub.L, ub.R); B.Z.push_back({i, ub}); }
+                    else if (opt.skipped) opt.skipped->push_back("sample " + U[i]["p"]["file"].s + " (track " + b.id + "): " + ue);
+                }
+            }
             // a changeable copy (instruments/pcopy.cpp): the recorded runs, and its map, whose numbers are read as they lie in the file
             if (preset.compare(0, 5, "pcopy") == 0 && J["cp"].t == JValue::Object) {
                 const JValue& cp = J["cp"]; std::string ce;
