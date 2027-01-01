@@ -692,7 +692,10 @@ int main(int argc, char** argv) {
     harmonyRetunes();
     harmonySceneEdits();
     const std::vector<Tr> two = {{"a", .5, {{"x", 0}}}, {"b", 0}};
-    take(scene(two), ++stamp, 1, false, true); some();
+    take(scene(two), ++stamp, 1, false, true);
+    // The scene load keeps the running playhead. Start at the note-on for the level checks.
+    playAt(0, 0);
+    some();
 
     {   // the command thread is busy: it has its lock all the while
         std::lock_guard<std::mutex> busy(E.cmdM);
