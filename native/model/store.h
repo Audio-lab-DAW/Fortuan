@@ -27,6 +27,7 @@ struct Step {
     Value before, after;
     std::vector<Op> ops;
     size_t bytes = 0;
+    Value extra = {};                // application state restored with this step
 };
 
 class Store;
@@ -75,7 +76,7 @@ public:
         ops_.push_back(std::move(op));
         return true;
     }
-    inline bool commit();
+    inline bool commit(Value extra = {});  // extra makes a step even when the root is unchanged
     void abort() { s_ = nullptr; ops_.clear(); root_ = Value(); }
 
 private:
@@ -170,7 +171,7 @@ public:
         bytes_ -= s.bytes;
         s.after = again(s.after, put);
         s.ops = std::move(ops);
-        s.bytes = approxBytes(s.ops);
+        s.bytes = approxBytes(s.ops) + (s.extra.isNull() ? 0 : approxBytes(s.extra));
         bytes_ += s.bytes;
         relay(i + 1, put);
         return true;
@@ -217,14 +218,14 @@ private:
     friend class Tx;
     static double nowSec() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
     bool may(const Value& next) const { return !allow_ || allow_(root_, next); }
-    bool commitTx(Tx& tx) {
-        if (tx.ops_.empty()) { tx.abort(); return true; }   // nothing changed: no step
+    bool commitTx(Tx& tx, Value extra) {
+        if (tx.ops_.empty() && extra.isNull()) { tx.abort(); return true; }   // nothing changed: no step
         if (!may(tx.root_)) { tx.abort(); tx.err_ = "not allowed"; amendable_ = false; return false; }  // (a drag that goes on starts a step of its own)
         if (prepare_) prepare_(tx);
         Value before = root_;
         root_ = tx.root_;
         seq_++;
-        if (tx.amend_ && !undo_.empty()) {
+        if (tx.amend_ && extra.isNull() && !undo_.empty()) {
             Step& s = undo_.back();
             s.after = root_;
             size_t add = approxBytes(tx.ops_);
@@ -234,10 +235,12 @@ private:
         } else {
             Step s; s.label = tx.label_; s.origin = tx.origin_; s.time = nowSec();
             s.before = before; s.after = root_; s.ops = tx.ops_; s.bytes = approxBytes(s.ops);
+            s.extra = std::move(extra);
+            if (!s.extra.isNull()) s.bytes += approxBytes(s.extra);
             bytes_ += s.bytes;
             undo_.push_back(std::move(s));
             redo_.clear();
-            amendable_ = true;
+            amendable_ = undo_.back().extra.isNull();
             notify(Cause::Edit, before, root_, undo_.back().ops);
         }
         tx.abort();
@@ -285,9 +288,9 @@ private:
     std::function<bool(const Value&, const Value&)> allow_;
 };
 
-inline bool Tx::commit() {
+inline bool Tx::commit(Value extra) {
     if (!s_) { err_ = "transaction is closed"; return false; }
-    return s_->commitTx(*this);
+    return s_->commitTx(*this, std::move(extra));
 }
 
 }  // namespace fm

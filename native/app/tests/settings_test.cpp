@@ -1745,8 +1745,12 @@ void testVersionsInFile(const std::string& out) {
     all("\"nu-", "\"u");
     fm::Value I;
     fm::json::read(t, I, err);
+    const std::string legacyHead(I.get("head").str());
     std::vector<fm::Value> N;
-    for (uint32_t i = 0; i < I.get("nodes").size(); ++i) N.push_back(I.get("nodes").at(i));
+    for (uint32_t i = 0; i < I.get("nodes").size(); ++i) {
+      const fm::Value node = I.get("nodes").at(i);
+      N.push_back(fm::objWith(node, fm::key("r"), fm::objWithout(node.get("r"), fm::key("ara"))));
+    }
     const fm::Value base = N.back();
     for (int i = 0; i < 130; ++i) {  // more than "Versions kept of each song"
       fm::Value q = fm::objWith(fm::objWith(base, fm::key("id"), fm::Value::str("d" + std::to_string(i))), fm::key("k"), fm::Value::str(i ? "auto" : "daily"));
@@ -1764,7 +1768,13 @@ void testVersionsInFile(const std::string& out) {
     Rig r(dir + "/three", out);
     check(r.app->openSong(old), "Versions of the web app: its song opens");
     const auto L = of(r, old);
-    check(L.size() >= good && L.size() <= good + 1, "Versions of the web app: all listed, none thinned out, " + std::to_string(L.size()) + " of " + std::to_string(good));
+    check(L.size() == good, "Versions of the web app: all listed, none added or thinned out, " + std::to_string(L.size()) + " of " + std::to_string(good));
+    const auto current = std::find_if(L.begin(), L.end(), [](const Snapshot& s) { return s.head; });
+    const auto versions = r.app->arrangement()->song()->fileVersions();
+    check(std::any_of(versions.begin(), versions.end(), [&](const fm::pf::History::Version& v) { return v.id == legacyHead && v.now; }),
+          "Versions of the web app: the saved arrangement is current without an ARA field");
+    check(current != L.end() && current->away && current->hash == TimeMachine::songHash("\n" + fm::json::toText(r.app->arrangement()->song()->value())),
+          "Versions of the web app: the matching history node uses the legacy snapshot hash");
     check(named(r, old, "Second idea").kind == "manual" && bpmOf(r, named(r, old, "Second idea").id) == 102, "Versions of the web app: a named one opens");
     r.fr().cmds.run("project.timeMachine");
     r.settle(1);

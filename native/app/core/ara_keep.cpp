@@ -182,6 +182,7 @@ void AppCore::wireAra() {
   fArr->onBeforeLoad = [this](bool other) {
     if (other) { fAraSel.clear(); fAra->open(fArr->song()); }
   };
+  fArr->onRestoreAra = [this] { fAra->restoring(); };
   // after wirePlugs: a file of the open song is about to be made, the plug-ins' edits go in first
   auto prev = song::Song::beforeWrite;
   song::Song::beforeWrite = [this, prev](const song::Song& s) {
@@ -195,6 +196,7 @@ void AppCore::wireAra() {
 
 void AppCore::unwireAra() {
   fArr->onBeforeLoad = nullptr;
+  fArr->onRestoreAra = nullptr;
   fAra.reset();
   fAraClock = nullptr;
 }

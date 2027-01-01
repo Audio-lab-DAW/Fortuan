@@ -185,7 +185,12 @@ inline std::string keepDamaged(const std::string& path, const Song& s);
 // history/index.json as the web app wrote it: {v:1, head, nodes:[{id,p,t,k,l,fav,st,r:{m,t}}], undo:[ids, oldest first, head
 // last], redo:[ids, nearest first]}. A node is one state of the song; its pieces are obj/ parts, shared with the song's own.
 struct History {
-    struct State { Value root; std::string label; double time = 0; };   // label, time: the step that leads from (undo) or to (redo) it
+    struct State {
+        Value root;
+        std::string label;
+        double time = 0;   // label and time of the step from (undo) or to (redo) this state
+        Value ara = {};    // the restore step's before and after documents
+    };
     std::vector<State> undo, redo;                                       // undo: oldest first; redo: nearest first
     // The Time Machine's versions. allVersions: `versions` is the whole list, one that is not in it leaves the file; without
     // it the versions the old file holds stay as they are.
@@ -193,6 +198,7 @@ struct History {
         std::string id, parent, kind, label;                             // kind as in the file: save, auto, named, daily, before, open, undo, branch
         double time = 0, bpm = 0;                                        // unix seconds
         bool fav = false, now = false;                                   // now (reading): the same state as the song in the file
+        bool hasAra = false;                                             // the snapshot can restore (or clear) ARA edits
         int stars = 0, tracks = 0, clips = 0, notes = 0;
         Value root;                                                      // empty = it is in the old file under this id
     };
@@ -215,7 +221,10 @@ inline bool readVersions(const Song& s, std::vector<History::Version>& to) {
     const std::string ara = Sha256::hex(docs.isArr() ? json::toText(docs) : "[]");
     auto sameAsSong = [&](const Value& r) {
         Value t = r.get("t");
-        if (r.get("m").str() != root.get("m").str() || t.size() != rt.size() || r.get("ara").str() != ara) return false;
+        if (r.get("m").str() != root.get("m").str() || t.size() != rt.size()) return false;
+        if (const Value* a = r.find(key("ara"))) {
+            if (a->str() != ara) return false;
+        } else if (docs.isArr() && docs.size()) return false;
         for (uint32_t i = 0; i < t.size(); i++) if (t.at(i).str() != rt.at(i).str()) return false;
         return true;
     };
@@ -235,6 +244,7 @@ inline bool readVersions(const Song& s, std::vector<History::Version>& to) {
         v.stars = (int)std::min(5.0, std::max(0.0, n.get("sr").num()));
         v.tracks = (int)st.get("tr").num(); v.clips = (int)st.get("cl").num(); v.notes = (int)st.get("no").num(); v.bpm = st.get("bpm").num();
         v.now = sameAsSong(r);
+        v.hasAra = r.get("ara").isStr();
         to.push_back(std::move(v));
     }
     return true;
@@ -296,7 +306,14 @@ inline bool readHistory(const Song& s, History& h) {
             bool ok = true;
             for (uint32_t k = 0; ok && k < t.size(); k++) ok = piece(t.at(k), tracks[k]);
             if (!ok) continue;                                           // a damaged step is left out, the others still work
-            to.push_back({objWith(meta, key("tracks"), makeArr(std::move(tracks))), std::string(it->second.get("l").str()), it->second.get("t").num() / 1000});
+            Value ara;
+            if (const Value* pair = R.find(key("araUndo"))) {
+                Value before, after;
+                if (!pair->isArr() || pair->size() != 2 || !piece(pair->at(0), before) || !piece(pair->at(1), after) ||
+                    !before.isArr() || !after.isArr()) continue;
+                ara = makeArr({before, after});
+            }
+            to.push_back({objWith(meta, key("tracks"), makeArr(std::move(tracks))), std::string(it->second.get("l").str()), it->second.get("t").num() / 1000, ara});
         }
     };
     list("undo", h.undo);
@@ -407,27 +424,28 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
         if (haveOld) for (auto& e : oz.entries()) if (e.name.rfind("audio/", 0) == 0) audio += (double)e.csize;
         double room = std::min(256.0, std::max(32.0, audio * 0.15 / 1048576)) * 1048576;
         std::vector<Value> nodes, undo, redo;
-        auto hashes = [&](const Value& root, std::vector<std::pair<std::string, const std::string*>>& ps, Value& r) {
-            Value meta = cache.meta(root);
+        auto hashes = [&](const History::State& s, std::vector<std::pair<std::string, const std::string*>>& ps, Value& r) {
+            Value meta = cache.meta(s.root);
             const Value docs = meta.get(kVersionAraDocs);
             if (docs.isArr()) meta = objWithout(meta, key(kVersionAraDocs));
-            std::string h; const std::string& mt = cache.put(meta, h);
-            ps.push_back({h, &mt});
-            ObjBuilder rb; rb.set(key("m"), Value::str(h));
-            if (docs.isArr()) {
-                const std::string& text = cache.put(docs, h);
+            auto put = [&](const Value& v) {
+                std::string h;
+                const std::string& text = cache.put(v, h);
                 ps.push_back({h, &text});
-                rb.set(key("ara"), Value::str(h));
-            }
-            std::vector<Value> t; Value T = root.get("tracks");
-            for (uint32_t i = 0; i < T.size(); i++) { const std::string& tx = cache.put(T.at(i), h); ps.push_back({h, &tx}); t.push_back(Value::str(h)); }
+                return Value::str(h);
+            };
+            ObjBuilder rb; rb.set(key("m"), put(meta));
+            if (docs.isArr()) rb.set(key("ara"), put(docs));
+            if (s.ara.isArr()) rb.set(key("araUndo"), makeArr({put(s.ara.at(0)), put(s.ara.at(1))}));
+            std::vector<Value> t; Value T = s.root.get("tracks");
+            for (uint32_t i = 0; i < T.size(); i++) t.push_back(put(T.at(i)));
             rb.set(key("t"), makeArr(std::move(t)));
             r = rb.build();
         };
         // always: written even when the room is used up; fav, stars: the marks of a version
         auto add = [&](const std::string& id, const std::string& parent, const History::State& s, const char* kind, bool always = false, bool fav = false, int stars = 0) {
             std::vector<std::pair<std::string, const std::string*>> ps; Value r;
-            hashes(s.root, ps, r);
+            hashes(s, ps, r);
             double need = 0; std::unordered_map<std::string, bool> fresh;
             for (auto& p : ps) if (!got.count(p.first) && fresh.emplace(p.first, true).second) need += (double)p.second->size();
             if (need > room && !always) return false;

@@ -276,8 +276,6 @@ std::vector<std::pair<float, float>> ArrangeScreen::mixerCuts() const {
   return o;
 }
 
-bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
-
 void ArrangeScreen::soundChanged(bool reload) {
   if (fMixHeld == "ms") fMixHeld.clear();  // the Master's fader was let go
   fMixPush = false;  // the list goes below

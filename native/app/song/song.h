@@ -453,8 +453,8 @@ class Song {
 
   // ---- the edit history (stage 7): every change is one undo step in the stage 2 store
   fm::Store& store() { return fStore; }
-  bool undo() { return fStore.undo(); }
-  bool redo() { return fStore.redo(); }
+  bool undo(bool* restoredAra = nullptr) { return stepHistory(false, restoredAra); }
+  bool redo(bool* restoredAra = nullptr) { return stepHistory(true, restoredAra); }
   bool canUndo() const { return fStore.canUndo(); }
   bool canRedo() const { return fStore.canRedo(); }
   std::string undoLabel() const { return fStore.canUndo() ? fStore.undoSteps().back().label : ""; }
@@ -465,6 +465,7 @@ class Song {
   long plugsOpened() const { return (long)fOpenNo; }  // another number for every opened song
   fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
   void setViewValue(const char* key, fm::Value v, bool unsaved = true);  // unsaved false: goes along with the next save, asks for none
+  fm::Value araViewWith(const fm::Value& docs) const;
   // ---- the settings of the song's VST3 plug-ins (song/plugs.cpp), by the plug-in's key; they are no undo steps
   std::string plugState(const std::string& key) const;                  // base64, "" = as the plug-in starts
   bool setPlugState(const std::string& key, const std::string& state, bool byItself = false);  // false = it is that already
@@ -521,7 +522,7 @@ class Song {
   static std::vector<std::string> plugKeysOf(const fm::Value& v);         // the plug-ins of a track, or of a list of effects
   void takePlugStates(const std::map<std::string, std::string>& byKey);   // settings that came: loaded plug-ins get them too
   std::string soundBytes(const std::string& id) const;                    // a sound as the file keeps it (FLAC or f32z), "" = not here
-  void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
+  bool restore(const fm::Value& song, const std::string& label, const fm::Value& docs = {});  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
   // The Time Machine's versions in the song file: the app puts them into `h` (saving = the song's own file, not a copy).
@@ -1403,7 +1404,8 @@ class Song {
   std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;
   void readLive();
   static fm::Value cutAtPageEnd(const fm::Value& root);  // what plays of a shown Live page
-  void commitRoot(const fm::Value& R, const char* label);
+  bool commitRoot(const fm::Value& R, const char* label, fm::Value extra = {});
+  bool stepHistory(bool redo, bool* restoredAra);
   bool fAmend = false;
   std::string fLabel;
   void readSes();

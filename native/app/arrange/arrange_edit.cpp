@@ -546,18 +546,16 @@ void ArrangeScreen::updateHdrNumbers() {
   }
 }
 
-bool ArrangeScreen::undo() {
-  if (!fSong || !fSong->undo()) return false;
+bool ArrangeScreen::undoRedo(bool redo) {
+  bool restoredAra = false;
+  if (!fSong || !(redo ? fSong->redo(&restoredAra) : fSong->undo(&restoredAra))) return false;
+  if (restoredAra && onRestoreAra) onRestoreAra();
   fTimeline->dropPictures();
-  edited(true);
+  edited(true, restoredAra);
   return true;
 }
-bool ArrangeScreen::redo() {
-  if (!fSong || !fSong->redo()) return false;
-  fTimeline->dropPictures();
-  edited(true);
-  return true;
-}
+bool ArrangeScreen::undo() { return undoRedo(false); }
+bool ArrangeScreen::redo() { return undoRedo(true); }
 bool ArrangeScreen::save(std::string* errOut) {
   if (!fSong) return false;
   std::string err;

@@ -1092,6 +1092,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(bool otherSong)> onBeforeLoad;
+  std::function<void()> onRestoreAra;
   std::function<void()> songHook;  // every change of the song (the assistant's level match ends with it) // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)

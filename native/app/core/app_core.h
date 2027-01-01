@@ -442,7 +442,7 @@ class AppCore {
   void wireVersions();
   bool restoreVersion(song::Song& s, const fm::Value& root, const std::string& label,
                       const std::map<std::string, std::string>& plugs, const fm::Value& docs);
-  void takeFileVersions(song::Song& s);  // the versions in the song's file join the Time Machine's list (once per file)
+  bool takeFileVersions(song::Song& s);  // import once; true when a legacy snapshot matches the open song
   bool versionsForFile(const song::Song& s, bool saving, fm::pf::History& h);
   void versionsOutOfFile();
   bool fTakesDue = false;                 // a song was opened, and there are recordings to bring back

@@ -117,26 +117,19 @@ bool takeVersion(const std::string& data, fm::Value& song, std::map<std::string,
   return true;
 }
 
-fm::Value araView(const song::Song& s, const fm::Value& docs) {
-  const fm::Value view = s.viewValue("ara");
-  return fm::objWith(view.isObj() ? view : fm::emptyObj(), fm::key("docs"), docs);
-}
-
 uint64_t editsOf(const song::Song& s) { return s.keepMark(); }  // another number: something for a new version
 }  // namespace
 
 bool AppCore::restoreVersion(song::Song& s, const fm::Value& root, const std::string& label,
                              const std::map<std::string, std::string>& plugs, const fm::Value& docs) {
   const fm::Value current = s.viewValue("ara").get("docs");
-  // Missing archive data means the version predates ARA snapshots. An empty archive explicitly clears edits.
-  const bool changed = docs.isArr() && (current.size() || docs.size()) && !fm::equal(current, docs);
+  if (!s.restore(root, "Back to: " + label, docs)) { fUi.notify("Could not restore version", 3); return false; }
+  const bool changed = !current.sameNode(s.viewValue("ara").get("docs"));
   const bool reloadAra = docs.isArr() && (changed || (fAra && fAra->live()));
   if (reloadAra && fAra) fAra->restoring();
-  if (changed) s.setViewValue("ara", araView(s, docs));
-  s.restore(root, "Back to: " + label);
   s.takePlugStates(plugs);
   fArr->edited(true, reloadAra);
-  return changed;
+  return true;
 }
 
 void AppCore::wireVersions() {
@@ -161,9 +154,12 @@ void AppCore::wireVersions() {
       fFrame->session.project = path;
     }
     song::Song& s = *fArr->song();
-    if (docs.isArr() && fAra && !fAra->settle()) { fUi.notify("Could not read current ARA edits. Try again.", 3); return; }
-    const bool araChanged = restoreVersion(s, v, label, plugs, docs);
-    fUi.notify("Back to “" + label + "”" + (araChanged ? "" : " (Undo returns)"), 1);
+    if ((!s.empty() && !keepVersion("before", "Before going back")) ||
+        (s.empty() && docs.isArr() && fAra && !fAra->settle())) {
+      fUi.notify("Could not keep current version. Try again.", 3);
+      return;
+    }
+    if (restoreVersion(s, v, label, plugs, docs)) fUi.notify("Back to “" + label + "” (Undo returns)", 1);
   };
   fFrame->keepVersion = [this] {
     return keepVersion("manual", "Snapshot " + clockNow());
@@ -206,8 +202,11 @@ void AppCore::songOpened(bool back) {
   dev::gauges().clear();  // the measuring devices start again with the song
   fArr->engine().measureReset("*");
   if (!s || s->empty() || !fFrame->prefs.flag("project.timeMachine")) return;
-  if (!back && s->versionSeq == ~0ull) { keepVersion("open", ""); return; }
-  takeFileVersions(*s);
+  const bool legacyAtHead = takeFileVersions(*s);
+  if (!back && s->versionSeq == ~0ull) {
+    if (!legacyAtHead) { keepVersion("open", ""); return; }
+    s->versionSeq = editsOf(*s);
+  }
   fVersionsOf = versionsKey(*s);
   fHadFile = !s->path.empty();
 }
@@ -218,13 +217,14 @@ void AppCore::versionLeave() {
   if (s->versionSeq != editsOf(*s)) keepVersion("auto", "");
 }
 
-void AppCore::takeFileVersions(song::Song& s) {
-  if (s.versionsRead) return;
+bool AppCore::takeFileVersions(song::Song& s) {
+  if (s.versionsRead) return false;
   s.versionsRead = true;
   std::vector<frame::Snapshot> found;
   std::vector<std::string> parents;
   std::string now;
   double nowT = -1;
+  bool nowHasAra = false;
   for (auto& v : s.fileVersions()) {
     frame::Snapshot q;
     q.node = v.id;
@@ -236,12 +236,22 @@ void AppCore::takeFileVersions(song::Song& s) {
     q.stars = v.stars;
     q.tracks = v.tracks; q.clips = v.clips; q.notes = v.notes; q.bpm = v.bpm;
     q.earlier = v.id.rfind("nv-", 0) != 0;
-    if (v.now && v.time >= nowT) { now = v.id; nowT = v.time; }
+    if (v.now && v.time >= nowT) { now = v.id; nowT = v.time; nowHasAra = v.hasAra; }
     found.push_back(std::move(q));
     parents.push_back(v.parent);
   }
-  if (!found.empty())
-    fFrame->timeMachine.takeIn(versionsKey(s), std::move(found), parents, now, frame::TimeMachine::songHash("\n" + fm::json::toText(versionValue(s))));
+  if (!found.empty()) {
+    std::string hash;
+    if (!now.empty() && !s.dirty()) {
+      fm::Value root = versionValue(s);
+      // An old snapshot can be current, but it cannot clear corrections like a new empty snapshot can.
+      if (!nowHasAra) root = fm::objWithout(root, fm::key(fm::pf::kVersionAraDocs));
+      hash = frame::TimeMachine::songHash("\n" + fm::json::toText(root));
+    }
+    fFrame->timeMachine.takeIn(versionsKey(s), std::move(found), parents, now, hash);
+    return !hash.empty() && !nowHasAra;
+  }
+  return false;
 }
 
 // the list for the song file, and with `saving` the version this save itself is. True = some data came from the settings folder.
@@ -323,12 +333,13 @@ bool AppCore::keepVersion(const std::string& kind, const std::string& label) {
   fSaveSeq = ~0ull;
   const fm::Value root = versionValue(*s);
   const frame::Snapshot k = fFrame->timeMachine.add(v, s->path + "\n" + fm::json::toText(root), at);
-  if (!k.node.empty() && !s->versionInFile(k.node)) s->holdVersion(k.node, root);
+  if (k.node.empty()) return false;
+  if (!s->versionInFile(k.node)) s->holdVersion(k.node, root);
   static bool sTidied = false;  // once a start, and after many new ones
   if (shelf().fresh > (64u << 20) || !sTidied) { sTidied = true; double oldest = wall(); for (auto& q : fFrame->timeMachine.list()) oldest = std::min(oldest, q.time); shelf().tidy(oldest); }
   fSnapT = -1;
   s->versionSeq = seq;
-  return !k.node.empty();  // false: it could not be written
+  return true;
 }
 
 // a version some seconds after the last change, or 45 s into a long run of changes (the web app's rule); never while it
@@ -360,7 +371,7 @@ void AppCore::goBack(const frame::Snapshot& v, const std::string& data) {
     fUi.notify("Could not keep current version. Try again.", 3);
     return;
   }
-  restoreVersion(*s, w, v.label.empty() ? "an earlier version" : v.label, plugs, docs);
+  if (!restoreVersion(*s, w, v.label.empty() ? "an earlier version" : v.label, plugs, docs)) return;
   fFrame->timeMachine.setHead(v.id);
   s->versionSeq = fSeenSeq = editsOf(*s);
   const std::time_t t = (std::time_t)v.time;
@@ -385,7 +396,7 @@ void AppCore::openVersion(const frame::Snapshot& v, const std::string& data) {
   const std::string stem = safeName(v.name.empty() ? s->name : v.name) + b;
   fs::path to = dir / u8(stem + ".421");
   for (int n = 2; fs::exists(to, ec); ++n) to = dir / u8(stem + " " + std::to_string(n) + ".421");
-  if (!s->saveCopyOf(w, str(to), err, false, docs.isArr() ? araView(*s, docs) : fm::Value())) { fUi.notify("Version could not be written: " + err, 3); return; }
+  if (!s->saveCopyOf(w, str(to), err, false, docs.isArr() ? s->araViewWith(docs) : fm::Value())) { fUi.notify("Version could not be written: " + err, 3); return; }
   if (openSong(str(to))) {
     song::Song* o = fArr->song();
     o->takePlugStates(plugs);

@@ -346,6 +346,8 @@ void Song::putHistory(const fm::pf::History& h) {
     o.time = s.time;
     o.before = before;
     o.after = after;
+    o.extra = s.ara;
+    if (!o.extra.isNull()) o.bytes = fm::approxBytes(o.extra);
     return o;
   };
   for (size_t i = 0; i < h.undo.size(); ++i)
@@ -360,8 +362,8 @@ fm::pf::History Song::history4File() const {
   const auto& u = fStore.undoSteps();
   const auto& r = fStore.redoSteps();
   const size_t keep = (size_t)std::max(1, undoKeep);
-  for (size_t i = u.size() - std::min(keep, u.size()); i < u.size(); ++i) h.undo.push_back({u[i].before, u[i].label, u[i].time});
-  for (size_t i = r.size(), n = 0; i-- > 0 && n < keep; ++n) h.redo.push_back({r[i].after, r[i].label, r[i].time});
+  for (size_t i = u.size() - std::min(keep, u.size()); i < u.size(); ++i) h.undo.push_back({u[i].before, u[i].label, u[i].time, u[i].extra});
+  for (size_t i = r.size(), n = 0; i-- > 0 && n < keep; ++n) h.redo.push_back({r[i].after, r[i].label, r[i].time, r[i].extra});
   return h;
 }
 
@@ -489,6 +491,35 @@ void Song::setViewValue(const char* key, Value v, bool unsaved) {
   if (unsaved) fViewDirty = true, ++otherEdits;
 }
 
+Value Song::araViewWith(const Value& docs) const {
+  const Value view = viewValue("ara");
+  return fm::objWith(view.isObj() ? view : fm::emptyObj(), fm::key("docs"), docs);
+}
+
+bool Song::stepHistory(bool redo, bool* restoredAra) {
+  if (restoredAra) *restoredAra = false;
+  const auto& steps = redo ? fStore.redoSteps() : fStore.undoSteps();
+  if (steps.empty()) return false;
+  const Value docs = steps.back().extra.at(redo ? 1 : 0);
+  if (!(redo ? fStore.redo() : fStore.undo())) return false;
+  if (docs.isArr()) {
+    if (!fm::equal(viewValue("ara").get("docs"), docs)) setViewValue("ara", araViewWith(docs));
+    if (restoredAra) *restoredAra = true;
+  }
+  return true;
+}
+
+bool Song::restore(const Value& song, const std::string& label, const Value& docs) {
+  const Value current = viewValue("ara").get("docs");
+  // Legacy versions leave the current corrections in place. An explicit empty archive clears them.
+  const bool changed = docs.isArr() && (current.size() || docs.size()) && !fm::equal(current, docs);
+  Value archives;
+  if (changed) archives = fm::makeArr({current.isArr() ? current : fm::emptyArr(), docs});
+  if (!commitRoot(song, label.c_str(), std::move(archives))) return false;
+  if (changed) setViewValue("ara", araViewWith(docs));
+  return true;
+}
+
 bool Song::nothing() const { return tracks.empty() && path.empty() && !(value().get("arch").isArr() && value().get("arch").size()); }
 
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }
@@ -578,10 +609,10 @@ std::vector<Fx> fxOf(const Value& L) {
 
 // writes a changed song value as one undo step (or into the newest one after amendNext): changed tracks one by
 // one, every other changed top-level key whole
-void Song::commitRoot(const Value& R, const char* label) {
+bool Song::commitRoot(const Value& R, const char* label, Value extra) {
   const Value& before = fStore.root();
-  if (R.sameNode(before)) { fLabel.clear(); fAmend = false; return; }
-  fm::Tx tx = fAmend ? fStore.amend() : fStore.begin(fLabel.empty() ? std::string(label) : fLabel);
+  if (R.sameNode(before) && extra.isNull()) { fLabel.clear(); fAmend = false; return true; }
+  fm::Tx tx = fAmend && extra.isNull() ? fStore.amend() : fStore.begin(fLabel.empty() ? std::string(label) : fLabel);
   fLabel.clear();
   fAmend = false;
   const fm::KeyId kT = fm::key("tracks");
@@ -602,7 +633,7 @@ void Song::commitRoot(const Value& R, const char* label) {
     fm::KeyId key = before.obj()->keyAt(k);
     if (!R.find(key)) tx.erase({}, key);
   }
-  tx.commit();
+  return tx.commit(std::move(extra));
 }
 
 void Song::setEven(const std::string& id, bool on) {

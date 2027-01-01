@@ -1527,9 +1527,15 @@ int main(int argc, char** argv) {
         const std::string data = file + "\n" + fm::json::toText(version);
         const auto hooks = frame.timeMachineFor();
         S().setViewValue("ara-test-layout", fm::Value::num(42));
+        S().setBpm(126);
         hooks.restore(correctedVersion, data);
-        check(gAraData == "R0hJ" && araDocsText(S()).find("R0hJ") != std::string::npos && S().viewValue("ara-test-layout").num() == 42,
+        check(S().bpm == 120 && gAraData == "R0hJ" && araDocsText(S()).find("R0hJ") != std::string::npos && S().viewValue("ara-test-layout").num() == 42,
               "ARA versions: restore the old corrections in the song and engine, keeping the current layout");
+        auto* arrangement = r.app->arrangement();
+        check(arrangement->undo() && S().bpm == 126 && gAraData == "REVG" && araDocsText(S()).find("REVG") != std::string::npos,
+              "ARA versions: Undo restores the newer arrangement and corrections in the song and engine");
+        check(arrangement->redo() && S().bpm == 120 && gAraData == "R0hJ" && araDocsText(S()).find("R0hJ") != std::string::npos,
+              "ARA versions: Redo restores the older arrangement and corrections in the song and engine");
         const std::string legacy = file + "\n" + fm::json::toText(S().value());
         frame.restoreProject(legacy, "Legacy version");
         check(gAraData == "R0hJ" && araDocsText(S()).find("R0hJ") != std::string::npos, "ARA versions: older snapshots keep the song's corrections");
@@ -1540,19 +1546,35 @@ int main(int argc, char** argv) {
     if (readEmpty) {
       auto* engine = static_cast<FakeEngine*>(gEngine);
       const auto before = araDocsText(S());
+      const std::string project = file + emptyData.substr(emptyData.find('\n'));
       gAraData = "SktM";
       engine->holdAraSave = true;
       check(!frame.keepVersion(), "ARA versions: a timed-out archive read cannot save a stale snapshot");
       frame.timeMachineFor().restore(emptyVersion, emptyData);
       check(gAraData == "SktM" && araDocsText(S()) == before,
             "ARA versions: a timed-out archive read leaves the current corrections in the song and engine");
-      frame.restoreProject(file + emptyData.substr(emptyData.find('\n')), "Before corrections");
+      frame.restoreProject(project, "Before corrections");
       check(gAraData == "SktM" && araDocsText(S()) == before,
             "ARA versions: project restore also waits for the current corrections");
       engine->holdAraSave = false;
       engine->poll();
       check(araDocsText(S()).find("SktM") != std::string::npos, "ARA versions: the late reply can still store the current corrections");
-      frame.timeMachineFor().restore(emptyVersion, emptyData);
+      const std::string shelf = r.host.dir + "/timemachine";
+      fs::rename(shelf, shelf + ".held");
+      std::ofstream{shelf}.put('x');
+      frame.restoreProject(project, "Before corrections");
+      check(gAraData == "SktM" && araDocsText(S()).find("SktM") != std::string::npos,
+            "ARA versions: project restore aborts when it cannot keep the current corrections");
+      fs::remove(shelf);
+      fs::rename(shelf + ".held", shelf);
+      frame.restoreProject(project, "Before corrections");
+      const auto kept = latest();
+      std::string backup;
+      fm::Value keptRoot;
+      check(kept.kind == "before" && frame.timeMachine.read(kept.id, &backup) &&
+            fm::json::read(std::string_view(backup).substr(backup.find('\n') + 1), keptRoot, err) &&
+            keptRoot.get(fm::pf::kVersionAraDocs).at(0).get("data").str() == "SktM",
+            "ARA versions: project restore keeps a safety snapshot with the current corrections");
     }
     check(readEmpty && gAraData.empty() && araDocsText(S()) == "[]", "ARA versions: restoring a snapshot before corrections clears them in the song and engine");
     check(S().save("", err), "ARA versions: save the restored song again");
@@ -1580,6 +1602,13 @@ int main(int argc, char** argv) {
     fm::Value version;
     const bool readCorrected = saved.open(file, err) && saved.versionSong(correctedVersion.node, version);
     check(readCorrected, "ARA versions: saving again preserves the older archive in the file");
+    const bool undone = readCorrected && saved.undo();
+    const fm::Value beforeDocs = saved.viewValue("ara").get("docs");
+    check(undone && araDocsText(saved).find("SktM") != std::string::npos &&
+          saved.redo() && araDocsText(saved) == "[]", "ARA versions: Undo and Redo still restore the archives after reopening");
+    check(undone && saved.restore(saved.value(), "Restore corrections", beforeDocs) &&
+          araDocsText(saved).find("SktM") != std::string::npos && saved.undo() && araDocsText(saved) == "[]",
+          "ARA versions: changing only the archive creates an undo step");
     if (readCorrected && r.app->openSong(file)) {
       frame.timeMachineFor().copy(correctedVersion, file + "\n" + fm::json::toText(version));
       song::Song copy;
