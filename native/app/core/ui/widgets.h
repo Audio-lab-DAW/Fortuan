@@ -515,6 +515,8 @@ View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = 
 // where it stands each time refreshLiveMenus() is called. `menu` = what openMenu returned.
 void liveMenu(View* menu, std::function<std::vector<MenuItem>()> again);
 void refreshLiveMenus();
+// the same, standing on `foot` (the top left of its button). Every menu is held inside the window, whatever `at` says
+View* openMenuAbove(Window& w, std::vector<MenuItem> items, SkPoint foot, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
 class ScrollView : public View {
