@@ -76,8 +76,8 @@ class CoreMidi : public MidiSystem {
     if (fErr == noErr) fErr = MIDIOutputPortCreate(fClient, CFSTR("out"), &fOut);
     // our own port "Fortuan": other programs on this Mac pick it and are linked, with no IAC bus to set up. Its number stays the
     // same, so they find it again next time (taken by a second Fortuan: that one gets a number of the system's)
-    if (fErr == noErr && MIDISourceCreate(fClient, CFSTR("Fortuan"), &fSelfOut) == noErr) MIDIObjectSetIntegerProperty(fSelfOut, kMIDIPropertyUniqueID, 0x46524E31);
-    if (fErr == noErr && MIDIDestinationCreate(fClient, CFSTR("Fortuan"), &CoreMidi::readSelf, this, &fSelfIn) == noErr) MIDIObjectSetIntegerProperty(fSelfIn, kMIDIPropertyUniqueID, 0x46524E32);
+    if (fErr == noErr && MIDISourceCreate(fClient, CFSTR("Fortuan"), &fSelfOut) == noErr) MIDIObjectSetIntegerProperty(fSelfOut, kMIDIPropertyUniqueID, 0x46524E31);   // colour: none, a port's number
+    if (fErr == noErr && MIDIDestinationCreate(fClient, CFSTR("Fortuan"), &CoreMidi::readSelf, this, &fSelfIn) == noErr) MIDIObjectSetIntegerProperty(fSelfIn, kMIDIPropertyUniqueID, 0x46524E32);   // colour: none, a port's number
   }
   ~CoreMidi() override {
     fSh->sys = nullptr;
