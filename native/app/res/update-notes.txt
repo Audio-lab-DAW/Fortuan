@@ -1,3 +1,4 @@
+v1.873 [fixed Files] Damaged files no longer crash Fortuan. Broken imported songs and sound files are refused or skipped.
 v1.873 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
 v1.873 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
 v1.873 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
