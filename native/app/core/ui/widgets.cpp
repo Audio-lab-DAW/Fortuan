@@ -1868,11 +1868,36 @@ class MenuView : public View {
     minWidth(176);
     outset = 12;
     movable = false;
+    build(std::move(items));
+  }
+  void build(std::vector<MenuItem> items) {
     // task VMN: a menu with pictures keeps one column for them, so the words of all its rows start on one line
+    lead = 1;
     for (auto& it : items)
       if (it.icon || (!it.check && !it.onOff && !it.head && !it.chips && !it.icons && it.swatches.empty() && menuGlyph(it.label))) { lead = 28; break; }
     for (size_t i = 0; i < items.size(); ++i) rows.push_back(add<MenuRow>(this, std::move(items[i]), (int)i));
   }
+  // other entries in the same open menu; the entry the pointer or the arrows are on stays marked
+  void refill(std::vector<MenuItem> items) {
+    const std::string on = active >= 0 && active < (int)rows.size() ? rows[(size_t)active]->item().label : std::string();
+    closeSub();
+    leaveHover();
+    for (MenuRow* r : rows) removeChild(r);
+    rows.clear();
+    active = first = startKid = -1;
+    hiY.jump(0);
+    hiH.jump(0);
+    build(std::move(items));
+    if (clips) for (MenuRow* r : rows) r->shrink(0);
+    fitWidth();
+    fitHeight();
+    first = -1;  // it stays where it was scrolled to
+    if (!on.empty())
+      for (MenuRow* r : rows) if (r->item().label == on) { setActive(r->index, false); break; }
+    relayout();
+    invalidate();
+  }
+  std::function<std::vector<MenuItem>()> again;  // liveMenu()
   // Ilja's picks of 26 Dec 2026: a grey line never makes a menu wider than kWidest. The menu is as wide as its longest
   // name (with its key, value and tick box); below kWidest the grey lines may widen it, past that they wrap.
   static constexpr float kWidest = 220;
@@ -1992,7 +2017,8 @@ class MenuView : public View {
   Tween hiY, hiH, fade;
   std::string typed;
   double typedAt = -9;
-  ~MenuView() override { leaveHover(); }
+  ~MenuView() override { leaveHover(); std::erase(live(), this); }
+  static std::vector<MenuView*>& live() { static std::vector<MenuView*> v; return v; }
   void leaveHover() {
     if (hot < 0) return;
     auto f = rows[hot]->item().hover;
@@ -2442,6 +2468,27 @@ View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from) {
   w.setMenuOf(v, from);
   static_cast<MenuView*>(v)->appear();
   if (live) static_cast<MenuView*>(v)->startAtChecked();
+  return v;
+}
+
+void liveMenu(View* menu, std::function<std::vector<MenuItem>()> again) {
+  if (!menu) return;
+  auto* m = static_cast<MenuView*>(menu);  // only ever what openMenu returned (the app is built without RTTI)
+  m->again = std::move(again);
+  MenuView::live().push_back(m);
+}
+
+void refreshLiveMenus() {
+  for (MenuView* m : std::vector<MenuView*>(MenuView::live())) {
+    if (!View::alive(m) || !m->window()) continue;  // closed, freed at the next frame
+    m->refill(m->again());
+  }
+}
+
+View* openMenuAbove(Window& w, std::vector<MenuItem> items, SkPoint foot, View* from) {
+  View* v = openMenu(w, std::move(items), foot, from);
+  YGNodeCalculateLayout(v->node(), YGUndefined, YGUndefined, YGDirectionLTR);
+  w.placeLayer(v, {foot.x(), foot.y() - YGNodeLayoutGetHeight(v->node()) - 2});
   return v;
 }
 

@@ -171,13 +171,14 @@ void heart(SkCanvas* c, SkPoint p, float r, SkColor col, bool full) {
   b.cubicTo(p.x() - r * 1.9f, p.y() - r * 0.2f, p.x() - r * 0.9f, p.y() - r * 1.5f, p.x(), p.y() - r * 0.45f);
   b.cubicTo(p.x() + r * 0.9f, p.y() - r * 1.5f, p.x() + r * 1.9f, p.y() - r * 0.2f, p.x(), p.y() + r);
   b.close();
-  c->drawPath(b.detach(), full ? fillP(col) : lineP(col, 1.3f));
+  c->drawPath(b.detach(), full ? fillP(col) : ui::curveP(col, 1.3f));
 }
 // the logo's ring round a name, with the line at its right end
 void ring(SkCanvas* c, const SkRect& r, float line, SkColor col) {
   const float rad = std::min(r.height() / 2, 34.f);
-  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), lineP(col, line));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.right() + line * 2.2f, r.top() + r.height() * 0.08f, line * 1.3f, r.height() * 0.84f), line * 0.6f, line * 0.6f), fillP(col));
+  ui::frameRR(c, SkRRect::MakeRectXY(r, rad, rad), col, line);
+  // as tall as the ring, its stroke and all (Ilja, 1 Jan 2027)
+  ui::barOn(c, SkRect::MakeXYWH(r.right() + line * 2.2f, r.top() - line / 2, line * 1.3f, r.height() + line), line * 0.6f, col);
 }
 
 // ---------------------------------------------------------------- the sections
@@ -193,7 +194,7 @@ class Rail : public View {
       const SkRect r = SkRect::MakeXYWH(0, y, bounds().width(), 28);
       if (at == id || (int)fRows.size() == fHot) c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(6), ui::ctlCorner(6)), fillP(at == id ? ui::withAlpha(col, 0.2f) : ui::withAlpha(x.th.ink, 0.06f)));
       if (id == kLiked) heart(c, {r.left() + 15, r.centerY()}, 5, inkOf(x.th, col), true);
-      else c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left() + 9, r.centerY() - 5, 12, 10), 5, 5), id == kAll ? lineP(x.th.lab, 1.5f) : fillP(inkOf(x.th, col)));
+      else c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left() + 9, r.centerY() - 5, 12, 10), 5, 5), id == kAll ? ui::curveP(x.th.lab, 1.5f) : fillP(inkOf(x.th, col)));
       textAt(c, x, n, r.left() + 30, r.centerY() + 4.5f, 13, at == id ? x.th.ink : x.th.lab, false, at == id);
       const std::string k = std::to_string(count);
       textAt(c, x, k, r.right() - 9 - textW(x, k, 11), r.centerY() + 4, 11, x.th.mut);
@@ -624,6 +625,7 @@ void openNames(AppCore& app, bool songs) {
   if (!gLab || &gLab->app != &app) gLab = std::make_shared<Lab>(app);
   gLab->load();
   ui::Window& w = app.ui();
+  if (auto& labs = app.frame().labs; labs && !(gLab->win && w.hasLayer(gLab->win))) labs->note("view.nameLab", "opened");
   if (gLab->win && w.hasLayer(gLab->win)) {
     if (songs || gLab->songs) gLab->win->songs(songs);
     w.bringBack(gLab->win);
