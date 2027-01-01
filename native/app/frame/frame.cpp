@@ -578,7 +578,7 @@ void AppFrame::registerCommands() {
   auto zoomBy = [this](float d) {
     if (!screens.info().id.empty()) {  // a known screen: steps of whole pixels, and back to the size that fits it
       const double z = std::clamp(screens.step(prefs.number("look.zoom")) + (d > 0 ? 0.125 : -0.125), (double)Window::kZoomMin, (double)Window::kZoomMax);
-      prefs.set("look.zoom", Json(d == 0 ? screens.natural() : screens.step(z)));
+      prefs.set("look.zoom", Json(d == 0 ? screens.normal() : screens.step(z)));
       return;
     }
     float z = std::round((float)(d == 0 ? 1.0 : prefs.number("look.zoom") + d) * 20) / 20;
@@ -586,7 +586,17 @@ void AppFrame::registerCommands() {
   };
   C("view.zoomIn", "Bigger interface", "View", [zoomBy] { zoomBy(0.1f); }, Key::Plus, kPrimary);
   C("view.zoomOut", "Smaller interface", "View", [zoomBy] { zoomBy(-0.1f); }, Key::Minus, kPrimary);
-  C("view.zoomReset", "Actual size", "View", [zoomBy] { zoomBy(0); }, Key::Num0, kPrimary);
+  C("view.zoomReset", "Standard size", "View", [zoomBy] { zoomBy(0); }, Key::Num0, kPrimary);
+  settingKeys() = [this](const std::string& row) {
+    static const std::map<std::string, std::vector<std::string>> does = {
+        {"look.zoom", {"view.zoomIn", "view.zoomOut", "view.zoomReset"}}, {"look.theme", {"view.themeNext"}}, {"performance.hud", {"view.hud"}}};
+    const auto at = does.find(row);
+    std::string all;  // a button that is a command itself: its own keys
+    for (const std::string& id : at != does.end() ? at->second : std::vector<std::string>{row})
+      if (cmds.find(id))
+        if (const std::string k = cmds.keysText(id); !k.empty()) all += (all.empty() ? "" : "  ") + k;
+    return all;
+  };
   C("view.closeWindows", "Close all floating windows", "View", [this] {
       for (View* l : fWin.layers()) fWin.closeLayer(l);
     });

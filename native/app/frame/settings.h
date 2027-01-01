@@ -65,6 +65,8 @@ std::map<std::string, int>& inputChannels();
 struct SettingLive { std::function<std::string()> value, button, hint; };
 std::map<std::string, SettingLive>& settingLive();
 std::function<void()>& settingsClosed();
+// the keys that do what a row does, written beside it (Ilja, 31 Dec 2026: "the user should be able to know that we have this"); "" = none
+std::function<std::string(const std::string&)>& settingKeys();
 // More of a page than rows: a part of the app draws its own things under the rows of a tab, by tab id (the chord sets)
 std::map<std::string, std::function<void(ui::View* page)>>& settingsExtra();  // the window went away (a test tone ends with it)
 // a box of the app's own above the rows of one page inside a tab, by "tab/page" ("audio/0")

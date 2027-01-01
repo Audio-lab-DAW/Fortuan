@@ -81,8 +81,7 @@ void Prefs::set(const std::string& id, Json v) {
 }
 
 void Prefs::reset(const std::string& id) {
-  auto d = fDefs.find(id);
-  set(id, d != fDefs.end() ? d->second : Json());
+  set(id, resetValue(id));
 }
 
 std::vector<std::string> Prefs::changedIds() const {
