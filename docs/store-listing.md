@@ -15,6 +15,7 @@ Free, all markets, no trial.
 - Privacy policy: https://github.com/Fortuan421/Fortuan/blob/main/PRIVACY.md
 - Website: https://github.com/Fortuan421/Fortuan
 - Support: https://github.com/Fortuan421/Fortuan/issues
+- Contact email: hello@fortuan421.com
 - Product declarations: the app uses generative AI (the optional assistant and the AI tools).
 - System needs: Windows 10 version 2004 or later, 64-bit. Microphone and MIDI controller optional.
 

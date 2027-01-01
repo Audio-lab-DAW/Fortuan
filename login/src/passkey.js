@@ -49,4 +49,4 @@ const c=make?await navigator.credentials.create({publicKey:{challenge:d(o.challe
 :await navigator.credentials.get({publicKey:{challenge:d(o.challenge),userVerification:'preferred'}});
 const r=c.response,v={t:b.dataset.t,id:e(c.rawId),client:e(r.clientDataJSON),data:e(make?r.getAuthenticatorData():r.authenticatorData)};
 if(make){v.key=e(r.getPublicKey());v.alg=r.getPublicKeyAlgorithm()}else v.signature=e(r.signature);
-const done=await post(make?'/passkey/add':'/passkey/use',v);if(done.next)location.href=done.next;else say(done.error||'Passkey saved');if(make&&!done.error)b.hidden=true}catch(x){say('Passkey not used')}};`;
+const done=await post(make?'/passkey/add':'/passkey/use',v);if(done.next)location.href=done.next;else say(done.error||'Passkey saved');if(make&&!done.error)b.hidden=true}catch(x){say('The passkey was cancelled or did not work. Use another way in.')}};`;

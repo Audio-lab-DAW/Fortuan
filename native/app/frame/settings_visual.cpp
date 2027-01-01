@@ -127,11 +127,11 @@ class Seg : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
     const SkRect r = bounds();
-    const bool on = fRow->value() == fValue, hot = hovered();
+    const bool on = fRow->value() == fValue, hot = hovered() && enabled();
     // every choice of the app looks the same (Ilja, 28 Dec 2026): a mark under each option, the chosen one tinted. A row with
     // a colour of its own (the pages of a tab) is tinted in that one
-    drawChoiceCell(c, t, r, fRow->color ? fRow->color(t) : t.accent, on, hot);
-    lookText(c, x, fLabel, r.centerX(), r.centerY() + 3.8f - kChoiceLift, 10.5f, on || hot ? t.ink : t.lab, r.width() - 6, true, on);
+    drawChoiceCell(c, t, r, !enabled() ? t.dis : fRow->color ? fRow->color(t) : t.accent, on, hot);
+    lookText(c, x, fLabel, r.centerX(), r.centerY() + 3.8f - kChoiceLift, 10.5f, !enabled() ? t.dis : on || hot ? t.ink : t.lab, r.width() - 6, true, on);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) { fDown = true; return true; }
@@ -501,7 +501,8 @@ class Section : public View {
       bool hot = false;  // the picture wakes with its row
       for (const View* q = under; q && !hot; q = q->parent()) hot = q == v;
       // the picture stands at the height of the name, also where the row is taller than one line
-      const float y = name ? name->winRect().centerY() - winRect().top() : f.centerY();
+      // in my own units: a window drawn smaller as a whole (or held while the size changes) has winScale() below or above 1
+      const float y = name ? (name->winRect().centerY() - winRect().top()) / winScale() : f.centerY();
       const bool lit = r->kind != SettingRow::Toggle || fP.flag(r->id);
       const SkRect cell = SkRect::MakeLTRB(2, y - kRowH / 2, 2 + kStripW, y + kRowH / 2);
       if (hot) c->save();

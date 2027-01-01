@@ -396,6 +396,12 @@ bool ArrangeScreen::showKnobLane(const std::string& pid, bool live) {
   const int ti = fSong->trackIndex(song::pidTrack(pid));
   if (ti < 0 || !song::findKnob(fSong->shown().get("tracks"), pid)) return false;
   const std::string key = "p:" + (live ? song::kLiveLane : "") + pid;
+  showTrackLane(ti, key);
+  return true;
+}
+
+void ArrangeScreen::showTrackLane(int ti, const std::string& key) {
+  if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size()) return;
   if (fSong->showLane(ti, key, true)) edited(false);
   selectTrack(ti);
   const auto& L = fSong->tracks[ti].lanes;
@@ -405,7 +411,6 @@ bool ArrangeScreen::showKnobLane(const std::string& pid, bool live) {
     if (h > 0 && (top < fV.y0 || top + laneHeight(ti, (int)l) > fV.y0 + h)) fV.y0 = std::clamp(top - h / 2, 0.f, std::max(0.f, contentHeight() - h));
   }
   viewChanged();
-  return true;
 }
 
 bool ArrangeScreen::showLastKnob() { return !fLastKnob.empty() && showKnobLane(fLastKnob); }
@@ -1257,7 +1262,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   // the folded automation lines: over the notes and the wave, but behind them on the clip under the pointer, so both read there
   const bool linesBehind = fHover.clipId == k.id;
   if (linesBehind) fHand->drawFolded(c, ti, ci, body, 1);
-  if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
+  if (body.height() > 3 && r.width() > 2 && !fS->clipsBare()) {   // Latency: no waveform / note pictures
     if (k.midi) {  // the page's miniNotes area: 2 pt in from the sides, 3 pt from top and bottom
       // beside the open note editor the notes stand as in it: under its bar ruler, and as tall (over its bar)
       const bool pic = fS->picRow(ti);
@@ -1298,7 +1303,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->restore();
     }
   }
-  if (k.groove && !k.grooveSet.off && !fS->latencyActive()) drawShifts(c, x, k, snd);
+  if (k.groove && !k.grooveSet.off && !fS->clipsBare()) drawShifts(c, x, k, snd);
   if (!k.midi && !work) drawHandles(c, x, k, snd, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
   if (!k.midi && !work && !later && !lanes && r.height() >= 45 && r.width() > 60 && !gainHeld(k)) {
@@ -1362,7 +1367,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   }
   if (stageLook.clips) {  // on stage: what does not play stands a step back, and a muted clip says so (Ilja: OT1 on 31 Dec 2026, MU2)
     double a = 0, b = 0;
-    if (fS->liveSpanOf(ti, a, b) && (k.start >= b - 1e-6 || k.start + k.len <= a + 1e-6)) fillClip(th.flat ? CR : 4, fillP(withAlpha(th.bg, 0.5f)));
+    if (fS->liveSpanOf(ti, a, b) && (k.start >= b - 1e-6 || k.start + k.len <= a + 1e-6)) fillClip(th.flat ? CR : 4, fillP(withAlpha(th.bg, 0.2f)));
     const float left = std::max(r.left(), 0.f), room = std::min(r.right(), bounds().width()) - left;
     if (dim && room >= 64 && r.height() >= 22) {
       const float size = std::min(18.f, r.height() - 8), w = textW(x, "Muted", size) + 14;
@@ -1584,6 +1589,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   if (fG == G::Take && e.kind != PointerEvent::Down) { takeDrag(e, p); return true; }
   if (e.kind == PointerEvent::Up) fS->snapHold(false);
   if (e.kind == PointerEvent::Down) {
+    fLinePress.clear();
     fS->focus();
     fS->snapHold(false);  // the clip edges are taken when the drag begins: by then it is known what is in the hand
     fP0 = p;
@@ -1672,6 +1678,9 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     }
     fHover = h;
     fGroupOn = false;
+    if (e.button == 0 && !e.mods && e.clicks <= 1 && now == ArrangeScreen::Tool::Pointer && !fOwnHand &&
+        (h.zone == ArrHit::Body || h.zone == ArrHit::Gain || h.zone == ArrHit::Slide))
+      fLinePress = fHand->foldedAt(p, h);
     const bool rangePress = e.button == 1 && (e.mods & (kCtrl | kPrimary | kShift | kAlt));  // right-drag with a key: a time range, over lanes too
     if (h.clip >= 0 && h.zone != ArrHit::Lane && fPick.empty()) {  // the background never selects a track
       fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
@@ -2149,6 +2158,16 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     fG = G::None;
     if (g == G::WarpPiece) hoverPiece(p, e.mods);
     if (g == G::Blend && !fMoved && fBlendZone == ArrHit::BlendMid) g = G::Move;  // a click there is a click on the clip
+    // a click (no drag) on a folded automation line opens that lane, and only that one
+    if (const std::string key = std::exchange(fLinePress, {}); !key.empty() && !fMoved && (g == G::Move || g == G::Gain || g == G::Slip) &&
+        std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) {
+      if (int a, b; S->findClip(fClipId, a, b)) {
+        fS->select({fClipId}, false);
+        fHand->nearFolded({-1, -1}, ArrHit());
+        fS->showTrackLane(a, key);
+        return true;
+      }
+    }
     if (g == G::Lanes) {
       if (SkRect r; fS->lanesClip(r)) fS->clipLanes->press(2, p, r, e);
       return true;

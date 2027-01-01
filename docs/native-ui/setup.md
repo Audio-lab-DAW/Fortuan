@@ -3,6 +3,9 @@
 Ilja's picks, 28 Dec 2026: a short card beside the part of the app each question is about. Code: `native/app/setup/`. Test:
 `fortuan_native_setup_test --out DIR` (with pictures). Command: `help.setup`, "Set up again…" (Help menu and Settings).
 
+The card is never taller than the window: the questions scroll, and Back and Next stay under them. A card that grows by
+itself is stood anew at once.
+
 ## When it opens
 
 - On the first start of a new settings folder only (`AppFrame::newcomer`). Whoever has the app already is not asked.
