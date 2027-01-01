@@ -47,7 +47,9 @@ class Fingers {
     else if (mv.kind == MidiNoteMove::Slide) { f.slide = (float)mv.v; f.slides = true; }
     if (i < 0) return;
     sendBend(i);
-    if (f.slides) sendSlide(i);
+    // Avoid applying the low-pressure gain to a note that has never sounded with pressure.
+    if (mv.kind == MidiNoteMove::Reset && f.sentPress >= 0) sendPress(i);
+    if (mv.kind == MidiNoteMove::Reset || f.slides) sendSlide(i);
   }
 
   // a channel message; v: its value, -1..1 for a bend, else 0..1. True = it was a finger's, or the controller's own setup

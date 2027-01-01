@@ -768,6 +768,16 @@ void directMoveChecks() {
   is(send("in:kb", {0xD0, 100}), {"t0 press 0"}, "and how hard the keys are pressed");
   is(send("in:kb", {0xD0, 0}), {"t0 press 0"}, "and let go");
 
+  send("in:kb", {0x91, 60, 100});
+  send("in:kb", {0x81, 60, 0});
+  send("in:kb", {0x93, 67, 100});
+  send("in:kb", {0x93, 67, 0});
+  send("in:kb", {0x92, 64, 100});
+  send("in:kb", {0xE2, 0, 96});  // only channel 3 still has a note down
+  is(send("in:kb", {0xE1, 0, 32}), {"t0 bend 0"}, "a released channel bends without switching the direct route to MPE");
+  is(send("in:kb", {0xE3, 0, 32}), {"t0 bend 0"}, "a zero-velocity note-on also clears the released channel");
+  is(send("in:kb", {0x82, 64, 0}), {"t0 off 64"}, "the held note still sounds until its own release");
+
   model.engine = false;
   hub.appChanged();
   is(send("in:kb", {0x90, 60, 100}), {}, "no engine: the app plays");
@@ -846,15 +856,21 @@ void directNamedChecks() {
     0x40103C4A, 0xFFFFFFFF,  // channel 1, C: slide
     0x40A13C00, 0xFFFFFFFF,  // channel 2, C: pressure
     0x40013C03, 0x7B000000,  // channel 2, C: pitch 61.5
-    0x40F03C01, 0,           // channel 1, C: reset its bend
+    0x40A03C00, 0xFFFFFFFF,  // channel 1, C: pressure
+    0x40F03C01, 0,           // channel 1, C: reset bend, pressure and slide
   });
   const V expected = {"t0 f-on 60", "t0 f-on 60", "t0 f-bend 60", "t0 f-slide 60",
-                      "t0 f-press 60", "t0 f-bend 60", "t0 f-bend 60"};
-  check(model.direct == expected && model.fingers.empty(), "MIDI 2.0 named notes and moves reach the engine before the app handles the burst");
+                      "t0 f-press 60", "t0 f-bend 60", "t0 f-press 60",
+                      "t0 f-bend 60", "t0 f-press 60", "t0 f-slide 60"};
+  check(model.direct == expected && model.strength == .5f && model.fingers.empty(),
+        "MIDI 2.0 named notes and their resets reach the engine before the app handles the burst");
   deliver(burst);
   check(model.fingers.size() == expected.size() && model.fingersAlready == (int)expected.size() &&
         model.fingers[0].ch != model.fingers[1].ch && model.fingers[2].ch == model.fingers[1].ch &&
-        model.fingers[4].ch == model.fingers[0].ch && model.fingers[5].v == 1.5f && model.fingers[6].v == 0,
+        model.fingers[4].ch == model.fingers[0].ch && model.fingers[5].v == 1.5f &&
+        model.fingers[7].ch == model.fingers[1].ch && model.fingers[7].v == 0 &&
+        model.fingers[8].ch == model.fingers[1].ch && model.fingers[8].v == .45f &&
+        model.fingers[9].ch == model.fingers[1].ch && model.fingers[9].v == .5f,
         "MIDI 2.0 app callbacks see the same moves and can record them without sounding them twice");
 
   model.sel = 1;
