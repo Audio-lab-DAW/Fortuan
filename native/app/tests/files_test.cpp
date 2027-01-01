@@ -126,6 +126,26 @@ int main(int argc, char** argv) {
     wo.madeBy = true;
     check(files::writeAudio(out + "/iamf-roundtrip.iamf", p, wo, err), "export the stereo IAMF decoder fixture");
   }
+  {  // A player normalizes using the loudness of the stored samples.
+    files::WriteOpts wo;
+    wo.format = files::Format::Iamf;
+    wo.dither = false;
+    files::Pcm p = sine(1000, 0, 0.5);
+    for (size_t i = 0; i < p.frames(); ++i) p.L[i] = i % 48 < 24 ? 2.f : -2.f;
+    std::string over, fullScale, err;
+    const bool encodedOver = files::encodeAudio(p, wo, over, err);
+    for (float& sample : p.L) sample *= 0.5f;
+    check(encodedOver && files::encodeAudio(p, wo, fullScale, err) && over == fullScale,
+          "IAMF clipping leaves identical samples and loudness metadata for identical encoded PCM");
+
+    std::string fractionalLsb, wholeLsb;
+    constexpr float lsb = 1.f / (1 << 23);
+    for (float& sample : p.L) sample = std::copysign(4.25f * lsb, sample);
+    const bool encodedFractional = files::encodeAudio(p, wo, fractionalLsb, err);
+    for (float& sample : p.L) sample = std::copysign(4.f * lsb, sample);
+    check(encodedFractional && files::encodeAudio(p, wo, wholeLsb, err) && fractionalLsb == wholeLsb,
+          "IAMF digital peak reflects PCM after rounding to whole samples");
+  }
 
   // ---- codecs
   {

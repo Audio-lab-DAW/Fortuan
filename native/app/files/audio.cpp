@@ -468,11 +468,19 @@ bool encodeIamf(const Pcm& in, const WriteOpts& o, std::string& out, std::string
     mix.append({(char)0x80, 0, 0});  // timing would come from parameter blocks, default gain 0 dB
   }
   mix.append({1, (char)0x80, 0});  // one loudness layout, stereo Sound System A, mandatory loudness fields only
-  const double lufs = al::dsp::integratedLufs(in.L.data(), in.R.data(), in.frames(), kIamfRate);
-  const double peak = std::max(al::dsp::peak(in.L.data(), in.frames()), al::dsp::peak(in.R.data(), in.frames()));
+  Rng rng(o.seed);
+  std::vector<int32_t> left, right;
+  quantize(in.L, kIamfBits, o.dither, 0, kIamfRate, rng, left);
+  quantize(in.R, kIamfBits, o.dither, 0, kIamfRate, rng, right);
+  constexpr double pcmScale = 1.0 / (1 << (kIamfBits - 1));
+  const double lufs = al::dsp::integratedLufs(left.data(), right.data(), left.size(), kIamfRate, pcmScale);
+  int32_t peakSample = 0;
+  for (size_t i = 0; i < left.size(); ++i)
+    peakSample = std::max({peakSample, std::abs(left[i]), std::abs(right[i])});
+  const double peak = peakSample * pcmScale;
   const auto q78 = [](double d) { return (uint16_t)std::lround(256 * std::clamp(d, -128.0, 127.99609375)); };
   putBe(mix, q78(lufs), 2);
-  putBe(mix, q78(peak > 0 ? std::min(0.0, 20 * std::log10(peak)) : -128.0), 2);
+  putBe(mix, q78(peak > 0 ? 20 * std::log10(peak) : -128.0), 2);
   mix += (char)(o.madeBy ? 1 : 0);  // mix presentation tags
   if (o.madeBy) {
     mix.append("encoder", 8);  // NUL-terminated tag name and value
@@ -481,10 +489,6 @@ bool encodeIamf(const Pcm& in, const WriteOpts& o, std::string& out, std::string
   }
   putIamfObu(out, mixPresentation, mix);
 
-  Rng rng(o.seed);
-  std::vector<int32_t> left, right;
-  quantize(in.L, kIamfBits, o.dither, 0, kIamfRate, rng, left);
-  quantize(in.R, kIamfBits, o.dither, 0, kIamfRate, rng, right);
   std::string frame;
   for (size_t at = 0; at < in.frames(); at += frameSamples) {
     putIamfObu(out, delimiter, {});
