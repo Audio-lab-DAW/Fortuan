@@ -421,6 +421,7 @@ void PianoRoll::paste() {
   for (pr::Note n : fClip) {
     n.part = mixed ? std::clamp(n.part, 0, (int)parts.size() - 1) : into;
     n.s = std::max(n.s + at, partAt(n.part).shift);
+    if (n.raw.get("gr").isArr()) n.raw = fm::objWithout(n.raw, fm::key("gr"));
     notes.push_back(n);
     sel.push_back(1);
   }

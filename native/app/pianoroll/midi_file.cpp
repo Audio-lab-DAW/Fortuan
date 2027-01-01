@@ -15,6 +15,7 @@ namespace fn::pr {
 
 namespace {
 constexpr int TPQ = 480;
+constexpr uint32_t kMaxDelta = 0x0fffffff;
 void be32(std::string& o, uint32_t v) { for (int i = 3; i >= 0; --i) o += char((v >> (8 * i)) & 0xff); }
 void be16(std::string& o, uint32_t v) { o += char((v >> 8) & 0xff); o += char(v & 0xff); }
 void vlq(std::string& o, uint32_t v) {
@@ -65,7 +66,16 @@ std::string chunk(const std::vector<Ev>& in, const std::string& name) {
   std::string d;
   if (!name.empty()) { vlq(d, 0); d += "\xff\x03"; vlq(d, (uint32_t)name.size()); d += name; }
   uint32_t last = 0;
-  for (const Ev& e : ev) { vlq(d, e.t - last); last = e.t; d += e.bytes; }
+  for (const Ev& e : ev) {
+    while (e.t - last > kMaxDelta) {
+      vlq(d, kMaxDelta);
+      d.append("\xff\x01\0", 3);  // an empty text event advances the clock across a long gap
+      last += kMaxDelta;
+    }
+    vlq(d, e.t - last);
+    last = e.t;
+    d += e.bytes;
+  }
   vlq(d, 0);
   d += std::string("\xff\x2f\x00", 3);
   std::string o = "MTrk";

@@ -71,7 +71,8 @@ Glide part(const Glide& g, double a, double b, double none) {
     if (l >= b - 1e-9) break;
     const bool whole = l <= t0 + 1e-9 && q >= t1 - 1e-9;
     if (g[i].soft && !whole) for (int k = 1; k < 5; ++k) add(l + (q - l) * k / 5, false);
-    add(q, g[i].soft && whole);
+    if (q == t1) r.push_back({(q - a) / (b - a), g[i].v, g[i].soft && whole});
+    else add(q, false);
   }
   if (r.back().t < 1 - 1e-9) add(b, false);
   return r;

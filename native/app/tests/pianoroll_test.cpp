@@ -103,6 +103,14 @@ void auditOpsChecks() {
   pr::setGlide(a, {});
   check(a.raw.get("nex").get("extra").num() == 1, "clearing a glide keeps independent expression fields");
 
+  a = mk(0, 1, 60); b = mk(1, 1, 60);
+  pr::setGlide(b, {{0, 12}});
+  pr::glueNotes(a, b);
+  pr::trimExpression(a, 0, 1.5);
+  const auto trimmed = pr::glideOf(a);
+  check(approx(pr::glideAt(trimmed, .5), 0) && approx(pr::glideAt(trimmed, .8), 12),
+        "trimming a glued note keeps the pitch jump at the join");
+
   const std::string header("MThd\0\0\0\x06\0\0\0\x01\x01\xe0", 14);
   auto readTrack = [&](const std::string& data) {
     std::string track("MTrk\0\0\0", 7);
@@ -2626,6 +2634,15 @@ int main(int argc, char** argv) {
             approx(pr::padAt(pr::padOf(n), 0), .5, .02), "MIDI export begins bend and pad slide at the trimmed clip edge");
     }
     auto one = pr::readMidi(pr::midiFile(*S, {cid}));
+    {
+      song::Song T = *S;
+      constexpr double start = 600000;
+      const auto distant = T.addMidiClip(pad, start, 1);
+      T.setClipNotes(distant, {mk(0, .5, 60)}, false);
+      const auto back = pr::readMidi(pr::midiFile(T, {distant}));
+      check(!distant.empty() && back.size() == 1 && approx(back[0].beat, start) && approx(back[0].len, .5),
+            "MIDI export round-trips a note after a gap longer than one MIDI delta");
+    }
     auto cn = S->clipNotes(cid);
     size_t w1 = 0;
     double first = 1e9;
@@ -3055,6 +3072,20 @@ int main(int argc, char** argv) {
       const auto pasted = S->clipNotes(audit);
       check(pasted.size() == 1 && fm::equal(pasted[0].raw.get("nex"), expected) && pr::ratchetOf(pasted[0]) == 3,
             "cut and paste keeps bend, pressure, pad slide and ratchet");
+      song::Groove groove;
+      groove.t.assign(16, 0);
+      groove.v.assign(16, 1);
+      groove.hit.assign(16, 1);
+      groove.t[0] = .24;
+      S->setGroove({audit}, &groove, {}, false);
+      R->loadNotes();
+      R->selectIdx({0}, false);
+      R->copySel(true);
+      R->paste();
+      const auto grooved = S->clipNotes(audit);
+      check(grooved.size() == 1 && approx(grooved[0].s, .06) && approx(song::Song::ownStart(grooved[0]), 0),
+            "a pasted note follows the groove at its destination");
+      S->setGroove({audit}, nullptr, {}, false);
 
       auto bent = mk(0, 2, 60);
       pr::setGlide(bent, {{0, 0}, {.5, 12}, {1, 0}});
