@@ -511,6 +511,10 @@ struct MenuItem {
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
+// a menu whose list can change while it is open (sound cards plugged in or switched off): `again` makes its entries anew
+// where it stands each time refreshLiveMenus() is called. `menu` = what openMenu returned.
+void liveMenu(View* menu, std::function<std::vector<MenuItem>()> again);
+void refreshLiveMenus();
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
 class ScrollView : public View {
