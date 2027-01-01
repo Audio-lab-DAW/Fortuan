@@ -402,6 +402,7 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     std::string hist, headId;
     std::unordered_map<std::string, bool> oldPieces;                     // pieces of the web app's versions, kept with them
     if (info.history && !info.noHistory) {
+        const size_t livePieces = pieces.size();
         std::unordered_map<std::string, bool> got;
         for (auto& p : pieces) got[p.first] = true;
         double audio = 0;
@@ -410,17 +411,23 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
         std::vector<Value> nodes, undo, redo;
         auto hashes = [&](const Value& root, std::vector<std::pair<std::string, const std::string*>>& ps, Value& r) {
             std::string h; const std::string& mt = cache.put(cache.meta(root), h);
+            if (mt.size() > kMaxJson) return false;
             ps.push_back({h, &mt});
             ObjBuilder rb; rb.set(key("m"), Value::str(h));
             std::vector<Value> t; Value T = root.get("tracks");
-            for (uint32_t i = 0; i < T.size(); i++) { const std::string& tx = cache.put(T.at(i), h); ps.push_back({h, &tx}); t.push_back(Value::str(h)); }
+            for (uint32_t i = 0; i < T.size(); i++) {
+                const std::string& tx = cache.put(T.at(i), h);
+                if (tx.size() > kMaxJson) return false;
+                ps.push_back({h, &tx}); t.push_back(Value::str(h));
+            }
             rb.set(key("t"), makeArr(std::move(t)));
             r = rb.build();
+            return true;
         };
         // always: written even when the room is used up; fav, stars: the marks of a version
         auto add = [&](const std::string& id, const std::string& parent, const History::State& s, const char* kind, bool always = false, bool fav = false, int stars = 0) {
             std::vector<std::pair<std::string, const std::string*>> ps; Value r;
-            hashes(s.root, ps, r);
+            if (!hashes(s.root, ps, r)) return false;
             double need = 0; std::unordered_map<std::string, bool> fresh;
             for (auto& p : ps) if (!got.count(p.first) && fresh.emplace(p.first, true).second) need += (double)p.second->size();
             if (need > room && !always) return false;
@@ -443,13 +450,18 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
         headId = std::string(kStepId) + "0";
         auto uid = [&](size_t back) { return kStepId + std::string("u") + std::to_string(back); };   // 1 = the newest step
         add(headId, U.empty() ? "" : uid(1), {song, "", (double)now / 1000}, "save");
-        size_t nu = 0, nr = 0;
-        bool more = true;
-        while (more && (nu < U.size() || nr < R.size())) {               // nearest first, both ways in turn
-            more = false;
-            if (nu < U.size() && add(uid(nu + 1), nu + 1 < U.size() ? uid(nu + 2) : "", U[U.size() - 1 - nu], "undo")) { nu++; more = true; }
-            if (nr < R.size() && add(kStepId + std::string("r") + std::to_string(nr + 1), nr ? kStepId + std::string("r") + std::to_string(nr) : headId, R[nr], "undo")) { nr++; more = true; }
+        size_t nu = 0, nr = 0, undoEnd = U.size(), redoEnd = R.size();
+        while (nu < undoEnd || nr < redoEnd) {                          // nearest first, both ways in turn
+            if (nu < undoEnd) {
+                if (add(uid(nu + 1), nu + 1 < U.size() ? uid(nu + 2) : "", U[U.size() - 1 - nu], "undo")) nu++;
+                else undoEnd = nu;
+            }
+            if (nr < redoEnd) {
+                if (add(kStepId + std::string("r") + std::to_string(nr + 1), nr ? kStepId + std::string("r") + std::to_string(nr) : headId, R[nr], "undo")) nr++;
+                else redoEnd = nr;
+            }
         }
+        const size_t firstVersion = nodes.size();
         for (size_t i = nu; i-- > 0;) undo.push_back(Value::str(uid(i + 1)));
         undo.push_back(Value::str(headId));
         for (size_t i = 0; i < nr; i++) redo.push_back(Value::str(kStepId + std::string("r") + std::to_string(i + 1)));
@@ -520,10 +532,65 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
                 for (uint32_t j = 0; j < t.size(); j++) oldPieces["obj/" + std::string(t.at(j).str())] = true;
             }
         }
-        ObjBuilder ib; ib.set(key("v"), Value::num(1)); ib.set(key("head"), Value::str(headId)); ib.set(key("nodes"), makeArr(std::move(nodes)));
-        ib.set(key("undo"), makeArr(std::move(undo))); ib.set(key("redo"), makeArr(std::move(redo)));
-        Value pa = OI.get("pa"); ib.set(key("pa"), pa.isObj() ? pa : emptyObj());
-        hist = json::toText(ib.build());
+        Value pa = OI.get("pa"); if (!pa.isObj()) pa = emptyObj();
+        auto writeIndex = [&] {
+            for (auto& n : nodes) if (n.get("id").str() == undo.front().str()) {
+                n = objWith(n, key("p"), Value());
+                break;
+            }
+            ObjBuilder ib; ib.set(key("v"), Value::num(1)); ib.set(key("head"), Value::str(headId));
+            ib.set(key("nodes"), makeArr(std::vector<Value>(nodes)));
+            ib.set(key("undo"), makeArr(std::vector<Value>(undo))); ib.set(key("redo"), makeArr(std::vector<Value>(redo)));
+            ib.set(key("pa"), pa);
+            return json::toText(ib.build());
+        };
+        hist = writeIndex();
+        if (hist.size() > kMaxHistory) {
+            size_t bytes = hist.size(), stepEnd = firstVersion, oldestUndo = 0, parentBytesSaved = 0;
+            // Reverse the nearest-first insertion order. Each removed node also loses its list entry.
+            while (bytes > kMaxHistory && stepEnd > 1) {
+                const Value& n = nodes[--stepEnd];
+                bytes -= json::toText(n).size() + 1;
+                if (n.get("id").str() == undo[oldestUndo].str()) {
+                    const size_t idBytes = json::toText(undo[oldestUndo++]).size();
+                    // The oldest kept undo node (or the head) uses null for its parent.
+                    bytes += parentBytesSaved;
+                    parentBytesSaved = idBytes - 4;
+                    bytes -= idBytes + 1 + parentBytesSaved;
+                } else {
+                    bytes -= json::toText(redo.back()).size() + (redo.size() > 1);
+                    redo.pop_back();
+                }
+            }
+            undo.erase(undo.begin(), undo.begin() + (std::ptrdiff_t)oldestUndo);
+            size_t versionBegin = firstVersion;
+            if (bytes > kMaxHistory) {
+                // Even without undo or redo, imported version metadata can fill the index.
+                bytes -= json::toText(pa).size() - 2;
+                pa = emptyObj();
+                while (bytes > kMaxHistory && versionBegin < nodes.size()) bytes -= json::toText(nodes[versionBegin++]).size() + 1;
+            }
+            nodes.erase(nodes.begin() + (std::ptrdiff_t)stepEnd, nodes.begin() + (std::ptrdiff_t)versionBegin);
+            hist = writeIndex();
+            if (hist.size() > kMaxHistory) { hist.clear(); headId.clear(); nodes.clear(); }
+
+            // Drop history pieces that no retained node needs, including raw copies from the old file.
+            got.clear(); oldPieces.clear();
+            for (const auto& n : nodes) {
+                Value r = n.get("r"), t = r.get("t");
+                auto keep = [&](const Value& h) {
+                    if (!h.isStr()) return;
+                    got.emplace(h.str(), true);
+                    oldPieces["obj/" + std::string(h.str())] = true;
+                };
+                keep(r.get("m"));
+                for (uint32_t i = 0; i < t.size(); i++) keep(t.at(i));
+            }
+            pieces.erase(std::remove_if(pieces.begin() + (std::ptrdiff_t)livePieces, pieces.end(),
+                                       [&](const auto& p) { return !got.count(p.first); }), pieces.end());
+            hs.clear();
+            for (const auto& p : pieces) hs.push_back(p.first);
+        }
     }
     const bool ownHistory = info.history || info.noHistory;
     // front group (stored): mimetype, previews, info.json, cover
@@ -548,7 +615,6 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
         for (auto& e : oz.entries()) if (e.name.rfind("cover/", 0) == 0) w.addRaw(e, oz.raw(e));
     // the song's pieces, then every other old entry as it is
     for (auto& p : pieces) {
-        if (p.second->size() > kMaxJson) { err = "an undo or version data part exceeds 64 MB"; return false; }
         std::string n = "obj/" + p.first;
         if (!w.has(n) && !w.add(n, *p.second, true)) { err = "cannot write " + n; return false; }
     }
@@ -559,7 +625,6 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
         if (ownHistory && (e.name.rfind("history/", 0) == 0 || (e.name.rfind("obj/", 0) == 0 && !oldPieces.count(e.name)))) continue;   // pieces nothing names any more
         if (!w.addRaw(e, oz.raw(e))) { err = "cannot copy " + e.name; return false; }
     }
-    if (hist.size() > kMaxHistory) { err = "undo history exceeds 16 MB"; return false; }
     if (!hist.empty() && !w.add(kHistory, hist, true)) { err = "cannot write the undo history"; return false; }
     for (auto& p : info.parts) if (!w.has(p.name) && !w.add(p.name, p.bytes, false)) { err = "cannot write " + p.name; return false; }
     // manifest: the old one updated in place, or a new one
