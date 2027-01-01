@@ -967,15 +967,18 @@ class Picker : public ui::View {
   void outputMenu() {
     SoundPage* s = fApp.sound();
     if (!window() || !s) return;
-    std::vector<ui::MenuItem> items = s->outputMenu();
-    if (const std::string why = s->direct().why; !why.empty()) {
-      ui::MenuItem h;
-      h.head = true; h.label = "Not direct yet"; h.sub = why;
-      items.insert(items.begin(), std::move(h));
-    }
-    for (auto& m : items) if (m.run) m.run = [this, alive = fAlive, run = std::move(m.run)] { if (*alive) stop(); run(); if (*alive) { focus(); invalidate(); } };
+    auto list = [this, s, alive = fAlive] {  // made again when a sound card comes or goes
+      std::vector<ui::MenuItem> items = s->outputMenu();
+      if (const std::string why = s->direct().why; !why.empty()) {
+        ui::MenuItem h;
+        h.head = true; h.label = "Not direct yet"; h.sub = why;
+        items.insert(items.begin(), std::move(h));
+      }
+      for (auto& m : items) if (m.run) m.run = [this, alive, run = std::move(m.run)] { if (*alive) stop(); run(); if (*alive) { focus(); invalidate(); } };
+      return items;
+    };
     const SkRect w = winRect();
-    ui::openMenu(*window(), items, {w.left() + fOutBtn.left(), w.top() + fOutBtn.bottom() + 2}, this);
+    ui::liveMenu(ui::openMenu(*window(), list(), {w.left() + fOutBtn.left(), w.top() + fOutBtn.bottom() + 2}, this), list);
   }
   void paintStrip(SkCanvas* c, const Ctx& x) {
     c->drawRect(fStrip, fillP(x.th.well));

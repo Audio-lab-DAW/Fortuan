@@ -426,6 +426,8 @@ struct Reader {
       if (key == "FLStudioFactoryData") roots = {"/Applications/FL Studio 2024.app/Contents/Resources/FL", "/Applications/FL Studio 2025.app/Contents/Resources/FL",
                                                  "/Applications/FL Studio.app/Contents/Resources/FL", "C:/Program Files/Image-Line/FL Studio 2024", "C:/Program Files/Image-Line/FL Studio 2025"};
       else if (home) roots = {std::string(home) + "/Documents/Image-Line/FL Studio"};
+      // what follows the %folder% stays inside it: one that climbs out is looked for by its name in the project only
+      if (("/" + rest + "/").find("/../") != std::string::npos) return findSound(P.folder, bareName(file), name);
       std::error_code ec;
       for (auto& r : roots) if (fs::is_regular_file(fs::u8path(r + rest), ec)) { file = r + rest; break; }
     }
