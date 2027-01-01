@@ -31,7 +31,7 @@ linux:
   before_script:
     - apt-get update -q > /dev/null
     - >
-      apt-get install -y -q build-essential git curl ca-certificates unzip cmake ninja-build pkg-config ccache python3 file
+      apt-get install -y -q build-essential git curl ca-certificates unzip cmake ninja-build pkg-config ccache python3 file zip
       libasound2-dev libfontconfig1-dev libcurl4-openssl-dev libdbus-1-dev libgl-dev libegl-dev libxkbcommon-dev
       libx11-dev libxext-dev libxcursor-dev libxfixes-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev
       fonts-dejavu-core > /dev/null
@@ -51,4 +51,5 @@ linux:
   artifacts:
     when: always
     expire_in: 14 days
-    paths: [nui-out/, summary.md]
+    # logs only: uploading all of nui-out/ is refused as too large
+    paths: [summary.md, "nui-out/**/*.log", "nui-out/**/*.txt"]
