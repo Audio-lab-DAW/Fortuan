@@ -1898,13 +1898,13 @@ void testWindows(const std::string& out) {
       ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 1);
       // in device pixels: the window stays put under the hand while everything behind it is sized
       auto px = [&](View* v) { const SkRect q = v->winRect(); const float z = r.win().zoom(); return SkRect::MakeLTRB(q.left() * z, q.top() * z, q.right() * z, q.bottom() * z); };
-      auto near = [](const SkRect& a, const SkRect& c) { return std::fabs(a.left() - c.left()) < 2 && std::fabs(a.top() - c.top()) < 2 && std::fabs(a.width() - c.width()) < 2 && std::fabs(a.height() - c.height()) < 2; };
+      auto closeTo = [](const SkRect& a, const SkRect& c) { return std::fabs(a.left() - c.left()) < 2 && std::fabs(a.top() - c.top()) < 2 && std::fabs(a.width() - c.width()) < 2 && std::fabs(a.height() - c.height()) < 2; };
       check(r.win().zoom() > 2.5 && P.number("look.zoom") == 3 && sl->read() == "3.00 ×", "Interface size: everything behind is sized while the knob moves");
-      check(near(px(sv), SkRect::MakeLTRB(wasSv.left(), wasSv.top(), wasSv.right(), wasSv.bottom())) && near(px(sl), b), "Interface size: Settings and its slider stay as they were");
+      check(closeTo(px(sv), SkRect::MakeLTRB(wasSv.left(), wasSv.top(), wasSv.right(), wasSv.bottom())) && closeTo(px(sl), b), "Interface size: Settings and its slider stay as they were");
       r.shot("settings-size-held");
       ev(PointerEvent::Up, b.right() - 1);
       r.settle(0.3);
-      check(P.number("look.zoom") == 3 && !near(px(sl), b), "Interface size: Settings takes the size when the mouse lets go");
+      check(P.number("look.zoom") == 3 && !closeTo(px(sl), b), "Interface size: Settings takes the size when the mouse lets go");
     }
     for (double z : {0.5, 1.0, 1.5, 2.0, 3.0}) {
       P.set("look.zoom", Json(z));

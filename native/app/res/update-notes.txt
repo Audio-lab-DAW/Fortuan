@@ -1,4 +1,7 @@
+v1.873 [fixed Sound] Device lists follow your cards. Switch a sound card on and an open list shows it at once.
+v1.873 [better Look] Quieter Developer entry. In Settings it is barely lit until the pointer is on it or it is open.
 v1.873 [fixed Look] Smooth round corners at big sizes. Outlines no longer show steps, and the Name Lab’s line is as tall as its ring.
+v1.873 [better Sound] Sound Lab melodies and keys. 70 melodies that learn your taste, Last goes back, and three new key layouts, Low Row with Z for A.
 v1.873 [better Live] Easier to see. Live keeps your theme, shows pure colours and notes on clips, and a bar on top fills with each part.
 v1.873 [new Effects] Build your own note effect. Grid Notes has chance, repeats, chords, steps and more to patch.
 v1.873 [new Effects] Steps or Cables. See your own device as a row of steps, or with every cable.
@@ -1106,3 +1109,4 @@ v1.872 [new Files] Second place for song backups. Each save is also copied to a 
 v1.872 [better Plug-ins] A slow plug-in no longer stops the song. It is left out for a moment, everything else plays on.
 v1.872 [better Controllers] Push 1 pads light at once. The light goes out with the note, not after the screen.
 v1.873 [better Look] One beat counter in the bar. The dots by the bar number count; the Play button stays plain.
+v1.873 [new! Sound] Audio time code. Send it or follow it, for video, lights and other DAWs. Transport menu, Audio Time Code.

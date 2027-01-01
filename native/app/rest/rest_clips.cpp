@@ -632,7 +632,7 @@ const std::vector<std::string>& ids() {
     "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",
     // part C
     "file.exportDawproject", "file.exportAbleton", "file.importDawproject", "file.importAbleton", "file.importBitwig", "file.importReaper", "file.importCubase", "file.importLogic", "file.importFlStudio", "file.importStudioOne", "file.importProTools", "file.importSampled", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
-    "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "rec.computer",
+    "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "ltc.sync", "rec.computer",
   };
   return v;
 }
@@ -672,6 +672,7 @@ void install(AppCore& app) {
   installVoices(app, C);
   installTake(app, C);
   installSync(app, C);
+  installLtc(app, C);
   installCatchOut(app);
   installHardwareNotes(app);
   installLink(app, C);

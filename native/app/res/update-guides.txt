@@ -77,3 +77,9 @@ click: Choose File, Import, Cubase or Logic
 click: Pick the song of the other program
 listen: Press play, what is missing is listed
 show: file.importCubase
+
+== Audio time code
+menu: Choose Transport > Audio Time Code
+click: Pick output, then Send time code
+click: Or pick input, then Follow
+show: ltc.sync

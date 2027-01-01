@@ -9,6 +9,9 @@ computer and the one in Fortuan always hold the same picks; under Settings > Dev
 | Desktop SDK (`dev.sdk`) | the web's design picker, folder id `design` |
 | Scaling Lab, Artist Name Lab | windows of the app itself, not on the web |
 
+The app's own rounds record layout, ratings, A or B answers and melody taste in the `sound` folder (`out/`), collections
+`appKeys`, `appRatings`, `appDuels`, `appMelodies`.
+
 ## How a pick travels
 
 Ilja, 31 Dec, later: sounds are picked on the phone and in Fortuan only, no longer on the computer's web page.
