@@ -1,5 +1,6 @@
 v1.874 [new Live] Video on a second screen. Mac: add your videos in Visuals Setup. They follow the tempo and play on your sounds.
 v1.874 [new Live] Screen asks, with preview. Plug in a second screen and Fortuan asks to start Visuals; a small preview shows them.
+v1.873 [better Controllers] Fix a wrong speed in Shapeshift. Half, Double and 4 or 8 Bars stand beside the song's waveform.
 v1.873 [fixed Plug-ins] A plug-in that refuses its settings stays off. After a crash it comes back only with your settings, and says so when it cannot.
 v1.873 [better Files] IAMF export. A song or its parts go out as stereo IAMF, 24-bit at 48 kHz.
 v1.873 [better Automation] Trim record mode. Turning a dial while it plays lifts or lowers the whole curve.
