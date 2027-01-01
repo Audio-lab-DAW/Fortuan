@@ -19,6 +19,7 @@ struct ScreenInfo {           // what the platform knows of the screen under the
   std::vector<uint8_t> edid;  // as the screen sent it; empty = the system keeps it
   double pxPerMm = 0;         // pixels Fortuan draws in a real millimetre
   float scale = 0;            // device pixels a point at 100 %
+  int high = 0;               // device pixels down the screen (its shorter side, so an upright screen counts the same), 0 = not said
   bool laptop = false;        // the computer's own screen
   bool lcd = false;           // the system is sure that it is an LCD
   bool resampled = false;     // the system enlarges or shrinks the finished picture
