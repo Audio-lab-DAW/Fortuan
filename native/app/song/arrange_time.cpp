@@ -475,9 +475,10 @@ bool Song::relayTime(fm::Tx& t, const std::vector<TimeSeg>& segs) const {
 
 bool Song::pasteTime(const std::vector<RangeData>& ranges, const TimeMarks& marks, double at, double len) {
   if (!(len > 0) || !(at >= 0) || ranges.empty()) return false;
+  const bool sameSong = marks.source == plugsOpened();
   std::vector<RangeData> placed = ranges;
   for (auto& range : placed) {
-    if (marks.source == plugsOpened()) {
+    if (sameSong) {
       auto destination = [&](int row) {
         if (row < 0 || (size_t)row >= marks.tracks.size()) return -1;
         const auto& from = marks.tracks[row];
@@ -490,14 +491,16 @@ bool Song::pasteTime(const std::vector<RangeData>& ranges, const TimeMarks& mark
     if (!rangeFits(range, 0)) return false;
   }
   std::vector<std::pair<int, size_t>> versionTargets;
-  for (const auto& saved : marks.versions) {
-    const int track = trackIndex(saved.track);
-    if (track < 0) return false;
-    const Value versions = trackValue(track).get("tv"), list = versions.get("list");
-    size_t i = 0;
-    while (i < list.size() && text(list.at(i).get("id")) != saved.id) ++i;
-    if (i == list.size() || text(versions.get("cur")) == saved.id) return false;
-    versionTargets.emplace_back(track, i);
+  if (sameSong) {
+    for (const auto& saved : marks.versions) {
+      const int track = trackIndex(saved.track);
+      if (track < 0) return false;
+      const Value versions = trackValue(track).get("tv"), list = versions.get("list");
+      size_t i = 0;
+      while (i < list.size() && text(list.at(i).get("id")) != saved.id) ++i;
+      if (i == list.size() || text(versions.get("cur")) == saved.id) return false;
+      versionTargets.emplace_back(track, i);
+    }
   }
 
   fm::Tx t = tx("Paste time", false);

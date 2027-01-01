@@ -487,7 +487,7 @@ class Song {
   uint64_t plugEdits = 0;                                               // grows when settings changed
   uint64_t keepMark() const { return fStore.seq() + plugEdits + otherEdits; }  // another number = something to keep (autosave)
   static std::function<void(const std::string& key)> plugCopied;         // a plug-in was duplicated: its settings are wanted now
-  static std::function<bool(const Song&)> beforeWrite;                  // false if plug-in state is still pending
+  static std::function<bool(const Song&)> beforeWrite;                  // false if a plug-in state read is already settling
   // ---- recordings of tracks with plug-ins (song/standby.cpp): they play where a plug-in is missing, or stand by for one
   static std::function<PlugPlace(const std::string& path, const std::string& uid, const std::string& name)> plugPlace;  // where a song's plug-in is on this computer
   static bool standbyAll;                                                // every track's recording stands by (Fortuan OS), not only the missing ones'

@@ -1373,6 +1373,18 @@ int main(int argc, char** argv) {
           "keep the recording and automation in an inactive version");
     settle();
     song::Song& song = *A->song();
+    const auto marks = song.copyMarks(8, 24);
+    const auto range = song.copyRange({8, 24, {0, 1}, {}});
+    for (bool matchingVersions : {false, true}) {
+      song::Song other;
+      check(other.openValue(matchingVersions ? song.value() : V, "Other song"), "open a separate destination song");
+      check(other.pasteTime({range}, marks, 64, 16) && heard(other).count({74000, 62}) && other.sectionAt(65) >= 0,
+            "paste clips and sections across songs even when the copied range has inactive versions");
+      if (matchingVersions)
+        check(other.useVersion(1, 0) && heard(other).count({8000, 50}) && !heard(other).count({64000, 50}) &&
+                  other.pauto.count("t:t2:vol") && eq(lane(other, 68), 0.4),
+              "matching version IDs in another song keep their own clips and automation");
+    }
     A->copyTime(8, 24);
     check(A->pasteTime(24), "copy time beside the original in an inactive version");
     check(song.useVersion(1, 0), "open the copied inactive version");

@@ -179,13 +179,14 @@ void AppCore::wireAra() {
   // after wirePlugs: a file of the open song is about to be made, the plug-ins' edits go in first
   auto prev = song::Song::beforeWrite;
   song::Song::beforeWrite = [this, prev](const song::Song& s) {
+    if (&s == fArr->song() && fAraSettling) return false;
     if (prev && !prev(s)) return false;
     if (&s != fArr->song() || !fAra) return true;
-    if (fAraSettling) return false;
     fAraSettling = true;
     const bool ready = fAra->settle();
     fAraSettling = false;
-    return ready;
+    if (!ready) fUi.notify("ARA edits timed out. Using last known edits.", 2);
+    return true;
   };
 }
 
