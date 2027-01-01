@@ -8,6 +8,8 @@
 //   build/alnotefxcheck
 #include "../engine/mix/scene_load.h"
 #include "../engine/core/song_notes.h"
+#include "../common/formula.h"
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -337,6 +339,54 @@ int main() {
             auto g = load(fx(ty, key + set + ",\"play\":\"keys\""), ""); g->liveOnly = true; LOG.clear(); BusNode& n = g->nodes[0]; play(*g, 0, 12800); const size_t none = LOG.size(); n.nOn(0, 60, .8, -1, 128, 48000); play(*g, 12800, 12800 + 128 * 800); n.nOff(0, 60, 128); play(*g, 12800 + 128 * 800, 12800 + 128 * 5200);
             ok(!none && !ons(LOG).empty() && balanced(LOG) && !n.noteFxBusy(), ty + ": live keys play and end");
         }
+    }
+    // ---- the Grid as a note effect (core/dev_grid_notes.h)
+    {
+        struct Mo { const char* id; const char* ty; const char* p; };
+        auto patch = [](const std::vector<Mo>& m, const std::vector<std::array<std::string, 4>>& c, const std::string& more = "") {
+            std::string s = "\"g\":{\"mods\":[";
+            for (size_t i = 0; i < m.size(); i++) s += std::string(i ? "," : "") + "{\"id\":\"" + m[i].id + "\",\"type\":\"" + m[i].ty + "\",\"p\":{" + m[i].p + "}}";
+            s += "],\"cables\":[";
+            for (size_t i = 0; i < c.size(); i++) s += std::string(i ? "," : "") + "{\"a\":\"" + c[i][0] + "\",\"ao\":" + c[i][1] + ",\"b\":\"" + c[i][2] + "\",\"bi\":" + c[i][3] + "}";
+            return fx("grnt", s + "]}" + (more.empty() ? "" : "," + more));
+        };
+        auto one = [&](const char* ty, const char* p, const std::string& more = "") { return patch({{"i", "nin", ""}, {"m", ty, p}, {"o", "nout", ""}}, {{"i", "0", "m", "0"}, {"m", "0", "o", "0"}}, more); };
+        const std::string two = N(60, 0, .5) + "," + N(61, 1, 1);
+        expect("grid notes: straight through", ons(run(patch({{"i", "nin", ""}, {"o", "nout", ""}}, {{"i", "0", "o", "0"}}), two, 4)), "60@0.000 61@1.000");
+        ok(ons(run(patch({{"i", "nin", ""}, {"o", "nout", ""}}, {}), two, 4)).empty(), "grid notes: no cable, no notes");
+        expect("grid notes: transpose, and its dial from the song", ons(run(one("ntrans", "\"semi\":5", "\"g1_semi\":7"), two, 4)), "67@0.000 68@1.000");
+        { auto v = run(one("nwait", "\"time\":0.5"), two, 4); expect("grid notes: later by half a beat", ons(v), "60@0.500 61@1.500"); ok(balanced(v) && std::labs(v[1].f - (long)FPB) < 3, "grid notes: a later note keeps its length"); }
+        { auto v = run(one("nlength", "\"len\":0.125"), two, 4); ok(balanced(v) && std::labs(v[1].f - 3000) < 3 && std::labs(v[3].f - 27000) < 3, "grid notes: every note as long as the dial says"); }
+        { auto v = run(one("nrepeat", "\"time\":0.25,\"n\":3,\"fade\":50,\"semi\":2"), N(60, 0, 1), 3); expect("grid notes: three times, each higher", ons(v), "60@0.000 62@0.250 64@0.500"); auto o = ons(v); ok(balanced(v) && o.size() == 3 && std::fabs(o[1].v / o[0].v - .5) < .02, "grid notes: and each softer"); }
+        { auto v = run(one("nrepeat", "\"time\":0.25,\"fade\":0,\"how\":\"held\""), N(60, 0, 1), 3); expect("grid notes: repeats while the key is held", ons(v), "60@0.000 60@0.250 60@0.500 60@0.750"); ok(balanced(v), "grid notes: and they end with it"); }
+        expect("grid notes: the song's key", ons(run(one("nkey", "", "\"kp\":2741"), two, 4)), "60@0.000 60@1.000");
+        expect("grid notes: a key of its own", ons(run(one("nkey", "\"scale\":\"major\",\"root\":1"), two, 4)), "60@0.000 61@1.000");
+        expect("grid notes: a chord", ons(run(one("nchord", "\"a\":4,\"b\":7"), N(60, 0, 1), 2)), "60@0.000 64@0.000 67@0.000");
+        expect("grid notes: steps follow the song", ons(run(one("nsteps", "\"rate\":1,\"n\":2,\"s2\":12"), two, 4)), "60@0.000 73@1.000");
+        expect("grid notes: split, the low ones an octave down", ons(run(patch({{"i", "nin", ""}, {"s", "nsplit", "\"key\":61"}, {"t", "ntrans", "\"semi\":-12"}, {"o", "nout", ""}}, {{"i", "0", "s", "0"}, {"s", "0", "t", "0"}, {"s", "1", "o", "0"}, {"t", "0", "o", "0"}}), two, 4)), "48@0.000 61@1.000");
+        expect("grid notes: a formula moves the pitch", ons(run(patch({{"i", "nin", ""}, {"v", "vel", ""}, {"f", "form", "\"e\":\"x*0+a\",\"a\":1"}, {"t", "ntrans", "\"mod\":3"}, {"o", "nout", ""}}, {{"i", "0", "t", "0"}, {"v", "0", "f", "0"}, {"f", "0", "t", "1"}, {"t", "0", "o", "0"}}), two, 4)), "63@0.000 64@1.000");
+        ok(ons(run(patch({{"i", "nin", ""}, {"v", "vel", ""}, {"o", "nout", ""}}, {{"v", "0", "o", "0"}}), two, 4)).empty(), "grid notes: a control cable is not a note");
+        { std::string many; for (int i = 0; i < 64; i++) many += (i ? "," : "") + N(48 + i % 24, i * .25, .2);
+          auto dice = patch({{"i", "nin", ""}, {"c", "nchance", "\"amt\":50"}, {"d", "ndice", ""}, {"l", "nlevel", ""}, {"w", "nwait", "\"time\":0.0625"}, {"r", "nrepeat", "\"time\":0.125,\"n\":2"}, {"o", "nout", ""}},
+              {{"i", "0", "c", "0"}, {"c", "0", "l", "0"}, {"d", "0", "l", "1"}, {"l", "0", "o", "0"}, {"c", "1", "w", "0"}, {"d", "0", "w", "1"}, {"w", "0", "r", "0"}, {"r", "0", "o", "0"}});
+          auto a = run(dice, many, 18), b = run(dice, many, 18, 0, 512); ok(balanced(a) && ons(a).size() > 70 && ons(a).size() < 125, "grid notes: chance sends notes two ways (" + std::to_string(ons(a).size()) + ")"); ok(same(ons(a), ons(b), 2), "grid notes: the same in blocks of 512");
+          std::vector<Got> w; for (auto& x : ons(a)) if (x.f >= (long)(6.3 * FPB) + 512) w.push_back(x); ok(same(w, ons(run(dice, many, 18, 6.3), 6.3 + 512 / FPB), 130), "grid notes: a start in the middle gives the same notes");
+          auto g = load(dice, ""); auto h = load(one("nrepeat", "\"how\":\"held\",\"fade\":0"), "");
+          for (auto* x : {g.get(), h.get()}) { x->liveOnly = true; LOG.clear(); BusNode& n = x->nodes[0]; n.nOn(0, 60, .8, -1, 128, 48000); play(*x, 0, 128 * 800); const size_t held = ons(LOG).size(); n.nOff(0, 60, 128); play(*x, 128 * 800, 128 * 2400); ok(held >= (x == h.get() ? 16u : 1u) && ons(LOG).size() <= held + 1 && balanced(LOG) && !n.noteFxBusy(), "grid notes: live keys play and end"); } }
+        { auto loop = patch({{"i", "nin", ""}, {"t", "ntrans", "\"semi\":1"}, {"o", "nout", ""}}, {{"i", "0", "t", "0"}, {"t", "0", "t", "0"}, {"t", "0", "o", "0"}}); auto v = run(loop, N(60, 0, 1), 2); ok(balanced(v) && ons(v).size() < 65, "grid notes: a loop of cables ends by itself (" + std::to_string(ons(v).size()) + ")");
+          auto wild = patch({{"i", "nin", ""}, {"r", "nrepeat", "\"n\":1e9,\"time\":-5"}, {"r2", "nrepeat", "\"n\":16"}, {"r3", "nrepeat", "\"n\":16"}, {"o", "nout", ""}}, {{"i", "0", "r", "0"}, {"r", "0", "r2", "0"}, {"r2", "0", "r3", "0"}, {"r3", "0", "o", "0"}, {"x", "0", "o", "9"}}); ok(balanced(run(wild, two, 40)), "grid notes: extreme numbers, and every note ends"); }
+    }
+    // ---- a formula (common/formula.h)
+    {
+        auto f = [](const char* t, double x = .5, double m = .25, double a = 2, double b = 1, double y = 0) { Formula q; std::string w; return q.compile(t, &w) ? q.run(x, m, a, b, y) : -99; };
+        auto near = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
+        ok(near(f("tanh(x * a)"), std::tanh(1.0)) && near(f("x+m*b-1/a"), .25) && near(f("-x^2"), -.25) && near(f("2^3^0"), 2) && near(f("(1+2)*.5"), 1.5), "formula: sums, signs, brackets");
+        ok(near(f("x > m"), 1) && near(f("min(x, m) + max(x, m)"), .75) && near(f("round(x*a+.4)"), 1) && near(f("sin(pi)"), 0) && near(f("y+x", .5, 0, 0, 0, 1), 1.5), "formula: its words");
+        ok(f("1/0") == 0 && f("exp(1000)") == 4 && f("-exp(9)") == -4 && f("log(0)*0") == 0 && f("0^-1") == 0, "formula: never louder than 4, never not a number");
+        bool bad = true; for (const char* t : {"", "x+", "x x", "foo(x)", "min(x)", "(x", "x)", "sin x", "x;1", "1..2", "system(1)"}) bad &= f(t) == -99;
+        ok(bad && f((std::string(300, '(') + "x").c_str()) == -99 && f((std::string(60, '-') + "x").c_str()) == -99, "formula: anything else is refused");
+        std::string deep = "x"; for (int i = 0; i < 30; i++) deep = "1+(" + deep + ")"; ok(f(deep.c_str()) == -99, "formula: too deep is refused");
+        Formula q; q.compile("x*2"); std::string w; ok(!q.compile("x*", &w) && !w.empty() && q.run(1, 0, 0, 0, 0) == 2, "formula: a wrong one leaves the last");
     }
     // ---- the song's notes for any device (core/song_notes.h)
     { JValue j; std::string e; parseJson("{\"src\":\"chords\",\"kp\":2741,\"kr\":0,\"tl\":[0,529,4,0,8,2180]}", j, e); Params p; p.v = j;
