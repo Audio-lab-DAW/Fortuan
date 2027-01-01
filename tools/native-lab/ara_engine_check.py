@@ -186,6 +186,15 @@ n2 = E.cmd(cmd="ara", action="notes", key="aud:ara", clip="c1")
 check(n2.get("ok") and not n2.get("pending") and n2.get("notes") == notes.get("notes"), "and the notes are back at once, the same as before", n2)
 check(diff(plain2w, again) == 0.0, "and the song plays the same (max diff %g)" % diff(plain2w, again))
 E.cmd(cmd="ara", action="load", docs="[]")
+cleared, _, _ = render(scene2(), "cleared")
+log = cleared.get("plugins", [])
+check(cleared.get("ok") and any("new source(s)" in line for line in log) and not any("saved edits read" in line for line in log),
+      "loading an empty archive starts fresh ARA sources even with the same tracks and clips", log)
+E.cmd(cmd="ara", action="load", docs=json.dumps(saved))
+restored, _, _ = render(scene2(), "restored")
+log = restored.get("plugins", [])
+check(restored.get("ok") and sum("saved edits read" in line for line in log) == 2,
+      "loading a historical archive restores both sources with the same tracks and clips", log)
 E.cmd(cmd="quit"); time.sleep(0.2)
 check("ARA_ASSERT" not in E.logged(), "no broken ARA rule in the second engine either", E.logged()[-300:])
 bad = [w for ok, w in results if not ok]

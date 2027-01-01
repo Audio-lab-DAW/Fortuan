@@ -258,7 +258,8 @@ struct AraDoc {
 };
 
 namespace {
-std::map<const ARAFactory*, std::shared_ptr<AraDoc>> gDocs;   // main thread only
+// An earlier graph can still render while the new scene is built. It keeps its own document until it is released.
+std::map<std::pair<long, const ARAFactory*>, std::shared_ptr<AraDoc>> gDocs;   // main thread only
 
 // documents nothing is bound to any more are closed (their edits are kept for an undo, until another song is opened)
 void reap(bool keepEdits) {
@@ -289,7 +290,8 @@ std::shared_ptr<AraLink> AraLink::make(std::shared_ptr<PluginInstance> p, const 
         }
     }
     std::shared_ptr<AraDoc> doc;
-    auto it = gDocs.find(f);
+    const auto key = std::make_pair(gArchEpoch, f);
+    auto it = gDocs.find(key);
     if (it != gDocs.end()) doc = it->second;
     else {
         doc = std::make_shared<AraDoc>();
@@ -303,7 +305,7 @@ std::shared_ptr<AraLink> AraLink::make(std::shared_ptr<PluginInstance> p, const 
         ARAMusicalContextProperties mp = {ARA_IMPLEMENTED_STRUCT_SIZE(ARAMusicalContextProperties, color), "Song", 0, nullptr};
         doc->mc = doc->dci->createMusicalContext(doc->dc, (ARAMusicalContextHostRef)doc.get(), &mp);
         doc->dci->endEditing(doc->dc);
-        gDocs[f] = doc;
+        gDocs[key] = doc;
     }
     std::shared_ptr<AraLink> l(new AraLink(), [](AraLink* x) { plugUiDelete(x); });   // its regions leave the document on the main thread, whoever lets go last
     l->d_ = new Impl(); Impl& d = *l->d_;
@@ -404,7 +406,6 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
     }
     std::string note;
     const int asked = D.restore(fresh, note);
-    if (!fresh.empty()) D.epoch = gArchEpoch;   // the document now holds this song's sounds: its edits are kept when it closes
     std::vector<std::unique_ptr<Reg>> next;
     int moved = 0, made = 0;
     for (Want& w : want) {
@@ -558,16 +559,17 @@ void araSetContext(const std::vector<AraTempo>& tempo, int sigNum, int sigDen) {
     { std::lock_guard<std::mutex> g(gSongM); gCtx.tempo = std::move(t); gCtx.bar = bar; gCtx.stamp++; }
     for (auto& kv : gDocs) {   // documents hear it now (a track whose clips did not change is not handed its clips again)
         AraDoc& D = *kv.second;
+        if (D.epoch != gArchEpoch) continue;
         D.dci->beginEditing(D.dc); D.context(0); D.dci->endEditing(D.dc);
     }
     araFarSong();
 }
 
-void araSetArchives(std::vector<AraArchive> a) {
+void araSetArchives(std::vector<AraArchive> a, bool newGeneration) {
     std::unique_lock<std::mutex> g(gSongM);
     gArch.clear();
     for (AraArchive& x : a) if (!x.factory.empty() && !x.data.empty()) { const std::string k = x.factory; gArch[k] = std::move(x); }
-    gArchEpoch++;
+    if (newGeneration) ++gArchEpoch;
     g.unlock();
     reap(false);
     for (auto& kv : gDocs) kv.second->dropUnused();
@@ -596,7 +598,7 @@ std::vector<AraArchive> araStoreArchives() {
     std::set<std::string> live;
     for (auto& kv : gDocs) {
         AraDoc& D = *kv.second;
-        if (D.srcs.empty()) continue;
+        if (D.epoch != gArchEpoch || D.srcs.empty()) continue;
         AraArchive a; a.factory = D.fid; a.name = D.name; a.archiveId = D.f->documentArchiveID ? D.f->documentArchiveID : "";
         if (!D.store(a.data) || a.data.empty()) continue;
         D.changed = false;
@@ -611,13 +613,16 @@ std::vector<AraArchive> araStoreArchives() {
 std::vector<std::string> araPump() {
     // (a command from another thread than the documents' own, as the app's last ones while it closes, only takes the lines)
     if (!gDocs.empty() && gDocs.begin()->second->home == std::this_thread::get_id()) {
-        for (auto& kv : gDocs) kv.second->dci->notifyModelUpdates(kv.second->dc);
-        for (auto& kv : gDocs)
-            for (AraLink::Impl* l : kv.second->links) {
+        for (auto& kv : gDocs) {
+            AraDoc& doc = *kv.second;
+            if (doc.epoch != gArchEpoch) continue;
+            doc.dci->notifyModelUpdates(doc.dc);
+            for (AraLink::Impl* l : doc.links) {
                 float lo = 3; bool any = false, all = !l->regs.empty();
                 for (auto& r : l->regs) { const float p = r->s->progress; if (p >= 0 && p < 2) { any = true; lo = std::min(lo, p); } if (p < 2) all = false; }
                 l->self->progressIs(any ? lo : all ? 2.f : -1.f);
             }
+        }
         reap(true);
     }
     std::vector<std::string> out;
@@ -630,6 +635,7 @@ std::string araStatusJson() {
     bool first = true;
     for (auto& kv : gDocs) {
         const AraDoc& D = *kv.second;
+        if (D.epoch != gArchEpoch) continue;
         int regs = 0; for (const AraLink::Impl* l : D.links) regs += (int)l->regs.size();
         s += std::string(first ? "" : ",") + "{\"factory\":" + js(D.fid) + ",\"name\":" + js(D.name) + ",\"tracks\":" + std::to_string(D.links.size()) + ",\"sources\":" + std::to_string(D.srcs.size()) +
              ",\"regions\":" + std::to_string(regs) + ",\"changed\":" + (D.changed ? "true" : "false") + ",\"tempo\":" + std::to_string(D.tempo.size()) +

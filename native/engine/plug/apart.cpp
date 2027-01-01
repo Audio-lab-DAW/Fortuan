@@ -174,8 +174,8 @@ struct FarAra {   // the ARA side of a stand-in (FarLink)
 std::mutex& gFarM = *new std::mutex;   // every FarAra, and what a process was told of the song. Held while one comes back after a crash
 class Remote : public PluginInstance {
 public:
-    FarAra* ara = nullptr; bool araRoom = false;   // ara: gFarM and cbM
-    std::string room() const { return araRoom ? "ara " + pinfo.path : roomFor(pinfo, maker); }   // one document per plug-in: all its tracks together
+    FarAra* ara = nullptr; long araGeneration = -1;   // ara: gFarM and cbM; generation is fixed before the process starts
+    std::string room() const { return araGeneration >= 0 ? "ara " + std::to_string(araGeneration) + " " + pinfo.path : roomFor(pinfo, maker); }
     std::shared_ptr<Line> line; mutable std::mutex lineM;   // the audio thread reads `line` under blockM, where revive changes it, too
     std::shared_ptr<Line> ln() const { std::lock_guard<std::mutex> g(lineM); return line; }
     std::string maker; double sr = 0; int block = 0; bool off = false;
@@ -249,7 +249,7 @@ public:
     // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first)
     bool revive(const std::vector<uint8_t>& state, std::string& err) override {
         if (!dead()) return true;
-        std::unique_lock<std::mutex> away(gFarM, std::defer_lock); if (araRoom) away.lock();
+        std::unique_lock<std::mutex> away(gFarM, std::defer_lock); if (araGeneration >= 0) away.lock();
         PluginInfo same = pinfo;   // (the reader of the old one may still be saying whose doing it was)
         std::shared_ptr<Line> l = lineOf(same, room(), err, nullptr, nullptr); if (!l) return false;
         if (ara && !ara->bindTo(*l, err)) return false;
@@ -707,7 +707,7 @@ std::string apartRan() {
 }
 
 std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err, bool ara) {
-    auto r = std::make_unique<Remote>(); r->maker = maker; r->pinfo = info; r->araRoom = ara;
+    auto r = std::make_unique<Remote>(); r->maker = maker; r->pinfo = info; r->araGeneration = ara ? araEpoch() : -1;
     r->line = Remote::lineOf(r->pinfo, r->room(), err, r.get(), &r->bl);
     if (!r->line) return nullptr;
     r->lat = r->line->sh->latency.load();

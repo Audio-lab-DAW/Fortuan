@@ -86,8 +86,8 @@ void araSay(std::string line);                  // an event line for araPump
 // ---- the whole engine's ARA side. All on the main thread (through plugUiSync), except araAny ----
 // the song's tempo map and bar signature, for every document (two tempo entries or more; none: the documents keep theirs)
 void araSetContext(const std::vector<AraTempo>& tempo, int sigNum, int sigDen);
-// a song was opened: its saved edits (empty: none). Sources of the song before that no clip uses any more are let go.
-void araSetArchives(std::vector<AraArchive> a);
+// Set the saved edits (empty: none) for a new document generation. A child process already belongs to one generation.
+void araSetArchives(std::vector<AraArchive> a, bool newGeneration = true);
 // every document's edits, to save with the song (also of a plug-in that was removed since the song was opened: undo
 // brings its edits back)
 std::vector<AraArchive> araStoreArchives();

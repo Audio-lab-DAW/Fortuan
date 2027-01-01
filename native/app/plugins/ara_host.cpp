@@ -91,8 +91,11 @@ bool AraHost::store(song::Song& s, const Json& a) {
 }
 
 void AraHost::open(song::Song* s) {
+  ++fLoad;
+  const bool restoring = fRestoring;
+  fRestoring = false;
   if (fH.safeMode()) { fCur = s; return; }
-  if (fCur && fCur != s && (fLive || (alive && alive(fCur) && has(*fCur)))) {  // what was edited in the song that played until now stays with that song
+  if (!restoring && fCur && fCur != s && (fLive || (alive && alive(fCur) && has(*fCur)))) {  // what was edited in the song that played until now stays with that song
     song::Song* prev = fCur;
     Json c = Json::object();
     c.set("cmd", Json("ara")).set("action", Json("save"));
@@ -103,7 +106,7 @@ void AraHost::open(song::Song* s) {
   fCur = s;
   if (!s) return;
   const Json docs = docsJson(*s);
-  if (!other && docs.a.empty() && !fLive) return;  // the same song again and nothing ARA about it
+  if (!restoring && !other && docs.a.empty() && !live()) return;  // the same song again and nothing ARA about it
   Json c = Json::object();
   c.set("cmd", Json("ara")).set("action", Json("load")).set("docs", Json(docs.dump()));
   ++loads;
@@ -112,20 +115,20 @@ void AraHost::open(song::Song* s) {
 }
 
 void AraHost::read(std::function<void(bool)> done) {
-  if (!fCur || !live() || fH.safeMode()) { if (done) done(false); return; }
+  if (!fCur || fRestoring || !live() || fH.safeMode()) { if (done) done(false); return; }
   song::Song* cur = fCur;
   Json c = Json::object();
   c.set("cmd", Json("ara")).set("action", Json("save"));
   ++reads; ++fAsking;
-  fH.send(c, [this, cur, done](const Json& a) {
+  fH.send(c, [this, cur, load = fLoad, done](const Json& a) {
     --fAsking;
-    const bool ch = cur == fCur && store(*cur, a);
+    const bool ch = cur == fCur && load == fLoad && store(*cur, a);
     if (done) done(ch);
   });
 }
 
 bool AraHost::settle(double seconds) {
-  if (!fCur || !live() || fH.safeMode()) return true;
+  if (!fCur || fRestoring || !live() || fH.safeMode()) return true;
   read();
   return fH.engine().waitFor([this] { return fAsking == 0; }, seconds);
 }

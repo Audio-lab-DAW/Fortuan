@@ -201,6 +201,7 @@ struct History {
 };
 static constexpr const char* kHistory = "history/index.json";
 static constexpr const char* kStepId = "nu-";                            // ids of the steps this app writes, made anew at every save
+static constexpr const char* kVersionAraDocs = "araDocs";                // snapshot field; stored as a separate piece in the file
 static constexpr size_t kMaxHistory = (size_t)16 << 20;
 
 // the versions in the file, without their songs (the steps this app writes for Undo are not among them)
@@ -210,9 +211,11 @@ inline bool readVersions(const Song& s, std::vector<History::Version>& to) {
     if (s.isAudiolab || !z.open(s.bytes, err) || !z.find(kHistory) || !z.get(kHistory, kMaxHistory, text, err)) return false;
     if (!json::read(text, I, err, fileJson()) || I.get("v").num() != 1) return false;
     Value N = I.get("nodes"), root = s.manifest.get("root"), rt = root.get("t");
+    const Value docs = s.view.get("ara").get("docs");
+    const std::string ara = Sha256::hex(docs.isArr() ? json::toText(docs) : "[]");
     auto sameAsSong = [&](const Value& r) {
         Value t = r.get("t");
-        if (r.get("m").str() != root.get("m").str() || t.size() != rt.size()) return false;
+        if (r.get("m").str() != root.get("m").str() || t.size() != rt.size() || r.get("ara").str() != ara) return false;
         for (uint32_t i = 0; i < t.size(); i++) if (t.at(i).str() != rt.at(i).str()) return false;
         return true;
     };
@@ -221,6 +224,7 @@ inline bool readVersions(const Song& s, std::vector<History::Version>& to) {
         History::Version v;
         v.id = std::string(n.get("id").str());
         bool ok = !v.id.empty() && v.id.size() <= 48 && v.id.rfind(kStepId, 0) != 0 && r.get("m").isStr() && t.isArr() && t.size() <= kMaxTracks && z.find("obj/" + std::string(r.get("m").str()));
+        if (const Value* a = r.find(key("ara"))) ok = ok && a->isStr() && z.find("obj/" + std::string(a->str()));
         for (uint32_t k = 0; ok && k < t.size(); k++) ok = t.at(k).isStr() && z.find("obj/" + std::string(t.at(k).str()));
         if (!ok) continue;
         v.parent = std::string(n.get("p").str());
@@ -245,6 +249,11 @@ inline bool readVersion(const Song& s, const std::string& id, Value& song) {
         if (N.at(i).get("id").str() != id) continue;
         Value r = N.at(i).get("r"), t = r.get("t"), meta;
         if (!r.get("m").isStr() || !readPiece(z, std::string(r.get("m").str()), meta, err) || !meta.isObj() || !t.isArr() || t.size() > kMaxTracks) return false;
+        if (const Value* a = r.find(key("ara"))) {
+            Value docs;
+            if (!a->isStr() || !readPiece(z, std::string(a->str()), docs, err) || !docs.isArr()) return false;
+            meta = objWith(meta, key(kVersionAraDocs), docs);
+        }
         std::vector<Value> tracks(t.size());
         for (uint32_t k = 0; k < t.size(); k++) if (!t.at(k).isStr() || !readPiece(z, std::string(t.at(k).str()), tracks[k], err)) return false;
         song = objWith(meta, key("tracks"), makeArr(std::move(tracks)));
@@ -399,9 +408,17 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
         double room = std::min(256.0, std::max(32.0, audio * 0.15 / 1048576)) * 1048576;
         std::vector<Value> nodes, undo, redo;
         auto hashes = [&](const Value& root, std::vector<std::pair<std::string, const std::string*>>& ps, Value& r) {
-            std::string h; const std::string& mt = cache.put(cache.meta(root), h);
+            Value meta = cache.meta(root);
+            const Value docs = meta.get(kVersionAraDocs);
+            if (docs.isArr()) meta = objWithout(meta, key(kVersionAraDocs));
+            std::string h; const std::string& mt = cache.put(meta, h);
             ps.push_back({h, &mt});
             ObjBuilder rb; rb.set(key("m"), Value::str(h));
+            if (docs.isArr()) {
+                const std::string& text = cache.put(docs, h);
+                ps.push_back({h, &text});
+                rb.set(key("ara"), Value::str(h));
+            }
             std::vector<Value> t; Value T = root.get("tracks");
             for (uint32_t i = 0; i < T.size(); i++) { const std::string& tx = cache.put(T.at(i), h); ps.push_back({h, &tx}); t.push_back(Value::str(h)); }
             rb.set(key("t"), makeArr(std::move(t)));
@@ -473,6 +490,7 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
                 }
                 Value n = o->second, r = n.get("r"), t = r.get("t");     // its pieces are copied as they are
                 std::vector<std::string> ps{std::string(r.get("m").str())};
+                if (const Value a = r.get("ara"); a.isStr()) ps.emplace_back(a.str());
                 for (uint32_t j = 0; j < t.size(); j++) ps.push_back(std::string(t.at(j).str()));
                 double need = 0; bool all = true; std::unordered_map<std::string, bool> fresh;
                 for (auto& h : ps) {
@@ -507,6 +525,7 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
                 if (id.empty() || id.rfind(kStepId, 0) == 0 || !r.get("m").isStr()) continue;
                 nodes.push_back(k == "undo" || k == "branch" ? objWith(n, key("k"), Value::str("auto")) : n);
                 oldPieces["obj/" + std::string(r.get("m").str())] = true;
+                if (const Value a = r.get("ara"); a.isStr()) oldPieces["obj/" + std::string(a.str())] = true;
                 for (uint32_t j = 0; j < t.size(); j++) oldPieces["obj/" + std::string(t.at(j).str())] = true;
             }
         }

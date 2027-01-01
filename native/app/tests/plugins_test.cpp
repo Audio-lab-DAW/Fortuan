@@ -155,6 +155,11 @@ class FakeEngine : public song::Engine {
       const std::string act = str(line, "\"action\":\"");
       if (act == "save") a = gAraData.empty() ? R"({"re":"ara","ok":true,"docs":[]})" : R"({"re":"ara","ok":true,"docs":[{"factory":"com.cele.melo","id":"melo-archive-1","name":"Melo","data":")" + gAraData + "\"}]}";
       else a = R"({"re":"ara","ok":true})";
+      if (act == "load") {
+        const auto cmd = Json::parse(line);
+        const auto docs = Json::parse(cmd.get("docs"));
+        gAraData = docs.a.empty() ? "" : docs.a.front().get("data");
+      }
     }
     else if (c == "plugparams") a = paramsAnswer();
     else if (c == "plugrenew") a = renews ? R"({"re":"plugrenew","ok":true,"key":"k1"})" : R"({"re":"plugrenew","ok":false,"error":"it ended while it was loading"})";
@@ -1466,6 +1471,13 @@ int main(int argc, char** argv) {
           "Edit with Melo: once it is loaded the clip is shown in its editor");
     check(r.findAny("editor Melo") != nullptr, "Edit with Melo: and its window opens");
     r.shot("ara-editor");
+    auto& frame = r.app->frame();
+    auto latest = [&]() {
+      const auto versions = frame.timeMachine.listOf(frame.timeMachineFor().song);
+      return versions.empty() ? fn::frame::Snapshot() : versions.back();
+    };
+    check(frame.keepVersion(), "ARA versions: keep a snapshot before any corrections");
+    const auto emptyVersion = latest();
     // the plug-in says its content changed: read into the song two seconds later
     gAraData = "QUJD";
     const size_t undo = S().store().undoSteps().size();
@@ -1484,6 +1496,11 @@ int main(int argc, char** argv) {
     const int sels = countLines("\"action\":\"select\"");
     r.settle(60);
     check(countLines("\"action\":\"select\"") == sels, "selection: said once");
+    gAraData = "R0hJ";
+    check(frame.keepVersion(), "ARA versions: keep a snapshot with the latest corrections");
+    const auto correctedVersion = latest();
+    check(correctedVersion.id != emptyVersion.id && correctedVersion.hash != emptyVersion.hash && araDocsText(S()).find("R0hJ") != std::string::npos,
+          "ARA versions: corrections alone change the snapshot hash, even before the delayed read");
     // a save reads what was edited a moment ago; opened again the engine gets it before the song
     gAraData = "REVG";
     std::string err;
@@ -1493,7 +1510,25 @@ int main(int argc, char** argv) {
       song::Song t;
       const bool ok = t.open(file, err);
       check(ok && araDocsText(t).find("REVG") != std::string::npos && araDocsText(t).find("melo-archive-1") != std::string::npos, "save: opened again, the edits and their format are there");
+      fm::Value version;
+      check(ok && t.versionSong(correctedVersion.node, version), "ARA versions: historical state is in the song file");
+      if (version.isObj()) {
+        const std::string data = file + "\n" + fm::json::toText(version);
+        const auto hooks = frame.timeMachineFor();
+        S().setViewValue("ara-test-layout", fm::Value::num(42));
+        hooks.restore(correctedVersion, data);
+        check(gAraData == "R0hJ" && araDocsText(S()).find("R0hJ") != std::string::npos && S().viewValue("ara-test-layout").num() == 42,
+              "ARA versions: restore the old corrections in the song and engine, keeping the current layout");
+        const std::string legacy = file + "\n" + fm::json::toText(S().value());
+        frame.restoreProject(legacy, "Legacy version");
+        check(gAraData == "R0hJ" && araDocsText(S()).find("R0hJ") != std::string::npos, "ARA versions: older snapshots keep the song's corrections");
+      }
     }
+    std::string emptyData;
+    const bool readEmpty = frame.timeMachine.read(emptyVersion.id, &emptyData);
+    if (readEmpty) frame.timeMachineFor().restore(emptyVersion, emptyData);
+    check(readEmpty && gAraData.empty() && araDocsText(S()) == "[]", "ARA versions: restoring a snapshot before corrections clears them in the song and engine");
+    check(S().save("", err), "ARA versions: save the restored song again");
     // another song takes the engine: the first keeps what was edited in it, the second sends its own edits first
     song::Song* first = &S();
     (void)first;
@@ -1510,6 +1545,16 @@ int main(int argc, char** argv) {
     gEngine->onEvent(R"({"ev":"ara","k":"locate","t":2})");
     r.settle(3);
     check(std::abs(r.app->arrangement()->cursor() - 4) < 1e-6, "transport: the plug-in's Locate moves the play position (2 s at 120 = beat 4)");
+    song::Song saved;
+    fm::Value version;
+    const bool readCorrected = saved.open(file, err) && saved.versionSong(correctedVersion.node, version);
+    check(readCorrected, "ARA versions: saving again preserves the older archive in the file");
+    if (readCorrected && r.app->openSong(file)) {
+      frame.timeMachineFor().copy(correctedVersion, file + "\n" + fm::json::toText(version));
+      song::Song copy;
+      check(S().path != file && copy.open(S().path, err) && araDocsText(copy).find("R0hJ") != std::string::npos && gAraData == "R0hJ",
+            "ARA versions: opening a version as a separate song writes and loads its historical archive");
+    } else check(false, "ARA versions: reopen the original file before making a copy");
   }
   jobsWait(out);
   song::setEngineFactory(nullptr);

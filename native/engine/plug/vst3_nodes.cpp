@@ -69,6 +69,7 @@ struct Entry {
     // task ARA stage 2: the page asked for ARA ("ara":true in the spec); link: the plug-in's ARA document when it bound (it
     // keeps the plug-in alive, so it is let go first, on the main thread)
     bool araWanted = false; std::shared_ptr<AraLink> link; std::string araWhy;
+    long araGeneration = -1;
     // Fortuan Native ("open" in the spec, the number of the opened song): the song's state goes into the plug-in once per opened
     // song; after that the plug-in itself knows best, a scene never sets it back. touched: something changed since the last read
     double open = 0; std::shared_ptr<std::atomic<bool>> touched = std::make_shared<std::atomic<bool>>(false);
@@ -117,13 +118,14 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     std::string key = spec["key"].str(); if (key.empty()) key = path + "|" + uid + (instrument ? "|i" : "|e");
     const std::string st = spec["state"].str();
     const bool wantAra = !instrument && spec["ara"].t == JValue::Bool && spec["ara"].b;   // task ARA stage 2
+    const long generation = wantAra ? araEpoch() : -1;
     std::lock_guard<std::mutex> g(gM);
     auto it = gCache.find(key);
     const double open = spec["open"].num(0);
     if (tAhead && it != gCache.end() && !it->second.ahead) { tClash = true; err = "the song that plays uses the same plug-in"; return nullptr; }   // (a copy of the song: its plug-ins have the same names)
     std::vector<uint8_t> carry;   // the settings of an instance that has to be made again (another sample rate), or of the one this is a copy of
     if (isOff(key, open)) {   // it ended time after time: a change of the song (not opening it once more) does not load it again, a hand does (plugrenew)
-        if (it == gCache.end()) { err = "it stopped while it was loading"; return nullptr; }
+        if (it == gCache.end() || it->second.araGeneration != generation) { err = "it stopped while it was loading"; return nullptr; }
         if (it->second.path == path && it->second.uid == uid) { it->second.used = true; it->second.ahead = tAhead; if (linkOut) *linkOut = it->second.link; return it->second.p; }
     }
     if (it != gCache.end() && it->second.p->dead()) {   // its process ended: made again, with the settings it was last read with
@@ -134,13 +136,14 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         bool was = false; plugUiSync([&] { was = winClose(key); old.reset(); });
         if (was) vpwSayClosed(key, true);
     }
-    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
+    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araGeneration != generation ||
                               (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
         std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link;
         const bool same = open > 0 && it->second.open == open && it->second.path == path && it->second.uid == uid;
+        const bool sameArchive = it->second.araGeneration == generation;
         gCache.erase(it); it = gCache.end();
         bool was = false;
-        if (same) { BusyMark bm; plugUiSync([&] { if (!old->getState(carry)) carry.clear(); }); }
+        if (same && (sameArchive || st.empty())) { BusyMark bm; plugUiSync([&] { if (!old->getState(carry)) carry.clear(); }); }
         plugUiSync([&] { was = winClose(key); oldL.reset(); old.reset(); });   // its window closes, and it is let go on the main thread
         if (was) vpwSayClosed(key);   // task VPW
     }
@@ -172,7 +175,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
             }
         }
         Entry e; e.p = p; e.path = path; e.uid = uid; e.sr = sr; e.instrument = instrument; e.serial = ++gSerial;
-        e.araWanted = wantAra; e.link = link; e.araWhy = link ? std::string() : araWhy;
+        e.araWanted = wantAra; e.araGeneration = generation; e.link = link; e.araWhy = link ? std::string() : araWhy;
         if (wantAra) gLog.push_back(plugLabel(spec) + (link ? ": ARA on (" + link->factoryName + ")" : ": ARA not used: " + araWhy));
         it = gCache.emplace(key, e).first;
         {   // task VRC (alengine 1.55): gestures, restarts and preset loads from the plug-in tell the page to read its values again

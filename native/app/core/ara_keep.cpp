@@ -165,7 +165,13 @@ void AppCore::wireAra() {
   };
   fAra->onChanged = [this] { fAraClock->changed(); };
   fAra->onProgress = [this](const std::string&, double) { fAraClock->watch(); };
-  fAra->onStored = [this](song::Song&) { showTabs(); };
+  fAra->onStored = [this](song::Song& s) {
+    showTabs();
+    if (&s == fArr->song() && fVersionDue < 0 && fFrame->prefs.flag("project.timeMachine")) {
+      fVersionDue = fUi.now();
+      fHost.requestFrame();
+    }
+  };
   fAra->onTransport = [this](const std::string& what, double a, double) {
     song::Song* S = fArr->song();
     if (!S) return;
