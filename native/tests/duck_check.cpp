@@ -31,7 +31,60 @@ static Out run(const std::string& p, const std::vector<float>& in, const std::ve
     o.lat = d.addedLatency(); uint32_t q; float v[8]; d.drRead(v, q); o.k = v[0]; o.g = v[1]; return o;
 }
 
+// Proof only: model the playback queue with 40 ms ready. The speaker and the
+// Ducker read the same kick. Only the key can read ahead, never the live input.
+static void bandComing(int rate, int block, int previewMs) {
+    RenderContext c; c.sampleRate = rate; c.quantum = block;
+    nb::Duck d(c);
+    d.init(jv(R"({"fo":"all","la":0,"at":1,"hd":30,"amt":80,"th":-30})"));
+    d.ready();
+
+    const int capacity = rate * 40 / 1000, preview = rate * previewMs / 1000;
+    const int kick = 2 * capacity + 17, marker = kick + 13;
+    std::vector<float> queue(capacity), key(block), level(block, .25f), pulse(block), left(block), right(block);
+    int written = 0, heard = -1, onset = -1, arrival = -1;
+    bool downAtKick = false;
+    for (int pos = 0; pos < kick + capacity; pos += block) {
+        // Fill only the slots freed by playback. The kick starts off the block grid.
+        for (; written < pos + capacity; ++written) {
+            const double t = double(written - kick) / rate;
+            queue[written % capacity] = t < 0 ? 0.f : float(.8 * std::exp(-80 * t) * std::cos(2 * M_PI * 65 * t));
+        }
+        for (int i = 0; i < block; ++i) {
+            if (heard < 0 && queue[(pos + i) % capacity] != 0) heard = pos + i;
+            key[i] = queue[(pos + i + preview) % capacity];
+            pulse[i] = pos + i == marker ? 1.f : 0.f;
+        }
+        d.keyL = d.keyR = key.data();
+        d.process(level.data(), pulse.data(), left.data(), right.data(), block);
+        for (int i = 0; i < block; ++i) {
+            // First gain reduction on the steady left channel. The right
+            // impulse measures actual delay while the gain is down.
+            if (onset < 0 && left[i] < level[i] - 1e-6f) onset = pos + i;
+            if (pos + i == heard) downAtKick = left[i] < level[i] * .5f;
+            if (arrival < 0 && std::fabs(right[i]) > 1e-6f) arrival = pos + i;
+        }
+    }
+    ++total;
+    if (heard < 0 || onset < 0 || arrival < 0) {
+        ++fails;
+        printf("FAIL band coming %d Hz, preview %d ms, missing event (-1): kick %d, duck %d, pulse %d\n",
+               rate, previewMs, heard, onset, arrival);
+        return;
+    }
+    const int lead = heard - onset, delay = arrival - marker;
+    const bool ok = heard == kick && lead * 1000 == rate * previewMs && (!previewMs || downAtKick)
+                 && delay == 0 && d.addedLatency() == 0;
+    if (!ok) ++fails;
+    printf("%s band coming %d Hz, block %d, preview %d ms: lead %.3f ms (%d samples), live delay %d samples (reported %d)\n",
+           ok ? "PASS" : "FAIL", rate, block, previewMs, 1000. * lead / rate, lead, delay, d.addedLatency());
+}
+
 int main() {
+    bandComing(48000, 128, 0);   // control: the current key ducks on the kick
+    bandComing(44100, 31, 10);
+    bandComing(48000, 128, 10);
+    bandComing(96000, 256, 10);
     const auto in = tones({100, 3000}, .2), kick = tones({100}, .7), none = std::vector<float>(in.size(), 0.f);
     const std::string on = "\"amt\":90,\"th\":-30,\"at\":1,\"hd\":30,\"rl\":200";
     const double full = 20 * std::log10(.2);
