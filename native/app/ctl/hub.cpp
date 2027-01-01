@@ -217,6 +217,8 @@ class Generic : public Surface, Fingers<int> {
 // ---------------------------------------------------------------- hub
 Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, std::function<double()> clock)
     : fMidi(std::move(midi)), fModel(model), fPrefs(prefs), fClock(std::move(clock)), fMaps(model, prefs), fFollow(model), fTemplates(fMaps, prefs) {
+  if (fPrefs) fPrefs->define("push.padsThroughMix", frame::Json(true));
+  fModel.padsThroughMix(padsThroughMix());
   fStopped = fPrefs && fPrefs->get("midi.stopAll").boolean();
   if (fPrefs && fPrefs->get("midi.mpe").type == frame::Json::Bool) fPrefs->set("midi.mpe", frame::Json(fPrefs->get("midi.mpe").boolean() ? "on" : "auto"));  // it was a switch up to 1.868
   fMaps.onChanged = [this] {
@@ -717,6 +719,11 @@ void Hub::routeKeys() {
   fModel.keyboardMarks(eachItsOwn() ? fKeys.marks(keyboards(), fModel.tracks()) : std::map<std::string, std::string>{});
 }
 
+bool Hub::padsThroughMix() const { return !fPrefs || fPrefs->get("push.padsThroughMix").boolean(true); }
+void Hub::padsThroughMix(bool on) {
+  if (fPrefs) fPrefs->set("push.padsThroughMix", frame::Json(on));
+  fModel.padsThroughMix(on);
+}
 SongPads& Hub::songPads() {
   if (!fSongPads) {
     fSongPads = std::make_unique<SongPads>(fPrefs ? fPrefs->dir() + "/Push songs" : std::string());

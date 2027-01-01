@@ -850,7 +850,7 @@ struct BusGraph {
     }
     // every delay line of the graph with the delay planned for it; the key lines' blocks
     template <class F> void eachLine(F&& f) {
-        auto ears = [&](Ears& e) { for (auto& k : e.keyLines) { f(k.dl, k.late); if (k.dl.cap() && k.L.size() != (size_t)quantum) { k.L.assign(quantum, 0.f); k.R.assign(quantum, 0.f); } } };
+        auto ears = [&](Ears& e) { for (auto& k : e.keyLines) { f(k.dl, k.late); if ((k.dl.cap() || &e == &masterEars) && k.L.size() != (size_t)quantum) { k.L.assign(quantum, 0.f); k.R.assign(quantum, 0.f); } } };
         for (auto& c : masterIn) f(c.dl, c.late);
         ears(masterEars);
         for (auto& n : nodes) {
@@ -1783,14 +1783,15 @@ struct BusGraph {
     }
     // the devices of a chain get this quantum of what they listen to: a key's sound (as late as the song is where they stand), a
     // track's newest note
-    void listen(Ears& e, Chain* chain, int Q, const float* const* srcL, const float* const* srcR) {
+    void listen(Ears& e, Chain* chain, int Q, const float* const* srcL, const float* const* srcR, bool hold = false) {
         for (size_t q = 0; q < e.keys.size(); q++) {
             auto& k = e.keys[q]; Processor* pr = k.first.dev(chain); if (!pr) continue;
             const BusNode& from = nodes[(size_t)k.second]; const bool pre = from.preUsed && e.keyPre(k.first);   // tap "fx": the source before its own fader
             const float *l = pre ? from.preL.data() : srcL[k.second], *r = pre ? from.preR.data() : srcR[k.second];
-            if (Ears::KeyLine* x = q < e.keyLines.size() ? &e.keyLines[q] : nullptr; x && x->dl.cap() && !liveOnly) {
+            if (Ears::KeyLine* x = q < e.keyLines.size() ? &e.keyLines[q] : nullptr; x && (hold || (x->dl.cap() && !liveOnly))) {
                 std::copy(l, l + Q, x->L.begin()); std::copy(r, r + Q, x->R.begin());
-                x->dl.run(x->L.data(), x->R.data(), Q, waitOf(x->late, k.second), fadeLen()); l = x->L.data(); r = x->R.data();
+                if (x->dl.cap() && !liveOnly) x->dl.run(x->L.data(), x->R.data(), Q, waitOf(x->late, k.second), fadeLen());
+                l = x->L.data(); r = x->R.data();
             }
             pr->keyL = l; pr->keyR = r;
         }
@@ -1821,19 +1822,68 @@ struct BusGraph {
         if (masterNow == master || first) { gainFixed(master, L, L, Q); gainFixed(master, R, R, Q); if (bus) for (int c = 0; c < 2 * SPKB; c++) gainFixed(master, bus[c], bus[c], Q); }
         else { gainGlide(masterNow, master, L, L, Q); gainGlide(masterNow, master, R, R, Q); if (bus) for (int c = 0; c < 2 * SPKB; c++) gainGlide(masterNow, master, bus[c], bus[c], Q); }
         masterNow = master;
-        if (masterChain && (masterChain->size() || !masterChain->leavers.empty())) {
-            RenderContext::round() = masterIn.empty() ? 0 : nodes[(size_t)masterIn[0].from].round;
-            listen(masterEars, masterChain.get(), Q, srcL, srcR);
-            tellPlace(masterChain.get(), [&](size_t k) { return target + std::max(0, nudgeLead) + masterLatOf(k); });
-            if (timeCosts && !masterNs.empty()) {   // each master device's time, as for the tracks
-                std::fill(masterNs.begin(), masterNs.end(), 0);
-                masterChain->process(L, R, Q, nullptr, masterNs.data(), masterNs.size());
-                for (size_t k = 0; k < masterNs.size(); k++) if (masterNs[k]) { costAdd(masterCost.dev[k], masterNs[k]); costTop(masterCost.devTop[k], masterNs[k]); }
-            } else masterChain->process(L, R, Q);
+        if (hasMasterEffects()) {
+            listen(masterEars, masterChain.get(), Q, srcL, srcR, deferMaster);
         }
-        masterOutSeam.run(L, R, Q, mono, sr);
-        if (timeCosts) costAdd(masterCost.frames, (uint64_t)Q);
+        if (!deferMaster) finishMaster(L, R, Q);
         for (int i = 0; i < Q; i++) { outL[i] = L[i]; outR[i] = R[i]; }
+    }
+
+    // Only the device thread defers the master. Track audio and sidechain keys are kept until the
+    // device consumes those frames, so live pads can join before the effects even across callbacks.
+    bool deferMaster = false;
+    bool hasMasterEffects() const { return masterChain && (masterChain->size() || !masterChain->leavers.empty()); }
+    bool hasActiveMasterEffects() const {
+        if (!masterChain) return false;
+        if (masterChain->fading()) return true;
+        for (size_t k = 0; k < masterChain->size(); k++) if (masterChain->slot(k).on) return true;
+        return false;
+    }
+    int masterEffectDelay() const {
+        int frames = 0;
+        if (masterChain) for (size_t k = 0; k < masterChain->size(); k++) {
+            const ChainSlot& s = masterChain->slot(k);
+            if (s.on) frames += std::max(s.dev->proc().lookAhead(), s.dev->proc().addedLatency());
+        }
+        return frames;
+    }
+    double masterTailSec() const {
+        double seconds = 0.;
+        if (masterChain) for (size_t k = 0; k < masterChain->size(); k++) {
+            const ChainSlot& s = masterChain->slot(k);
+            if (s.on) {
+                const double tail = s.dev->proc().tailSleepSec();
+                if (std::isfinite(tail) && tail > 0) seconds += tail;
+            }
+        }
+        return seconds;
+    }
+    void finishMasterSlice(float* L, float* R, int n, int offset, long pos, bool rolling) {
+        songAt(pos + (rolling && offset >= 0 ? offset : 0));
+        RenderContext::rolling() = rolling;
+        for (size_t k = 0; k < masterEars.keys.size(); k++) {
+            if (Processor* pr = masterEars.keys[k].first.dev(masterChain.get())) {
+                const auto& key = masterEars.keyLines[k];
+                pr->keyL = offset < 0 ? nullptr : key.L.data() + offset;
+                pr->keyR = offset < 0 ? nullptr : key.R.data() + offset;
+            }
+        }
+        finishMaster(L, R, n);
+    }
+    void finishMaster(float* L, float* R, int n) {
+        NodeFloatState fp;
+        if (hasMasterEffects()) {
+            RenderContext::round() = masterIn.empty() ? 0 : nodes[(size_t)masterIn[0].from].round;
+            tellPlace(masterChain.get(), [&](size_t k) { return target + std::max(0, nudgeLead) + masterLatOf(k); });
+            if (timeCosts && !masterNs.empty()) {
+                std::fill(masterNs.begin(), masterNs.end(), 0);
+                masterChain->process(L, R, n, nullptr, masterNs.data(), masterNs.size());
+                for (size_t k = 0; k < masterNs.size(); k++) if (masterNs[k]) { costAdd(masterCost.dev[k], masterNs[k]); costTop(masterCost.devTop[k], masterNs[k]); }
+            } else masterChain->process(L, R, n);
+        }
+        bool mono = false;
+        masterOutSeam.run(L, R, n, mono, sr);
+        if (timeCosts) costAdd(masterCost.frames, (uint64_t)n);
     }
 
     // ---- task NB H26, two buffers (the user's yes, 1 Dec 13:00): a LIVE PATH, the device's thread at the device's small

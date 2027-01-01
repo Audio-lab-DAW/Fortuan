@@ -155,6 +155,8 @@ class Model {
   virtual void keyboardMarks(const std::map<std::string, std::string>& byTrack) { (void)byTrack; }  // several keyboards: which one is on which track
   virtual std::string soundId(int track) { (void)track; return {}; }
   virtual song::LiveSink liveSink() { return {}; }
+  virtual void padsThroughMix(bool) {}
+  virtual double padMasterDelayMs() const { return 0.; }
   virtual void padSong(std::shared_ptr<perform::Deck> d) { (void)d; }  // sounds beside the song (ctl/song_pads.h)
   // a note that is known ahead of time (an arpeggiator's): the engine sounds it `in` seconds from now
   virtual bool canAhead() const { return false; }

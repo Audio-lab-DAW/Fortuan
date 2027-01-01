@@ -172,9 +172,9 @@ static void recSide(const RecFile& f, uint32_t sr, bool open, RecSync* sync = nu
     const std::string t = "{\"id\":" + jstr(f.id) + ",\"name\":" + jstr(f.name) + ",\"project\":" + jstr(proj) + ",\"wav\":" + jstr(f.path) + ",\"beat\":" + jnum(f.beat) + ",\"rate\":" + std::to_string(sr) + ",\"take\":" + std::to_string(f.n) + ",\"open\":" + (open ? "true" : "false") + ",\"frames\":" + std::to_string(f.frames) + ",\"pre\":" + std::to_string(f.pre) + ",\"time\":" + std::to_string((long long)time(nullptr)) + "}\n";
     fwrite(t.data(), 1, t.size(), j); fflush(j); if (sync) sync->once(j); fclose(j);
 }
-static void recHeader(FILE* f, uint32_t sr, uint64_t frames) {   // over 4 GB it says so in the room it kept (wav64.h)
+static bool recHeader(FILE* f, uint32_t sr, uint64_t frames) {   // over 4 GB it says so in the room it kept (wav64.h)
     uint8_t h[al::wav64::kRoom]; const size_t n = al::wav64::head(h, sr, 2, frames, true);
-    fseek(f, 0, SEEK_SET); fwrite(h, 1, n, f); fseek(f, 0, SEEK_END);
+    return fseek(f, 0, SEEK_SET) == 0 && fwrite(h, 1, n, f) == n && fseek(f, 0, SEEK_END) == 0;
 }
 // a take's writer: the sound from before the take goes into the file first; f.pre says how much. A silent beginning stays out.
 static void recEarlyWrite(RecFile& f, uint64_t end) {
@@ -824,9 +824,9 @@ static std::string retroCmd(const Msg& m) {
         const std::string path = m.str("out"); if (path.empty()) return "\"ok\":false,\"error\":\"out: a file\"";
         const double nn = m.num("n", 0), en = m.num("end", -1); if (!std::isfinite(nn) || nn < 0) return "\"ok\":false,\"error\":\"n: frames\"";
         std::vector<float> st; double rr = rate; const size_t n = NPR.last((size_t)std::min(nn, 600.0 * 384000), st, rr, en >= 0 ? (uint64_t)en : ~0ull);
-        FILE* f = fopen(path.c_str(), "wb"); if (!f) return "\"ok\":false,\"error\":" + jstr("cannot write " + path);
-        recHeader(f, (uint32_t)std::llround(rr), n); const bool ok = fwrite(st.data(), sizeof(float), n * 2, f) == n * 2; fclose(f);
-        if (!ok) return "\"ok\":false,\"error\":\"the disk refused the sound buffer\"";
+        FILE* f = fopenUtf8(path, "wb"); if (!f) return "\"ok\":false,\"error\":" + jstr("cannot write " + path);
+        const bool ok = recHeader(f, (uint32_t)std::llround(rr), n) && fwrite(st.data(), sizeof(float), n * 2, f) == n * 2;
+        if (fclose(f) != 0 || !ok) return "\"ok\":false,\"error\":\"the disk refused the sound buffer\"";
         r += ",\"path\":" + jstr(path) + ",\"frames\":" + std::to_string(n) + ",\"fileRate\":" + jnum(rr);
     }
     return r;

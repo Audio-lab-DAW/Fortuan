@@ -141,7 +141,9 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
     if (E.ovsCold) {   // the master chain still holds the song's last moment (a limiter's look-ahead): one quantum of silence through it first, not heard
         E.ovsCold = false;
         for (size_t i = 0; i < N; i++) { E.ovsSrcL[i] = E.ovsZero; E.ovsSrcR[i] = E.ovsZero; }
+        const bool defer = g->deferMaster; g->deferMaster = false;
         g->renderLive(pos, E.ovsMask /* all zero here: no node, only the master chain */, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data());
+        g->deferMaster = defer;
     }
     g->liveClosure(E.ovsWant, E.ovsMask);
     uint64_t n = 0;
@@ -154,9 +156,82 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
 }
 static int64_t blockDue(int64_t askedNs, int frames);
 static int64_t blockNs();   // parts/shield.inc: when the card asked for this block
-static void renderProject(float* L, float* R, int frames) {
+// The song can have part of a quantum left over from the previous callback. Leave its
+// master input unprocessed so pads can join at the device's current frame, without a pad queue.
+struct PadMaster {
+    struct Quantum { uint64_t load = 0; long pos = 0; bool rolling = false, dry = false; };
+    static Quantum queued;
+    BusGraph* graph;
+    thal::LiveSource* source;
+    float *L, *R;
+    int frames, next = 0, first = -1, offset = 0;
+    bool effects, mixedPrefix = false;
+    float outboardGain[kMaxBlock];
+    PadMaster(BusGraph* g, thal::LiveSource* s, float* l, float* r, int n, bool tail)
+        : graph(g), source(s), L(l), R(r), frames(n), effects(g && (s || tail) && g->hasActiveMasterEffects()) {}
+    ~PadMaster() { finish(); gap(frames, !mixedPrefix); }
+    void prepare(int at, long pos, bool rolling) {
+        finish();
+        if (effects) gap(at, !mixedPrefix);
+        mixedPrefix = false;
+        graph->deferMaster = effects;
+        queued = {E.loads.load(std::memory_order_relaxed), pos, rolling, effects};
+    }
+    void prepared() { graph->deferMaster = false; }
+    void read(int at, int q, float gain) {
+        if (!queued.dry) {
+            mixedPrefix = true;
+            outb::hub().put(at, q, gain);
+            return;
+        }
+        if (first >= 0 && at != next) finish();
+        if (first < 0) {
+            // If routing was just enabled, the previous quantum's remainder already has
+            // effects. Add pads directly to that prefix instead of running the master twice.
+            gap(at, false);
+            first = at; offset = q;
+        }
+        outboardGain[q] = gain;
+        next = at + 1;
+    }
+    void finish() {
+        if (first < 0) return;
+        if (source) source->mix(L + first, R + first, next - first, graph->sr, steadyNs());
+        // An edit can keep the queued audio while replacing its graph. Use the new
+        // master for those frames without reading keys owned by the retired graph.
+        const bool sameGraph = queued.load == E.loads.load(std::memory_order_relaxed);
+        const long pos = queued.pos + (!sameGraph && queued.rolling ? offset : 0);
+        graph->finishMasterSlice(L + first, R + first, next - first, sameGraph ? offset : -1, pos, queued.rolling);
+        for (int i = first; i < next; ++i) {
+            const int q = offset + i - first;
+            outb::hub().put(i, q, outboardGain[q]);
+        }
+        first = -1;
+    }
+    void gap(int end, bool finishWithEffects) {
+        if (next >= end) return;
+        if (effects && finishWithEffects) {
+            for (; next < end;) {
+                const int n = std::min(graph->quantum, end - next);
+                outb::hub().quantum(next, n);
+                if (source) source->mix(L + next, R + next, n, graph->sr, steadyNs());
+                graph->finishMasterSlice(L + next, R + next, n, -1, (long)E.playFrame.load(std::memory_order_relaxed), false);
+                for (int i = 0; i < n; ++i) outb::hub().put(next + i, i, 1.f);
+                next += n;
+            }
+            E.ovsCold = false;
+        } else if (source) {
+            source->mix(L + next, R + next, end - next, E.rate.load(std::memory_order_relaxed), steadyNs());
+            next = end;
+        }
+    }
+};
+PadMaster::Quantum PadMaster::queued;
+
+static void renderProject(float* L, float* R, int frames, thal::LiveSource* pads, bool padTail) {
     E.madeN = 0;
     BusGraph* g = E.graph;
+    PadMaster master(g, pads, L, R, frames, padTail);
     const int lead = (int)E.graphLead.load(std::memory_order_relaxed);   // the click and the count-in leave with the song, not before it
     PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0, lead);   // task PW 5: a new click set, this callback's clicks
     NPC.begin(lead);   // task NP 29: the count-in set a 'play' handed over
@@ -245,10 +320,10 @@ static void renderProject(float* L, float* R, int frames) {
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
-                if (E.qRead >= E.qFill) { applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
-                    ovsQuantum(g, pf, keep); dfHear(g, nullptr, g->quantum); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
+                if (E.qRead >= E.qFill) { master.prepare(i, (long)pf, false); applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
+                    ovsQuantum(g, pf, keep); master.prepared(); dfHear(g, nullptr, g->quantum); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
-                L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; NPB.put(i, E.qRead, E.liveGain); LKB.put(i, E.qRead, E.liveGain); outb::hub().put(i, E.qRead, E.liveGain); E.qRead++;
+                L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; NPB.put(i, E.qRead, E.liveGain); LKB.put(i, E.qRead, E.liveGain); master.read(i, E.qRead++, E.liveGain);
             }
             if (E.liveHeldN == 0 && E.liveIdle > 0) E.liveIdle -= frames;
             return;
@@ -299,7 +374,7 @@ static void renderProject(float* L, float* R, int frames) {
             int x = 2; E.tbState.compare_exchange_strong(x, 1, std::memory_order_acq_rel);
             std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)1); E.tbPrime = false; two = false; E.tbDrains++;
         }
-        if (E.qRead >= E.qFill) applyLiveQuantum(g, i);
+        if (E.qRead >= E.qFill) { master.finish(); applyLiveQuantum(g, i); }
         if (E.qRead >= E.qFill && two) {   // task NB H26: the next quantum from the playback path's queue, the live nodes rendered now
             const uint64_t r = E.tbR.load(std::memory_order_relaxed); uint64_t w = E.tbW.load(std::memory_order_acquire);
             if (E.tbPrime && E.tbPrimeSpin) {   // task HVO: a re-arm mid-song waits here for the first two slots instead of a gap
@@ -330,10 +405,12 @@ static void renderProject(float* L, float* R, int frames) {
             if (sl.pn.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, E.cbLive.data(), 1);
             applyLiveDeferred(g);
             E.passDev = sl.pass;
+            master.prepare(i, (long)pf, true);
             applyAuto(g, pf);
             applyClips(g, pf, 1, nullptr);   // task NB launch
             monFetch(g); outb::hub().quantum(i, g->quantum);
             g->renderLive((size_t)pf, E.cbLive.data(), E.cbSrcL.data(), E.cbSrcR.data(), E.qL.data(), E.qR.data());
+            master.prepared();
             dfHear(g, &sl, Q);
             E.tbR.store(r + 1, std::memory_order_seq_cst);
             { const uint64_t nap = E.tbNap.load(std::memory_order_seq_cst); if (nap && r + 2 >= nap && E.tbNap.exchange(0, std::memory_order_seq_cst)) E.tbSem.post(); }   // enough room again: the playback thread goes on
@@ -348,10 +425,11 @@ static void renderProject(float* L, float* R, int frames) {
             partsTake(E.lvDevCfg); E.lvDev.pos = pf; partClock(E.lvDev, E.lvDevCfg, g->quantum, la, lb);   // Live with parts, or the loop
             pf = E.lvDev.pos; if (E.lvDev.cut >= 0) E.passDev = ++E.passGen;
             g->loopHere(E.lvDev); if (E.lvDev.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, nullptr, 0);
+            master.prepare(i, (long)pf, true);
             applyAuto(g, pf);   // task NB, automation in the engine
             applyClips(g, pf, 0, nullptr);   // task NB launch
             monFetch(g); outb::hub().quantum(i, g->quantum);        // task NB, input monitoring
-            g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data()); dfHear(g, nullptr, g->quantum);
+            g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data()); master.prepared(); dfHear(g, nullptr, g->quantum);
             E.qRead = 0; E.qFill = g->quantum;
             partWent(E.lvDev, g->quantum);
             if (E.lvDev.rest && E.lvDev.cut >= 0) BRG.seam(E.lvDev.id, i + E.lvDev.cut + g->sourceDelay(), g->sr);
@@ -359,9 +437,10 @@ static void renderProject(float* L, float* R, int frames) {
         }
         float a = E.qL[E.qRead], b = E.qR[E.qRead]; E.qRead++;
         if (E.playing.load(std::memory_order_relaxed)) { const long long ago = E.qFill - E.qRead + 1; PWK.at(i, E.lvDev.loop ? E.lvDev.placeAgo(ago) : E.playFrame.load(std::memory_order_relaxed) - ago); }   // task PW 5
-        NPB.put(i, E.qRead - 1, E.fade > 0 ? (float)E.fade / FADE : 1.f); LKB.put(i, E.qRead - 1, E.fade > 0 ? (float)E.fade / FADE : 1.f); outb::hub().put(i, E.qRead - 1, E.fade > 0 ? (float)E.fade / FADE : 1.f);   // the buses beside left and right (np_buses.h)
+        const float gain = E.fade > 0 ? (float)E.fade / FADE : 1.f;
+        NPB.put(i, E.qRead - 1, gain); LKB.put(i, E.qRead - 1, gain);   // the buses beside left and right (np_buses.h)
         if (E.fade > 0) { const float k = (float)E.fade / FADE; a *= k; b *= k; E.fade--; }
-        L[i] = a; R[i] = b; E.madeN++;
+        L[i] = a; R[i] = b; master.read(i, E.qRead - 1, gain); E.madeN++;
     }
 }
 
@@ -384,7 +463,12 @@ static void renderBlock(float** out, int frames) {
         src = E.source.load(); E.inSpin.store(0);
         if (src == 4) E.stWaits++; else if (!BRG.open.load()) { E.stGaps++; cut = E.playing.load(std::memory_order_relaxed); }   // it took too long: the shield carries the sound on
     }
-    const bool link = src == 4 && linkBegin(frames);   // Ableton Link (parts/link.inc): a relaxed load when it is off
+    auto* pads = gLiveSource.load(std::memory_order_acquire);
+    if (pads && !pads->active()) pads = nullptr;
+    const bool padMix = src == 4 && gPadsThroughMix.load(std::memory_order_relaxed);
+    const bool link = src == 4 && linkBegin(frames);   // Ableton Link (parts/link.inc)
+    if (!padMix || (gPadTailSec > 0. && gPadTailLoad != E.loads.load(std::memory_order_relaxed))) gPadTailSec = 0.;
+    if (!padMix || !pads) gPadMasterDelayMs.store(0., std::memory_order_relaxed);
     if (src == 1) {
         double inc = 440.0 / E.rate.load();
         for (int i = 0; i < frames; i++) { float v = (float)(std::sin(E.tonePhase * 6.283185307179586) * 0.1); out[0][i] = v; out[1][i] = v; E.tonePhase += inc; if (E.tonePhase >= 1) E.tonePhase -= 1; }
@@ -407,7 +491,15 @@ static void renderBlock(float** out, int frames) {
         E.startOff = -1;
         const auto t0 = std::chrono::steady_clock::now(); const uint64_t pa0 = E.parApplied.load(std::memory_order_relaxed), as0 = E.autoSets.load(std::memory_order_relaxed), lv0 = E.liveApplied.load(std::memory_order_relaxed);
         BusGraph* const sg = E.graph; NPB.begin(sg, E.loads, frames + (link ? LINK_MOST : 0)); LKB.begin(sg, E.loads, frames + (link ? LINK_MOST : 0));   // a track or group to speakers of its own (np_buses.h)
-        if (link) linkRender(sg, out, frames); else renderProject(out[0], out[1], frames);
+        const bool padTail = gPadTailSec > 0.;
+        if (link) linkRender(sg, out, frames, padMix ? pads : nullptr, padTail);
+        else renderProject(out[0], out[1], frames, padMix ? pads : nullptr, padTail);
+        if (padMix && pads && sg) {
+            const double delay = sg->masterEffectDelay() / sg->sr;
+            gPadMasterDelayMs.store(1000. * delay, std::memory_order_relaxed);
+            gPadTailLoad = E.loads.load(std::memory_order_relaxed);
+            gPadTailSec = delay + sg->masterTailSec();
+        } else if (padTail) gPadTailSec -= frames / E.rate.load(std::memory_order_relaxed);
         NPB.end(sg); LKB.end(sg);
         slowNote(t0, frames, pa0, as0, lv0);
     } else { memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames); }
@@ -463,8 +555,8 @@ static void renderBlock(float** out, int frames) {
         SCR.mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed));
         for (int c = 0; c < 2; c++) for (int i = 0; i < frames; i++) out[c][i] = std::max(-1.f, std::min(1.f, out[c][i]));
     }
-    if (auto* S = gLiveSource.load(std::memory_order_acquire); S && S->active()) {   // a song played from the pads, past every meter; held at full scale
-        S->mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed), steadyNs());
+    if (!padMix && pads) {   // direct listening path
+        pads->mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed), steadyNs());
         for (int c = 0; c < 2; c++) for (int i = 0; i < frames; i++) out[c][i] = std::max(-1.f, std::min(1.f, out[c][i]));
     }
     SPT.mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed));   // the Stage's test sound, at the same point (a relaxed load when it is off)

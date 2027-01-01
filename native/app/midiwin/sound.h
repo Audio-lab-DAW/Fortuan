@@ -33,6 +33,7 @@ class SoundBuffer {
   std::function<void()> stopPlay;
   std::function<void()> onHear;                  // it began to sound (the open window follows it)
   std::function<void(const std::string& msg, int kind)> notify;
+  std::function<void(std::function<void(std::string)>)> saveWav;  // choose where to save a live bounce
   std::function<void(Source)> chosen;            // the user picked a source (saved as a setting)
   std::function<void()> onChange;                // the open window follows
   std::function<void()> onSource;                // another source, or none: the Capture button follows
@@ -41,6 +42,7 @@ class SoundBuffer {
   void listen(Source s);                         // the user's choice
   void setLength(double sec);                    // how long it remembers (a new length starts it over)
   void poll();                                   // the new peaks; onChange follows when there is something new
+  void bounce(double a, double b);               // save the selected mix as heard, in a WAV
   void keep(double a, double b, int track = -1, double at = NAN);  // seconds a..b; see place
 
   void hear(double a, double b);                 // seconds a..b are heard once, nothing is kept

@@ -55,6 +55,9 @@ void FileServices::installSound() {
   b.stopPlay = [this] { fArr->engine().previewStop(); };
   b.notify = [this](const std::string& m, int kind) { fWin.notify(m, kind); };
   b.chosen = [this](SoundBuffer::Source s) { fFrame.prefs.set("capture.sound", Json(s == SoundBuffer::Mix ? "mix" : s == SoundBuffer::Input ? "in" : "off")); };
+  b.saveWav = [this](std::function<void(std::string)> done) {
+    fHost.saveFileDialog("Live mix.wav", std::move(done));
+  };
   b.place = [this](const SoundBuffer::Part& p, int track, double at) { return placeSound(p, track, at); };
   ui::CaptureButton* cap = fArr->captureButton();
   cap->keeps = [&b] { return b.source() == SoundBuffer::Mix ? ui::CaptureButton::Mix : b.source() == SoundBuffer::Input ? ui::CaptureButton::Input : ui::CaptureButton::NoSound; };
