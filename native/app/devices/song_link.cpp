@@ -483,7 +483,7 @@ int sceneFxIndex(const Value& F, int slot, bool byp) {
 // a knob of a Grid module: its value lies in the patch
 static bool gridNumber(const DeviceState& s, const std::string& key, std::string& name, double& v) {
   auto it = s.nest.find("g");
-  return (s.inst ? s.type == "grid" : s.type == "grfx") && it != s.nest.end() && grid::liveNumber(it->second, key, name, v);
+  return grid::isGrid(s.type, s.inst) && it != s.nest.end() && grid::liveNumber(it->second, key, name, v);
 }
 
 bool liveText(const DeviceState& s, const std::string& key) {

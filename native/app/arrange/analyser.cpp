@@ -243,7 +243,7 @@ class AnaRow : public View {
     const float q = ctlCorner(8);
     softShadow(c, b, q, 1, x.th.light);
     c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(x.th.flat ? x.th.panel : x.th.panel2));
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), q, q), lineP(ui::winEdge(x.th.line)));
+    ui::frameRR(c, SkRRect::MakeRectXY(b.makeInset(.5f, .5f), q, q), ui::winEdge(x.th.line));
   }
   std::string describe() const override { return "Analyser buttons"; }
 };

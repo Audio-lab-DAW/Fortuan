@@ -1399,6 +1399,17 @@ int main(int argc, char** argv) {
     const SkColor on = pix(P, 4, 4);
     check(P->lit() == 1 && SkColorGetG(on) > 190, "Play, on: a solid green block");
     check(SkColorGetG(mid1) > SkColorGetG(rest) + 5 && SkColorGetG(mid1) < SkColorGetG(on) - 5, "it fades in (" + std::to_string(SkColorGetG(rest)) + ", " + std::to_string(SkColorGetG(mid1)) + ", " + std::to_string(SkColorGetG(on)) + ")");
+    // the beats are counted once: by the dots beside the bar number, and by Play only without them
+    r.frames(2);
+    check(A->clock()->countsBeats() && P->beats() == 0, "the dots count the beats, Play stays plain");
+    r.png(out + "/transport-one-beat-sign.png", A->transportRow()->winRect());
+    A->barShows("arrange.tempoShows", "lights");
+    r.frames(2);
+    check(!A->clock()->countsBeats() && P->beats() == 0, "the tempo counts them: no dots, no blocks");
+    A->barShows("arrange.tempoShows", "number");
+    A->barShows("arrange.timeShows", "both");
+    r.frames(2);
+    check(!A->clock()->countsBeats() && P->beats() == 4, "nothing else counts them: Play does");
     std::set<int> seen;
     bool right = true;
     for (int i = 0; i < 160; ++i) {
@@ -1414,6 +1425,7 @@ int main(int argc, char** argv) {
       }
     }
     check(right && seen.count(1) && seen.count(2) && seen.count(3) && seen.count(4) && P->beats() == 4, "Play has a block for each beat of the bar");
+    A->barShows("arrange.timeShows", "song");
     // Record, with a sound that comes in
     R->onFn = [] { return true; };
     A->recLevels({{S->tracks[0].id, 0.35f}, {S->tracks[1].id, 0.6f}});
@@ -2033,7 +2045,7 @@ int main(int argc, char** argv) {
     // the clock and the lights
     A->locate(133);  // bar 34, beat 2, in the Drop
     r.frames(10);
-    check(K->said().name == "Drop" && K->said().bar.find("34. 2") != std::string::npos && T->lights(), "bar, beat and song part (" + K->said().bar + " " + K->said().name + ")");
+    check(K->said().name == "Drop" && K->said().bar.find("34. 2") != std::string::npos && !T->lights() && K->countsBeats(), "bar, beat and song part (" + K->said().bar + " " + K->said().name + ")");
     check(K->said().pieces.size() == 4 && K->said().beat == 1, "under them the time and the song's parts");
     set("arrange.timeShows", "next");
     check(K->said().next == "Outro" && K->said().in2.rfind("in 23 bars", 0) == 0, "what comes next, and when (" + K->said().next + " " + K->said().in2 + ")");

@@ -492,6 +492,7 @@ const BarLine kBar[] = {
     item("Ableton Link…", "link.panel"),
 #endif
     item("MIDI Clock and Time Code…", "midi.sync"),
+    item("Audio Time Code…", "ltc.sync"),
     item("Stop All Sound", "transport.panic"),
     item("Restart Audio Engine", "audio.restart"),
 
@@ -639,7 +640,7 @@ const BarLine kBar[] = {
     line(),
     fixed("Bigger Interface", Command::ZoomIn, Key::Plus),
     fixed("Smaller Interface", Command::ZoomOut, Key::Minus),
-    fixed("Actual Size", Command::ZoomReset, Key::Num0),
+    fixed("Standard Size", Command::ZoomReset, Key::Num0),
     fixed("Full Screen", Command::FullScreen),
     line(),
     sub("Customise"),
