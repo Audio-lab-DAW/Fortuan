@@ -40,6 +40,20 @@ void addMoreLessons(std::vector<LessonDef>& L) {
         {"fb.hats", "Hats in between", "Double-click the green places in the Closed hat row."}}},
       {"Loop and listen", "loop", {
         {"fb.loop", "Loop it and play", "Click the clip, press {loop.selection} to loop it, then press Play."}}}}},
+    {"lm.loops", "Loops and their keys", 3, "First steps", {
+      {"Loop where you are", "loop", {
+        {"lo.play", "Play", "{transport.play} starts the song. It starts where the playhead stands.", true, false, 2.0},
+        {"lo.on", "Press loop key", "{transport.loop} takes the best bars here. The song plays on and goes round unheard.", true, false, 2.5},
+        {"lo.out", "Click outside", "Click further on in the ruler. A loop {transport.loop} made lets go and stays off.", true, false, 1.5},
+        {"lo.again", "Loop again here", "{transport.loop} once more: it loops the best bars where you are now.", true, false, 2.5}}},
+      {"Choose loop", "sliders", {
+        {"lo.next", "Next best one", "{loop.smartNext} takes the next loop that fits here.", true, false, 2.0},
+        {"lo.two", "Pick 2 bars", "Right-click Loop, choose 2 bars. Here you also set waiting or looping at once.", true, false, 1.5},
+        {"lo.half", "Make it shorter", "Right-click Loop again: Half as long. Twice as long is beside it.", true, false, 1.5}}},
+      {"Loop your own", "bars", {
+        {"lo.draw", "Drag in ruler", "Drag over bars at the top. The star marks the best length. Your own loop stays on.", true, false, 1.5},
+        {"lo.clip", "Loop one clip", "Click a clip, then {loop.selection}: the loop takes exactly that clip.", true, false, 1.5},
+        {"lo.stop", "Loop off", "{transport.loop} again turns the loop off."}}}}},
     {"lm.recordVoice", "Record your voice or a guitar", 4, "First steps", {
       {"Get ready", "mic.studio", {
         {"rv.track", "Add audio track", "Click + Audio under tracks."},
@@ -779,6 +793,152 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     l.fix = [span](Runner& R) { Runner::Span r; if (!span(R, r)) return false; R.loopTo(r, true); return R.loops(r); };  // the engine starts a moment later
     l.enter = [](Runner& R) { R.A()->pianoRoll()->close(); bringClip(R, drumClip(R)); };  // the clip lies under it
     W["fb.loop"] = l;
+  }
+
+  // ---------------------------------------------------------------- Loops and their keys
+  {
+    // something to loop: a song with no notes gets four bars twice
+    auto need = [](Runner& R) { bool any = false; for (auto& t : R.S()->tracks) any = any || !t.clips.empty(); if (!any) R.newTrack("synth", "keys", "Synth", "#4c8dff", .6, arpeggio(), 16); };
+    auto off = [](Runner& R) { if (R.S()->loopOn) R.A()->toggleLoop(); };
+    auto now = [](Runner& R) { R.num["loA"] = R.S()->loopA; R.num["loB"] = R.S()->loopB; };  // the loop as the action began
+    auto changed = [](Runner& R) { return R.S()->loopOn && (std::fabs(R.S()->loopA - R.num["loA"]) > 1e-6 || std::fabs(R.S()->loopB - R.num["loB"]) > 1e-6); };
+    auto length = [](Runner& R) { return R.S()->loopB - R.S()->loopA; };
+    auto says = [](Runner& R) {
+      if (!R.S()->loopOn) return std::string("Loop is off");
+      const int a = R.S()->sigs.pos(R.S()->loopA).bar + 1, b = R.S()->sigs.pos(R.S()->loopB - 1e-6).bar + 1;
+      return "Loop: " + (a == b ? "bar " + std::to_string(a) : "bars " + std::to_string(a) + " to " + std::to_string(b));
+    };
+    auto loopKeyAt = [](Runner& R) { return keysPlace(R, barPlace(R, "transport.loop").r, {"transport.loop"}); };
+    // the playhead's bars, or for a click "outside" bars behind the loop
+    auto later = [](Runner& R) { return std::ceil(std::max(R.S()->loopB, R.A()->beatNow()) / 4 + 1) * 4; };
+
+    Work p;
+    p.check = [](Runner& R) { return R.playing(); };
+    p.live = [](Runner& R) { return std::string(R.playing() ? "Playing ✓" : "Stopped"); };
+    p.prepare = need;
+    p.enter = [need, off](Runner& R) { need(R); off(R); };  // notes to hear, also for somebody with an empty song
+    p.place = [](Runner& R) { return barPlace(R, "transport.play"); };
+    p.fix = [](Runner& R) { if (!R.playing()) R.A()->play(R.A()->beatNow()); return true; };
+    W["lo.play"] = p;
+
+    Work on;
+    on.check = [](Runner& R) { return R.S()->loopOn; };
+    on.live = says;
+    on.prepare = need;
+    on.enter = p.enter;
+    on.place = loopKeyAt;
+    on.fix = [](Runner& R) { if (!R.S()->loopOn) R.A()->loopKey(); return R.S()->loopOn; };
+    W["lo.on"] = on;
+
+    Work out;
+    out.check = [](Runner& R) { return !R.S()->loopOn; };
+    out.live = says;
+    out.prepare = [need](Runner& R) { need(R); if (!R.S()->loopOn) R.A()->loopKey(); };
+    out.enter = [later](Runner& R) { R.num["loOut"] = later(R); bring(R, 0, R.S()->loopA, R.num["loOut"] + 4); };
+    out.place = [](Runner& R) {
+      const double a = R.num["loOut"];
+      Place q = lanePlace(R, a, a + 4, 2);
+      if (!q.r.isEmpty()) q.hold = {q.r.centerX(), q.r.top() + q.r.height() * .68f};
+      return q;
+    };
+    out.fix = [](Runner& R) { R.A()->locate(R.num["loOut"] + 2); return !R.S()->loopOn; };
+    W["lo.out"] = out;
+
+    Work again = on;
+    again.check = [](Runner& R) { const double at = R.A()->beatNow(); return R.S()->loopOn && at >= R.S()->loopA - 4 && at < R.S()->loopB; };
+    W["lo.again"] = again;
+
+    Work next;
+    next.check = changed;
+    next.live = says;
+    next.prepare = out.prepare;
+    next.enter = [need, now](Runner& R) { need(R); R.A()->smartAgain(); now(R); };  // a loop L made: only such a one has a next
+    next.place = [](Runner& R) { return keysPlace(R, barPlace(R, "transport.loop").r, {"loop.smartNext"}); };
+    next.fix = [changed](Runner& R) { for (int i = 0; i < 2 && !changed(R); ++i) R.A()->smartNext(); return changed(R); };
+    W["lo.next"] = next;
+
+    Work two;
+    two.check = [length](Runner& R) { return R.S()->loopOn && R.A()->pref && R.A()->pref("arrange.loopLength") == "2" && std::fabs(length(R) - 8) < 1e-6; };
+    two.live = [says](Runner& R) { return says(R); };
+    two.prepare = out.prepare;
+    two.enter = [need](Runner& R) { need(R); R.A()->smartAgain(); if (!R.note.count("loLen")) R.note["loLen"] = R.A()->pref ? R.A()->pref("arrange.loopLength") : ""; };
+    two.leave = [](Runner& R) { if (R.note.count("loLen") && R.A()->setPref) R.A()->setPref("arrange.loopLength", R.note["loLen"].c_str()); R.note.erase("loLen"); };
+    two.place = [](Runner& R) { return menuPlace(R, barPlace(R, "transport.loop"), {"2 bars"}); };
+    two.fix = [](Runner& R) {
+      if (!R.A()->setPref) return false;
+      R.A()->setPref("arrange.loopLength", "2");
+      R.A()->smartAgain();
+      return R.S()->loopOn;
+    };
+    W["lo.two"] = two;
+
+    Work half;
+    half.check = [length](Runner& R) { return R.S()->loopOn && R.num.count("loLong") && length(R) < R.num["loLong"] - 1e-6; };
+    half.live = says;
+    half.prepare = out.prepare;
+    half.enter = [need, length](Runner& R) { need(R); if (!R.S()->loopOn) R.A()->smartAgain(); R.num["loLong"] = length(R); };
+    half.place = [](Runner& R) { return menuPlace(R, barPlace(R, "transport.loop"), {"Half as long"}); };
+    half.fix = [](Runner& R) { R.app.frame().cmds.run("loop.half"); return true; };
+    W["lo.half"] = half;
+
+    Work draw;
+    draw.check = changed;
+    draw.live = says;
+    draw.prepare = need;
+    // stopped first: a running song would scroll the bars away
+    draw.enter = [now, off](Runner& R) { R.A()->stop(); off(R); now(R); R.num["loDraw"] = std::ceil(std::max(R.S()->loopB, R.A()->beatNow()) / 4 + 1) * 4; bring(R, 0, R.num["loDraw"] - 4, R.num["loDraw"] + 20); };
+    draw.place = [](Runner& R) {
+      const double a = R.num["loDraw"];
+      Place q = lanePlace(R, a, a + 16, 2);
+      if (q.r.isEmpty()) return q;
+      q.act = Place::Drag;
+      q.hold = {q.r.left() + 1, q.r.top() + q.r.height() * .68f};
+      q.by = {q.r.width() - 2, 0};
+      q.ghost = {q.r};
+      return q;
+    };
+    draw.fix = [](Runner& R) { const double a = R.num["loDraw"]; R.A()->loopTo(true, a, a + 16); return true; };
+    W["lo.draw"] = draw;
+
+    // the first clip of the song, and whether the loop lies on a selected one
+    auto first = [](Runner& R) { for (auto& t : R.S()->tracks) if (!t.clips.empty()) return t.clips[0].id; return std::string(); };
+    Work clip;
+    clip.check = [](Runner& R) {
+      int t, k;
+      for (const std::string& id : R.A()->selected())
+        if (R.S()->loopOn && R.S()->findClip(id, t, k)) { const song::Clip& c = T(R, t).clips[(size_t)k]; if (std::fabs(R.S()->loopA - c.start) < 1e-6 && std::fabs(R.S()->loopB - c.start - c.len) < 1e-6) return true; }
+      return false;
+    };
+    clip.live = says;
+    clip.prepare = need;
+    clip.enter = [need, off, first](Runner& R) { need(R); R.A()->stop(); off(R); R.A()->pianoRoll()->close(); bringClip(R, first(R)); };
+    clip.place = [first](Runner& R) {
+      int t, k;
+      const std::string id = first(R);
+      if (!R.S()->findClip(id, t, k)) return Place{};
+      Place q = clipPlace(R, t, id);
+      q.act = Place::Click;
+      const auto sel = R.A()->selected();
+      return sel.size() == 1 && sel[0] == id ? keysPlace(R, q.r, {"loop.selection"}) : q;
+    };
+    clip.fix = [first](Runner& R) {
+      int t, k;
+      const std::string id = first(R);
+      if (!R.S()->findClip(id, t, k)) return false;
+      const song::Clip& c = T(R, t).clips[(size_t)k];
+      R.A()->select({id}, false);
+      R.A()->loopTo(true, c.start, c.start + c.len);
+      return true;
+    };
+    W["lo.clip"] = clip;
+
+    Work stop;
+    stop.check = [](Runner& R) { return !R.S()->loopOn; };
+    stop.live = says;
+    stop.prepare = [need](Runner& R) { need(R); if (!R.S()->loopOn) R.A()->toggleLoop(); };
+    stop.place = loopKeyAt;
+    stop.fix = [off](Runner& R) { off(R); return true; };
+    W["lo.stop"] = stop;
   }
 
   // ---------------------------------------------------------------- Record your voice or a guitar

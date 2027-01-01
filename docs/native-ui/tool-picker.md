@@ -94,3 +94,10 @@ The first that answers:
 - A mapped button whose window is closed does nothing, and says "not on screen". It is found again by its words, never by a kept pointer.
 - It asks for frames only while something moves (docs/perf/cpu-rules.md). Pointing at another slot draws those two again; the cable, the outline and
   what is dragged are drawn over the finished picture (`paintOverlay`). `fitTo` returns at once for the same size: it is called on every layout.
+
+## Fits the user's own hands (31 Dec 2026)
+
+`mice/hands.h` says whether there is a mouse or only a trackpad, and what the mouse's extra buttons are called. It looks when
+the app starts and comes back to the front. `ui::triggerName` uses those names ("Back button" instead of "Side button 1").
+On a trackpad alone the pickers of a new app open with Q held (there is no wheel button); a tap of Q still does Q's command.
+Pickers the user has set themselves are not touched. The setup screen's "Opens with" does not read this yet.
