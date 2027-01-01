@@ -25,6 +25,7 @@
 #include <thread>
 #include <unordered_map>
 
+#include "../../common/daw_bridge_dev.h"
 #include "clipfx/effects.h"
 #include "ctl/midi.h"
 #include "perform/deck.h"
@@ -130,9 +131,9 @@ class ThalEngine : public Engine {
       fUid = uid; fRate = rate; fBuffer = buffer; fUp = up; fUpFilter = filter; fDirect = direct;
       fCardError.clear();
       std::string o;
-      if (fOpen) o = openChosen();  // else the first load opens it
+      if (fBeen) o = openChosen();  // else the first load opens it. After an open that failed it is tried again
       std::lock_guard<std::mutex> g(fM);
-      if (done) toUi([done, ok = (!fOpen || o.rfind("\"ok\":true", 0) == 0) && fCardError.empty(), e = fCardError.empty() ? o : fCardError] { done(ok, ok ? "" : e); });
+      if (done) toUi([this, done, plays = !fBeen || fOpen, ok = (!fBeen || fOpen) && fCardError.empty(), e = fCardError.empty() ? o : fCardError] { outputPlays = plays; done(ok, ok ? "" : e); });
     });
   }
   void playPull(std::function<void(float*, float*, int)> f) override { if (f) thal::pullPlay(std::move(f)); else thal::pullStop(); }
@@ -179,7 +180,8 @@ class ThalEngine : public Engine {
   LiveSink liveSink() override { return &ThalEngine::toEngine; }
   static void toEngine(const std::string& track, const LiveEvent& e) {
     static constexpr thal::Live kinds[] = {thal::Live::On, thal::Live::Off, thal::Live::Cc, thal::Live::Bend, thal::Live::Press,
-                                           thal::Live::FingerOn, thal::Live::FingerOff, thal::Live::FingerBend, thal::Live::FingerPress, thal::Live::FingerSlide};
+                                           thal::Live::FingerOn, thal::Live::FingerOff, thal::Live::FingerBend, thal::Live::FingerPress, thal::Live::FingerSlide,
+                                           thal::Live::MagnetBypass};
     const int64_t at = e.in > 0 ? (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + (int64_t)(e.in * 1e9) : 0;
     thal::live(track, kinds[e.kind], e.a, e.v, e.ch, at);
   }
@@ -212,7 +214,7 @@ class ThalEngine : public Engine {
     post([r] { thal::roomTest(r); });
   }
   bool roomTestWhere(double& x, double& y, double& z) override { return thal::roomTestWhere(x, y, z); }
-  void syncOut(bool on, bool clock, bool mtc, double fps) override { thal::syncOut(on, clock, mtc, fps); }
+  void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc) override { thal::syncOut(on, clock, mtc, fps, mmc); }
   size_t syncDrain(std::vector<SyncMsg>& out) override {
     std::vector<thal::SyncEvent> ev;
     const size_t n = thal::syncDrain(ev);
@@ -391,9 +393,13 @@ class ThalEngine : public Engine {
   void playedNotes(std::vector<PlayedNote>& out) override {
     std::vector<thal::PlayedNote> n;
     thal::playedNotes(n);
-    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds});
+    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds, e.original, e.guide});
   }
   bool playing() const override { return thal::position().playing; }
+  DawNow dawNow() override { const al::daw::State s = al::daw::state(); return {s.there, s.playing, s.bpm}; }
+  void dawListen(void (*wake)(void*), void* user) override { al::daw::listen(wake, user); }
+  void dawHear(void (*heard)(void*, const uint8_t*, int), void* user) override { al::daw::midiHook(heard, user); }
+  void dawSend(const uint8_t* b, int n) override { al::daw::sendMidi(b, n); }
   double beat(double now) override {
     thal::Position p = thal::position();
     if (p.framesPerBeat <= 0) return 0;
@@ -884,6 +890,7 @@ class ThalEngine : public Engine {
  private:
   // engine thread: the chosen card, else the default (fCardError says why)
   std::string openChosen() {
+    fBeen = true;
     std::string o = thal::openOutput(fUid, fRate, fBuffer, fUp, fUpFilter, fUid.empty() ? 0 : fDirect);
     fOpen = o.rfind("\"ok\":true", 0) == 0;
     if (!fOpen && !fUid.empty()) {
@@ -1166,7 +1173,7 @@ class ThalEngine : public Engine {
   std::atomic<bool> fWantsReload{false};
   ScopeHold fHold;                 // UI thread
   std::atomic<bool> fPcmOn{true};  // scopesOn for the engine's writer thread
-  bool fOpen = false;
+  bool fOpen = false, fBeen = false;  // an output is open; one was asked for
   std::mutex fM;
   std::deque<std::function<void()>> fUi;  // to run on the UI thread at the next poll()
   std::function<void()> fReady;           // tells the UI thread that fUi is no longer empty (whenReady)

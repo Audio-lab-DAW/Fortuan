@@ -718,7 +718,7 @@ static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this 
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
 struct SyncOutRing {
     struct Ev { int64_t ns; al::sync::Msg m; };
-    std::atomic<bool> on{false}, clock{true}, mtc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
+    std::atomic<bool> on{false}, clock{true}, mtc{false}, mmc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
     Ev ev[256]; std::atomic<uint64_t> w{0}, r{0}; std::atomic<uint64_t> sent{0}, dropped{0};
     al::sync::SyncGen g; int seen = -1;   // device's thread only
     // task W2-F: the playing song's tempo changes. The command thread puts the next map in `slot` (and frees the one that comes
@@ -778,6 +778,7 @@ using namespace al;
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
 static double framesPerBeat();
+#include "../../common/daw_bridge_dev.h"
 #include "../mix/np_link.h"   // Ableton Link
 #include "../mix/np_link_audio.h"   // and sound with it
 al::link::Sync& linkSync() { static al::link::Sync s; return s; }   // the network's half (thalamus/link.cpp) finds it here
@@ -790,6 +791,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 #include "parts/rest.inc"
 static void renderProject(float* L, float* R, int frames);
 #include "parts/link.inc"
+#include "parts/daw_follow.inc"   // Fortuan Bridge: the song keeps the place of the DAW it is in
 #include "parts/render.inc"
 #include "parts/shield.inc"   // a block that is late is not heard as a hole
 #include "parts/meters.inc"
@@ -928,9 +930,10 @@ void pluginsOff(bool off) {
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
 void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at) {
-    static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE);
+    static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE &&
+                  (int)Live::MagnetBypass == LV_MAGNET_BYPASS);
     if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id) || !std::isfinite(v)) return;
-    if (kind >= Live::FingerOn) a = (a & 127) | (channel & 15) << 8;
+    if (kind >= Live::FingerOn && kind <= Live::FingerSlide) a = (a & 127) | (channel & 15) << 8;
     if (kind == Live::FingerBend) v = std::max(-48.f, std::min(48.f, v));
     else if (kind > Live::Panic) v = std::max(0.f, std::min(1.f, v));
     pushLive(id, (int)kind, a, v, at);
@@ -1101,8 +1104,8 @@ double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
     gHear.r.store(r, std::memory_order_release); gHear.br.store(k, std::memory_order_release);
     return E.input.rate;
 }
-void syncOut(bool on, bool clock, bool mtc, double fps) {
-    NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
+void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc) {
+    NPS.clock = clock; NPS.mtc = mtc; NPS.mmc = mmc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
     NPS.gen++; NPS.on = on;
 }
 std::string ltcSet(const LtcWant& w) {
@@ -1203,7 +1206,8 @@ void playedNotes(std::vector<PlayedNote>& out) {
     for (; gTapRead != w; gTapRead++) {
         const uint64_t e = NOTE_TAP.ev[gTapRead % NoteTap::N].load(std::memory_order_acquire);
         if ((uint32_t)(e >> 32) != gTapRead + 1) { if ((int32_t)((uint32_t)(e >> 32) - gTapRead - 1) < 0) break; continue; }   // not written yet: next time; overwritten: skipped
-        out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
+        if (e & 0x8000) out.push_back({(int)(e & 127), 0, 0, (int)((e >> 8) & 127), (uint16_t)(e >> 16)});
+        else out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
     }
 }
 Load load() {

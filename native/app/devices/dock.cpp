@@ -53,6 +53,18 @@ std::string newId(const char* p) {
 }  // namespace
 
 namespace {
+class MagnetHold : public FaceButton {
+ public:
+  explicit MagnetHold(std::function<void(bool)> hold) : FaceButton(Switch, "", "Bypass", [] {}), fHold(std::move(hold)) {}
+  bool pointer(const PointerEvent& event, SkPoint at) override {
+    if (event.kind == PointerEvent::Down && event.button == 0 && enabled()) fHold(true);
+    if (event.kind == PointerEvent::Up && event.button == 0) fHold(false);
+    return FaceButton::pointer(event, at);
+  }
+ private:
+  std::function<void(bool)> fHold;
+};
+
 // the row over the panel: only its button (and the Clip | Track switch) lie over the arrangement, the rest lets it through
 class OverBar : public View {
  public:
@@ -459,6 +471,23 @@ DevicesDock::DevicesDock() {
   fMods->askName = [this](const std::string& t, const std::string& a, std::function<void(const std::string&)> f) { if (askName) askName(t, a, std::move(f)); };
   fMods->knobMenu = fHost.modMenu;
 
+  fMagnetRow = add<View>();
+  fMagnetRow->row().alignItems(1).padding(6, 0).gap(4).height(23).shrink(0);
+  fMagnetOn = fMagnetRow->add<FaceButton>(FaceButton::Tick, "", "Key Magnet", [this] {
+    magnetSet("on", fm::Value::boolean(!trackValue().get("kmag").get("on").boolean()));
+  });
+  fMagnetOptions = fMagnetRow->add<FaceButton>(FaceButton::Drop, "", "Settings", [this] { magnetMenu(); });
+  fMagnetBypass = fMagnetRow->add<MagnetHold>([this](bool on) {
+    if (!on) { endMagnetBypass(); return; }
+    fMagnetHeld = trackId();
+    if (fMagnetHeld.empty()) return;
+    if (magnetBypass) magnetBypass(fMagnetHeld, true);
+    fMagnetBypass->setOn(true);
+  });
+  fMagnetBypass->tip = "Hold to bypass Key Magnet";
+  fMagnetNotes = fMagnetRow->add<Label>("", 1);
+  fMagnetRow->setHidden(true);
+
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
   fMain = add<Box>();
   fMain->row().alignItems(0).padding(1, 0).gap(0);  // the devices fill the panel from edge to edge (Ilja, 22 Dec)
@@ -607,6 +636,7 @@ void DevicesDock::showClip(bool on) {
   if (on && fChg.on) endChange(true);
   if (on && !fMods->hidden()) closeModulators();
   fClipOn = on;
+  syncMagnet();
   fClipB->setOn(on);
   fTrackB->setOn(!on);
   if (fClipRow) fClipRow->setHidden(!on);
@@ -627,6 +657,7 @@ void DevicesDock::setFolded(bool on) {
     if (!fMods->hidden()) closeModulators();
   }
   fFolded = on;
+  syncMagnet();
   syncDifference();
   syncEar();
   fMain->setHidden(on);
@@ -1049,6 +1080,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   syncMacros();
   syncDifference();
   syncEar();
+  syncMagnet();
   if (shape() != fShape) { later(); return; }
   syncSketch();
   if (fTrack >= 0) stripTrack();
@@ -1717,6 +1749,78 @@ void DevicesDock::dragNew(const DeviceDef& d, const std::string& preset, int pha
   fDragOn = [this, &d, preset, win] { dragNew(d, preset, 1, win); };
 }
 
+void DevicesDock::endMagnetBypass() {
+  if (fMagnetHeld.empty()) return;
+  if (magnetBypass) magnetBypass(fMagnetHeld, false);
+  fMagnetHeld.clear();
+  fMagnetBypass->setOn(false);
+}
+
+void DevicesDock::syncMagnet() {
+  const fm::Value track = trackValue();
+  const bool show = !fFolded && !fClipOn && fm::scene::magnetPitched(track.get("inst"));
+  const bool on = show && track.get("kmag").get("on").boolean();
+  const std::string id = show ? trackId() : "";
+  if (!on || id != fMagnetHeld) endMagnetBypass();
+  if (!on || id != fMagnetTrack) fMagnetNotes->setText("");
+  fMagnetTrack = id;
+  fMagnetRow->setHidden(!show);
+  fMagnetOn->setOn(on);
+  fMagnetBypass->setEnabled(on);
+}
+
+void DevicesDock::magnetSet(const char* key, fm::Value value) {
+  if (fTrack < 0 || !write) return;
+  fm::Value settings = trackValue().get("kmag");
+  if (!settings.isObj()) settings = fm::objWith(fm::scene::magnetDefaults(), fm::key("on"), fm::Value::boolean(false));
+  write(fTrack, "kmag", fm::objWith(settings, fm::key(key), std::move(value)), true);
+}
+
+void DevicesDock::magnetMenu() {
+  if (!window()) return;
+  const fm::Value settings = trackValue().get("kmag");
+  const std::string track = trackId();
+  using Choice = std::pair<const char*, const char*>;
+  auto menu = [this, &settings, &track](const char* label, const char* key, const char* fallback,
+                                         std::initializer_list<Choice> choices) {
+    ui::MenuItem group;
+    group.label = label;
+    for (const auto& [id, name] : choices) {
+      ui::MenuItem row;
+      row.label = name;
+      row.check = true;
+      const auto current = settings.get(key).str();
+      row.checked = current.empty() ? std::string_view(id) == fallback : current == id;
+      row.run = [this, track, key, id] { if (trackId() == track) magnetSet(key, fm::Value::str(id)); };
+      group.kids.push_back(std::move(row));
+    }
+    return group;
+  };
+  const SkRect at = fMagnetOptions->winRect();
+  openMenu(*window(), {
+    menu("Mode", "mode", "auto", {{"auto", "Auto"}, {"guide", "Guide"}, {"root", "Root"}, {"chord", "Chord"},
+                                  {"colour", "Colour"}, {"scale", "Scale"}, {"melody", "Melody"}}),
+    menu("Strength", "strength", "auto", {{"auto", "Auto"}, {"gentle", "Gentle"}, {"firm", "Firm"}, {"strict", "Strict"}}),
+    menu("Role", "role", "melody", {{"melody", "Melody"}, {"bass", "Bass"}, {"chords", "Chords"}}),
+    menu("Keyboard Layout", "layout", "pitches", {{"pitches", "Pitches"}, {"key", "White Keys Follow Key"},
+                                                   {"chord", "White Keys Follow Chord"}})
+  }, {at.left(), at.bottom()});
+}
+
+void DevicesDock::magnetHeard(int played, int heard, uint16_t guide) {
+  if (fMagnetRow->hidden() || !fMagnetOn->on()) return;
+  constexpr const char* names[] = {"C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"};
+  auto name = [&](int p) {
+    return std::string(names[p % 12]) + std::to_string(p / 12 - 1);
+  };
+  std::string text = "Played " + name(played) + "   Heard " + name(heard);
+  if (guide) {
+    text += "   Guide";
+    for (int p = 0; p < 12; ++p) if (guide & (1u << p)) text += std::string(" ") + names[p];
+  }
+  if (fMagnetNotes->text() != text) fMagnetNotes->setText(text);
+}
+
 // the channel panel beside the devices: the track as it is now, and whether one of its effects turns it down
 void DevicesDock::stripTrack() {
   const fm::Value t = trackValue(), fx = t.get("fx");
@@ -1733,6 +1837,7 @@ void DevicesDock::rebuild() {
   Scope here(this, -1);
   if (fGridWin) fGridWin->refresh();
   syncPlaces();
+  syncMagnet();
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
     fStrip->setTrack(fm::Value(), -1);
     fShape.clear();
@@ -2867,7 +2972,9 @@ void DevicesDock::openDrawer(const std::string& name) {
 }
 
 bool DevicesDock::wantsNotes() const {
-  if (!shows() || !Heard::motion) return false;
+  if (!shows()) return false;
+  if (!fMagnetRow->hidden() && fMagnetOn->on()) return true;
+  if (!Heard::motion) return false;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) return true;
   return false;
 }

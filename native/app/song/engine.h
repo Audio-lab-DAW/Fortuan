@@ -63,7 +63,7 @@ struct LiveSpectrum {
   float col[6] = {0, 0, 0, 0, 0, 0};  // lowest, highest sample of the time since the last report, in three parts
 };
 
-struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };  // vel 0 = the key was let go; seconds: its length when known, else 0
+struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0; }; // original >= 0 is a Key Magnet report
 // Live with parts (song/live_play.h decides, native/engine/thalamus/parts/live.inc plays): what goes round, what takes over and
 // which tracks go on round their own part. Beats of the song. Numbers of parts only rise: a new one for every start of the
 // transport and for every waiting part; once the engine says that `next` has taken over, its number is the playing part's.
@@ -181,6 +181,7 @@ class Engine {
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
   // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not
   // there: the default plays instead and ok is false.
+  bool outputPlays = true;  // after setOutput() answered: the chosen output or the default one is open
   virtual void setOutput(const std::string& uid, double rate, int buffer, std::function<void(bool, std::string)> done) {
     outputUid = uid; outputRate = rate; outputBuffer = buffer;
     if (done) done(true, "");
@@ -482,7 +483,7 @@ class Engine {
   // task NGP8: MIDI clock and time code out (421Thalamus times them to the sample, np_sync.h); syncDrain: the messages made
   // since the last call, each with the steady-clock time (ns) its sample left for the device. Any thread.
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
-  virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
+  virtual void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc = false) { (void)on; (void)clock; (void)mtc; (void)fps; (void)mmc; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
   // audio time code, LTC (thalamus.h: LtcWant, LtcNow). Without a sound engine: tests read `ltcWant` and put what arrives into `ltcSim`
   struct LtcWant { bool send = false; int out = 1, rate = 2; double levelDb = -12, startSec = 0, sendLateMs = 0, followLateMs = 0; bool follow = false; std::string inUid; int in = 0; double freewheelMs = 500; } ltcWant;
@@ -502,6 +503,13 @@ class Engine {
   virtual void linkFollowed(double bpm) { (void)bpm; }                    // before the song gets the session's tempo
   virtual void linkFresh() {}                                             // another song was opened
   virtual void linkJoinStart() { ++linkJoins; }                           // before a Play that somebody else pressed
+  // Fortuan Bridge (common/daw_bridge_dev.h): another DAW that Fortuan sits in. Tests put what it does into `dawSim`
+  struct DawNow { bool there = false, playing = false; double bpm = 0; } dawSim;
+  virtual DawNow dawNow() { return dawSim; }
+  virtual const char* dawUid() { return "fortuan-bridge"; }                // the output that is the DAW
+  virtual void dawListen(void (*wake)(void*), void* user) { (void)wake; (void)user; }  // called on a thread of the bridge
+  virtual void dawHear(void (*heard)(void*, const uint8_t*, int), void* user) { (void)heard; (void)user; }  // its MIDI, on the sound thread
+  virtual void dawSend(const uint8_t* b, int n) { (void)b; (void)n; }      // MIDI to it
   virtual void linkTempo(double bpm) { if (linkSim.on) linkSim.bpm = bpm; }  // the song's tempo, to the others
   // sound over the network with it (native/engine/mix/np_link_audio.h): the mix and copies of tracks go out, others' channels are the input
   // "link", a stereo pair for each of `from`
