@@ -14,6 +14,7 @@
 #pragma once
 #include <array>
 #include <future>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -48,6 +49,7 @@ class ClipTabs;
 
 class PianoRoll : public View {
  public:
+  ~PianoRoll() override;
   explicit PianoRoll(ArrangeScreen* s);
   // ---- host
   bool openClip(const std::string& clipId) { return openClips({clipId}); }  // false: not a MIDI clip
@@ -416,8 +418,8 @@ class PianoRoll : public View {
   void stepsToNormal();                    // keeps the notes, drops the pattern
   StepGrid* stepGrid() const { return fSteps; }
   // the chord lane changed (here, in the arrangement's chord row): follow tracks rebuild
-  void chordLaneChanged();
-  int followAll(bool force = false);       // rebuilds every follow track's clip; returns how many were written
+  void chordLaneChanged(bool amend = false);
+  int followAll(bool force = false, bool amend = false);       // rebuilds every follow track's clip; returns how many were written
   // where notes open (Settings, "notes.place"): "clip", "window", or "last" = where they were the last time
   void opensIn(const std::string& where) { fOpens = where; }
   // the piano roll's settings (Prefs "pianoroll.state"): tools, snap, key, quantize, capture, host...
@@ -572,7 +574,7 @@ class PianoRoll : public View {
   struct WavePeaks {
     std::vector<float> pk, lin;  // 192 a beat from clip beat `off`; lin = straight, pk = with a gentle curve
     std::string key, clip;
-    double off = 0;
+    double off = 0, cells = 192;
   };
   struct WaveGhost : WavePeaks {
     bool want = false, busy = false, plugin = false;
@@ -580,6 +582,7 @@ class PianoRoll : public View {
     int runs = 0, fails = 0;
     std::future<WavePeaks> done;
   } fWave;
+  std::shared_ptr<bool> fWaveAlive = std::make_shared<bool>(true);
   void waveTouch();
   void waveRun();
   void loadLane();
@@ -805,6 +808,7 @@ class PrCanvas : public View {
   void drawGlideRows(SkCanvas* c, const Ctx& x);        // the rows a glide in hand lands on
   void drawGlideDots(SkCanvas* c, const Ctx& x);
   bool overNote(const pr::Note& n, SkPoint p) const;
+  bool overNote(int pitch, const SkRect& r, const pr::Glide& g, SkPoint p) const;
   int glidePitch(float y, bool free, double* v) const;  // the row (or, free, the exact pitch) a glide goes to
   bool glideDown(const PointerEvent& e, SkPoint p, int hit);
   void dotTo(SkPoint p, uint32_t mods);
