@@ -402,9 +402,33 @@ int main() {
         const bool ready = parseJson(R"({"sr":48000,"quantum":128,"inputs":{"@master":[]},"harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,)"
             + std::to_string(major) + ",4,0]}}", *head, err)
             && loadScene(doc, *g, frames, {}, err);
-        const auto first = g->harmony.at(0, 120), gap = g->harmony.at(4, 120);
+        const auto first = g->harmonyAt(0, 120), gap = g->harmonyAt(4, 120);
         ok(ready && first.now.notes == 0x091 && first.now.colours == 0x204 && first.now.root == 0 && !gap.now.notes && gap.now.scale == 0xAB5,
            "Key Magnet: the graph receives one chord table with the scene " + err);
+    }
+    {
+        const int c = (1 << 24) | (0x091 << 12) | 0x091;
+        const int db = (2 << 24) | (0x122 << 12) | 0x122;
+        const std::string scene = R"({"sr":48000,"bpm":120,"inputs":{"@master":[]},"harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,)"
+            + std::to_string(c) + ",4," + std::to_string(db) + R"(]},"tmap":)";
+        struct Jump { const char* map; double bpm; int pitch; const char* label; };
+        // In both maps the jump at 3.9 makes the two tenths of a beat take 150 ms.
+        // At the attack tempo alone they would take 100 ms and 200 ms respectively.
+        for (const Jump& jump : {
+                 Jump{R"([[0,0,120],[3.899999,3.899999,120],[3.9,3.9,60]])", 120, 60, "tempo drop delays the next chord beyond the 125 ms window"},
+                 Jump{R"([[0,0,120],[1.999999,1.999999,120],[2,2,60],[5.799998,3.899999,60],[5.8,3.9,120]])", 60, 61,
+                      "tempo rise brings the next chord within the 180 ms window"}}) {
+            SceneDoc doc;
+            auto head = std::make_shared<JValue>();
+            doc.head = head;
+            auto g = std::make_unique<BusGraph>();
+            std::string err;
+            size_t frames = 0;
+            const bool ready = parseJson(scene + jump.map + "}", *head, err) && loadScene(doc, *g, frames, {}, err);
+            const auto src = g->harmonyAt(3.8, jump.bpm);
+            const int pitch = magnet::decide(61, src, {magnet::Mode::Chord, magnet::Strength::Strict}, {0, jump.bpm});
+            ok(ready && std::fabs(src.untilMs - 150) < 1e-6 && pitch == jump.pitch, std::string("Key Magnet: ") + jump.label + " " + err);
+        }
     }
     { JValue j; std::string e; parseJson("{\"src\":\"chords\",\"kp\":2741,\"kr\":0,\"tl\":[0,529,4,0,8,2180]}", j, e); Params p; p.v = j;
         auto n = std::make_unique<SongNotes>(); n->read(p);

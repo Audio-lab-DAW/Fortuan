@@ -525,7 +525,6 @@ struct BusGraph {
     float master = 1, masterNow = 1;         // masterNow: see BusNode::volNow
     std::vector<int> masterFxMap; std::vector<std::string> masterIds;   // masterIds: each slot's page id (as slotIds)
     RenderContext ctx;
-    magnet::Harmony harmony;
     std::vector<std::unique_ptr<AppRandom>> seeded;   // an export's own random numbers, one set per device (SceneOpts::seed)
     // task NB tempo (NP 7's 'NB needs'): the song's tempo map on the engine's line (scene 'tmap'); empty: none
     std::vector<double> tmW, tmB, tmT;
@@ -549,6 +548,23 @@ struct BusGraph {
         if (i == 0) { t = tmT[0]; b = tmB[0] - (tmW[0] - w) * t / lb; }
         else if (i >= N) { t = tmT[N - 1]; b = tmB[N - 1] + (w - tmW[N - 1]) * t / lb; }
         else { const double f = (w - tmW[i - 1]) / (tmW[i] - tmW[i - 1]); t = tmT[i - 1] + f * (tmT[i] - tmT[i - 1]); b = tmB[i - 1] + f * (tmB[i] - tmB[i - 1]); }
+    }
+private:
+    magnet::Harmony harmony;
+public:
+    void readHarmony(const JValue& h) { harmony.read(h); }
+    magnet::Source harmonyAt(double beat, double bpm) const {
+        if (tmW.empty()) return harmony.at(beat, bpm);
+        const double lb = ctx.lineBpm();
+        // Invert the prepared map. Its line beats advance at the first tempo throughout the song.
+        auto lineAt = [&](double b) {
+            const size_t i = std::upper_bound(tmB.begin(), tmB.end(), b) - tmB.begin();
+            if (i == 0) return tmW.front() + (b - tmB.front()) * lb / tmT.front();
+            if (i == tmB.size()) return tmW.back() + (b - tmB.back()) * lb / tmT.back();
+            const double f = (b - tmB[i - 1]) / (tmB[i] - tmB[i - 1]);
+            return tmW[i - 1] + f * (tmW[i] - tmW[i - 1]);
+        };
+        return harmony.atWithTiming(beat, [&](double next) { return (lineAt(next) - lineAt(beat)) * magnet::beatMs(lb); });
     }
     std::unique_ptr<Chain> masterChain;
     Ears masterEars;                         // what the Master's devices listen to

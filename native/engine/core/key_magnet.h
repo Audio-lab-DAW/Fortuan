@@ -118,7 +118,7 @@ inline bool anticipates(int p, const Source& src, double bpm) {
 using Counts = std::array<size_t, 128>;
 
 // SongNotes supplies both neighbours. Hard locks break a tie by direction,
-// chord membership, a free voice and finally bias. Soft pulls need one clear target.
+// chord membership (outside Scale), a free voice and finally bias. Soft pulls need one clear target.
 inline int nearest(int p, uint16_t mask, uint16_t chord, const Settings& s, int direction, bool soft,
                    const Counts* counts = nullptr) {
     const int lo = std::clamp(s.low, 0, 127), hi = std::clamp(s.high, 0, 127);
@@ -130,7 +130,7 @@ inline int nearest(int p, uint16_t mask, uint16_t chord, const Settings& s, int 
     if (d != u) return d < u ? down : up;
     if (d == 1000) return p;
     if (direction) return direction > 0 ? up : down;
-    if (SongNotes::in(chord, up) != SongNotes::in(chord, down)) return SongNotes::in(chord, up) ? up : down;
+    if (s.mode != Mode::Scale && SongNotes::in(chord, up) != SongNotes::in(chord, down)) return SongNotes::in(chord, up) ? up : down;
     if (counts && bool((*counts)[up]) != bool((*counts)[down])) return (*counts)[up] ? down : up;
     return s.preferUp ? up : down;
 }
