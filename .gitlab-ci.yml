@@ -1,0 +1,54 @@
+# Linux build and checks on GitLab (the copy at gitlab.com/fortuan/fortuan-app), so a build does not depend on one service.
+# Same steps as the linux job of .github/workflows/native-ui.yml; the checks are tools/native-app/checks-linux.sh.
+# NOT RUN ON GITLAB YET. It starts only by hand or on a schedule: free minutes are few (400 a month). Once the
+# open-source programme is granted, add pushes to main under workflow:rules and use a larger runner.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "schedule"
+
+linux:
+  image: ubuntu:24.04
+  tags: [saas-linux-medium-amd64]
+  timeout: 3h
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+    CCACHE_DIR: $CI_PROJECT_DIR/.ccache
+    CCACHE_MAXSIZE: 2G
+    CCACHE_BASEDIR: $CI_PROJECT_DIR
+    CCACHE_COMPILERCHECK: content
+    CMAKE_C_COMPILER_LAUNCHER: ccache
+    CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    RUNNER_TEMP: /tmp/runner
+    GITHUB_RUN_NUMBER: $CI_PIPELINE_IID
+    GITHUB_REPOSITORY: Fortuan421/Fortuan
+  cache:
+    - key: ccache-linux
+      paths: [.ccache/]
+      when: always
+    - key:
+        files: [native/app/skia.lock]
+      paths: [.skia/]
+  before_script:
+    - apt-get update -q > /dev/null
+    - >
+      apt-get install -y -q build-essential git curl ca-certificates unzip cmake ninja-build pkg-config ccache python3 file
+      libasound2-dev libfontconfig1-dev libcurl4-openssl-dev libdbus-1-dev libgl-dev libegl-dev libxkbcommon-dev
+      libx11-dev libxext-dev libxcursor-dev libxfixes-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev
+      fonts-dejavu-core > /dev/null
+    - curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal > /dev/null
+    - export PATH="$HOME/.cargo/bin:$PATH"
+    - mkdir -p "$RUNNER_TEMP"
+    - export GITHUB_STEP_SUMMARY="$CI_PROJECT_DIR/summary.md"
+  script:
+    - python3 tools/native-app/check_notes.py
+    - SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 "$CI_PROJECT_DIR/.skia")
+    - git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+    - cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
+    - cmake --build build
+    - cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
+    - ccache --show-stats
+    - python3 tools/native-app/run_checks.py tools/native-app/checks-linux.sh -j 4
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths: [nui-out/, summary.md]

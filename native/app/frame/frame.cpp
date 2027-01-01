@@ -439,7 +439,7 @@ void AppFrame::checkUpdatesQuietly() {
   }
   const double t = unixNow();
   if (jobsWait && jobsWait()) return;  // Energy saver: AppCore::energyTurned() calls again
-  if (fUpdateLook > 0 && t - fUpdateLook < 4 * 3600) return;
+  if (fUpdateLook > 0 && t - fUpdateLook < 3600) return;
   fUpdateLook = t;
   updater.check(true);
 }

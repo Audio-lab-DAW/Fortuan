@@ -1,0 +1,2 @@
+# Both sides of a merge keep their new lines: every change adds to this file (docs/design/change-notes.md).
+native/app/res/update-notes.txt merge=union

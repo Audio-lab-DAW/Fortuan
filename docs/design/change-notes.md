@@ -36,3 +36,8 @@ few words, shown side by side on its card, with a `Show me` button where one com
 The name after `==` is the note's name without its full stop. Signs: `add`, `click`, `menu` (right-click), `drag`,
 `play`, `stop`, `listen`, `settings`. A new sign is drawn in `frame/changes.cpp` and listed in `check_notes.py`,
 which fails a big change without its steps.
+
+## Merging main
+
+`.gitattributes` keeps both sides' new lines of `update-notes.txt` when main is merged into a branch, so two changes
+no longer clash there. GitHub's own page does not do this: merge main on your computer.
