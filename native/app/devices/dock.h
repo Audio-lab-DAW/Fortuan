@@ -152,6 +152,7 @@ class DevicesDock : public ui::View {
   // a device file (own devices): the app's file dialogs
   std::function<void(const std::string& name, const std::string& text)> saveDevice;
   std::function<void(std::function<void(const std::string& text)>)> openDevice;
+  std::function<std::string(const std::string&)> soundOut, soundIn;  // a device file's sounds (grid_view.h)
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
 

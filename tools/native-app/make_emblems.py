@@ -353,6 +353,13 @@ emblem("grfx", "Grid FX", "#a070ff", "#4cc9f0", glow(.45),
        ("Fa", cell(2, 0)),
        ("S2.4a", "M2 19C16 19 14 8 27 8C42 8 40 31 54 31C60 31 60 19 66 19"),
        ("Fk", circ(2, 19, 1.7) + circ(27, 8, 1.7) + circ(66, 19, 1.7)))
+emblem("grnt", "Grid Notes", "#a070ff", "#c4e04a", glow(.45),
+       ("S1.3h", "".join(cell(i, j) for j in range(3) for i in range(4))),
+       ("F", cell(0, 2) + cell(1, 1)),
+       ("Fh@.8", cell(2, 1)),
+       ("Fa", cell(3, 0) + cell(2, 0)),
+       ("S2.2a", "M13.75 31.5C27 31.5 14 20 27.25 20C40 20 41 8.5 54.25 8.5"),
+       ("Fk", circ(13.75, 31.5, 1.7) + circ(27.25, 20, 1.7) + circ(54.25, 8.5, 1.7)))
 emblem("vst3", "VST3 plug-in", "#8a96ae", "#dbe4f5", glow(.3),
        ("S2.8", "M28 5V13M40 5V13M34 30V37"),
        ("F", "M22 12H46V19A12 12 0 0 1 22 19Z"))

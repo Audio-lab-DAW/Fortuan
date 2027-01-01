@@ -19,6 +19,7 @@
 #include "devices/echo_song.h"
 #include "devices/inst_pics.h"
 #include "devices/mouth_kit.h"
+#include "devices/note_lengths.h"
 #include "frame/json.h"
 #include "json.h"
 
@@ -53,7 +54,8 @@ double ParamDef::fromNorm(double t) const {
   t = std::clamp(t, 0.0, 1.0);
   double v = (log && lo > 0 && hi > 0) ? lo * std::pow(hi / lo, t) : lo + (hi - lo) * t;
   if (unit == "sdlM") v = std::round(v * 100) / 100;
-  if (count || unit == "n" || unit == "note" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
+  if (unit == "len") return nearestNote(v, lo, hi);
+  if (count || unit == "n" || unit == "note" || unit == "root" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
   return v;
 }
 
@@ -78,6 +80,8 @@ std::string ParamDef::format(double v) const {
   // kinds of numbers
   if (count || u == "n") return number(std::round(v), 0);
   if (u == "beat") return echoTime(v, picTempo());
+  if (u == "len") { const std::string s = noteShort(v); return s.empty() ? number(v, 2) + " beats" : s; }
+  if (u == "root") { static const char* const n[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; return n[std::clamp((int)std::lround(v), 0, 11)]; }
   if (u == "echoes") { const int n = echoCount(v); return v >= 99 ? "endless" : n == 8 ? "8 or more" : number(n, 0) + (n > 1 ? " echoes" : " echo"); }
   if (u == "off") return v <= lo + 0.05 ? "off" : number(v, 1) + " dB";
   if (u == "inf") return v >= hi - 0.5 ? "infinite" : number(v, 0) + " %";
@@ -152,8 +156,8 @@ std::string ParamDef::format(double v) const {
 ui::ValueKind ParamDef::kind() const {
   using K = ui::ValueKind;
   auto has = [this](const char* w) { return label.find(w) != std::string::npos; };
-  static const std::set<std::string> kLevel = {"dB", "LUFS", "dBTP"}, kTime = {"beat", "s", "ms", "ms1", "s1", "ph:s", "sdlM"},
-                                     kHz = {"Hz", "Hz1", "hz2", "cx:hz"}, kPitch = {"st", "ct", "vxst", "note", "cx:oct"};
+  static const std::set<std::string> kLevel = {"dB", "LUFS", "dBTP"}, kTime = {"beat", "len", "s", "ms", "ms1", "s1", "ph:s", "sdlM"},
+                                     kHz = {"Hz", "Hz1", "hz2", "cx:hz"}, kPitch = {"st", "ct", "vxst", "note", "root", "cx:oct"};
   if (kLevel.count(unit)) return K::Level;
   if (kTime.count(unit)) return K::Time;
   if (kHz.count(unit)) return hi <= 60 && (has("ate") || has("peed")) ? K::Time : K::Freq;  // an LFO's rate is how fast, not how high

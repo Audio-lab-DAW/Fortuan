@@ -172,6 +172,8 @@ DevicesDock::DevicesDock() {
   };
   fHost.gridLook = [this](const std::string& id) { return &fGridLooks[id == "inst" ? trackId() : trackId() + ":" + id]; };
   fHost.saveDevice = [this](const std::string& name, const std::string& text) { if (saveDevice) saveDevice(name, text); };
+  fHost.soundOut = [this](const std::string& id) { return soundOut ? soundOut(id) : std::string(); };
+  fHost.soundIn = [this](const std::string& s) { return soundIn ? soundIn(s) : std::string(); };
   fHost.openDevice = [this](std::function<void(const std::string&)> done) { if (openDevice) openDevice(std::move(done)); };
   fHost.voice = [this](const DeviceState& s) { return voice && ((s.inst && s.pad < 0) || s.type == "sing") && fTrack >= 0 ? voice(trackId()) : nullptr; };
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
@@ -1201,7 +1203,7 @@ int DevicesDock::gridTrack() const {
     if (fGridDev == "inst") return fTracks.at(i).get("inst").get("preset").str() == "grid" ? (int)i : -1;
     const fm::Value F = fTracks.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k)
-      if (F.at(k).get("id").str() == fGridDev && F.at(k).get("type").str() == "grfx") return (int)i;
+      if (F.at(k).get("id").str() == fGridDev && grid::isGrid(std::string(F.at(k).get("type").str()), false)) return (int)i;
   }
   return -1;
 }
@@ -1282,14 +1284,14 @@ void DevicesDock::gridEditor(const std::string& dev) {
     return false;
   };
   GridHost h;
-  h.effect = effect;
-  h.patch = [this, state, effect, w = std::weak_ptr<int>(fAlive)] {
+  { DeviceState s; h.make = grid::makeOf(effect && state(fTrack, s) ? s.type : "grid", !effect); }
+  h.patch = [this, state, effect, make = h.make, w = std::weak_ptr<int>(fAlive)] {
     const int i = w.expired() ? -1 : gridTrack();
     if (i < 0) return fm::Value();
     DeviceState s;
     if (state(i, s))
       if (auto it = s.nest.find("g"); it != s.nest.end() && it->second.isObj()) return it->second;
-    const DeviceDef* d = effect ? Catalog::get().fx("grfx") : Catalog::get().inst("grid");
+    const DeviceDef* d = effect ? Catalog::get().fx(make == grid::Make::Notes ? "grnt" : "grfx") : Catalog::get().inst("grid");
     return effect ? DeviceState::begin(*d, fGridDev).nest["g"] : d->start.get("g");
   };
   h.edit = [this, state](const fm::Value& g, const std::string& key) {
@@ -1310,6 +1312,10 @@ void DevicesDock::gridEditor(const std::string& dev) {
   h.hear = [this](int pitch, bool on) { if (hear) hear(fGridOn, pitch, on); };
   h.saveFile = fHost.saveDevice;
   h.openFile = fHost.openDevice;
+  h.samples = fHost.samples;
+  h.loadSample = [this](std::function<void(const std::string&)> done) { if (loadSample) loadSample(std::move(done)); };
+  h.soundOut = fHost.soundOut;
+  h.soundIn = fHost.soundIn;
   // above the devices, as large as fits
   const SkRect r = winRect();
   const SkSize W = window()->size();
@@ -2881,7 +2887,7 @@ bool DevicesDock::wantsNotes() const {
 void DevicesDock::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) p->heard(in, level, stopped, report);
-  if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->view()->heard(in, level, stopped);
+  if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->heard(in, level, stopped);
   for (int i = 0; i < 4; ++i) if (fMeltWins[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fMeltWins[i]->heard(in, level, stopped);
 }
 

@@ -15,4 +15,4 @@ granted with it.
 - Anything that suggests your version is the official one or is endorsed.
 
 A changed version you distribute needs its own name and icon, and must still carry the credit in
-[ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md). Ask for permission in a GitHub issue.
+[ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md). Ask for permission in a GitHub issue, or write to [hello@fortuan421.com](mailto:hello@fortuan421.com).
