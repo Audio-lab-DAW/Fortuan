@@ -33,17 +33,15 @@ struct Counts {
     int lostOn = 0, lostOff = 0, extraOn = 0, extraOff = 0;
     int wentSilent = 0, stillHeld = 0;
 
-    void check(NoteProbe& probe, int pitch, bool played, bool released) {
-        const int expectedOn = played && !released;
-        const int expectedOff = played && released;
+    void check(NoteProbe& probe, int pitch, bool expectedOn, bool expectedOff, bool expectedHeld) {
         const int onDiff = probe.ons[pitch] - expectedOn;
         const int offDiff = probe.offs[pitch] - expectedOff;
         lostOn += std::max(0, -onDiff);
         lostOff += std::max(0, -offDiff);
         extraOn += std::max(0, onDiff);
         extraOff += std::max(0, offDiff);
-        wentSilent += expectedOn && !probe.held[pitch];
-        stillHeld += released && probe.held[pitch];
+        wentSilent += expectedHeld && !probe.held[pitch];
+        stillHeld += !expectedHeld && probe.held[pitch];
         probe.ons[pitch] = probe.offs[pitch] = 0;
     }
 };
@@ -90,23 +88,32 @@ int main() {
     Counts counts;
     float left[quantum], right[quantum];
     float* output[] = {left, right};
-    // Both phases are due at the next callback. Using the scheduled live API keeps
+    // Each phase is due at the next callback. Using the scheduled live API keeps
     // note delivery deterministic even when CI pauses between callbacks.
     const int64_t due = steadyNs() - 1'000'000'000;
     for (int batch = 0; batch < totalNotes / notesPerBatch; ++batch) {
-        for (const bool released : {false, true}) {
-            const auto kind = released ? thal::Live::Off : thal::Live::On;
+        // The tracks share pitches. Release one track per callback and verify that
+        // the other still holds its own keys. Alternate which track releases first.
+        std::array<int, tracks.size()> releasePhase{};
+        for (size_t t = 0; t < tracks.size(); ++t)
+            releasePhase[t] = 1 + (batch + static_cast<int>(t)) % static_cast<int>(tracks.size());
+        for (int phase = 0; phase <= static_cast<int>(tracks.size()); ++phase) {
+            const bool strike = phase == 0;
+            const auto kind = strike ? thal::Live::On : thal::Live::Off;
             for (size_t t = 0; t < tracks.size(); ++t) {
+                if (!strike && phase != releasePhase[t]) continue;
                 const int firstPitch = (batch + 37 * static_cast<int>(t)) % pitches;
                 for (int key = 0; key < notesPerBatch / 2; ++key)
-                    thal::live(tracks[t], kind, (firstPitch + key) % pitches, released ? 0.f : 0.75f, 0, due);
+                    thal::live(tracks[t], kind, (firstPitch + key) % pitches, strike ? 0.75f : 0.f, 0, due);
             }
             render(nullptr, output, 2, quantum);
             for (size_t t = 0; t < tracks.size(); ++t) {
                 const int firstPitch = (batch + 37 * static_cast<int>(t)) % pitches;
                 for (int pitch = 0; pitch < pitches; ++pitch) {
                     const int key = (pitch - firstPitch + pitches) % pitches;
-                    counts.check(*probes[t], pitch, key < notesPerBatch / 2, released);
+                    const bool played = key < notesPerBatch / 2;
+                    counts.check(*probes[t], pitch, played && strike, played && phase == releasePhase[t],
+                                 played && phase < releasePhase[t]);
                 }
             }
         }
@@ -114,12 +121,12 @@ int main() {
     render(nullptr, output, 2, quantum);
     for (auto* probe : probes)
         for (int pitch = 0; pitch < pitches; ++pitch)
-            counts.check(*probe, pitch, false, true);
+            counts.check(*probe, pitch, false, false, false);
 
     const bool failed = counts.lostOn || counts.lostOff || counts.extraOn || counts.extraOff ||
                         counts.wentSilent || counts.stillHeld || E.liveHeldN != 0 || E.liveDropped != 0;
     std::printf("%s %d live notes: %d missing ons, %d missing offs, %d extra ons, %d extra offs, "
-                "%d absent after strike, %d held after release blocks, %d held in engine at end, "
+                "%d unexpectedly silent, %d unexpectedly held, %d held in engine at end, "
                 "%llu dropped by engine\n",
                 failed ? "FAIL" : "PASS", totalNotes, counts.lostOn, counts.lostOff,
                 counts.extraOn, counts.extraOff, counts.wentSilent, counts.stillHeld, E.liveHeldN,
