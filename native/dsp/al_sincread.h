@@ -45,6 +45,11 @@ struct SincBank {
         int b = 0; while (b < BANDS - 1 && speed > top[b]) b++;
         return b;
     }
+    // nearest phase for readers that use one row of taps
+    const float* taps(int b, double frac) const {
+        int p = (int)(frac * PH + .5); if (p < 0) p = 0; if (p > PH) p = PH;
+        return &t[((size_t)b * (PH + 1) + p) * TAPS];
+    }
     // the two phases around frac (0 to 1); w: how far from the first to the second. The second's taps follow the first's
     const float* taps(int b, double frac, float& w) const {
         const double at = frac * PH; int p = (int)at; if (p < 0) p = 0; if (p > PH - 1) p = PH - 1;
