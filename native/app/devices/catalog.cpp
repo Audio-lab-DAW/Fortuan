@@ -434,6 +434,21 @@ static DeviceDef readDef(const Json& j, bool inst) {
           }
       if (c.check || !c.opts.empty()) d.choices.push_back(c);
     }
+  if (!inst) {
+    if (d.type == "delay" || d.type == "tdelay" || d.type == "bdelay" || d.type == "etape" || d.type == "vdelay") {
+      ChoiceDef c;
+      c.k = "chordEcho";
+      c.label = "Chord-shaped repeats";
+      c.tip = "Emphasise song chord tones in repeats.";
+      c.check = true;
+      d.choices.push_back(std::move(c));
+    }
+    for (auto& c : d.choices) {
+      if (d.type == "comb" && c.k == "psrc") c.opts.emplace_back("harmony", "Song harmony");
+      if ((d.type == "fila" || d.type == "rmat" || d.type == "latt") && c.k == "ksrc")
+        c.opts.emplace_back("Song harmony", "Song harmony");
+    }
+  }
   if (auto* p = j.find("presets"))
     for (auto& x : p->a) {
       Preset q;
