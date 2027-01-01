@@ -19,6 +19,7 @@ on:
       - 'native/model/**'
       - 'native/instruments/**'
       - 'native/tests/dac_render_check.cpp'
+      - 'native/tests/million_notes_check.cpp'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   push:
@@ -77,12 +78,14 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine aldacrendercheck > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine aldacrendercheck almillionnotescheck > /dev/null
       - name: Measure DAC render residual
         run: |
           report=$(build/engine-lab/aldacrendercheck)
           printf '%s\n' "$report"
           grep -Exq 'Drop threshold met: (yes|no)' <<< "$report"
+      - name: A million live notes reach and leave the instruments
+        run: build/engine-lab/almillionnotescheck
       - name: A CLAP plug-in computes on our own threads
         run: python3 tools/native-lab/clap_pool_check.py build/engine-lab/alengine "build/CLAP/Fortuan Test.clap"
       - name: App icon files
