@@ -4,6 +4,7 @@
 import { createServer } from 'node:http';
 import worker from './src/worker.js';
 import { open } from './src/sqlite.js';
+import { random, sha } from './src/util.js';
 
 const env = { ...process.env, DB: open(process.env.DB || 'login.db') };
 if (!env.ORIGIN) throw new Error('Set ORIGIN');
@@ -17,9 +18,14 @@ function caller(q) {
 }
 
 // What Cloudflare does for the Worker (wrangler.jsonc, "ratelimits"): 20 writes a minute for each address.
-const counts = new Map();
+const counts = new Map(), salt = random();
 setInterval(() => counts.clear(), 60000);
-env.LIMIT = { limit: async ({ key }) => { counts.set(key, (counts.get(key) || 0) + 1); return { success: counts.get(key) <= 20 }; } };
+env.LIMIT = { limit: async ({ key }) => {
+  const bucket = await sha(salt + ':' + key);
+  const count = (counts.get(bucket) || 0) + 1;
+  counts.set(bucket, count);
+  return { success: count <= 20 };
+} };
 
 createServer(async (q, r) => {
   try {
@@ -27,8 +33,10 @@ createServer(async (q, r) => {
     for await (const c of q) { if ((size += c.length) > 200000) { r.writeHead(413).end(); return; } parts.push(c); }
     const headers = new Headers(Object.entries(q.headers).filter(([, v]) => typeof v === 'string'));
     // Never trust what a caller says its address is.
-    headers.set('cf-connecting-ip', caller(q));
-    const res = await worker.fetch(new Request(new URL(q.url, env.ORIGIN), { method: q.method, headers, body: size ? Buffer.concat(parts) : undefined }), env);
+    const url = new URL(q.url, env.ORIGIN);
+    if (url.pathname === '/api/daily-run') headers.delete('cf-connecting-ip');
+    else headers.set('cf-connecting-ip', caller(q));
+    const res = await worker.fetch(new Request(url, { method: q.method, headers, body: size ? Buffer.concat(parts) : undefined }), env);
     const out = Object.fromEntries(res.headers); if (res.headers.has('set-cookie')) out['set-cookie'] = res.headers.getSetCookie();
     r.writeHead(res.status, out).end(Buffer.from(await res.arrayBuffer()));
   } catch (e) { console.error(e); r.writeHead(500).end(); }

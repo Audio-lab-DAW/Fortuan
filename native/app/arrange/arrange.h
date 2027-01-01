@@ -268,6 +268,7 @@ class ArrangeScreen : public View, public ClipsHost {
   struct SmartMark { double at; int bars; double seam; bool best; };
   const std::vector<SmartMark>& smartMarkList() const { return fSmart.marks; }  // tests
   void smartNext();          // the next best ones
+  void smartAgain() { smartTake(0); }  // the best bars at the playhead again, whatever the loop is (tutorials)
   void smartLeave(double beat);  // the playhead was put there: outside a loop that L made, the loop is off
   void smartHint(int bars);  // the ruler shows what L would take (0 = best fit), -1 = no longer
   bool smartLoopOn() const;
@@ -1701,7 +1702,7 @@ class ArrangeScreen : public View, public ClipsHost {
   AskButton* fAsk = nullptr;
   const void* fSeqOf = nullptr;  // the song and the state of its history the Time Machine's hands were last turned for
   uint64_t fSeqSeen = 0;
-  double fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
+  double fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
   uint32_t fChance = 0x2f6fe6;
   void historySeen();
   song::Launcher fLaunch;

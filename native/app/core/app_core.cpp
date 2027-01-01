@@ -15,6 +15,7 @@
 #include "cloud/cloud.h"
 #include "together/together.h"
 #include "core/app_core.h"
+#include "core/place_link.h"
 #include "core/project_page.h"
 #include "core/ready_check.h"
 #include "loops/sampled.h"
@@ -26,6 +27,7 @@
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "ctl/push_view.h"
 #include "ctl/shapeshift_view.h"
 #include "ctl/song_pads.h"
 #include "core/library.h"
@@ -53,6 +55,7 @@
 #include "song/echo_parts.h"
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
+#include "arrange/bar_parts.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -1225,6 +1228,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fB1->silent = [this](bool on) { if (fSound) fSound->hush(on); rest::syncHold(on); };
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  fAi->assistant.moved = [this] {
+    if (fArr && fArr->askButton()) fArr->askButton()->think(fAi->assistant.busy());
+  };
   if (fArr) fArr->songHook = [this] { if (fAi) fAi->studio->songMoved(); };
   wireTraining();
   wireSinger();
@@ -1916,6 +1922,7 @@ void AppCore::timeUp() {
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;
+  if (shown && fPicker) fPicker->handsChanged();  // a mouse was plugged in or pulled out meanwhile
   if (shown && fComfort) nowAndThen();
   if (fFiles2) fFiles2->hear();
   if (shown && fComfort) readPower();
@@ -2280,6 +2287,39 @@ void AppCore::noteAwake() {
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now) || (fDesktops && fDesktops->moving()); }
 
+void AppCore::openPlaceLink(std::string_view url) {
+  fPlaceLink.emplace(url.size() <= kPlaceLinkMax ? url : std::string_view{});
+  fUi.presentNext();
+  fHost.requestFrame();
+}
+
+void AppCore::showPlaceLink() {
+  if (!fPlaceLink || !fFrame->startupComplete()) return;
+  for (const auto* layer : fUi.layers())
+    if (layer->winId == "setup") return;
+  const std::string url = std::move(*fPlaceLink);
+  fPlaceLink.reset();
+  const PlaceLink link = parsePlaceLink(url);
+  switch (link.place) {
+    case LinkPlace::Settings:
+      if (!fFrame->showSettings(link.setting)) fUi.notify("Setting in link unavailable", 0);
+      break;
+    case LinkPlace::Performance: fFrame->showPerformance(); break;
+    case LinkPlace::Push: fUi.raise(fCtl->openPush(), true); break;
+    case LinkPlace::Mixer:
+      if (fNoSong || !fArr->song()) { fUi.notify("Open a song to show Mixer", 0); break; }
+      showArrangement(true);
+      if (fArr->mixer()->hidden()) fArr->toggleMixer();
+      break;
+    case LinkPlace::Browser:
+      if (fNoSong || !fArr->song()) { fUi.notify("Open a song to show Browser", 0); break; }
+      browserRoom();
+      if (!fDevices->browserOpen()) fDevices->toggleBrowser();
+      break;
+    case LinkPlace::Unknown: fUi.notify("Unknown Fortuan link", 0); break;
+  }
+}
+
 bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   const use::Busy busy("getting a picture ready");
   if (fB1) fB1->frameBegins();
@@ -2336,6 +2376,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     fFrame->showStartup();
     if (fFiles2) fFiles2->autoImportFromElectron();  // task NUI16: the old app's hand-over, once
   }
+  showPlaceLink();
   if (hudVisible()) {
     if (now - fHudFpsT > 0.25 || now < fHudFpsT) {  // a number that can be read: 4 a second
       const double iv = fStats.avgInterval(60);
