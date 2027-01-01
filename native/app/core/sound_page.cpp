@@ -199,7 +199,8 @@ void SoundPage::startHowl() {
   ui::askText(fUi, "Name this place for howl guard", fHowlPlace, [this, song, output, pair](const std::string& name) {
     if (name.empty() || song != fArr.song()) return;
     ui::openDialog(fUi, "Use Howl Guard?", "Confirm speakers on " + nameOf(output, true) +
-                   ". Use a live mic monitored through Fortuan.", {"Cancel", "Enable for speakers"},
+                   ". Use a live mic monitored through Fortuan. Howl detection starts at 120 Hz.",
+                   {"Cancel", "Enable for speakers"},
                    [this, song, output, pair, name](int button) {
       if (button != 1 || fHowlOn || fHowlStarting || song != fArr.song() ||
           output != outputNow() || pair != fFrame.prefs.text("audio.outPair")) return;

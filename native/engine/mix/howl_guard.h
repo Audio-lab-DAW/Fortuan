@@ -15,6 +15,7 @@ namespace al::howl {
 
 constexpr int inputs = 8, maxWindow = 16384;
 constexpr double pi = 3.14159265358979323846;
+constexpr float minHz = 120.f;
 struct Setting { float hz = 0; int input = -1, db = 0; };
 struct Memory { std::array<float, 16> hz{}; };
 enum class Action { Warn, Cut, Deepen, Release, Return };
@@ -50,6 +51,40 @@ public:
 private:
     double hz = 0, b = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
     double target = 0, mix = 0, glide = 0;
+};
+
+// Stereo sample-peak limiter for the speaker pair. Immediate attack leaves
+// no unprotected first sample, and both channels share one gain.
+class PeakCeiling {
+public:
+    static constexpr float level = .5011872f;  // -6 dBFS
+
+    void process(float* left, float* right, int frames, double rate, bool active) {
+        if (!active) { gain = 1; return; }
+        if (rate != sr) {
+            sr = rate;
+            gain = 1;
+            release = 1 - std::exp(-1 / (.06 * rate));
+        }
+        for (int i = 0; i < frames; ++i) {
+            const float l = std::isfinite(left[i]) ? left[i] : 0.f;
+            const float r = std::isfinite(right[i]) ? right[i] : 0.f;
+            const float peak = std::max(std::abs(l), std::abs(r));
+            if (peak <= level && gain == 1) {
+                left[i] = l;
+                right[i] = r;
+                continue;
+            }
+            const double needed = peak > level ? double(level) / peak : 1.;
+            gain = std::min(needed, gain + release * (1 - gain));
+            if (needed == 1 && gain > .99999) gain = 1;
+            left[i] = static_cast<float>(l * gain);
+            right[i] = static_cast<float>(r * gain);
+        }
+    }
+
+private:
+    double sr = 0, release = 0, gain = 1;
 };
 
 struct Window {
@@ -106,10 +141,12 @@ private:
 class Detector {
     using Complex = std::complex<float>;
     struct Tone {
-        float hz = 0, power = 0, start = 0, seconds = 0, growth = 0;
+        float hz = 0, power = 0, logPower = 0, start = 0, seconds = 0, rise = 0;
+        int bin = 0;
+        Complex previous{};
         std::array<Complex, 2> cross{};
         std::array<float, 2> weight{};
-        bool warned = false, rising = false;
+        bool warned = false;
     };
 
 public:
@@ -128,7 +165,7 @@ public:
             for (int i = 0; i < n; ++i) taper[i] = static_cast<float>(.5 - .5 * std::cos(2 * pi * i / n));
         }
         const float binHz = static_cast<float>(f.rate / n), dt = 1.f / binHz;
-        const int low = std::max(5, static_cast<int>(std::ceil(120 / binHz)));
+        const int low = std::max(5, static_cast<int>(std::lround(minHz / binHz)));
         const int high = std::min(n / 2 - 6, static_cast<int>(9000 / binHz));
         for (int side = 0; side < 2; ++side) {
             transform(f.samples[inputs + side].data(), n);
@@ -162,17 +199,45 @@ public:
             const float a = std::log(std::max(1e-20f, power[peak - 1]));
             const float b = std::log(p);
             const float c = std::log(std::max(1e-20f, power[peak + 1]));
-            const float hz = (peak + (a - 2 * b + c < 0 ? std::clamp(.5f * (a - c) / (a - 2 * b + c), -.5f, .5f) : 0)) * binHz;
-            if (t.seconds == 0 || std::abs(t.hz - hz) > std::max(2.f, .22f * binHz) || p < .65f * t.power) {
+            const float curvature = a - 2 * b + c;
+            float hz = (peak + (curvature < 0 ? std::clamp(.5f * (a - c) / curvature, -.5f, .5f) : 0)) * binHz;
+            const Complex in = spectrum(peak);
+            // Around the floor, use phase advance to remove the bias from
+            // the Hann peak estimate. Consecutive windows are one FFT apart.
+            if (t.bin == peak && std::abs(hz - minHz) < .5f * binHz) {
+                const float exactBin = peak + std::arg(in * std::conj(t.previous)) / static_cast<float>(2 * pi);
+                hz = (exactBin + std::round(hz / binHz - exactBin)) * binHz;
+            }
+            if (hz < minHz) {
                 t = {};
-                t.start = t.power = p;
+                t.bin = peak;
+                t.previous = in;
+                continue;
+            }
+            if (t.seconds == 0 || std::abs(t.hz - hz) > .12f * binHz) {
+                t = {};
                 t.hz = hz;
             }
-            t.rising = p > 1.04f * t.power;
-            t.seconds += dt;
-            t.growth = p / t.start;
+            // A feedback loop adds roughly the same level in dB on each
+            // pass. An ordinary amplitude ramp loses dB per window as it
+            // gets louder. Keep a fixed reference for the run so it cannot
+            // drift along with the envelope.
+            const float rise = b - t.logPower;
+            constexpr float minRise = .03922f;  // log(1.04), a 4% power rise
+            if (t.seconds == 0 || rise < minRise ||
+                (t.rise > 0 && (rise < .75f * t.rise || rise > 1.25f * t.rise))) {
+                t.seconds = dt;
+                t.start = p;
+                t.rise = 0;
+                t.warned = false;
+            } else {
+                t.seconds += dt;
+                if (t.rise == 0) t.rise = rise;
+            }
             t.power = p;
-            const Complex in = spectrum(peak);
+            t.logPower = b;
+            t.bin = peak;
+            t.previous = in;
             for (int s = 0; s < 2; ++s) {
                 const Complex out = output[s][peak];
                 const Complex xy = in * std::conj(out);
@@ -188,14 +253,7 @@ public:
             const bool ringing = coherent(t) && std::abs(t.hz - cut.hz) < .55f * binHz && t.power > 1e-7f;
             sinceCut += dt;
             if (ringing) {
-                if (armedAgain) {
-                    cut.db = -6;
-                    returns = std::min(returns + 1, 4);
-                    sinceCut = 0;
-                    armedAgain = false;
-                    report(Event{Action::Return, cut});
-                    lastPower = t.power;
-                } else if (sinceCut > .24f && t.rising && t.power > lastPower * 1.8f && cut.db > -18) {
+                if (cut.db && sinceCut > .24f && t.seconds >= .23f && t.power > lastPower * 1.8f && cut.db > -18) {
                     cut.db -= 3;
                     sinceCut = 0;
                     lastPower = t.power;
@@ -217,21 +275,22 @@ public:
         for (int ch = 0; ch < inputs; ++ch) {
             Tone& t = tones[ch];
             if (!coherent(t)) continue;
-            const bool known = std::any_of(memory.hz.begin(), memory.hz.end(), [&](float hz) {
+            const bool returning = armedAgain && cut.input == ch && std::abs(t.hz - cut.hz) < .5f * binHz;
+            const bool known = returning || std::any_of(memory.hz.begin(), memory.hz.end(), [&](float hz) {
                 return std::abs(t.hz - hz) < .5f * binHz;
             });
-            if (t.seconds >= .23f && t.growth >= 1.8f && t.rising && !t.warned) {
-                report(Event{Action::Warn, {t.hz, ch, 0}});
+            if (t.seconds >= .23f && t.power >= 1.8f * t.start && !t.warned) {
+                if (!returning) report(Event{Action::Warn, {t.hz, ch, 0}});
                 t.warned = true;
                 continue;
             }
-            if (t.warned && t.seconds >= (known ? .34f : .45f) && t.growth >= 4.f && t.power >= 1e-6f) {
+            if (t.warned && t.seconds >= (known ? .34f : .45f) && t.power >= 4.f * t.start && t.power >= 1e-6f) {
                 cut = {t.hz, ch, -6};
                 quiet = sinceCut = 0;
                 lastPower = t.power;
-                returns = 0;
+                returns = returning ? std::min(returns + 1, 4) : 0;
                 armedAgain = false;
-                report(Event{Action::Cut, cut});
+                report(Event{returning ? Action::Return : Action::Cut, cut});
                 break;
             }
         }

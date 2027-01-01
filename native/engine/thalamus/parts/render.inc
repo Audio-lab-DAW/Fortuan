@@ -43,7 +43,7 @@ static void monApply(BusGraph* g) {
 // one quantum of input for the listening tracks (device's thread)
 static void monFetch(BusGraph* g) {
     g->monGuarded = nullptr;
-    HG.guardedQuantum = false;
+    HG.guardedQuantum = HG.ceilingQuantum = false;
     if (!E.monLive.load(std::memory_order_relaxed)) { g->monIn = nullptr; HG.idle(); return; }
     const int Q = std::min(g->quantum, 4096), M = Eng::MONS, mg = E.monMargin.load(std::memory_order_relaxed);
     const uint64_t w = E.monW.load(std::memory_order_acquire); uint64_t r = E.monR.load(std::memory_order_relaxed);
@@ -63,7 +63,7 @@ static void monFetch(BusGraph* g) {
             LNK.input -= j; E.monR.store(r + (uint64_t)m, std::memory_order_release); HG.monitor(*g, false); return;
         }
     }
-    if (!E.monPrimed) { memset(d, 0, sizeof(float) * (size_t)Q * M); E.monR.store(r, std::memory_order_release); HG.idle(); return; }
+    if (!E.monPrimed) { memset(d, 0, sizeof(float) * (size_t)Q * M); E.monR.store(r, std::memory_order_release); HG.monitor(*g, false); return; }
     for (int i = 0; i < Q; i++) memcpy(d + (size_t)i * M, E.monRing.data() + ((r + (uint64_t)i) % Eng::MONCAP) * M, sizeof(float) * M);
     E.monR.store(r + (uint64_t)Q, std::memory_order_release);
     HG.monitor(*g, continuous);
@@ -391,6 +391,7 @@ static void renderBlock(float** out, int frames) {
     const bool link = src == 4 && linkBegin(frames);   // Ableton Link (parts/link.inc): a relaxed load when it is off
     if (src != 4 || !E.monWant.load(std::memory_order_relaxed)) HG.idle();
     HG.guardedBlock = src == 4 && E.qRead < E.qFill && HG.guardedQuantum;
+    HG.ceilingBlock = src == 4 && E.qRead < E.qFill && HG.ceilingQuantum;
     if (src == 1) {
         double inc = 440.0 / E.rate.load();
         for (int i = 0; i < frames; i++) { float v = (float)(std::sin(E.tonePhase * 6.283185307179586) * 0.1); out[0][i] = v; out[1][i] = v; E.tonePhase += inc; if (E.tonePhase >= 1) E.tonePhase -= 1; }

@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 using namespace al::howl;
@@ -28,7 +29,7 @@ public:
     // A resonant acoustic path, propagation delay, mic, Fortuan monitor,
     // speaker, then back through the same acoustic path. The synth is mixed
     // beside the monitor after its notch.
-    void run(double seconds, float songLevel, float voiceLevel, bool monitored, bool returning) {
+    void run(double seconds, float songLevel, float voiceLevel, bool monitored, bool returning, bool swellSong = false) {
         const double w = 2 * pi * hz / rate, alpha = std::sin(w) / 24;
         const double b = alpha / (1 + alpha), a1 = -2 * std::cos(w) / (1 + alpha), a2 = (1 - alpha) / (1 + alpha);
         for (int q = 0; q < int(seconds * rate / quantum); ++q) {
@@ -44,7 +45,7 @@ public:
                 const double band = b * acoustic + z1;
                 z1 = z2 - a1 * band; z2 = -b * acoustic - a2 * band;
                 const float mic = static_cast<float>(band) + voice;
-                const double songEnvelope = monitored ? 1. : std::min(1., t);
+                const double songEnvelope = monitored && !swellSong ? 1. : std::min(1., t);
                 const float synth = songLevel * songEnvelope * std::sin(w * frame);
                 dry[i * inputs + 2] = mic;
                 const float speaker = (monitored ? notch.tick(mic) : 0.f) + synth;
@@ -108,6 +109,79 @@ static void notes() {
     rig = std::make_unique<Rig>(48000);
     rig->run(4, 0, .08f, true, false);
     check(rig->events.empty(), "a held sung note triggered the guard");
+
+    rig = std::make_unique<Rig>(48000);
+    rig->loopGain = .65f;  // sound from the speakers is audible in the vocal mic, but the loop is stable
+    rig->run(4, .14f, .003f, true, true, true);
+    check(rig->detector.setting().db == 0 &&
+          std::none_of(rig->events.begin(), rig->events.end(), [](const Event& e) { return e.cut.db < 0; }),
+          "a swelling synth bleeding into an open vocal mic triggered a cut");
+}
+
+// Short synthetic notes heard on a mic and on its monitor. The speaker
+// copy is coherent and delayed, just as it would be in a real monitor path.
+template<class Sample>
+static void monitoredNote(double rate, Sample sample, const char* message) {
+    Detector detector;
+    auto f = std::make_unique<Window>();
+    f->rate = rate;
+    f->size = rate > 64000 ? 8192 : 4096;
+    f->mask = 1u;
+    for (int step = 0; step < 32; ++step) {
+        for (int i = 0; i < f->size; ++i) {
+            const double t = (step * f->size + i) / rate;
+            f->samples[0][i] = sample(t);
+            f->samples[inputs][i] = sample(t - .004);
+            f->samples[inputs + 1][i] = .7f * f->samples[inputs][i];
+        }
+        detector.run(*f, {}, [&](Event e) { check(e.cut.db == 0, message); });
+    }
+}
+
+static void swellingNotes(double rate) {
+    const auto swell = [](double t) { return std::clamp(t / 1.2, 0., 1.); };
+    monitoredNote(rate, [&](double t) {
+        const double phase = 2 * pi * 661.2 * t + .17 * std::sin(2 * pi * 4.7 * t);
+        return .12 * swell(t) * (std::sin(phase) + .08 * std::sin(2 * phase) + .035 * std::sin(3 * phase));
+    }, "a flute crescendo triggered a cut");
+    monitoredNote(rate, [&](double t) {
+        return .16 * swell(t) * std::sin(2 * pi * 706.4 * t);
+    }, "a swelling sine lead triggered a cut");
+    monitoredNote(rate, [&](double t) {
+        if (t <= 0) return 0.;
+        const double phase = 2 * pi * 440 * t;
+        const double tine = .65 * std::exp(-t / .22) * std::sin(2 * pi * 7.01 * 440 * t);
+        return .20 * swell(t) * std::exp(-t / 2) * std::sin(phase + tine);
+    }, "a Rhodes note under a volume swell triggered a cut");
+    monitoredNote(rate, [&](double t) {
+        const double phase = 2 * pi * 231.7 * t + .02 * std::sin(2 * pi * 6 * t);
+        const double breath = .95 + .05 * std::cos(2 * pi * 2.5 * t);
+        return .16 * swell(t) * breath * (std::sin(phase) + .12 * std::sin(2 * phase) + .06 * std::sin(3 * phase));
+    }, "a tuned vocal swelling on a soft vowel triggered a cut");
+}
+
+static void frequencyFloor() {
+    for (double hz : {110., 119., 119.9, 120.1, 123.}) {
+        Detector detector;
+        auto f = std::make_unique<Window>();
+        f->rate = 48000; f->size = 4096; f->mask = 1u;
+        int warnings = 0, cuts = 0;
+        for (int step = 0; step < 9; ++step) {
+            for (int i = 0; i < f->size; ++i) {
+                const double t = (step * f->size + i) / f->rate;
+                const double phase = 2 * pi * hz * t;
+                const double gain = .005 * std::exp(3.2 * t);
+                f->samples[0][i] = gain * std::sin(phase);
+                f->samples[inputs][i] = f->samples[inputs + 1][i] = gain * std::sin(phase + .5);
+            }
+            detector.run(*f, {}, [&](Event e) {
+                if (e.action == Action::Warn) ++warnings;
+                if (e.action == Action::Cut) ++cuts;
+            });
+        }
+        if (hz < 120) check(warnings == 0 && cuts == 0, "a tone below 120 Hz was detected");
+        else check(warnings == 1 && cuts == 1, "a growing tone just above 120 Hz was missed");
+    }
 }
 
 static void continuedGrowth(bool matched) {
@@ -187,6 +261,8 @@ static void newToneAfterRelease() {
     for (int step = 0; step < 19; ++step) run(Rig::hz, 0, step);
     check(detector.setting().db == 0 && detector.setting().hz > 0, "the first tone must still be eligible to return");
     events.clear();
+    for (int step = 0; step < 8; ++step) run(Rig::hz, .08f, step);
+    check(events.empty(), "a steady note at a released frequency must not restore the notch");
     for (int step = 0; step < 7; ++step) run(1500, .01 * std::pow(1.35, step), step);
     check(events.size() == 2 && events[0].action == Action::Warn && events[1].action == Action::Cut &&
           std::abs(events[1].cut.hz - 1500) < 4, "a different tone must warn and cut while the first can still return");
@@ -205,14 +281,51 @@ static void notch() {
     check(std::abs(beside / 12000 - 1) < .01, "the notch attenuated a nearby note");
 }
 
+static void peakCeiling() {
+    PeakCeiling ceiling;
+    const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
+    float left[] = {.25f, 4.f, -.25f, nan, 0.f};
+    float right[] = {-.25f, -2.f, -8.f, .25f, inf};
+    ceiling.process(left, right, 5, 48000, true);
+    check(left[0] == .25f && right[0] == -.25f, "a quiet stereo frame must pass untouched");
+    check(left[1] == PeakCeiling::level && right[1] == -.5f * left[1], "the first peak must be limited with linked gain");
+    check(right[2] == -PeakCeiling::level && left[2] == right[2] / 32, "the ceiling must also catch negative peaks");
+    check(left[3] == 0 && std::isfinite(right[3]) && right[4] == 0, "non-finite output must become silence");
+    const float afterPeak = right[3];
+    check(afterPeak < .05f, "gain must recover gradually after a peak");
+    for (int i = 0; i < 48000; ++i) {
+        left[0] = right[0] = .25f;
+        ceiling.process(left, right, 1, 48000, true);
+    }
+    check(left[0] == .25f && right[0] == .25f, "the ceiling must recover to unity");
+
+    left[0] = 4;
+    ceiling.process(left, right, 1, 48000, true);
+    left[0] = right[0] = .25f;
+    ceiling.process(left, right, 1, 96000, true);
+    check(left[0] == .25f && right[0] == .25f, "a new sample rate must reset ceiling gain");
+    left[0] = 4;
+    ceiling.process(left, right, 1, 96000, true);
+    left[0] = -2; right[0] = 2;
+    ceiling.process(left, right, 1, 96000, false);
+    check(left[0] == -2 && right[0] == 2, "bypassed ceiling altered the samples");
+    left[0] = right[0] = .25f;
+    ceiling.process(left, right, 1, 96000, true);
+    check(left[0] == .25f && right[0] == .25f, "re-enabled ceiling kept stale gain");
+}
+
 int main() {
     loop(48000);
     loop(96000);
     notes();
+    swellingNotes(48000);
+    swellingNotes(96000);
+    frequencyFloor();
     continuedGrowth(true);
     continuedGrowth(false);
     droppedWindow();
     newToneAfterRelease();
     notch();
-    std::puts("Howl guard: warning, cut limits, release, recurrence, held notes, coherence and window gaps passed");
+    peakCeiling();
+    std::puts("Howl guard: closed loops, swelling notes, synth bleed, 120 Hz floor, notch and output ceiling passed");
 }

@@ -30,6 +30,7 @@ static struct HowlGuard {
     al::howl::Notch notch;
     int channel = -1;
     bool guardedQuantum = false, guardedBlock = false;
+    bool ceilingQuantum = false, ceilingBlock = false;
     std::array<float, 4096 * al::howl::inputs> filtered;
 
     void disconnect() {
@@ -83,18 +84,23 @@ static struct HowlGuard {
         return result;
     }
 
+    // These controls can also change while a dropout block is being made.
+    bool outputEligible() const {
+        return mode.load(std::memory_order_acquire) != Off &&
+            E.source.load(std::memory_order_relaxed) == 4 && E.monWant.load(std::memory_order_relaxed) &&
+            physicalInput.load(std::memory_order_acquire) && E.inOn.load() &&
+            !recording.load(std::memory_order_relaxed) && !E.recArmed.load() && !E.recRun.load() && !E.bouncing.load() &&
+            !(NPR.from.load() == 0 && NPR.cur.load()) && !RFT.on.load() &&
+            !NPT.on.load() && !NPT.live.load() && !NPW.on() && !NPX.working.load() && !SPT.on.load() &&
+            !PUL.on() && !NPK.speaks() && !NPK.lining() && NPO.to.load() > 0;
+    }
+
     // Called after the raw input has been gathered, before this quantum uses
     // it. qL/qR hold the preceding master speaker quantum, so the two windows
     // have a fixed displacement across callback sizes.
     void monitor(BusGraph& g, bool continuous) {
         static_assert(Eng::MONS == al::howl::inputs);
-        const int watching = mode.load(std::memory_order_acquire);
-        if (watching == Off || !g.monIn || !E.monPrimed ||
-            !physicalInput.load(std::memory_order_acquire) || !E.inOn.load() ||
-            recording.load(std::memory_order_relaxed) || E.recArmed.load() || E.recRun.load() || E.bouncing.load() ||
-            (NPR.from.load() == 0 && NPR.cur.load()) || RFT.on.load() ||
-            NPT.on.load() || NPT.live.load() || NPW.on() || NPX.working.load() || SPT.on.load() ||
-            PUL.on() || (LNK.s && LNK.s->sends()) || NPO.to.load() <= 0 ||
+        if (!outputEligible() || !g.monIn || (LNK.s && LNK.s->sends()) ||
             g.sr < 24000 || g.sr > 384000 || g.quantum > 4096) {
             idle();
             return;
@@ -102,6 +108,8 @@ static struct HowlGuard {
         const unsigned next = routes(g), in = inputGen.load(std::memory_order_acquire);
         const uint32_t version = config.load(std::memory_order_acquire);
         if (!next) { idle(); return; }
+        ceilingQuantum = ceilingBlock = true;
+        if (!E.monPrimed) { idle(); return; }
         if (mask != next || graph != &g || loads != E.loads || rate != g.sr || inputSeen != in ||
             monitorSeen != E.monSeen || configSeen != version || !continuous) {
             resetAudio();
@@ -109,7 +117,7 @@ static struct HowlGuard {
             return;  // the previous speaker quantum belongs to the old route
         }
 
-        if (watching == Watch) feed.push(epoch.load(std::memory_order_relaxed), mask, rate, g.monIn,
+        if (mode.load(std::memory_order_acquire) == Watch) feed.push(epoch.load(std::memory_order_relaxed), mask, rate, g.monIn,
                                          E.qL.data(), E.qR.data(), g.quantum);
         const uint64_t value = target.load(std::memory_order_acquire);
         if (value != applied) {
@@ -172,7 +180,7 @@ static struct HowlGuard {
                             std::rotate(memory.hz.begin(), memory.hz.begin() + 1, memory.hz.end());
                             memory.hz.back() = event.cut.hz;
                         }
-                        report("cut", event.cut, "Input and speaker tone grew together");
+                        report("cut", event.cut, "Matched tone kept growing at a steady rate");
                         break;
                     case Action::Deepen: report("cut", event.cut, "Tone kept growing"); break;
                     case Action::Release: report("release", event.cut, "Tone settled"); break;
@@ -206,7 +214,7 @@ static std::string howlCommand(const Msg& m) {
         if (parseJson(m.str("frequencies"), list, err) && list.t == JValue::Array) {
             for (size_t i = 0; i < std::min(list.a.size(), memory.hz.size()); ++i) {
                 const double hz = list.a[i].num(0);
-                if (hz >= 120 && hz <= 9000) memory.hz[i] = static_cast<float>(hz);
+                if (hz >= al::howl::minHz && hz <= 9000) memory.hz[i] = static_cast<float>(hz);
             }
         }
         std::lock_guard<std::mutex> lock(HG.control);
