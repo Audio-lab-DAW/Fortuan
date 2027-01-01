@@ -1,0 +1,27 @@
+name: Foresight proof
+on:
+  pull_request:
+    paths:
+      - 'native/tests/foresight_check.cpp'
+      - '.github/workflows/foresight.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foresight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Build the headless test
+        run: |
+          cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4 --target alforesightcheck
+      - name: Compare the forecast with four minutes of playback
+        run: build/alforesightcheck
