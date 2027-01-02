@@ -607,8 +607,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->added = [this](int t, const std::string& fx, std::function<void(bool, double)> done) { if (fArr->onAdded) fArr->onAdded(t, fx, std::move(done)); else done(false, 0); };
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
   fDevices->difference = [this](const std::string& t, int at, const std::string& fx, bool on, std::function<void(bool)> done) {
-    fArr->engine().send("{\"cmd\":\"difference\",\"n\":" + frame::Json(t).dump() + ",\"i\":" + std::to_string(at) + ",\"fx\":" + frame::Json(fx).dump() + ",\"on\":" + (on ? "true}" : "false}"),
-                        [done = std::move(done)](const std::string& a) { if (done) done(a.find("\"ok\":true") != std::string::npos); });
+    fArr->engine().difference(t, at, fx, on, std::move(done));
   };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
@@ -2465,6 +2464,7 @@ void AppCore::engineReady() {
   if (fRoom) fRoom->pump();  // a phone as microphone
   cloudPump();   // a song was sent, or one came
   togetherPump();  // what the others sent, or a drag that was refused
+  besidePump();  // the safety copy is written
   if (fVideo) fVideo->pump();  // a frame, the cuts or the sound of the film
 }
 
