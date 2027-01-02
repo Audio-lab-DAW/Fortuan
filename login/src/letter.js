@@ -15,7 +15,7 @@ export function letter(code, computer, link, origin = '') {
 <body bgcolor="#0e0f10" style="margin:0;background:#0e0f10;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0e0f10"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#1e1f20" style="max-width:358px;background:#1e1f20;border:1px solid #2d2e2f;border-radius:3px;text-align:center">
-<tr><td bgcolor="#2b3183" style="background:#2b3183">${head}</td></tr>
+<tr><td bgcolor="#1e1f20">${head}</td></tr>
 ${button}
 <tr><td style="padding:22px 12px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0e0f10" style="background:#0e0f10;border-radius:3px;text-align:center">
 <tr><td style="padding:14px 12px 16px;font-size:13px;line-height:20px;color:#acacad">${link ? 'Button not working?<br>' : ''}Type this code in Fortuan<br><span style="display:inline-block;margin-top:8px;font-size:26px;line-height:30px;font-weight:600;letter-spacing:4px;padding-left:4px;color:#e4e4e6">${c}</span></td></tr></table></td></tr>
