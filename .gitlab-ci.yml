@@ -1,11 +1,14 @@
+include:
+  - local: .gitlab/own-system.yml   # Fortuan OS, after the Linux package
+
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "trigger" || $CI_PIPELINE_SOURCE == "schedule"'
 
 variables:
   SYSTEM:
     value: all
-    options: [all, mac, windows, linux]
+    options: [all, mac, windows, linux, own-system]
     description: Choose which release builds to run.
 
 .unix:
