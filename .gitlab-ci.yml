@@ -2,7 +2,7 @@
 # schedule on GitLab, so merging main in here is how new builds start without anyone pressing a button.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "trigger" || $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "claude/store-msix"'
 
 variables:
@@ -187,7 +187,7 @@ msix:
   tags: [saas-windows-medium-amd64]
   timeout: 20m
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "trigger"
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "claude/store-msix"
   script:
     - |
@@ -249,7 +249,15 @@ msix:
         if ($_ -match '^([^=]+)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
       }
       $env:Path = "$vs\VC\Tools\Llvm\x64\bin;$env:Path"
-      & $bash -c "sed -i 's/\r$//' tools/native-app/fetch_skia.sh && SK=`$(bash tools/native-app/fetch_skia.sh windows-Release-x64 skia) && cygpath -am `"`$SK`" > skia-dir.txt"
+      $skiash = @'
+      set -eo pipefail
+      export PATH="/mingw64/bin:/usr/bin:$PATH"
+      sed -i 's/\r$//' tools/native-app/fetch_skia.sh
+      SK=$(bash tools/native-app/fetch_skia.sh windows-Release-x64 skia)
+      cygpath -am "$SK" > skia-dir.txt
+      '@
+      [IO.File]::WriteAllText("$PWD\skia.sh", $skiash.Replace("`r", ""))
+      & $bash skia.sh
       if ($LASTEXITCODE) { throw 'Skia download failed' }
       $skia = (Get-Content skia-dir.txt | Select-Object -Last 1).Trim()
       git -c advice.detachedHead=false clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git vst3sdk
