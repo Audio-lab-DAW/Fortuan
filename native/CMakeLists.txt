@@ -161,7 +161,7 @@ else()
   target_link_libraries(alltccheck PRIVATE pthread)
 endif()
 # The spare computer (engine/thalamus/parts/twin.inc): two of these, one leads and one follows, over this computer's own network.
-add_executable(altwincheck tests/twin_check.cpp engine/thalamus/render_fx.cpp common/daw_bridge_dev.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+add_executable(altwincheck EXCLUDE_FROM_ALL tests/twin_check.cpp engine/thalamus/render_fx.cpp common/daw_bridge_dev.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
 target_include_directories(altwincheck PRIVATE engine/thalamus)
 target_compile_options(altwincheck PRIVATE -ffp-contract=off)
 target_link_libraries(altwincheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)

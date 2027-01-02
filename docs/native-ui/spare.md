@@ -5,7 +5,7 @@ On the one you play: give the spare's address and code under **Use a helper** an
 goes into the desk or speakers (two inputs). The spare is silent. When the main computer's sound stops, the spare is heard.
 
 Code: `native/engine/thalamus/parts/twin.inc` (the whole link and the switch), `twin_hooks.inc` (what the engine calls), check:
-`python3 tools/native-lab/twin_check.py build/altwincheck <folder>`.
+`cmake --build build --target altwincheck`, then `python3 tools/native-lab/twin_check.py build/altwincheck <folder>` (Mac, Linux).
 
 ## How
 The spare runs the same song 40 ms behind and muted. It gets the song with its sound files, Play, Stop, loop, dials, swapped clips and every played note
