@@ -1898,7 +1898,7 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
 static float cornerRoom(const DeviceDef& d, int tab) {
   static const struct { const char* type; bool inst; int tab; float room; } k[] = {
       {"crush", false, 0, 86}, {"pshift", false, 0, 90}, {"prism", false, 0, 70}, {"tala", false, 0, 70}, {"sdly", false, 0, 94},
-      {"pcorr", false, 0, 18}, {"etape", false, 0, 70}, {"spec", false, 0, 38}, {"ftrack", false, 0, 57}, {"bball", true, 1, 64},
+      {"pcorr", false, 0, 18}, {"etape", false, 0, 116}, {"spec", false, 0, 38}, {"ftrack", false, 0, 57}, {"bball", true, 1, 64},
       {"acen", true, 7, 108}, {"meldo", true, 1, 62}, {"meldo", true, 2, 62}};
   for (auto& q : k) if (d.type == q.type && d.inst == q.inst && tab == q.tab) return q.room;
   return 0;
