@@ -2923,6 +2923,20 @@ void DevicePanel::act(const ChoiceDef& ch) {
     sync();
     fPic->invalidate();
     emit("c:swap");
+  } else if (what == "@learn" || what == "@forget") {  // Voice Effects: sing it once
+    std::string notes;
+    if (what == "@learn") {
+      if (!fHost || !fHost->learnPart) return;
+      notes = fHost->learnPart();
+      if (notes.empty()) return;
+    }
+    fS.s["part"] = notes;
+    const bool tuneToo = !notes.empty() && fS.get(fD, "corr") <= 0;  // without correction the part would do nothing
+    if (tuneToo) { fS.v["corr"] = 100; fS.v["spd"] = 25; }
+    fS.preset.clear();
+    sync();
+    emit("c:part");
+    if (tuneToo) { emit("corr"); emit("spd"); }
   } else if (what == "@vocal") {  // the Vocal window
     if (fHost && fHost->vocal) fHost->vocal();
   } else if (what == "@bpm") {  // Gaia: the song's tempo, not its own
