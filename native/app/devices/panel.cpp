@@ -1871,7 +1871,8 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
     } else if (echoCell(cell.k)) addEchoCell(foot, cell.k);
     else if (cell.k == kCompareCell) {
       if (fHost && fHost->fair && fS.pad < 0 && (!fHost->fairHere || fHost->fairHere(fS.id)))
-        fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it", [this] { fHost->fair(fS.id); });
+        fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it. Right-click: blind test", [this] { fHost->fair(fS.id); });
+      if (fCompare && fHost->blind) fCompare->onRightClick = [this] { fHost->blind(fS.id); };
     } else if (cell.k == kDiffCell) {
       if (!fDiffBtn) continue;
       fDiffFoot = button("difference", "Delta", "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported",

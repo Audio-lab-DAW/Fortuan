@@ -280,6 +280,7 @@ const std::map<std::string, Entry>& table() {
   static const std::map<std::string, Entry> m = {
       // ------------------------------------------------------------------------------------------------ General
       {"general.splash", {"Splash screen", [](const P& p) { p.win(); p.box(-10, -2, 20, 8, p.acc, 4); p.line(-5, 2, 3, 2, p.t.bg, 1.5f); }}},
+      {"general.dailyRunCount", {"Count anonymously", [](const P& p) { p.box(-12, 0, 6, 10, p.lo, 1.5f); p.box(-3, -5, 6, 15, p.lo, 1.5f); p.box(6, -11, 6, 21, p.acc, 1.5f); }}},
       {"general.startSound", {"Start sound", [](const P& p) { p.win(); p.dot(-7, 4, 3, p.acc); p.line(-4, 4, -4, -6, p.acc, 1.8f); p.line(-4, -6, 4, -8, p.acc, 1.8f); p.line(4, -8, 4, 2, p.acc, 1.8f); p.dot(1, 2, 3, p.acc); }}},
       {"general.fullScreen", {"Full screen", [](const P& p) { p.frame(-19, -12, 38, 24, p.lo, 3); p.arrow(-4, -2.5f, -14, -8.5f, p.hi); p.arrow(4, 2.5f, 14, 8.5f, p.hi); }}},
       {"general.startScreen", {"Start screen", [](const P& p) { p.win(); for (int i = 0; i < 3; ++i) p.box(-15.5f + i * 11, -4, 9, 12, i == 0 ? p.acc : p.dim(p.hi, 0.55f), 2); }}},
@@ -389,6 +390,7 @@ const std::map<std::string, Entry>& table() {
       {"audio.buffer=2048", {"", [](const P& p) { p.num("2048", "samples"); }}},
       {"audio.buffer=4096", {"", [](const P& p) { p.num("4096", "samples"); }}},
       {"audio.buffer=8192", {"", [](const P& p) { p.num("8192", "samples"); }}},
+      {"audio.guard", {"Output guard", [](const P& p) { p.speaker(-12, 0, 13, p.hi); p.arrow(2, -9, 14, 9, p.org, 2.4f); }}},
       {"audio.lowMonitor", {"Reduced latency", [](const P& p) { p.mic(-14, 0, 9, p.hi); p.arrow(-7, -3, 3, -3, p.acc, 2.4f); p.arrow(-7, 3, 3, 3, p.acc, 2.4f); p.phones(13, 1, 6.5f, p.hi); }}},
       {"audio.skipSlow", {"Skip slow effects", [](const P& p) { p.mic(-14, 0, 9, p.hi); p.box(-3, -5, 9, 10, p.acc); p.arrow(-8, -9, 10, -9, p.hi, 2.0f); p.phones(13, 1, 6.5f, p.hi); }}},
       {"audio.checkDevice", {"Check output", [](const P& p) { p.speaker(-14, 0, 16, p.hi); p.check(9, 0, 6, p.ok); }}},
@@ -854,6 +856,7 @@ const std::map<std::string, Entry>& table() {
       {"plugins.presets", {"Presets in browser", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -10 + i * 7, 9, 5.5f, i ? p.face : p.acc, 1.2f); p.line(-2, -7.2f + i * 7, 14 - (i % 2) * 5, -7.2f + i * 7, i ? p.lo : p.hi, 1.6f); } }}},
       {"plugins.tidyPresets", {"Tidy preset names", [](const P& p) { p.text("A_", -12, 4, 10, p.lo, true); p.arrow(-4, 0.5f, 3, 0.5f, p.acc, 2.8f); p.text("Ab", 11, 4, 11, p.hi, true); }}},
       {"plugins.list", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -9 + i * 7, 5, 5, p.acc, 1.2f); p.line(-5, -6.5f + i * 7, 13 - (i % 2) * 5, -6.5f + i * 7, p.lo, 1.6f); } }}},
+      {"mixer.calmMeters", {"Calm meters", [](const P& p) { p.box(-13, -6, 8, 18, p.lo, 1.5f); p.box(-3, -2, 8, 14, p.lo, 1.5f); p.box(7, -12, 8, 24, p.org, 1.5f); }}},
       {"mixer.stripPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
       {"mixer.masterPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.text("M", 0, 4, 9, p.hi, true); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
       {"mixer.faderPx", {"", [](const P& p) { p.line(0, -11, 0, 11, p.lo, 2); p.box(-6, -3, 12, 6, p.hi, 1.5f); p.arrow(12, 0, 12, -10, p.acc, 3); p.arrow(12, 0, 12, 10, p.acc, 3); }}},
@@ -867,6 +870,7 @@ const std::map<std::string, Entry>& table() {
 const std::map<std::string, std::string>& briefs() {
   static const std::map<std::string, std::string> m = {
       {"layout.mapSide", "Place of Map"},
+      {"general.dailyRunCount", "Count anonymously"},
       {"look.dayTheme", "By day"},
       {"look.nightTheme", "By night"},
       {"theme.fromPicture", "From a picture"},
