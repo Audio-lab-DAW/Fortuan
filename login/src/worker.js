@@ -364,12 +364,23 @@ async function letIn(env, req, s) {
 
 async function me(env, s) {
   const [a, w, c, p] = await env.DB.batch([
-    sql(env, 'SELECT email, at, news_at FROM accounts WHERE id = ?', s.account),
+    sql(env, 'SELECT email, at, news_at, artist FROM accounts WHERE id = ?', s.account),
     sql(env, 'SELECT provider, at FROM ways WHERE account = ?', s.account),
     sql(env, 'SELECT computer, at, seen FROM sessions WHERE account = ? ORDER BY seen DESC', s.account),
     sql(env, 'SELECT at FROM passkeys WHERE account = ?', s.account)
   ]);
-  return json({ pass: await pass(env, s.account, a.results[0]?.email || '', s.computer), email: a.results[0]?.email || '', since: a.results[0]?.at, ways: w.results, computers: c.results, passkeys: p.results, news: !!a.results[0]?.news_at });
+  return json({ pass: await pass(env, s.account, a.results[0]?.email || '', s.computer), email: a.results[0]?.email || '', artist: a.results[0]?.artist || '', since: a.results[0]?.at, ways: w.results, computers: c.results, passkeys: p.results, news: !!a.results[0]?.news_at });
+}
+
+// Anyone may use any name; reserving one makes it theirs alone. Spacing, case and punctuation do not make another name.
+async function reserve(env, req, s) {
+  const b = await input(req), name = str(b.name, 60).replace(/\s+/g, ' ');
+  const key = name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+  if (name && (name.length > 40 || [...key].length < 2)) return json({ error: 'Name needs 2 to 40 characters' }, 400);
+  if (!await allow(env, 'artist:' + s.account, 10, DAY)) return json({ error: 'Too many changes. Try tomorrow' }, 429);
+  try { await sql(env, 'UPDATE accounts SET artist = ?, artist_key = ? WHERE id = ?', name || null, name ? key : null, s.account).run(); }
+  catch (e) { if (/unique/i.test(e.message)) return json({ error: 'Name is taken' }, 409); throw e; }
+  return json({ artist: name });
 }
 
 async function signOutAll(env, id, audit) {
@@ -489,6 +500,7 @@ async function route(req, env) {
       return await saveNews(env, s.account, b.news) ? json({ ok: true }) : json({ error: 'Sign in with an email address first' }, 409);
     }
     if (path === '/api/me' && m === 'GET') return me(env, s);
+    if (path === '/api/artist' && m === 'POST') return reserve(env, req, s);
     if (path === '/api/letin' && m === 'POST') return letIn(env, req, s);
     if (path === '/api/signout' && m === 'POST') { await sql(env, 'DELETE FROM sessions WHERE key = ?', s.key).run(); return json({ ok: true }); }
     if (path === '/api/signout-all' && m === 'POST') return signOutAll(env, s.account);

@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "devices/gaia_time.h"
+#include "arrange/box_fill.h"
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
@@ -190,19 +191,18 @@ int AppCore::backupSongs(bool& ok) {
 
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
-  auto b = [](bool v) { return v ? "true" : "false"; };
   const bool bp = p.flag("audio.bitPerfect");  // nothing between the master and the converter
-  char ex[64];
-  std::snprintf(ex, sizeof ex, ",\"bal\":%d,\"dc\":%s", bp ? 0 : (int)std::lround(p.number("audio.balance")), b(!bp && p.flag("audio.dcBlock")));
-  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(!bp && p.flag("audio.monoCheck")) + ",\"swap\":" + b(!bp && p.flag("audio.swapLR")) + ",\"dim\":" + b(fDim);
-  l += ex;
-  if (!bp && p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
+  song::Engine::Listening l;
+  l.mode = fListenMode;
+  l.mono = !bp && p.flag("audio.monoCheck");
+  l.swap = !bp && p.flag("audio.swapLR");
+  l.dim = fDim;
+  l.balance = bp ? 0 : std::clamp((int)std::lround(p.number("audio.balance")), -100, 100);
+  l.dc = !bp && p.flag("audio.dcBlock");
+  if (!bp && p.flag("audio.limiter")) { l.hasCeil = true; l.ceil = std::clamp(std::atof(p.text("audio.ceiling").c_str()), -24.0, 0.0); }
   // the Mixer's Match loudness: the louder of two mixes plays this much quieter, behind everything else
-  if (const float trim = fArr->mixer() ? fArr->mixer()->matchDb() : 0; !bp && trim < -0.04f) {
-    std::snprintf(ex, sizeof ex, ",\"trim\":%.1f", std::max(-24.f, trim));
-    l += ex;
-  }
-  fArr->engine().send(l + "}", nullptr);
+  if (const float trim = fArr->mixer() ? fArr->mixer()->matchDb() : 0; !bp && trim < -0.04f) l.trim = std::max(-24.f, trim);
+  fArr->engine().listen(l);
   if (fRoom) fRoom->send();
   if (fHead) fHead->send();
 }
@@ -557,6 +557,7 @@ void AppCore::wireSettings() {
     w.pinchFlip = p.flag("arrange.pinchFlip");
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
     w.picture = p.text("arrange.zoomStyle") != "wide";
+    if (const ui::BoxFill fill = ui::boxFillOf(p.text("arrange.boxFill")); fill != ui::boxFill) { ui::boxFill = fill; fUi.invalidateAll(); }
     fArr->wheel = w;
     fArr->songOverview()->byZoom = p.flag("arrange.overview");
     fArr->setGridAfter(p.text("arrange.gridAfter"));
