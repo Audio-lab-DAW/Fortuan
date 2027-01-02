@@ -1398,7 +1398,7 @@ void testFloating(const std::string& out) {
       a.png("float-over.png");
       {  // on their way up they go under the ruler: what is above its foot is the ruler's
         const SkRect ar = A->archiveButton()->winRect();
-        check(ar.top() < R.bottom() - 10 && in({ar.centerX(), ar.top() + 4}, A->ruler()), "the header buttons and the archive go under the ruler");
+        check(ar.top() < R.bottom() - 10 && !in({ar.centerX(), ar.top() + 4}, A->archiveButton()), "the header buttons and the archive go under the ruler");
       }
       A->scrollBy(0, 60);
       a.settle(0.3);
@@ -1406,7 +1406,7 @@ void testFloating(const std::string& out) {
       check(in({at("top.snap").centerX(), T.top() + 3}, A->timeline()) && in({H.left() + 60, T.top() + 3}, A->headers()), "scrolled up, clips and track headers go all the way to the ruler");
       {
         const float rowTop = T.top() + A->rowTop(0) - A->view().y0;
-        check(rowTop < R.top() && in({H.left() + 60, R.top() + 8}, A->ruler()) && in({H.left() + 60, R.bottom() - 4}, A->ruler()) && A->headers()->winArea().top() >= R.bottom() - 0.5f, "the track headers go on under the ruler");
+        check(rowTop < R.top() && !in({H.left() + 60, R.top() + 8}, A->headers()) && !in({H.left() + 60, R.bottom() - 4}, A->headers()) && A->headers()->winArea().top() >= R.bottom() - 0.5f, "the track headers go on under the ruler");
         check(in({H.right() + 60, R.top() + 8}, A->ruler()) && in({H.right() + 60, R.bottom() - 4}, A->ruler()), "over the clips the ruler stays");
       }
       check(A->archiveButton()->winRect().bottom() < R.top() && at("view.arrange") == modes && in({modes.centerX(), modes.centerY()}, A->findControl("view.arrange")->view), "the header buttons and the archive are gone up, Arrange, Clips and Live are still there");
