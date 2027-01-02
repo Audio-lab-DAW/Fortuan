@@ -1,3 +1,4 @@
+v1.874 [better Help] Dial tips, first batch. Point at a dial to read what turning it up does: the common effects and synths.
 v1.874 [better Sound] Edits never hold up the sound. While a song plays, the new version takes over between two blocks, so nothing waits.
 v1.874 [better Speed] What you use often comes first. In the command list, and on a new page in Settings, Often used.
 v1.874 [better Playing] Metronome and count-in go straight to the sound. No text in between, also for clips, the test tone and what you listen to.
