@@ -154,7 +154,7 @@
      "code": [
       "native/engine/thalamus"
      ],
-     "now": "Song playback uses 128 samples. While stopped, dry Analog, Sampler and Drum Kit tracks can use 32- or 64-sample blocks for live keys.",
+     "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.",
      "goal": "64 samples or fewer, without a click.",
      "next": "Reserve a processor core for sound on Fortuan OS, then try 64."
     },
@@ -174,10 +174,16 @@
      "icon": "fx",
      "name": "Effects and MIDI tools",
      "sub": "107 built in",
-     "code": [
-      "native/engine/core"
+     "list": [
+      "Vocal tuning, doubles and choir in Voice Effects",
+      "Convert a recording offline with included voices"
      ],
-     "note": "Catch hears the notes in a sound and plays another track or a MIDI output."
+     "code": [
+      "native/engine/core",
+      "native/app/ai/voice.cpp"
+     ],
+     "note": "Catch hears the notes in a sound and plays another track or a MIDI output.",
+     "next": "XY pad and sung Vocal Patterns in Voice Effects."
     },
     {
      "id": "key-magnet",
