@@ -20,5 +20,6 @@ bool readAbleton(const std::string& path, Project& out, std::string& err, bool d
 // the XML inside (tests and tools)
 bool abletonXml(const std::string& path, std::string& xml, std::string& err);
 uint32_t abletonColor(int index);  // Live's 70 clip and track colours, 0xAARRGGBB
+void fixAbletonGroups(Project& p);  // break an invalid parent link in each group cycle
 
 }  // namespace fn::imports

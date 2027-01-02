@@ -128,7 +128,7 @@ struct Reader {
         if (k.name == "RealPoint") q.push_back({std::max(0.0, k.num("time")), std::clamp(k.num("value", P.bpm), 20.0, 999.0), k.attr("interpolation", "linear") != "hold"});
       std::stable_sort(q.begin(), q.end(), [](const Q& a, const Q& b) { return a.t < b.t; });
       if (sec) {  // seconds -> beats: each stretch by the tempo it has
-        double at = 0, t = 0, v = q.empty() ? P.bpm : q[0].v;
+        double at = 0, t = 0, v = P.bpm;
         bool ramp = false;
         for (auto& k : q) {
           at += (k.t - t) * (ramp ? (v + k.v) / 2 : v) / 60;
@@ -143,7 +143,7 @@ struct Reader {
         if (k.t <= 1e-6) { first = k.v; ramp0 = k.ramp; continue; }
         pts.push_back({k.t, k.v, k.ramp, 0});
       }
-      if (!pts.empty()) P.bpm = first;
+      P.bpm = first;
     }
     map.set(P.bpm, ramp0, pts);
     bps = P.bpm / 60;

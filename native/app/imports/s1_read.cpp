@@ -413,6 +413,7 @@ struct Reader {
 bool isStudioOneProject(const std::string& path) { return endsIn(path, ".song"); }
 
 bool readStudioOne(const std::string& path, Project& out, std::string& err, bool deep) {
+  out = Project();
   std::string bytes;
   if (!readBytes(path, bytes)) { err = "cannot be read"; return false; }
   const fs::path file = fs::u8path(path);

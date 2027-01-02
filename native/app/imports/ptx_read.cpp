@@ -111,6 +111,7 @@ bool readSession(const std::string& path, Project& out, std::string& err, bool d
 }  // namespace
 
 bool readProTools(const std::string& path, Project& out, std::string& err, bool deep) {
+  out = Project();
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)   // the browser build has none
   try {
     return readSession(path, out, err, deep);

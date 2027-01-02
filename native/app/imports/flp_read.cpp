@@ -439,6 +439,7 @@ struct Reader {
 bool isFlStudioProject(const std::string& path) { return endsIn(path, ".flp"); }
 
 bool readFlStudio(const std::string& path, Project& out, std::string& err, bool deep) {
+  out = Project();
   std::string d;
   if (!readBytes(path, d)) { err = "cannot be read"; return false; }
   if (d.size() < 22 || d.compare(0, 4, "FLhd") != 0 || d.compare(14, 4, "FLdt") != 0) { err = "is not an FL Studio project"; return false; }
