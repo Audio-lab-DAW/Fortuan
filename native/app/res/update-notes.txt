@@ -71,6 +71,7 @@ v1.873 [new Live] Clip dials. Four dials beside Hold for the clip that plays, ow
 v1.873 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
 v1.873 [better Instruments] 79 more sounds. Mouth Kit, Cortex, Sing Synth, Piano and Carousel now have at least 24 each, and Mouth Kit plays the drum designers.
 v1.873 [better Effects] Melodyne crashes stay outside. ARA plug-ins run apart too, and come back with your edits.
+v1.873 [new! Files] Open Cubase and Logic songs. File, Import: tracks, clips, notes and mixer come along; plug-ins of those programs do not.
 v1.872 [fixed Sound] Song keeps its tempo. A speaker that changes its rate no longer makes the song race.
 v1.872 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
 v1.872 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.

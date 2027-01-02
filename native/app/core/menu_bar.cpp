@@ -64,6 +64,8 @@ const BarLine kBar[] = {
     item("Ableton Live Set…", "file.importAbleton"),
     item("Bitwig Studio Project…", "file.importBitwig"),
     item("REAPER Project…", "file.importReaper"),
+    item("Cubase Project…", "file.importCubase"),
+    item("Logic Pro Project…", "file.importLogic"),
     item("FL Studio Project…", "file.importFlStudio"),
     item("Studio One Song…", "file.importStudioOne"),
     item("Pro Tools Session…", "file.importProTools"),
