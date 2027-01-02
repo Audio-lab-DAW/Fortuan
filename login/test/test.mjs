@@ -197,6 +197,18 @@ test('sign out here, everywhere, and delete the account', async () => {
   const d = await signIn(); await call('DELETE', '/api/account', null, bearer(d.key));
   for (const t of ['accounts', 'ways', 'sessions']) assert.equal((await q('SELECT COUNT(*) AS n FROM ' + t).first()).n, 0);
 });
+test('a reserved artist name is one account\'s alone', async () => {
+  const a = await signIn('a@b.co'), b = await signIn('c@d.co');
+  const claim = (k, name) => call('POST', '/api/artist', { name }, bearer(k.key));
+  assert.equal((await claim(a, '  Night   Owl ')).status, 200);
+  assert.equal((await (await call('GET', '/api/me', null, bearer(a.key))).json()).artist, 'Night Owl');
+  assert.equal((await claim(b, 'night-owl')).status, 409);
+  assert.equal((await claim(b, '!')).status, 400);
+  assert.equal((await claim(a, '')).status, 200);
+  assert.equal((await claim(b, 'night-owl')).status, 200);
+  await call('DELETE', '/api/account', null, bearer(b.key));
+  assert.equal((await claim(a, 'Night Owl')).status, 200);
+});
 test('a mail problem or a broken server never signs anyone out', async () => {
   const a = await signIn();
   down = Object.fromEntries(SERVICES.map(s => [s.name, 500]));
