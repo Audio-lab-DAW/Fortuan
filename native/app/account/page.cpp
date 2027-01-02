@@ -62,7 +62,7 @@ void Page::build() {
   }
   if (st == Client::Out) {
     line("Sign in", Label::Ink, 3, 600);
-    line("No password. Fortuan works without account", Label::Mut);
+    line("No password. Account is optional", Label::Mut);
     View* r = row();
     fMail = r->add<TextField>(fTyped, "Email", 260);
     fMail->onEnter = [this](const std::string& v) { fC.send(v); };
