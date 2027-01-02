@@ -130,10 +130,12 @@ void Client::look(bool quiet) {
           if (fKeys) { fKeys->remove(kKey); fKeys->remove(kMail); fKeys->remove(kTold); }
           fState = Out;
           fEmail.clear();
+          fArtist.clear();
           fNote = "Signed out from another computer";
         } else {
           fState = In;
           const std::string said = a.body.get("email");
+          if (a.ok()) fArtist = a.body.get("artist");
           fEmail = !said.empty() ? said : mail;
         }
       }
@@ -243,6 +245,7 @@ void Client::begin(const std::string& email, bool browser) {
           fState = In;
           fEmail = mail;
           changed();
+          look(true);  // what else the account has (its artist name)
         });
         return {};
       }
@@ -275,6 +278,24 @@ void Client::code(const std::string& digits) {
   });
 }
 
+void Client::reserve(const std::string& name) {
+  if (fState != In) return;
+  fNote = "Saving";
+  changed();
+  fJobs.run([this, http = fHttp, keys = fKeys, server = fS.server, name](ai::Jobs::Cancel) -> std::function<void()> {
+    const std::string key = keys ? keys->get(kKey) : "";
+    const Json b = one("name", name);
+    const Answer r = ask(*http, server, "POST", "/api/artist", &b, key);
+    return [this, r] {
+      if (fState != In) return;
+      if (r.ok()) fArtist = r.body.get("artist");
+      fNote = r.ok() ? "" : r.error();
+      changed();
+      if (fS.wake) fS.wake();
+    };
+  });
+}
+
 void Client::cancel() {
   if (fAttempt) fAttempt->stop = true;
   fAttempt.reset();
@@ -289,6 +310,7 @@ void Client::signOut() {
   if (fState != In) return;
   fState = Out;
   fEmail.clear();
+  fArtist.clear();
   fNote.clear();
   changed();
   fJobs.run([this, http = fHttp, keys = fKeys, server = fS.server](ai::Jobs::Cancel) -> std::function<void()> {

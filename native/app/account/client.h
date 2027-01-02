@@ -50,6 +50,8 @@ class Client {
   void send(const std::string& email);     // a sign-in mail; again while waiting = "Send Again"
   void otherWays();                        // the server's page in the web browser (other services, passkey)
   void code(const std::string& digits);    // the backup: the mail's six digits
+  void reserve(const std::string& name);   // signed in: an artist name that is yours alone ("" gives it up)
+  const std::string& artist() const { return fArtist; }
   void cancel();
   void signOut();
   void pump() { fJobs.pump(); }
@@ -73,7 +75,7 @@ class Client {
   std::shared_ptr<Attempt> fAttempt;
   State fState = Out;
   Server fServer = Unknown;
-  std::string fEmail, fNote;
+  std::string fEmail, fNote, fArtist;
   int fPort = 0, fWatchId = 0;
   ai::Jobs fJobs{3};  // last: its workers end before what they use goes
 };

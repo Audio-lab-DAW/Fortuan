@@ -26,9 +26,11 @@ void Page::wake(double) {
 
 void Page::build() {
   if (fMail) fTyped = fMail->value();
+  if (fName) fNameTyped = fName->value();
+  if (fNameShown != fC.artist()) fNameShown = fNameTyped = fC.artist();  // the server's name, once it says one
   const std::string code = fCode ? fCode->value() : std::string();
   const bool hadCode = fCode && window() && window()->focused() == fCode;
-  fMail = fCode = nullptr;
+  fMail = fCode = fName = nullptr;
   clearChildren();
   auto line = [this](const std::string& t, Label::Role role = Label::Lab, int size = 2, int weight = 400) {
     add<Label>(t, size, role, weight)->lines(3);
@@ -42,8 +44,15 @@ void Page::build() {
   if (st == Client::In) {
     line("Signed in", Label::Ink, 3, 600);
     if (!fC.email().empty()) line(fC.email());
-    if (!fC.note().empty()) line(fC.note(), Label::Mut);
+    line("Artist name", Label::Ink, 2, 600);
+    View* r = row();
+    fName = r->add<TextField>(fNameTyped, "Name", 260);
+    fName->onEnter = [this](const std::string& v) { fC.reserve(v); };
+    r->add<Button>(fC.artist().empty() ? "Reserve" : "Change", [this] { fC.reserve(fName->value()); });
+    if (!fC.note().empty()) line(fC.note(), Label::Ink);
+    else line(fC.artist().empty() ? "Reserved name is yours alone" : "Reserved for you: " + fC.artist(), Label::Mut);
     row()->add<Button>("Sign Out", [this] { fC.signOut(); });
+    coming();
     return;
   }
   // no server, nothing to sign in to: the place of what is planned
@@ -60,6 +69,7 @@ void Page::build() {
     r->add<Button>("Send Mail", [this] { fC.send(fMail->value()); })->setOn(true);
     if (!fC.note().empty()) line(fC.note(), Label::Ink);  // what is wrong stands right under its field
     row()->add<Button>("Other Ways", [this] { fC.otherWays(); });
+    coming();
     return;
   }
   if (st == Client::Starting) {
@@ -89,6 +99,20 @@ void Page::build() {
   r->add<Button>(fC.email().empty() ? "Open Page" : "Other Ways", [this] { fC.otherWays(); });
   r->add<Button>("Cancel", [this] { fC.cancel(); });
   if (!fC.note().empty()) line(fC.note(), Label::Ink);
+}
+
+void Page::coming() {
+  add<SoonRow>("Synced setup", "Layouts, shortcuts, controllers");
+  add<SoonRow>("Playing style", "Backed up, moves with you");
+  add<SoonRow>("Lesson progress", "Tutorials and tasks");
+  add<SoonRow>("Phone pairing", "Phone or Fold");
+  add<SoonRow>("Sharing", "Presets, sounds, device setups");
+  add<SoonRow>("Work together", "Songs with other people");
+  add<SoonRow>("Community", "Forums, listening, remixes");
+  add<SoonRow>("Proof of authorship", "Dated record of your songs");
+  add<SoonRow>("Early builds", "Test first and vote");
+  add<SoonRow>("Bug news", "Hear when yours is fixed");
+  add<SoonRow>("Storage", "Songs kept online");
 }
 
 }  // namespace fn::account
