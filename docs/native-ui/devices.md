@@ -33,8 +33,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Glide in steps of the key: a check in the right-click menu of the Glide dial (instrument setting `gkey`), for every
   instrument that has one (`glideDial`). The engine's one place is `inst::KeyGlide` (native/instruments/instrument.h); the notes
   come from `core/song_notes.h`. Starlings are left out: their glide is the flight of the birds.
-- The dice (`dice.*`, `dice_window.*`): right-click an instrument, Dice…. How far, a lock for each group of dials (the
-  sections of the panel), Roll. `rolls()` holds back levels, tuning, mixes, and what decides whether it sounds at all. The locks are
+- The dice (`dice.*`, `dice_window.*`): right-click an instrument, Randomize…. Amount in percent, a lock for each group of dials (the
+  sections of the panel), Randomize. `rolls()` holds back levels, tuning, mixes, and what decides whether it sounds at all. The locks are
   kept per kind of instrument while the app runs. One roll is one undo step.
 - Checks: `tests/sound_dials_checks.h`, `tools/native-lab/np_padslide_check.py`.
 
@@ -1014,7 +1014,10 @@ device goes to another track.
   other side's file and run them again. Checks: `alfiltcheck`, `grid_verb_check`.
 
 ## Limiter (type `mlim`, `fx_pics_limiter.cpp`, `rest/limiter_scan.cpp`, 28 Dec 2026)
-- A device of its own: no limiter is a mode of another one (Ilja's pick, 28 Dec 2026). The Clipper (`clip`) stays apart. Engine:
+- One **Limiter** in the lists (Roast Room r11, 2 Jan 2027; before that each stood alone): its switch in the lower right corner
+  goes Standard (`mlim`), Light (`slim`), Classic (`limit`). Types, dials and engines stay, so old songs sound as before.
+  `Catalog::inner` keeps Light and Classic out of the lists; their presets, a star or a tag on them, and a search for their
+  names still find them. The Clipper (`clip`) stays apart. Engine:
   `engine/core/dev_limiter.h`, the four stages in `limiter_core.h`, the characters Velvet, Glass, Ember and Flint in
   `limiter_char.h`, Zita, ADClip and Calf in `limiter_algos.h`. Dials and presets: `tools/native-lab/limiter_catalog.py`
   writes them into `catalog.json`. Layout: `design.cpp` (tabs Main and Stages).
@@ -1042,7 +1045,7 @@ device goes to another track.
   (`heldByMaster` in `files/files.cpp`), unless the export also changes the level.
 
 ## Simple Limiter (type `slim`, 28 Dec 2026)
-- A device of its own. The Limiter of older songs (`limit`) is another one, named Classic Limiter. It keeps its type, dials and engine (`dev_dynamics.h`), so old songs sound as before.
+- The Limiter's Light mode. The Limiter of older songs (`limit`) is its Classic mode, named Classic Limiter. It keeps its type, dials and engine (`dev_dynamics.h`), so old songs sound as before.
 - `SimpleLim` in `dev_limiter.h`: the Peaks and Ceiling stages of the big one (its quick version), 2 ms late. Loudness,
   Ceiling, Release and True peak; six presets under Tracks. Saved like any effect.
 - The picture is the wall alone (`fx_pics_limiter.cpp`): one colour for what is taken, "takes N dB", a dot for Loudness and
