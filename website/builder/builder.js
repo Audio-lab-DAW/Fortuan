@@ -132,6 +132,6 @@ function online() { const l = docs['live/state'], q = Object.entries(docs).filte
 $('#pub').addEventListener('close', async () => { if ($('#pub').returnValue != 'yes') return; const t = Date.now(); put('requests/q' + t, { S: copy(S), at: t }); let told = false; try { const c = await window.claude?.use?.('comments'); if (c) { await c.sendToClaude({ anchor: await c.anchorFor($('#online')), text: 'Yes, put this version of the website online (requests/q' + t + ').' }); told = true; } } catch {}
   $('#say').textContent = told ? 'Sent. Claude puts it online and tells you when it is there.' : 'Your yes is saved. Say “put it online” in the website thread, so Claude sees it now.'; });
 document.querySelector(`[data-s=${sys}]`).click(); new ResizeObserver(() => { fit(); document.querySelectorAll('.pic iframe').forEach(thumb); }).observe($('#fit'));
-if (window.claude?.use) { wait(true); setTimeout(() => wait(false), 15000); }   // no changes on top of a site that is not read yet
+if (window.claude?.use) { wait(true); setTimeout(() => { if (!loaded) { wait(false); rounds(); draw(); } }, 15000); }   // no changes on top of a site that is not read yet
 if (innerWidth <= 560) document.querySelector('[data-w="390"]').click();
 status(); draw(); viewReady = true; show(); open(); }
