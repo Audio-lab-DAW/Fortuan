@@ -132,12 +132,14 @@
       "Upsample File",
       "Own tunings, scale files",
       "Group tracks edited together",
-      "Magnet and Play cable assignments"
+      "Magnet and Play cable assignments",
+      "Clean Up Project, your layout kept"
      ],
      "code": [
       "native/model",
       "native/app/mixer/cables.h",
-      "native/app/mixer/cables.cpp"
+      "native/app/mixer/cables.cpp",
+      "native/app/tidy"
      ]
     }
    ]
