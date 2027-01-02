@@ -7,6 +7,7 @@
 // Push window stays as it is. Nothing here has a clock of its own: it draws when the Push's lights change, and ticks only while
 // something moves.
 #pragma once
+#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -53,6 +54,7 @@ class ShapeshiftScene : public ui::View {
   float fWheel = 0;
   struct Seen { double since = 0; };
   std::map<int, Seen> fSeen;  // by shape: when it was first drawn
+  std::array<float, 64> fRise{};  // how far each pad stands up, as last drawn: a raised pad is pressed where it is seen
   double fNow = 0, fLast = 0;
   bool fMoving = false;
 };
@@ -66,11 +68,17 @@ class ShapeshiftSong : public ui::View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void sync();
+  float songRight() const;  // where its picture ends
+  ui::Button* half() const { return fHalf; }
+  ui::Button* twice() const { return fTwice; }
+  ui::Button* bars() const { return fBars; }
 
  private:
   SongPads& pads() const;
   Controllers& fC;
   ui::Button* fChoose = nullptr;
+  ui::Button *fHalf = nullptr, *fTwice = nullptr, *fBars = nullptr;
+  ui::Label* fBpm = nullptr;
   float fHot = -1;
   int fWas = -1;
 };

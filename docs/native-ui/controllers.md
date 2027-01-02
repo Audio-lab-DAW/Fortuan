@@ -100,7 +100,11 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
   works, and it lights when the device sends. One list per device with ready layouts (none for the Push). Keyboards with a
   known template: Instrument, Mixer levels, Mixer pans, Live control, Keys only (Prefs `midi.layout`). Macro devices:
   Standard, Tracks first, Editing first, and the user's own keys kept (Prefs `deck.own`). It looks again every 1.5 s while shown.
-  Keypads type ordinary keys, so they cannot be told apart from the keyboard yet: buttons of their own are Soon.
+  Playing with the rest (ctl/playable.h): a Razer Tartarus or Orbweaver can have buttons of its own (Drum Pads, or Transport and
+  Tracks). On the Mac this is macOS's own per-device key remap (hidutil, no permission), on only while Fortuan is in front: the
+  keypad then sends F13, F16 to F20 and number-pad keys, so those keys of another keyboard do the same meanwhile. A game
+  controller's buttons play drum pads by themselves. Finger pads turn the trackpad into 4 by 4 pads, for this run only, Esc ends
+  them. Mac only; sticks are Soon. Not tried on a real keypad or game controller.
 - `ctl_panel.*`: the Controllers window. "Send Values Back" per device (Prefs `midi.surfaces`): only those get values back, at
   most 30 a second. On from the start for a surface or grid known by its name.
 - `follow.*`: targets that follow the app: `@dev:0-7` (the selected track's device), `@vol:` / `@pan:0-7` (a bank of 8 tracks), `@ms`, `@pad:0-15`
@@ -195,7 +199,8 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   sound read the same beat (`macroLight`), so a thin button does what the effect does; off = dim and still. The upper row has only red,
   amber, yellow and green: amber, and green for the dial in your hand; the lower one an effect's own colour in three strengths (`push_macro_light.h`). With both of a dial on, it turns the one switched on last.
   A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that plays variations is dark on the Push and has a small dot
-  in the app's windows, a big one when it is kept. The only frame is the one that grows from a beat before a pad is due (roast of 31 Dec 2026, in place of the hairline); a shape has one colour. The screen lists the shapes, how sure each is as a level going up; while a dial or thin button is touched, the effects.
+  in the app's windows, a big one when it is kept. The only frame is the one that grows from a beat before a pad is due (roast of 31 Dec 2026, in place of the hairline); a shape has one colour. While it learns the screen lists the shapes, how sure each is as a level going up; performing it draws each shape
+  in miniature, flashing with the song; while a dial or thin button is touched, the effects.
   Before there are shapes it draws the loop's sound (`ctl/push_wave.h`): 136 moments across (a cell's left and right half), up to
   three lines high, average strength measured between the sound's own quiet and loud moments, silence a flat line, and while it
   plays a line that moves. Over USB the screen has no upper or lower half cell and no grey.
@@ -207,7 +212,7 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   `shapeshift_sign.h`: each is written once. Not done: the shapes as small pads on the Push's display (its half-block signs are not
   checked on a real one). Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
   Any song: Choose Song in the Shapeshift window, or drop a file on it (`ctl/song_maker.*`): speed and beat 1, four stems with the app's own model, parts and
-  variations. Its loudest 8 bars become the loop; a click on its waveform takes others, as a loop of its own. One steady tempo is assumed. The Push's arrows choose.
+  variations. Its loudest 8 bars become the loop; a click on its waveform takes others, as a loop of its own. One steady tempo is assumed; where it was found twice too fast or too slow, Half and Double beside the waveform cut the same place again, and 8 Bars / 4 Bars sets the length (a map is only carried over to a cut of the same tempo and length). The Push's arrows choose.
   Tests: `macros_test.cpp` (the effects alone, needs nothing else) and `song_pads_test.cpp`, part of `fortuan_native_ctl_test`; `FN_PAD_SONG=<folder>` runs it with a real loop.
   **The strip's lights** (`stripPicture` in `ctl/push_light.h`) say what kind of value is in the hand: an amount from the bottom,
   a volume as a dim column with a bright top, a frequency, the pitch bend or who leads the speed as one mark, pan and other
@@ -233,8 +238,7 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - A Push that is still starting can miss what it is sent: everything is said again after 1, 3 and 6 seconds (`Surface::sayAgain`).
 - `controllers.log` in the settings folder (at most 64 KB): the ports, and what each device was started as. Look there first.
 - Settings > `midi.pushWindow` (on): the Push window opens when a Push is switched on while Fortuan runs, not when Fortuan starts with one.
-- **The picked item** in a list or a menu on the display is a lit bar over its cells, as in the old app (`p1::selBar`); `Push1::lcd()`
-  still tells it as an arrow. While an add list is open only its opener, Select and the arrows that work are lit.
+- **The picked item** in a list or a menu on the display has a triangle in front of its name (Ilja's pick, 31 Dec 2026). While an add list is open only its opener, Select and the arrows that work are lit.
 - **The Push window** is described in [push.md](push.md).
 - Closing the Mixer in the app takes the Push out of its Mixer mode.
 - **Pressure as a modulator** (`{type: "prs", p: {cv, sm, amt}}`, as in the old app's songs): how hard a pad or key of the track is

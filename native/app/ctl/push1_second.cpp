@@ -466,7 +466,6 @@ void Push1::wantViewScreen(Want& w) const {
       std::vector<std::string> n;
       for (int k = 0; k < pic::kPages; k++) n.push_back(pic::info((pic::Id)k).name);
       for (int r = 0; r < 4; r++) L[(size_t)r] = four(n, r * 4, pageNow());
-      w.wide = true;
       return;
     }
     case View::Song: {
@@ -474,7 +473,6 @@ void Push1::wantViewScreen(Want& w) const {
       int here = -1;
       for (auto& p : parts) { if (fM.beat() >= p.start && fM.beat() < p.start + p.len) here = (int)n.size(); n.push_back(p.name); }
       L = {cells4({"Song", bar, parts.empty() ? "No parts yet" : "Press a part", "Let go: back"}), "", four(n, 0, here), four(n, 4, here)};
-      w.wide = true;
       return;
     }
     case View::Loop: {
@@ -580,7 +578,7 @@ bool Push1::soundRuns() const {
 // ================================================================ drums: sixteen strengths, and the shape of a held step
 // the free quarter at the bottom right: x 4..7, y 0..3
 void Push1::drumExtra(int x, int y, bool on) {
-  const int sel = fM.selectedTrack(), pitch = 36 + fDrumSel, k = x - 4;
+  const int sel = drumTarget(), pitch = 36 + fDrumSel, k = x - 4;
   if (fStep.step >= 0) {
     if (!on) return;
     CStep s = fM.step(sel, pitch, fStep.step, .25);
@@ -600,7 +598,7 @@ void Push1::drumExtra(int x, int y, bool on) {
 }
 
 void Push1::wantDrumExtra(Want& w) {
-  const int sel = fM.selectedTrack();
+  const int sel = drumTarget();
   auto at = [&](int k, int y) { return y * 8 + 4 + k; };
   if (fStep.step >= 0) {
     const CStep s = fM.step(sel, 36 + fDrumSel, fStep.step, .25);

@@ -372,6 +372,7 @@ public:
     }
     bool mapsController(int c) const override { return c >= 0 && c < 130 && midiMap[c] != kNoParamId; }
     // task ARA stage 2: see plugin_api.h
+    std::shared_ptr<void> stayLoaded() override { return module; }
     const void* araFactory() override {
         if (!component) return nullptr;
         FUnknownPtr<ARA::IPlugInEntryPoint> ep(component);
@@ -512,7 +513,7 @@ public:
         for (int i = 0; i < data.numOutputs; i++) bufs += "out bus " + std::to_string(i) + " " + std::to_string(data.outputs[i].numChannels) + " ch; ";
         bufs += "event list, parameter changes in and out, process context (tempo 120, 4/4, playing" + std::string(opt.fullContext ? ", system time, bar position" : "") + "), note ids " + (opt.uniqueNoteIds ? "unique" : "-1");
         L.push_back(bufs);
-        latency = (int)processor->getLatencySamples();
+        latency = plugLate(processor->getLatencySamples());
         uint32 t = processor->getTailSamples();
         tail = t == kInfiniteTail ? -1 : (int64_t)t;
         handler.latencyChanged = false;
@@ -795,7 +796,7 @@ public:
     }
     bool takeLatencyChanged() override {
         if (!handler.latencyChanged.exchange(false)) return false;
-        latency = (int)processor->getLatencySamples();
+        latency = plugLate(processor->getLatencySamples());
         return true;
     }
     int editsFromEditor() const override { return handler.edits.load(); }

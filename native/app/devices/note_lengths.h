@@ -24,6 +24,7 @@ double noteValue(const ParamDef& q, double beats, double bpm);  // the length in
 bool noteFits(const ParamDef& q, double beats, double bpm);
 bool holdsNote(const ParamDef& q, double v, double beats, double bpm);  // v is that length (or the end of the travel, when it lies outside)
 std::string noteShort(double beats);                          // "1/8", "1/8D" (dotted), "1/8T" (triplet), "2 bars"; "" = none of the list
+double nearestNote(double beats, double lo, double hi);       // the note length next to it, from 1/64 to 4 bars
 // what the dial shows at place t when the device holds it to a length: "1/8", else ""
 std::string noteText(const DeviceState& s, const ParamDef& q, float t);
 

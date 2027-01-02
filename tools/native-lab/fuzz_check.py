@@ -117,6 +117,7 @@ def seeds(work):
     texts = sorted((i for i in small.infolist() if i.filename.startswith("obj/") or i.filename == "manifest.json"), key=lambda i: i.file_size)
     for k, i in enumerate(texts[:6]): put("json", "o%d" % k, small.read(i))
     put("json", "small", b'{"a":[1,-2.5e3,true,null,"\\u00e9\\ud83d\\ude00"],"b":{"c":""}}')
+    put("edits", "ops", b'{"ops":[{"o":"set","p":["song","bpm"],"v":90},{"o":"ins","p":["song","tracks",0,"clips",0],"v":{"id":"c"}},{"o":"rm","p":["song","tracks",0]},{"o":"del","p":["song","bpm"]}]}')
     head = b"AUDIOLAB" + struct.pack("<II", 1, 0)
     js = b'{"format":"audiolab","formatVersion":1,"name":"x","project":{"bpm":120,"tracks":[]},"audio":[]}'
     put("audiolab", "small", gzip.compress(b"AUDIOLAB" + struct.pack("<II", 1, len(js)) + js, mtime=0))

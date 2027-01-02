@@ -49,6 +49,7 @@
 #include "dev_synapse.h"   // task RV-E1: Synapse
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
+#include "dev_cortex.h"    // Cortex as an effect on audio tracks
 #include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
 #include "dev_obsid.h"     // Crystal
 #include "dev_serp.h"      // Serpent
@@ -66,6 +67,7 @@
 #include "dev_bsig.h"    // Bad Signal
 #include "dev_pcard.h"   // Punch Card
 #include "dev_thrt.h"    // Throat
+#include "dev_gaia.h"    // Gaia, the Earth as an effect
 // ---- end group Time ----
 #include "dev_heat.h"    // Distort, the third way of Saturate
 #include "dev_move.h"    // Move, the third way of Shaper
@@ -76,6 +78,7 @@
 #include "dev_tala.h"    // G3 spectrum: Talavera
 #include "dev_chim.h"    // G3 spectrum: Chimera
 #include "dev_dune.h"    // G3 spectrum: Dune
+#include "dev_grid_notes.h"   // the Grid as a note effect
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -178,6 +181,7 @@ void registerCoreDevices() {
     deviceRegistry()["nbend"] = mk<midi::Bend>();
     deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
     deviceRegistry()["ncan"] = mk<midi::Canon>();   // dev_canon.h
+    deviceRegistry()["grnt"] = mk<midi::GridNotes>();   // the Grid as a note effect (dev_grid_notes.h)
     // they make their own notes (dev_notefx5.h)
     deviceRegistry()["colny"] = mk<midi::Colony>();
     deviceRegistry()["nhab"] = mk<midi::Habit>();
@@ -199,6 +203,7 @@ void registerCoreDevices() {
     // ==== end task PHY2 ====
     deviceRegistry()["glue"] = mk<gdb::Glue>();   // task GDB: the Glue Compressor (dev_gdb.h)
     deviceRegistry()["dbus"] = mk<strip::Strip>();   // Strip: the Drum Bus (dev_gdb.h), a Vocal and a Master chain (dev_strip.h)
+    deviceRegistry()["cortex"] = mk<cortexdev::Cortex>();   // Cortex as an effect: the track's sound plays its models (dev_cortex.h)
     deviceRegistry()["snps"] = mk<snpsdev::Synapse>();   // task RV-E1: Synapse, the RAVE-style neural effect (dev_synapse.h), built only in 421Thalamus
     deviceRegistry()["kstone"] = mk<kst::Keystone>();   // task KST: Keystone, the key-aware spectral reverb (dev_kstone.h)
     deviceRegistry()["latt"] = mk<lattdev::Lattice>();   // task LTC: Lattice as an effect (dev_latt.h; the instrument is native/instruments/latt.cpp)
@@ -232,6 +237,7 @@ void registerCoreDevices() {
     deviceRegistry()["fcopy"] = mk<fcopy::Copy>();   // a copy of an effect that still turns
     deviceRegistry()["thrt"] = mk<thrtfx::Throat>();   // Throat as an effect (the instrument is native/instruments/thrt.cpp)
     // ---- end group G5 ----
+    deviceRegistry()["gaia"] = mk<gaiafx::Gaia>();    // Gaia, the Earth as an effect (the instrument is native/instruments/gaia.cpp)
     });
 }
 }  // namespace al
