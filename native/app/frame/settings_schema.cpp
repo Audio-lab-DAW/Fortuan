@@ -122,6 +122,7 @@ std::vector<SettingTab> build() {
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
     H("Screen"),
     C("screen.kind", "Kind of screen", "auto", {"auto|Found by itself", "lcd|LCD", "qdoled|QD-OLED", "lgoled|LG OLED", "other|Something else"}, "How its red, green and blue dots stand. Every screen keeps its own", "monitor display oled lcd pixel subpixel sharp"),
+    C("screen.fringe", "QD-OLED colour fringe filter", "off", {"off|Off", "soft|Soft", "medium|Medium", "strong|Strong"}, "Advanced. Less green above and purple below edges. Works on QD-OLED only", "advanced samsung odyssey green purple magenta fringing subpixel text edges filter"),
     H("Glass windows"),  // one switch a window: put in below, from glassGroups()
     H("Clips"),
     C("look.clipFill", "Clip colour", "pure", {"pure|Pure light", "head|Strong header", "full|Full colour"}, "How much of its track's colour a clip has", "clips pure light strong header solid fill track"),

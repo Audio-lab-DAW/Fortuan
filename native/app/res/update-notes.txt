@@ -1,3 +1,6 @@
+v1.874 [new Look] QD-OLED fringe filter. Settings, Look: less green above and purple below edges. Off until you switch it on.
+v1.874 [better Map] Darker view box. What you see is darker in the box. Six other fills under Settings, Arrange, Map box fill.
+v1.874 [fixed Look] Loop and metronome edges. Their straight edges sit on whole pixels.
 v1.874 [new Files] Terminal. Open Help and type terminal. Run commands, or paste a fix and read it before it runs.
 v1.874 [better Sound] Headphone lavalier measuring. One sweep on headphones and one on speakers, for each ear.
 v1.874 [new Sound] Headphone correction without a microphone. Pick your model, then match noises by ear. It is under Transport, Headphone Correction.
