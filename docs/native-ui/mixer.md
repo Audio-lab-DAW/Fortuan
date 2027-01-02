@@ -175,7 +175,7 @@ Code: `mixer/levels.cpp` (layout, numbers, drawing) and the widths in `mixer.cpp
 - A channel: number and name (thin channels get two rows of name under the number), the highest peak (amber near 0 dB, red over it;
   click = again, Shift = all), the bars with a dB scale, gain reduction, the average level, the volume (drag it), M, S and record.
   Channels that are not heard (muted, or another one is soloed) are dimmed. All bars have the same top and bottom, the Master's too.
-- The Master: LUFS now, of the whole song, range, true peak, distance to the loudness target (click = another target), left/right match.
+- The Master: LUFS-S (short-term, now), of the whole song, range, true peak, distance to the loudness target (click = another target), left/right match.
 - Average = the RMS 421Thalamus measures (`Meter::rms`), smoothed over 0.8 s; it stays after a stop, as the peaks and the song's LUFS do.
 - Cost: bars go through the one meter pass; the numbers change at most four times a second and redraw their own boxes only.
 - Sends, effects, faders, pan and a return's Throw button are in the normal view.
