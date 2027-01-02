@@ -516,9 +516,10 @@
      "sub": "an account if you want one",
      "status": "building",
      "code": [
-      "login"
+      "login",
+      "native/app/account"
      ],
-     "note": "Email, Google, Microsoft, Discord, GitHub and passkeys. Private Users page and app count are in draft. Account window is in a separate pull request."
+     "note": "Server online at login.fortuan421.com with one-button mail. The app has its page in Settings > Account. Google, Microsoft, Discord and passkeys come with their keys."
     },
     {
      "id": "daily-run",
