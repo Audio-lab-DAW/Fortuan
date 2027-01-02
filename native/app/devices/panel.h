@@ -411,6 +411,8 @@ class DevicePanel : public ui::View {
   int tab() const { return fTab; }
   int band() const { return fBand; }
   int tabCount() const { return (int)fPages.size(); }
+  bool tabShown(int i) const;  // false: a tab that waits for a setting (Tab::when)
+  int tabNow() const { return fTab; }
   // Hover reveal or On the picture (pic_controls.h), picked with a right click on the twin button
   PicControls* picControls() const { return fCtl; }
   std::vector<ui::MenuItem> pictureMenu();
@@ -534,6 +536,7 @@ class DevicePanel : public ui::View {
   ui::Button *fDiffFoot = nullptr, *fCompare = nullptr;
   ListenKeys* fKeys = nullptr;
   View* buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
+  void buildTable(View* sec, const Section& s);  // a group that is a table (Section::table)
   void packGroups(View* page, const Tab& t, View* header);     // the groups in columns as high as the card
   std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
   // the Echo's own controls (echo_cells.h, echo_panel.cpp)

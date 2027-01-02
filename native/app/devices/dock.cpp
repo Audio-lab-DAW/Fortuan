@@ -940,8 +940,8 @@ std::vector<ui::MenuItem> DevicesDock::areaMenu(const std::string& id) {
   if (ui::MenuItem slide = song::padSlideItem(trackValue(), [this](const fm::Value& v) { setPadSlide(v); }); !slide.label.empty()) items.push_back(std::move(slide));
   if (ui::MenuItem mpe = song::plugFingersItem(trackValue(), [this](const fm::Value& v) { flush(); put("inst", v, true); }); !mpe.label.empty()) items.push_back(std::move(mpe));
   if (const DevicePanel* p = panelOf("inst"); p && !diceGroups(p->def()).empty()) {
-    ui::MenuItem m{"Dice\xE2\x80\xA6", [this] { openDice(); }};
-    m.tip = "Roll this instrument's dials for a new sound, close or strange. Lock what you like";
+    ui::MenuItem m{"Randomize\xE2\x80\xA6", [this] { openDice(); }};
+    m.tip = "New values for this instrument's dials, by an amount you choose. Lock what you like";
     items.push_back(std::move(m));
   }
   foldItems(items, id.empty() ? std::vector<std::string>() : std::vector<std::string>{id});
