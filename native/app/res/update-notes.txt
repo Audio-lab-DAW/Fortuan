@@ -1,3 +1,4 @@
+v1.874 [new Sound] Howl guard. It watches live mics on speakers and warns of ringing. It cuts only once you let it. Settings, Audio.
 v1.874 [better Instruments] Sharing note. Freeze says to check plug-in licence before sharing song.
 v1.874 [new Plug-ins] One computer for Native Instruments. With a helper computer, all its plug-ins run there or all here, as its licence asks.
 v1.874 [better Look] Clearer transport bar. Mixer button shows your faders in silence, words are bigger, the bar stands out.
