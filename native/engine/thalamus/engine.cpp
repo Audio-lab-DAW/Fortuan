@@ -1052,11 +1052,25 @@ std::string play(double beat, double inMs) {
     std::lock_guard<std::mutex> l(E.cmdM);
     return playAt(beat, inMs);
 }
+bool playAtOnce(double beat, uint32_t song, bool appLoading) {
+    if ((!appLoading && !E.loadBusy.load()) || !(beat >= 0 && beat <= 1e7)) return false;
+    // The graph swap also takes valM. Never wait for it, or publish a beat for the song it replaces.
+    std::unique_lock<std::mutex> l(valM, std::try_to_lock);
+    if (!l.owns_lock() || song != VS.song || !E.graph || E.source.load() != 4 ||
+        !E.isOpen.load() || E.devGone.load() || std::fabs(E.graph->sr - E.rate.load()) > 0.5 ||
+        exporting() || (E.bouncing.load() && E.bounceShares.load()) ||
+        NPC.pending.load() || NPC.next.load() || E.hushReq.load()) return false;
+    double pending = E.playBeat.load();
+    if (pending == Eng::TAKING_PLAY) return false;
+    E.stopReq = false;
+    return E.playBeat.compare_exchange_strong(pending, beat);
+}
 void stop(bool hush) { std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp; stopNow(hush); }
-void stopAtOnce(bool hush) {   // only the flags the device's thread reads; an unplugged device needs stop()
-    if (E.devGone.load()) return;
+bool stopAtOnce(bool hush) {
+    if (E.devGone.load()) { E.playBeat = Eng::NO_PLAY; return false; }
     RestPoke rp;
-    if (hush) E.hushReq = true; else if (E.playing.load()) E.stopReq = true;
+    requestStop(hush);
+    return true;
 }
 // what sounds, as plain calls (thalamus.h). The first five hold the command lock, the others are atomics
 std::string launch(const std::string& track, const al::JValue& node, double atBeat) {
