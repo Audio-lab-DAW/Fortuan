@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Can people already get this version on this system?  is_out.py mac|win|linux 1.873   -> exit 0 = yes, 1 = no.
+"""Can people already get this version, or a newer one, on this system?  is_out.py mac|win|linux 1.873   -> exit 0 = yes, 1 = no.
 
-Mac and Windows have an update list of their own on the release "update-lists". Linux has none: there the release marked
-Latest counts, when it is this version and holds the Linux app. A question that gets no answer counts as "no": building
-once too often is better than never."""
-import json, sys, urllib.error, urllib.request
+Each system has an update list of its own on the release "update-lists". For Linux, which got its list later, the release
+marked Latest counts too, when it holds the Linux app. A question that gets no answer counts as "no": building once too
+often is better than never."""
+import json, re, sys, urllib.error, urllib.request
 
 BASE = 'https://github.com/Fortuan421/Fortuan/releases'
 
@@ -20,16 +20,22 @@ def fetch(url, text=True):
         return None
 
 
+def number(version):
+    return tuple(int(x) for x in version.split('.'))
+
+
 def is_out(system, version, fetch=fetch):
-    if system == 'linux':
-        got = fetch(f'{BASE}/latest', False)
-        tag = got[0].rstrip('/').rsplit('/', 1)[-1] if got else ''
-        return tag.startswith(f'fortuan-{version}-build') and fetch(f'{BASE}/download/{tag}/Fortuan-Linux.AppImage', False) is not None
     got = fetch(f'{BASE}/download/update-lists/fortuan-native-manifest-{system}.json')
     try:
-        return bool(got) and json.loads(got[1])['version'] == version
-    except (ValueError, KeyError, TypeError):
+        if got and number(json.loads(got[1])['version']) >= number(version):
+            return True
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    if system != 'linux':
         return False
+    got = fetch(f'{BASE}/latest', False)
+    m = re.fullmatch(r'fortuan-([0-9.]+)-build[0-9]+', got[0].rstrip('/').rsplit('/', 1)[-1]) if got else None
+    return bool(m) and number(m[1]) >= number(version) and fetch(f'{BASE}/download/{m[0]}/Fortuan-Linux.AppImage', False) is not None
 
 
 if __name__ == '__main__':
