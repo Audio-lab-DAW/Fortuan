@@ -2501,6 +2501,7 @@ void Window::placeLayer(View* v, SkPoint at, bool byHand) {
 }
 
 void Window::notify(const std::string& text, int kind) {
+  if (onNotice) onNotice(text, kind);
   if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
   auto made = makeToast(text, kind);
   if (bigNotes && kind >= 2) made = makeBigNotice(text, kind);
@@ -2519,6 +2520,7 @@ void Window::dropNote(const std::string& key) {
 void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds) {
   if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
   dropNote(key);
+  if (onNotice) onNotice(text, kind);
   auto made = bigNotes && kind >= 2 && buttons.empty() ? makeBigNotice(text, kind) : makeToast(text, kind, std::move(buttons), seconds);
   View* t = openLayer(std::move(made), {0, 0}, false, false);
   fToasts.push_back(t);

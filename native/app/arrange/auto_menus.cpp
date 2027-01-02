@@ -13,10 +13,12 @@
 
 namespace fn::ui {
 namespace {
-constexpr struct { ArrangeScreen::AutoRec mode; const char *name, *sub; } kModes[] = {
-    {ArrangeScreen::AutoRec::Write, "Write", "Writes while you move a control. When you stop moving, the old line plays again."},
-    {ArrangeScreen::AutoRec::Touch, "Touch", "Writes while your hand is on the control. On release it glides back to the old line."},
-    {ArrangeScreen::AutoRec::Latch, "Latch", "Starts when you move a control, then keeps its last value until playback stops."}};
+using RecMode = ArrangeScreen::AutoRec;
+constexpr struct { RecMode mode; const char *key, *name, *sub; } kModes[] = {
+    {RecMode::Write, "write", "Write", "Writes while you move a control. When you stop moving, the old line plays again."},
+    {RecMode::Touch, "touch", "Touch", "Writes while your hand is on the control. On release it glides back to the old line."},
+    {RecMode::Latch, "latch", "Latch", "Starts when you move a control, then keeps its last value until playback stops."},
+    {RecMode::Trim, "trim", "Trim", "Raises or lowers an existing curve"}};
 constexpr struct { int ms; const char *name, *chip; } kGlides[] = {{0, "Off (jump back)", "Off"}, {100, "100 ms", "100 ms"}, {250, "250 ms", "250 ms"}, {500, "500 ms", "500 ms"}, {1000, "1 second", "1 s"}};
 
 MenuItem head(std::string l) { MenuItem m; m.label = std::move(l); m.head = true; return m; }
@@ -40,13 +42,29 @@ MenuItem chip(std::string l, bool on, std::function<void()> run, bool disabled =
 }
 }  // namespace
 
+ArrangeScreen::AutoRec ArrangeScreen::autoModeFrom(std::string_view key) {
+  for (const auto& k : kModes) if (key == k.key) return k.mode;
+  return AutoRec::Write;
+}
+const char* ArrangeScreen::autoModeKey(AutoRec mode) {
+  for (const auto& k : kModes) if (mode == k.mode) return k.key;
+  return "write";
+}
+const char* ArrangeScreen::autoModeName(AutoRec mode) {
+  for (const auto& k : kModes) if (mode == k.mode) return k.name;
+  return "Read";
+}
+
 void ArrangeScreen::setAutoMode(AutoRec m) {
-  if (m == AutoRec::Off) return;
-  autoMode = m;
+  if (m == AutoRec::Off || m == autoMode) return;
   if (autoRec != AutoRec::Off) setAutoRec(m);  // the button shows it
-  else if (fRec.active) recEnd(fEdge);
+  else {
+    if (fRec.active) recEnd(fEdge);
+    autoMode = m;
+    fHeaders->invalidate();
+    frameStateChanged();
+  }
   if (onAutoPrefs) onAutoPrefs();
-  frameStateChanged();
 }
 void ArrangeScreen::setAutoGlide(double ms) {
   autoGlideMs = std::clamp(ms, 0.0, 5000.0);

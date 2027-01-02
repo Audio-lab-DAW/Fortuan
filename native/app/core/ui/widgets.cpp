@@ -1545,6 +1545,17 @@ void NumberField::commit() {
   invalidate();
 }
 
+void Dial::speak(Spoken& s) const {
+  s.role = Role::Slider;
+  s.name = fName->text();
+  s.value = read();
+}
+void Slider::speak(Spoken& s) const {
+  s.role = Role::Slider;
+  s.name = fName;
+  s.value = numberText();
+  if (s.value.empty()) s.value = std::to_string((int)std::lround(fV * 100)) + " %";
+}
 bool NumberField::key(const KeyEvent& e) {
   if (fEditing) {
     if (e.key == Key::Enter) { commit(); return true; }
@@ -1814,6 +1825,23 @@ class MenuRow : public View {
   int cell = -1;  // the one under the pointer or picked with the arrows
   const MenuItem& item() const { return fIt; }
   std::string describe() const override { return fIt.label; }
+  void speak(Spoken& s) const override {
+    s.role = fIt.head || cells() ? Role::Text : sep() || fIt.icons ? Role::None : Role::MenuItem;
+    s.name = sep() || fIt.icons ? std::string() : fIt.label;
+    s.value = fIt.soon ? "Soon" : list() ? "submenu" : fIt.value;
+    if (fIt.check || fIt.onOff) s.on = fIt.checked;
+    s.enabled = !fIt.disabled && !fIt.soon;
+    s.chosen = active;
+  }
+  void spokenParts(std::vector<SpokenPart>& out) const override {
+    for (int i = 0; i < cellCount(); ++i) {
+      SpokenPart p{"cell" + std::to_string(i), {}, cellRect(i)};
+      p.say.role = Role::MenuItem;
+      p.say.name = fIt.chips ? fIt.kids[(size_t)i].label : "Colour " + std::to_string(i + 1);
+      p.say.on = fIt.chips ? fIt.kids[(size_t)i].checked : fIt.swatches[(size_t)i] == fIt.swatch;
+      out.push_back(std::move(p));
+    }
+  }
   int index;
   bool active = false;
   void setActive(bool on) {
@@ -1855,6 +1883,7 @@ class MenuIcon : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   std::string describe() const override { return fIt.label; }
+  void speak(Spoken& s) const override { s.role = Role::MenuItem; s.enabled = !fIt.disabled; if (fIt.check) s.on = fIt.checked; }
 
  private:
   MenuView* fMenu;
@@ -1901,6 +1930,7 @@ class MenuView : public View {
   // Ilja's picks of 26 Dec 2026: a grey line never makes a menu wider than kWidest. The menu is as wide as its longest
   // name (with its key, value and tick box); below kWidest the grey lines may widen it, past that they wrap.
   static constexpr float kWidest = 220;
+  void speak(Spoken& s) const override { s.role = Role::Menu; s.name = "Menu"; }
   void fitWidth() {
     std::vector<MenuRow*> subs;
     for (MenuRow* r : rows) if (r->subLabel) subs.push_back(r);
@@ -2502,6 +2532,12 @@ ScrollView::ScrollView() {
   fContent->shrink(0);
 }
 
+void ScrollView::reveal(const SkRect& win) {
+  const SkRect me = winRect();
+  const float k = std::max(0.01f, winScale());
+  if (win.top() < me.top()) scrollTo(offset() + (win.top() - me.top()) / k - 8);
+  else if (win.bottom() > me.bottom()) scrollTo(offset() + std::min((win.bottom() - me.bottom()) / k + 8, (win.top() - me.top()) / k));
+}
 void ScrollView::scrollTo(float y) {
   float max = std::max(0.f, fContent->frame().height() - bounds().height());
   y = std::clamp(y, 0.f, max);

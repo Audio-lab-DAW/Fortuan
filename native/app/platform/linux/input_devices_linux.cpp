@@ -19,7 +19,9 @@ std::vector<MouseDevice> connected(bool mice, const char* handler = nullptr) {
   MouseDevice m;
   bool right = false;
   auto done = [&] {
-    if (right && m.vendor && std::find(out.begin(), out.end(), m) == out.end()) out.push_back(m);
+    // a laptop's own touchpad is on no USB bus and has no ids: it still counts as one
+    const bool own = mice && !handler && (m.name.find("Touchpad") != std::string::npos || m.name.find("TouchPad") != std::string::npos);
+    if (right && (m.vendor || own) && std::find(out.begin(), out.end(), m) == out.end()) out.push_back(m);
     m = {};
     right = false;
   };
