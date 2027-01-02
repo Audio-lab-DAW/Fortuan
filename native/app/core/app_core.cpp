@@ -115,6 +115,7 @@
 #include "video/frames.h"
 #include "video/scorer.h"
 #include "vocal/window.h"
+#include "tidy/window.h"
 
 namespace fn {
 
@@ -1338,6 +1339,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   share::install(*this);             // what is learned from playing, and sharing it (help.learned)
   wireCloud();                       // the user's own cloud (cloud.open)
   wireTogether();                    // several people on one song (together.open)
+  tidy::install(*this);              // Clean Up Project (project.tidy)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
