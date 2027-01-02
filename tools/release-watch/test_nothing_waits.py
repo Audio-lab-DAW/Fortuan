@@ -33,9 +33,12 @@ class Waits(unittest.TestCase):
         self.assertIn('mac: build 2006', got[0])
 
     def test_system_left_out_of_the_newest_release(self):
-        got = n.behind({'mac': 2007, 'win': 1899, 'linux': 2007}, 2007)
+        got = n.behind({'mac': 2007, 'win': 1899, 'linux': 2007}, 2007, {'mac': '1.873', 'win': '1.871', 'linux': '1.873'}, '1.873')
         self.assertEqual(len(got), 1)
         self.assertIn('win: people get build 1899', got[0])
+
+    def test_a_rebuild_of_the_same_version_is_not_waiting(self):
+        self.assertEqual(n.behind({'mac': 2007}, 2008, {'mac': '1.873'}, '1.873'), [])
 
     def test_idle_work_counts_drafts(self):
         pulls = [{'number': 1, 'draft': False, 'updated_at': '2027-01-02T08:00:00Z'},
