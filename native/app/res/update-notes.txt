@@ -1,3 +1,5 @@
+v1.874 [better Sound] Headphone lavalier measuring. One sweep on headphones and one on speakers, for each ear.
+v1.874 [new Sound] Headphone correction without a microphone. Pick your model, then match noises by ear. It is under Transport, Headphone Correction.
 v1.874 [new Effects] Voice pad. On Voice Effects, drag one point: tuning across, new voice up.
 v1.874 [new Effects] Sing it once. Record part, press Sing it once, then sing: you are pulled to those notes.
 v1.874 [better Effects] Voice Effects. The Voice device has its new name.

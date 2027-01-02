@@ -342,6 +342,8 @@ std::vector<SettingTab> build() {
     T("live.clipDials", "Clip dials", true, "Four dials beside each track's Hold, for the clip that plays. Right-click one to choose its knob", "live performance knobs macro envelopes"),
     T("room.on", "Room correction", false, "Only what you hear, never an export. Measure the room first", "live venue acoustics speakers microphone equalizer"),
     A("room.correct", "Measure room…", "With a microphone where you listen", "Open…", "room correction venue acoustics calibrate"),
+    T("head.on", "Headphone correction", false, "Only what you hear, never an export", "headphones earphones equalizer by ear"),
+    A("head.correct", "Set up headphones…", "Your model's curve, then match by ear", "Open…", "headphone correction calibrate"),
     H("How Live shows"),
     C("live.edge", "Window edge", "bar", {"bar|Bar on top", "low|Bar below", "runs|Runs with part", "line|Thin line", "corners|Corners", "top|Line on top", "none|None"}, "Red sign that Live is on. Bar: fills once for each part, a mark at each bar. In a window, a frame too", "live sign indicator red border frame"),
     T("live.edgeThick", "Thick edge", false, "", "live sign border wide tick"),
