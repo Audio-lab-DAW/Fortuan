@@ -4600,7 +4600,7 @@ int main(int argc, char** argv) {
     auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
     deviceClip() = fm::Value();
     check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Fold;Fold all;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
-    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;Slide on pads;Dice\xE2\x80\xA6;-;Fold all;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
+    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;Slide on pads;Randomize\xE2\x80\xA6;-;Fold all;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
     PointerEvent rc;
     SkRect pr = dock->chain()->panel("c1")->picture()->winRect();
     rc.x = pr.left() + 30; rc.y = pr.bottom() - 20; rc.button = 1; rc.kind = PointerEvent::Down;
@@ -4632,19 +4632,19 @@ int main(int argc, char** argv) {
       r.settle();
       std::function<View*(View*, const std::string&)> find = [&](View* v, const std::string& text) -> View* {
         if (v->describe() == text && !v->hidden()) return v;
-        for (auto& k : v->children()) if (View* f = find(k.get(), text)) return f;
+        for (size_t k = v->children().size(); k-- > 0;) if (View* f = find(v->children()[k].get(), text)) return f;  // the button, not the window's name above it
         return nullptr;
       };
       View* top = r.win.topLayer();
-      check(top && top->describe() == "dice window" && find(top, "Roll"), "dice: their window opens");
+      check(top && top->describe() == "dice window" && find(top, "Randomize"), "dice: their window opens");
       r.settle(90);
       r.png(out + "/dice.png");
-      if (View* roll = top ? find(top, "Roll") : nullptr) r.click(mid(roll));
+      if (View* roll = top ? find(top, "Randomize") : nullptr) r.click(mid(roll));
       check(reloads == w + 1 && fm::json::toText(tracks.at(0).get("inst")) != was && tracks.at(0).get("inst").get("buf").str() == "h1", "dice: one roll is one step for undo, the instrument's own sound stays (" + std::to_string(reloads - w) + ", " + was + " -> " + fm::json::toText(tracks.at(0).get("inst")) + ")");
       const auto groups = diceGroups(*cat.inst("saw"));
       for (auto& g : groups) if (View* b = top ? find(top, g.name) : nullptr) r.click(mid(b));
       const int w2 = reloads;
-      if (View* roll = top ? find(top, "Roll") : nullptr) r.click(mid(roll));
+      if (View* roll = top ? find(top, "Randomize") : nullptr) r.click(mid(roll));
       check(!groups.empty() && reloads == w2, "dice: with every group locked there is nothing to roll");
       r.png(out + "/dice-locked.png");
       r.win.closeLayersAbove(nullptr);
