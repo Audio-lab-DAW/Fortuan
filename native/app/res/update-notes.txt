@@ -1,3 +1,4 @@
+v1.874 [better Help] Dial tips, note devices. Sequencers, note makers, Vector Delay, Fractal and Voice say what each dial does.
 v1.874 [better Help] Dial tips, drums and more. Drum designers, dynamics, pitch and more effects say what each dial does.
 v1.874 [better Help] Dial tips, more effects. Delays, filters, reverbs, note effects and more now say what each dial does.
 v1.874 [fixed Notes] Key Magnet. Tracks no longer show through its row.
