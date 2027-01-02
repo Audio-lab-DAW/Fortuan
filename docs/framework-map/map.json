@@ -101,7 +101,6 @@
      "name": "The song",
      "sub": "one model of everything",
      "list": [
-      "Song tabs keep their own audio",
       "Undo and Time Machine",
       "Autosave",
       "Save, open and export",
@@ -111,8 +110,7 @@
       "Group tracks edited together"
      ],
      "code": [
-      "native/model",
-      "native/app/core/song_tabs.cpp"
+      "native/model"
      ]
     }
    ]
@@ -217,7 +215,8 @@
       "Linux: ALSA",
       "First start picks and ranks by itself",
       "Straight to DAC, nothing mixed in",
-      "Upsampling to DAC, off at start"
+      "Upsampling to DAC, off at start",
+      "Safety ceiling after speaker routing and upsampling"
      ],
      "code": [
       "native/common"
@@ -233,6 +232,9 @@
      "icon": "plug",
      "name": "Your hardware",
      "sub": "effects, synths, time code",
+     "list": [
+      "Sends and time code bypass listening ceiling"
+     ],
      "code": [
       "native/engine/mix",
       "native/app/rest/ltc_sync.cpp"
