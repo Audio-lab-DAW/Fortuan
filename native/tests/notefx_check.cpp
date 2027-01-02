@@ -175,8 +175,8 @@ static void magnetHeldClips() {
     ok(same(render(express, settings("move")), move, 0), "an expression lane owns its restruck clip pitch");
 
     const std::string overlap = note + "," + N(61, .005, .025, .9);
-    const std::vector<Got> shared{{0, 60, .8, true}, {120, 60, 0, false}, {120, 60, .9, true},
-                                  {300, 60, 0, false}, {300, 61, .9, true}, {720, 61, 0, false}};
+    // the C-sharp lands just before its chord, so it is let through as an approach; the held C then joins it
+    const std::vector<Got> shared{{0, 60, .8, true}, {120, 61, .9, true}, {300, 60, 0, false}, {720, 61, 0, false}};
     ok(same(render(overlap, settings("move")), shared, 0),
        "two held clip notes move to one destination and only the last release ends it");
     const std::vector<Got> endsAtEdge{{0, 60, .8, true}, {300, 60, 0, false}};
