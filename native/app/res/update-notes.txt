@@ -1,3 +1,4 @@
+v1.874 [better Effects] Echo Tape, two tabs in place of seven. The most used dials stand together on Main, each group with its sign and colour. Eight heads share one table.
 v1.874 [fixed Live] Pulled card stays silent on stage. While Live is on, sound no longer jumps to the computer's speakers.
 v1.874 [better Instruments] Sharing note. Freeze says to check plug-in licence before sharing song.
 v1.874 [new Plug-ins] One computer for Native Instruments. With a helper computer, all its plug-ins run there or all here, as its licence asks.
