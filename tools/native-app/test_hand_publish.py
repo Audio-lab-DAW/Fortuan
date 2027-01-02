@@ -108,15 +108,30 @@ class Test(unittest.TestCase):
         self.assertFalse(self.gh.writes)
 
     def test_separate(self):
-        self.assertIn('waiting for Windows', self.go('--mac-zip', self.mac))
-        self.assertEqual(self.gh.latest, OLD)
-        self.assertEqual(list(self.gh.pages[hp.ps.LISTS]), [hp.ps.manifest_name('mac')])
+        self.assertIn('without Windows', self.go('--mac-zip', self.mac))
+        self.assertEqual(self.gh.latest, TAG)  # out at once, Windows is not waited for
+        m = json.loads(self.gh.pages[TAG][hp.MANIFEST])
+        self.assertEqual(m['macx64']['sha256'], hp.sha(self.mac))
+        self.assertNotIn('win', m)
         self.go('--win-zip', self.win)
-        self.assertEqual(self.gh.latest, TAG)
         m = json.loads(self.gh.pages[TAG][hp.MANIFEST])
         self.assertEqual(m['macx64']['sha256'], hp.sha(self.mac))
         self.assertEqual(m['win']['sha256'], hp.sha(self.win))
         self.assertEqual(m['build'], 2000)
+
+    def test_windows_alone(self):
+        self.gh.pages[OLD]['install.sh'] = TAG.encode()
+        self.go('--win-zip', self.win)
+        self.assertEqual(self.gh.latest, TAG)
+        m = json.loads(self.gh.pages[TAG][hp.MANIFEST])
+        self.assertNotIn('url', m)
+        self.assertEqual(m['win']['sha256'], hp.sha(self.win))
+
+    def test_later_system_keeps_earlier_build(self):
+        self.go('--mac-zip', self.mac)
+        self.go('--win-zip', self.win, build=2001)
+        m = json.loads(self.gh.pages[self.gh.latest][hp.MANIFEST])
+        self.assertEqual((m['build'], m['macx64']['sha256'], m['win']['sha256']), (2000, hp.sha(self.mac), hp.sha(self.win)))
 
     def test_verify_previous(self):
         self.go('--mac-zip', self.mac)
@@ -124,7 +139,7 @@ class Test(unittest.TestCase):
         page[next(iter(page))] = b'changed'
         with self.assertRaisesRegex(ValueError, 'differs'):
             self.go('--win-zip', self.win)
-        self.assertEqual(self.gh.latest, OLD)
+        self.assertNotIn('win', json.loads(self.gh.pages[TAG][hp.MANIFEST]))
         self.assertIn(hp.ps.manifest_name('win'), self.gh.pages[hp.ps.LISTS])
 
     def test_carry_and_late_linux(self):
@@ -210,7 +225,8 @@ class Test(unittest.TestCase):
             self.go('--mac-zip', self.mac, build=2001)
         self.assertIn(hp.ps.manifest_name('mac'), self.gh.pages[hp.ps.LISTS])
         self.go('--mac-zip', self.mac, build=2001)
-        self.assertEqual(self.gh.latest, TAG)
+        self.assertEqual(self.gh.latest, TAG.replace('2000', '2001'))  # the newer Mac build does not wait
+        self.assertIn('win', json.loads(self.gh.pages[self.gh.latest][hp.MANIFEST]))  # Windows keeps its 2000 build
         self.assertEqual(json.loads(self.gh.pages[hp.ps.LISTS][hp.ps.manifest_name('mac')])['build'], 2001)
 
 
