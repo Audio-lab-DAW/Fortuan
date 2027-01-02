@@ -151,7 +151,7 @@ else()
   target_link_libraries(alrestcheck PRIVATE pthread)
 endif()
 # Audio time code, LTC (parts/ltc.inc): the signal, and the engine sending and following it
-add_executable(alltccheck tests/ltc_check.cpp engine/thalamus/render_fx.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+add_executable(alltccheck tests/ltc_check.cpp engine/thalamus/render_fx.cpp common/daw_bridge_dev.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
 target_include_directories(alltccheck PRIVATE engine/thalamus)
 target_compile_options(alltccheck PRIVATE -ffp-contract=off)
 target_link_libraries(alltccheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
