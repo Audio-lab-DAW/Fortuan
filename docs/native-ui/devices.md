@@ -1014,7 +1014,11 @@ device goes to another track.
   other side's file and run them again. Checks: `alfiltcheck`, `grid_verb_check`.
 
 ## Limiter (type `mlim`, `fx_pics_limiter.cpp`, `rest/limiter_scan.cpp`, 28 Dec 2026)
-- A device of its own: no limiter is a mode of another one (Ilja's pick, 28 Dec 2026). The Clipper (`clip`) stays apart. Engine:
+- One **Limiter** in the lists (Roast Room r11, 2 Jan 2027; before that each stood alone): its switch in the lower right corner
+  goes Standard (`mlim`), Light (`slim`), Classic (`limit`). Types, dials and engines stay, so old songs sound as before.
+  Every joined effect is listed like this (`Catalog::inner`: each mode but the first stands inside). Their presets, a star or a
+  tag, and a search for their own names still find them (`Catalog::listed`). Lists with no switch to reach a mode (Push,
+  Serpent, Rack, clip effects, the command search) have them all. The Clipper (`clip`) stays apart. Engine:
   `engine/core/dev_limiter.h`, the four stages in `limiter_core.h`, the characters Velvet, Glass, Ember and Flint in
   `limiter_char.h`, Zita, ADClip and Calf in `limiter_algos.h`. Dials and presets: `tools/native-lab/limiter_catalog.py`
   writes them into `catalog.json`. Layout: `design.cpp` (tabs Main and Stages).
@@ -1042,7 +1046,7 @@ device goes to another track.
   (`heldByMaster` in `files/files.cpp`), unless the export also changes the level.
 
 ## Simple Limiter (type `slim`, 28 Dec 2026)
-- A device of its own. The Limiter of older songs (`limit`) is another one, named Classic Limiter. It keeps its type, dials and engine (`dev_dynamics.h`), so old songs sound as before.
+- The Limiter's Light mode. The Limiter of older songs (`limit`) is its Classic mode, named Classic Limiter. It keeps its type, dials and engine (`dev_dynamics.h`), so old songs sound as before.
 - `SimpleLim` in `dev_limiter.h`: the Peaks and Ceiling stages of the big one (its quick version), 2 ms late. Loudness,
   Ceiling, Release and True peak; six presets under Tracks. Saved like any effect.
 - The picture is the wall alone (`fx_pics_limiter.cpp`): one colour for what is taken, "takes N dB", a dot for Loudness and

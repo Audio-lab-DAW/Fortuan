@@ -32,6 +32,7 @@
 #include "devices/dev_mods.h"
 #include "devices/mods.h"
 #include "devices/vol_shape.h"
+#include "../engine/core/note_sense.h"
 #include "song/mod_dials.h"
 #include "devices/song_link.h"
 #include "scene.h"
@@ -188,6 +189,7 @@ DevicesDock::DevicesDock() {
   fHost.zones = [this] { if (zones && fTrack >= 0) zones(trackId()); };
   fHost.tablesEditor = [this] { if (tablesEditor && fTrack >= 0) tablesEditor(trackId()); };
   fHost.vocal = [this] { if (vocal) vocal(); };
+  fHost.forgetNotes = [this](const std::string& id) { if (const auto s = al::noteSense(trackId() + ":" + id, false)) s->clear(); };
   fHost.learnPart = [this] { return learnPart && fTrack >= 0 ? learnPart(trackId()) : std::string(); };
   fHost.rackWindow = [this](const std::string& id) { if (rackWindow && fTrack >= 0) { flush(); rackWindow(trackId(), id); } };
   fHost.tables = [this] { return tables ? tables() : std::vector<std::pair<std::string, std::string>>(); };
@@ -368,6 +370,7 @@ DevicesDock::DevicesDock() {
   fHost.groupMenu = [this](const std::string& g, SkPoint at) { if (window()) openMenu(*window(), groupMenu(g), at); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
+  fHost.blind = [this](const std::string& id) { flush(); if (blind && fTrack >= 0) blind(fTrack, id); };
   fHost.ear = [this](const std::string& id, ListenKeys::Press k) { pressEar(id, k); };
   fHost.earOf = [this](const std::string& id) { return cur() < 0 ? EarState() : earOf(trackId(), id); };
   fHost.fairHere = [this](const std::string&) { return !onMaster(); };
@@ -3241,6 +3244,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->modPull = within(tid, fHost.modPull);
   h->modMenu = within(tid, fHost.modMenu);
   h->fairHere = within(tid, fHost.fairHere);
+  h->blind = within(tid, fHost.blind);
   h->difference = within(tid, fHost.difference);
   h->ear = [this, tid](const std::string& id, ListenKeys::Press k) { const Scope in(this, trackIndex(tid)); pressEar(id, k); };
   h->earOf = [this, tid](const std::string& id) { return earOf(tid, id); };

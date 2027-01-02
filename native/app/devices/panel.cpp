@@ -1871,7 +1871,8 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
     } else if (echoCell(cell.k)) addEchoCell(foot, cell.k);
     else if (cell.k == kCompareCell) {
       if (fHost && fHost->fair && fS.pad < 0 && (!fHost->fairHere || fHost->fairHere(fS.id)))
-        fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it", [this] { fHost->fair(fS.id); });
+        fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it. Right-click: blind test", [this] { fHost->fair(fS.id); });
+      if (fCompare && fHost->blind) fCompare->onRightClick = [this] { fHost->blind(fS.id); };
     } else if (cell.k == kDiffCell) {
       if (!fDiffBtn) continue;
       fDiffFoot = button("difference", "Delta", "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported",
@@ -2980,11 +2981,16 @@ void DevicePanel::act(const ChoiceDef& ch) {
       if (notes.empty()) return;
     }
     fS.s["part"] = notes;
+    if (what == "@forget") {
+      fS.s["mem"].clear();
+      if (fHost && fHost->forgetNotes) fHost->forgetNotes(fS.id);
+    }
     const bool tuneToo = !notes.empty() && fS.get(fD, "corr") <= 0;  // without correction the part would do nothing
     if (tuneToo) { fS.v["corr"] = 100; fS.v["spd"] = 25; }
     fS.preset.clear();
     sync();
     emit("c:part");
+    if (what == "@forget") emit("c:mem");
     if (tuneToo) { emit("corr"); emit("spd"); }
   } else if (what == "@vocal") {  // the Vocal window
     if (fHost && fHost->vocal) fHost->vocal();
