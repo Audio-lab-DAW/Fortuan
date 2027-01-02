@@ -564,6 +564,40 @@ int main(int argc, char** argv) {
     A->keysNamed(true);
     r.frames(3);
     check(K->label()->text() == "Qwerty", "with the computer's own keys it says Qwerty");
+    // on, the button and its arrow are one blue face, not half a button (Ilja, 2 Jan 2027)
+    ui::KeysPart* P = A->keysPart();
+    const SkRect part = P->win->winRect().makeOutset(48, 4);
+    auto at = [&](const ui::View* v) {  // the face just inside a corner, clear of pictures and words
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      const SkRect q = v->winRect();
+      return m.getColor(int((q.right() - 6) * kScale), int((q.top() + 6) * kScale));
+    };
+    auto shot = [&](const char* name) { r.png(out + "/" + name + ".png", part); };
+    r.away();
+    shot("keys-off");
+    const SkColor rest = at(P->win);
+    r.press(mid(K));
+    r.away();
+    shot("keys-on");
+    const SkColor blue = at(P->win);
+    auto near = [](SkColor a, SkColor b) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) < 12; };
+    std::printf("     rest %08x, on: arrow %08x, button %08x\n", rest, blue, at(K));
+    check(K->onFn() && !near(blue, rest) && near(blue, at(K)), "keyboard on: the arrow stands in the same blue as the button");
+    r.rest(mid(P->win));
+    shot("keys-on-arrow-hovered");
+    r.rest(mid(K));
+    shot("keys-on-hovered");
+    r.press(mid(K));
+    r.away();
+    check(!K->onFn() && at(P->win) == rest, "keyboard off: the blue is gone from the arrow too");
+    A->runCmd("keyboard.play");
+    A->frameStateChanged();
+    r.away();
+    check(at(P->win) == blue, "keyboard on by its command (a key): the whole part turns blue");
+    A->runCmd("keyboard.play");
+    A->frameStateChanged();
+    r.away();
   }
   {  // the CPU's last seconds as a wave, and the MIDI arrows (Ilja's picks, 30 Dec 2026)
     auto* cpu = A->cpuMeter();

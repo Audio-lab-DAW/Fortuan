@@ -74,7 +74,7 @@ class ThalEngine : public Engine {
     if (fresh) fSong = ++gSongs;
     fNames = scene;
     ++fComing;
-    post([this, scene, dir, fresh, map = fMap, live = listOf(liveIds), played = playedLine(), of = fShown, song = fSong, upto = gStamp.load(), done = std::move(done)] {
+    post([this, scene, dir, fresh, map = fMap, ids = liveIds, armed = liveArmed, low = lowMonitor, slow = slowMs, of = fShown, song = fSong, upto = gStamp.load(), done = std::move(done)] {
       struct Came { std::atomic<int>& n; ~Came() { --n; } } came{fComing};
       std::string res;
       if (of != fPlays && fresh) {  // the next song of a set took over, but the app opened another one: that is the song now
@@ -103,8 +103,8 @@ class ThalEngine : public Engine {
           fAhead = true;
           const char* e = std::getenv("FN_LOOKAHEAD_MS");
           const int ms = e ? std::atoi(e) : 40;
-          if (ms > 0) thal::command("{\"cmd\":\"twobuf\",\"on\":true,\"aheadMs\":" + std::to_string(ms) + ",\"live\":\"" + live + "\"}");
-          thal::command(played);
+          if (ms > 0) thal::command("{\"cmd\":\"twobuf\",\"on\":true,\"aheadMs\":" + std::to_string(ms) + "}");
+          thal::liveTracks(ids, armed, low, slow);
         }
       }
       if (fOpen) {
@@ -139,14 +139,39 @@ class ThalEngine : public Engine {
   void playPull(std::function<void(float*, float*, int)> f) override { if (f) thal::pullPlay(std::move(f)); else thal::pullStop(); }
   bool loading() const override { return fLoading; }
   bool launch(const std::string& track, const std::string& node, double at) override {
-    char a[48];
-    std::snprintf(a, sizeof a, "%.6f", fMap.line(at));
-    std::string q = "{\"cmd\":\"clips\",\"n\":\"" + esc(track) + "\",\"node\":\"" + esc(lineNode(node, fMap)) + "\",\"at\":" + a + "}";
-    if (fShown != fPlays) return true;
-    // through the engine thread (the UI thread never enters the engine lock, task NUI13). It refuses what it cannot swap while playing (a
+    fm::Value v;
+    std::string err;
+    if (!fm::json::read(node, v, err)) return false;
+    // on the engine thread (the UI thread never enters the engine lock, task NUI13). It refuses what it cannot swap while playing (a
     // track with slides, a first audio clip): then the whole scene has to be sent again
-    send(q, [this](const std::string& a) { if (a.find("\"reload\":true") != std::string::npos) fWantsReload = true; });
+    postOf([this, track, v = jOf(fMap.on() ? lineNodeValue(v, fMap) : v), at = std::max(0.0, fMap.line(at))] {
+      if (thal::launch(track, v, at).find("\"reload\":true") != std::string::npos) fWantsReload = true;
+    });
     return true;
+  }
+  void click(Clicks c) override { Engine::click(c); post([c = clicksOf(std::move(c))] { thal::click(c); }); }
+  void clickGain(double gain) override { Engine::clickGain(gain); post([gain] { thal::clickGain(gain); }); }  // (behind a set on its way, which has a level of its own)
+  void countIn(Clicks c) override { Engine::countIn(c); post([c = clicksOf(std::move(c))] { thal::countIn(c); }); }
+  void listen(const Listening& l) override {
+    Engine::listen(l);
+    thal::Listening t;
+    t.mode = l.mode; t.mono = l.mono; t.swap = l.swap; t.dim = l.dim; t.dc = l.dc; t.balance = l.balance; t.ceil = l.ceil; t.trim = l.trim; t.hasCeil = l.hasCeil;
+    thal::listen(t);
+  }
+  void outLevel(double level, double sec, double from) override { thal::outLevel(level, sec, from); }
+  void testTone(bool on, const std::string& type, double hz, double db) override { thal::testTone(on, type, hz, db); }
+  void difference(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool)> done) override {
+    post([this, track, at, fx, on, done = std::move(done)] {
+      const bool ok = thal::difference(track, at, fx, on);
+      std::lock_guard<std::mutex> g(fM);
+      if (done) toUi([done, ok] { done(ok); });
+    });
+  }
+  static thal::Clicks clicksOf(Clicks c) {
+    thal::Clicks t;
+    for (int i = 0; i < 4; ++i) t.sound[i] = std::move(c.sound[i]);
+    t.at = std::move(c.at); t.level = std::move(c.level); t.gain = c.gain;
+    return t;
   }
   bool takeReload() override { return fWantsReload.exchange(false); }
   void setAuto(const std::string& list, const std::string& params) override {
@@ -918,19 +943,7 @@ class ThalEngine : public Engine {
     return o;
   }
   void sendLiveTracks() override {
-    post([live = listOf(liveIds), played = playedLine()] {
-      thal::command("{\"cmd\":\"twobuf\",\"live\":\"" + live + "\"}");
-      thal::command(played);
-    });
-  }
-  std::string playedLine() const {
-    return "{\"cmd\":\"played\",\"ids\":\"" + listOf(liveIds) + "\",\"now\":\"" + listOf(liveArmed) + "\",\"on\":" + (lowMonitor ? "true" : "false") + ",\"slow\":" + std::to_string((int)slowMs) + "}";
-  }
-  // the live tracks as the engine wants them: a JSON list inside a JSON string
-  static std::string listOf(const std::vector<std::string>& ids) {
-    std::string l = "[";
-    for (const std::string& id : ids) l += (l.size() > 1 ? ",\"" : "\"") + esc(id) + "\"";
-    return esc(l + "]");
+    post([ids = liveIds, armed = liveArmed, low = lowMonitor, slow = slowMs] { thal::liveTracks(ids, armed, low, slow); });
   }
   bool fParts = false;  // Live is on
   bool fAhead = false;  // engine thread: look-ahead was set

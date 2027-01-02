@@ -33,6 +33,7 @@ const SkPath* iconOf(const std::string& tab) {  // 16 x 16
     std::map<std::string, SkPath> r;
     auto add = [&r](const char* id, const char* d) { r[id] = SkParsePath::FromSVGString(d).value_or(SkPath()); };
     add("general", "M2.5 4.5H9M13 4.5H13.5M2.5 11.5H3M7 11.5H13.5M9 4.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M3 11.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0");
+    add("often", "M8 2.2L9.8 6L13.9 6.5L10.9 9.3L11.7 13.4L8 11.4L4.3 13.4L5.1 9.3L2.1 6.5L6.2 6Z");
     add("system", "M3.5 3.5H12.5V10H3.5ZM1.5 12.5H14.5M6.5 12.5L7 11.3H9L9.5 12.5");
     add("look", "M8 2a6 6 0 1 0 0 12a1.6 1.6 0 0 0 1.2 -2.7a1.5 1.5 0 0 1 1.1 -2.5H12a2 2 0 0 0 2 -2C14 4 11.3 2 8 2M5 7.5h.01M7 4.8h.01M10.3 5.2h.01");
     add("layout", "M2.5 2.5H13.5V13.5H2.5ZM2.5 9.5H13.5M6 2.5V9.5");

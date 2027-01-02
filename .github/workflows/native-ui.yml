@@ -74,6 +74,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Update notes - every line has its sign and a short name (docs/design/change-notes.md)
         run: python3 tools/native-app/check_notes.py
+      - name: The engine guide is short and true (native/README.md)
+        run: python3 tools/native-app/check_guide.py
+      - name: More commands or settings than before? (docs/design/fewer-things.md; says it, never stops a build)
+        run: python3 tools/native-app/check_fewer.py
       - name: Tools
         run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev libcurl4-openssl-dev fonts-dejavu-core > /dev/null
       - uses: actions/cache@v4

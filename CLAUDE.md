@@ -25,6 +25,9 @@
 ## On-screen wording (Ilja, 26 Dec 2026)
 - Every text the app shows is short: no needless "the", no long sentences. Rules in docs/design/wording.md; check with tools/native-app/check_wording.py. Menus show Title Case: run tools/native-app/check_capitals.py --fix after adding or renaming a menu entry.
 
+## Before every merge (2 Jan 2027)
+- Run `python3 tools/checks/before_merge.py` and merge only when it says all passed. It takes seconds, needs Python alone and is the only check before a merge while GitHub's builders do not start. A new quick check joins its list.
+
 ## Clear controls (Ilja, 1 Jan 2027)
 - No control that can be misread and no vague error: rules in docs/design/clear-controls.md; check with tools/native-app/check_clear.py. Read them before adding a form, a tick box, a switch or an error message.
 
@@ -34,6 +37,10 @@
 
 ## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)
 - Read docs/perf/cpu-rules.md before adding anything that draws, moves, lights up or measures. A new feature joins the shared engine for its kind of work (in the native app: the one frame and dirty rectangles of the view tree, `animate()` only while something moves, no own timers or threads for drawing). The app must stay fluid for live use in front of an audience. "CPU friendly" always also means GPU friendly.
+
+## Fewer things (Ilja, 31 Dec 2026)
+- A new command or setting replaces or joins an old one; say which in the pull request. Take nothing away without Ilja's pick. What is used often shows first (docs/design/fewer-things.md).
+- `native/README.md` is the one page about the inside. Change it with the code; `tools/native-app/check_guide.py` checks it at every build.
 
 ## Bugs not to write again (Ilja, 31 Dec 2026; what each came from: docs/bugs/PREVENT.md)
 Read before changing notes, recording, saving, export, devices, threads or the engine. A repair carries a test that fails without it.

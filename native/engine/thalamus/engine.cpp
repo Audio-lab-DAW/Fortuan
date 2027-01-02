@@ -169,7 +169,8 @@
 // alengine 1.29 (task SM, 8 Dec, the user: adding a track while playing must be seamless): a project sent again hands every
 //   track built from the same settings its playing instrument, devices, delay line and fader glide (the knobs that differ go
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
-//   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
+//   quantum is kept; a callback that falls in the swap waits for it instead of playing silence (since 31 Dec 2026 nothing waits:
+//   the swap falls between two blocks, swapMoment in parts/twobuf.inc). The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
 // alengine 1.57 (task CXR, 17 Dec, Ilja: Cortex heard nothing from his USB microphone): input monitoring no longer refuses an input
 //   whose rate differs from the output's (his USB mic runs at 48 kHz, his Bluetooth speaker at 44.1 kHz: 'monitor' answered "the
@@ -707,7 +708,7 @@ static std::thread gRoomThread;
 #include "../mix/mem_lock.h"
 static al::np::Cards NPK;
 namespace outb = al::outb;
-static bool shieldBusy();   // parts/shield.inc
+static bool shieldBusy(), shieldWaits(), shieldSounds();   // parts/shield.inc
 static const float* ltcChannel(int ch, int chans, int n);   // parts/ltc.inc
 static const float* leaderChannel(void*, int ch, int chans, int n) {   // speakers: each output of the open device; the pairs that Outboards send to are theirs
     if (const float* x = ltcChannel(ch, chans, n)) return x;   // audio time code: an output of its own, also while a block is late
@@ -1058,6 +1059,60 @@ void stopAtOnce(bool hush) {   // only the flags the device's thread reads; an u
     if (E.devGone.load()) return;
     RestPoke rp;
     if (hush) E.hushReq = true; else if (E.playing.load()) E.stopReq = true;
+}
+// what sounds, as plain calls (thalamus.h). The first five hold the command lock, the others are atomics
+std::string launch(const std::string& track, const al::JValue& node, double atBeat) {
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
+    const size_t n = E.audioCache.size(); std::string r = clipsPut(track, node, std::isfinite(atBeat) ? atBeat : -1);
+    if (E.audioCache.size() != n) memStays();
+    return r;
+}
+static bool clicksGood(const Clicks& c, double from, double to, size_t most, bool rising) {
+    if (c.at.size() != c.level.size() || c.at.size() > most || !(c.gain >= 0 && c.gain <= 4)) return false;
+    for (auto& s : c.sound) { if (s.size() > 96000) return false; for (float x : s) if (!(std::fabs(x) <= 4.f)) return false; }
+    for (size_t i = 0; i < c.at.size(); i++) if (!(c.at[i] >= from && c.at[i] <= to) || c.level[i] < 1 || c.level[i] > 4 || (rising && i && c.at[i] < c.at[i - 1])) return false;
+    return true;
+}
+bool click(Clicks c) {
+    if (!clicksGood(c, 0, 1e7, 200000, true)) return false;
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
+    auto* S = new al::pw::ClickSet(); for (int i = 0; i < 4; i++) S->s[i] = std::move(c.sound[i]);
+    S->b = std::move(c.at); S->lv = std::move(c.level); PWK.gain.store((float)c.gain); PWK.hand(S);
+    return true;
+}
+bool countIn(Clicks c) {
+    if (c.at.empty() || !clicksGood(c, 1e-9, 60, 1024, false)) return false;
+    std::vector<size_t> by(c.at.size()); for (size_t i = 0; i < by.size(); i++) by[i] = i;
+    std::sort(by.begin(), by.end(), [&](size_t a, size_t b) { return c.at[a] > c.at[b]; });   // the earliest click first
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
+    auto* S = new al::np::CinSet(); for (int i = 0; i < 4; i++) S->s[i] = std::move(c.sound[i]);
+    for (size_t i : by) { S->sec.push_back(c.at[i]); S->lv.push_back(c.level[i]); }
+    S->gain = (float)c.gain; NPC.put(S);
+    return true;
+}
+bool difference(const std::string& track, int at, const std::string& fx, bool on) {
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp; return dfSet(track, at, fx, on).rfind("\"ok\":true", 0) == 0;
+}
+void liveTracks(const std::vector<std::string>& ids, const std::vector<std::string>& armed, bool lowWay, double slowMs) {
+    auto list = [](const std::vector<std::string>& v) { std::string s = "["; for (auto& x : v) s += (s.size() > 1 ? "," : "") + jstr(x); return s + "]"; };
+    const std::string a = list(ids), b = list(armed);
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp; liveDeclare(a); E.lowWay = lowWay ? 1 : 0; E.lowSlow = lowSlowOf(slowMs); playedDeclare(&a, &b);
+}
+bool clickGain(double gain) { if (!(gain >= 0 && gain <= 4)) return false; PWK.gain.store((float)gain); return true; }
+bool listen(const Listening& s) {
+    const int md = al::np::listenMode(s.mode);
+    if (md < 0 || s.balance < -100 || s.balance > 100 || (s.hasCeil && !(s.ceil >= -24 && s.ceil <= 0)) || !(s.trim >= -24 && s.trim <= 0)) return false;
+    NPL.want.store(al::np::listenPack(md, s.mono, s.swap, s.dim, s.dc, s.balance)); NPL.trimWant.store((int)std::lround(s.trim * 100));
+    NPL.ceilWant.store(s.hasCeil ? (int)std::lround(s.ceil * 100) : al::np::kCeilOff); NPL.changes++;
+    return true;
+}
+bool outLevel(double level, double sec, double from) {
+    if (!(level >= 0 && level <= 1) || !(sec >= 0 && sec <= 60) || !(from <= 1)) return false;
+    RestPoke rp; NPO.set(level, sec, from); return true;
+}
+bool testTone(bool on, const std::string& type, double hz, double db) {
+    const int ty = al::np::toneType(type); if (ty < 0 || !(hz >= 20 && hz <= 20000) || !(db >= -60 && db <= 0)) return false;
+    RestPoke rp; NPT.type = ty; NPT.hz = (float)hz; NPT.gain = (float)std::pow(10.0, db / 20); NPT.on = on; return true;
 }
 void setRest(bool on) { RST.want.store(on); }
 bool resting() { return RST.now.load(std::memory_order_relaxed); }
