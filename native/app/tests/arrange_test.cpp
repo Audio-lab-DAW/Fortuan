@@ -3332,9 +3332,13 @@ int main(int argc, char** argv) {
       check(app.controllers()->hub().keyboardPlays("usb-b") == std::vector<int>{second} &&
             app.controllers()->hub().keyboardPlays("usb-a") == std::vector<int>{first, second},
             "a MIDI keyboard plays the tracks it is cabled to");
+      inputs.push_back({"computer-keys", "Computer keys", {}});
+      rail->refresh();
       check(rail->connect({Cable::Play, "computer-keys", b}) && app.keyPiano()->targets() == std::vector<std::string>{b},
             "the computer keys play the track they are cabled to");
       check(rail->remove({Cable::Play, "computer-keys", b}) && !TrackCableRail::playTargets(*A, "computer-keys"), "and as before once the cable is gone");
+      inputs.pop_back();
+      rail->refresh();
       check(rail->setOn(playB, false) && TrackCableRail::playTargets(*A, "usb-b") == std::vector<std::string>{},
             "the saved pin resolver returns no targets for a paused Play assignment");
       settle(0.2);

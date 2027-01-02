@@ -736,7 +736,7 @@ View* CableLane::openCable(const Cable& c, SkPoint win) {
 namespace {
 // from the top: the bar, "Follow" over the harmony sources, "Play" over the keyboards. The names and the key stand left of the dots,
 // the cables run right of them
-constexpr float kSourceX = 112, kSongY = 44, kPushY = 62, kInputY = 100, kSourceStep = 18, kLaneGap = 7;
+constexpr float kTop = 28, kSourceX = 112, kSongY = 55, kPushY = 73, kInputY = 111, kSourceStep = 18, kLaneGap = 7;
 constexpr int kRailLanes = 11;
 constexpr SkColor kGold = 0xffffc94d, kViolet = 0xffc58bff;
 
@@ -1072,7 +1072,7 @@ std::vector<TrackCableRail::Source> TrackCableRail::plugs() const {
     for (int t = 0; t < (int)s->tracks.size(); ++t) if (magnetTrack(s, t)) {
       const auto& track = s->tracks[t];
       const SkPoint p = plug(Cable::Magnet, track.id);
-      if (p.y() >= 21 && p.y() < bounds().bottom()) result.push_back({Cable::Magnet, track.id, track.name, p});
+      if (p.y() > kTop && p.y() < bounds().bottom()) result.push_back({Cable::Magnet, track.id, track.name, p});
     }
   }
   return result;
@@ -1206,7 +1206,7 @@ void TrackCableRail::paint(SkCanvas* c, const Ctx& x) {
   const float gap = (lastLane - firstLane) / (kRailLanes - 1);
   std::map<Trunk, int> local;
   c->save();
-  c->clipRect(SkRect::MakeLTRB(0, 20, b.right(), b.bottom()));
+  c->clipRect(SkRect::MakeLTRB(0, kTop, b.right(), b.bottom()));
   for (const Link& link : fLinks) {
     const auto& cable = link.cable;
     if (fHide & (1 << cable.kind)) continue;
@@ -1220,7 +1220,7 @@ void TrackCableRail::paint(SkCanvas* c, const Ctx& x) {
     }
     if (link.missing && cable.kind == Cable::Play) from = {kSourceX + 6, kSongY + 9};
     if (cable.kind == Cable::Play) from.fY = std::clamp(from.y(), kSongY + 9, std::max(kSongY + 9, b.bottom() - 7));
-    if (std::max(from.y(), y) < 20 || std::min(from.y(), y) > b.bottom()) continue;
+    if (std::max(from.y(), y) < kTop || std::min(from.y(), y) > b.bottom()) continue;
 
     std::vector<SkPoint> path{from};
     const auto& bends = bendsFor(link);
@@ -1431,7 +1431,7 @@ int TrackCableRail::dropTrack(SkPoint win, SkRect& row) const {
   const SkRect w = winRect();
   if (w.contains(win.x(), win.y())) {
     const float k = winScale();
-    if ((win.x() - w.left()) / k < kSourceX + 6 || (win.y() - w.top()) / k < 20) return -2;
+    if ((win.x() - w.left()) / k < kSourceX + 6 || (win.y() - w.top()) / k < kTop) return -2;
     win.fX = fScreen->headers()->winRect().centerX();
   }
   const int t = fScreen->trackUnder(win, row);
@@ -1439,7 +1439,7 @@ int TrackCableRail::dropTrack(SkPoint win, SkRect& row) const {
 }
 
 int TrackCableRail::sourceAt(SkPoint p) const {
-  if (p.y() < 20) return -1;
+  if (p.y() < kTop) return -1;
   for (int i = (int)fSources.size() - 1; i >= 0; --i) {
     const Source& from = fSources[i];
     if (!(fHide & (1 << from.kind)) && distanceTo(p, from.at, from.at) <= 8) return i;
@@ -1448,7 +1448,7 @@ int TrackCableRail::sourceAt(SkPoint p) const {
 }
 
 int TrackCableRail::cableAt(SkPoint p) const {
-  if (!bounds().contains(p.x(), p.y()) || p.y() < 20) return -1;
+  if (!bounds().contains(p.x(), p.y()) || p.y() < kTop) return -1;
   float best = 6, end = std::numeric_limits<float>::infinity();
   int found = -1;
   for (int i = 0; i < (int)fDrawn.size(); ++i) {
@@ -1511,7 +1511,7 @@ bool TrackCableRail::pointer(const PointerEvent& e, SkPoint p) {
       auto& a = press.cable.path[press.segment];
       auto& b = press.cable.path[press.segment + 1];
       if (a.x() == b.x()) a.fX = b.fX = std::clamp(std::round(p.x() / 7) * 7, kSourceX + 6, bounds().right() - 9);
-      else a.fY = b.fY = std::clamp(std::round(p.y() / 8) * 8, 21.f, std::max(21.f, bounds().bottom()));
+      else a.fY = b.fY = std::clamp(std::round(p.y() / 8) * 8, kTop + 1, std::max(kTop + 1, bounds().bottom()));
       press.moved = true;
       invalidate();
     }
@@ -1529,7 +1529,7 @@ bool TrackCableRail::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (fPencil && e.kind == PointerEvent::Move) {
-    const SkPoint at{std::clamp(p.x(), kSourceX + 6, bounds().right() - 9), std::clamp(p.y(), 21.f, std::max(21.f, bounds().bottom()))};
+    const SkPoint at{std::clamp(p.x(), kSourceX + 6, bounds().right() - 9), std::clamp(p.y(), kTop + 1, std::max(kTop + 1, bounds().bottom()))};
     fDropAt = {e.x, e.y};
     invalidate();
     if (distanceTo(at, fStroke.back(), fStroke.back()) >= 5) {

@@ -1428,6 +1428,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrHeaders* headers() const { return fHeaders; }
   TrackCableRail* trackCables() const { return fTrackCables; }
   void showTrackCables(bool on);
+  void placeHeads();
   HintLine* hintLine() const { return fStatus; }
   ArrRuler* ruler() const { return fRuler; }
   ArrOverview* overview() const { return fOverview; }

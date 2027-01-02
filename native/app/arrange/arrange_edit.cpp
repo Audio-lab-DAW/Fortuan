@@ -6,6 +6,8 @@
 // multi-delete, track groups (fold, drag in and out), archive, automation lanes (pencil, dots, trim, live value line,
 // lane ✕ = remove or archive), clip envelopes and their menu, warp markers, loop drawing on the ruler.
 // Every change goes through the song's edit history (song/edit.cpp); a drag is one undo step from press to release.
+#include <yoga/Yoga.h>
+
 #include <algorithm>
 #include <optional>
 #include <cctype>

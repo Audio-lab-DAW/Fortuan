@@ -2565,8 +2565,7 @@ void ArrangeScreen::setHeadersRight(bool on) {
   fHdrRight = on;
   View* body = fLeftV->parent();
   YGNodeStyleSetFlexDirection(body->node(), on ? YGFlexDirectionRow : YGFlexDirectionRowReverse);
-  YGNodeStyleSetPadding(fLeftV->node(), YGEdgeLeft, on ? 0 : kHeadEdge);
-  YGNodeStyleSetPadding(fLeftV->node(), YGEdgeRight, on ? kHeadEdge : 0);
+  placeHeads();
   fModeTools->justify(on ? 2 : 0);  // over the empty end of the ruler, not over bar 1
   fClipsV->modesRight(on);
   body->relayout();

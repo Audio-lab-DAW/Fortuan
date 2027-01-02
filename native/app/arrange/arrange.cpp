@@ -1373,16 +1373,26 @@ void ArrangeScreen::setHeadWidth(float w) {
   w = std::round(std::clamp(w, TrackLook::kNarrow, TrackLook::kWide));
   if (w == fHeadW) return;
   fHeadW = w;
-  fLeftV->width(w + kHeadEdge + (fTrackCables->hidden() ? 0 : TrackCableRail::kWidth));
+  placeHeads();
   fLeftV->parent()->relayout();
   setFoot(fFootH);  // the arrangement goes on behind the tracks: as far as they reach now
   invalidate();
 }
 
+// The headers' column and the space beside it. With the headers on the left the cables go to the screen's edge: no gap of
+// ground left of them (Ilja, 2 Jan 2027)
+void ArrangeScreen::placeHeads() {
+  const bool cables = !fTrackCables->hidden();
+  const float edge = !fHdrRight && cables ? 0 : kHeadEdge;
+  YGNodeStyleSetPadding(fLeftV->node(), YGEdgeLeft, fHdrRight ? 0 : edge);
+  YGNodeStyleSetPadding(fLeftV->node(), YGEdgeRight, fHdrRight ? kHeadEdge : 0);
+  fLeftV->width(fHeadW + edge + (cables ? TrackCableRail::kWidth : 0));
+}
+
 void ArrangeScreen::showTrackCables(bool on) {
   fTrackCables->setHidden(!on);
   fTrackCableButton->setOn(on);
-  fLeftV->width(fHeadW + kHeadEdge + (on ? TrackCableRail::kWidth : 0));
+  placeHeads();
   fLeftV->parent()->relayout();
   if (on) fTrackCables->refresh();
   setFoot(fFootH);
