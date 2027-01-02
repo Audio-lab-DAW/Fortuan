@@ -738,7 +738,7 @@ namespace {
 // the cables run right of them
 constexpr float kTop = 28, kSourceX = 112, kSongY = 55, kPushY = 73, kInputY = 111, kSourceStep = 18, kLaneGap = 7;
 constexpr int kRailLanes = 11;
-constexpr SkColor kGold = 0xffffc94d, kViolet = 0xffc58bff;
+constexpr SkColor kGold = 0xffffc94d, kViolet = 0xffc58bff;   // colour: a cable keeps its colour in every theme, it says what runs through it
 
 Value field(const Value& object, const char* name, Value value) {
   return fm::objWith(object.isObj() ? object : fm::emptyObj(), fm::key(name), std::move(value));

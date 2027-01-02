@@ -350,7 +350,7 @@ class TeamMember : public View {
     ui::drawAnimal(c, h.animal, pic, {h.soon ? SkColorSetA(ink, (U8CPU)(255 * ui::kSoonPicture)) : ink, false, true});
     const SkFont f = x.text.inter(600, 10);
     const std::string word = h.soon ? ui::kSoon : h.job;
-    utf8::draw(c, word, std::round(cx - utf8::width(f, word) / 2), 42, f, ui::fillP(h.soon ? 0xff6f7280 : fLit ? 0xffe8eaf0 : 0xff9aa0b0));
+    utf8::draw(c, word, std::round(cx - utf8::width(f, word) / 2), 42, f, ui::fillP(h.soon ? 0xff6f7280 : fLit ? 0xffe8eaf0 : 0xff9aa0b0));   // colour: the assistant is the same dark panel in every theme
     if (h.soon) ui::drawSoonLine(c, x.th, b.makeInset(1, 1), ui::ctlCorner(4));
   }
   std::string describe() const override { return std::string("helper ") + team()[(size_t)fI].job + (team()[(size_t)fI].soon ? " (soon)" : ""); }

@@ -514,6 +514,8 @@ void installKeys(AppCore& app) {
   if (const frame::Json* j = app.frame().session.extra.find("recentCommands"))
     for (auto& v : j->a) last.push_back(v.s);
   if (!last.empty()) R.setRecent(last);
+  R.often.from(app.frame().session.extra.find("oftenCommands"));
+  frame::oftenSettings().from(app.frame().session.extra.find("oftenSettings"));
   R.install(app.ui());
 }
 
