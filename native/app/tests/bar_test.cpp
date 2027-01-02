@@ -385,7 +385,16 @@ int main(int argc, char** argv) {
     check(M->columns() == std::min(n, 28) && M->columnStep(col(n - 1)) == 20 && M->columnStep(col(1)) == 31, "a column for every track while there is room, as high as it is loud (" + std::to_string(M->columns()) + " for " + std::to_string(n) + ")");
     r.frames(2);
     levels(0);
-    check(M->columnStep(col(1)) == 0, "silence is an empty button");
+    check(M->columnStep(col(1)) == 0, "silence: no levels");
+    check((int)M->marked().size() == std::min(n, ui::MixerButton::kMarks), "but the tracks' faders stand in it (" + std::to_string(M->marked().size()) + ")");
+    r.frames(2);
+    r.png(out + "/skyline-rest.png", shot);
+    r.png(out + "/window-rest.png");
+    r.app->showDevices(false);  // the devices' arrow stands over the bar then
+    r.frames(10);
+    r.png(out + "/window-folded.png");
+    r.app->showDevices(true);
+    r.frames(10);
     r.frames(2);
     check(r.frames(60) == 0, "and it draws nothing");
     // red over 0 dB, for two seconds, fading
@@ -581,9 +590,9 @@ int main(int argc, char** argv) {
     r.away();
     shot("keys-on");
     const SkColor blue = at(P->win);
-    auto near = [](SkColor a, SkColor b) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) < 12; };
+    auto alike = [](SkColor a, SkColor b) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) < 12; };
     std::printf("     rest %08x, on: arrow %08x, button %08x\n", rest, blue, at(K));
-    check(K->onFn() && !near(blue, rest) && near(blue, at(K)), "keyboard on: the arrow stands in the same blue as the button");
+    check(K->onFn() && !alike(blue, rest) && alike(blue, at(K)), "keyboard on: the arrow stands in the same blue as the button");
     r.rest(mid(P->win));
     shot("keys-on-arrow-hovered");
     r.rest(mid(K));
