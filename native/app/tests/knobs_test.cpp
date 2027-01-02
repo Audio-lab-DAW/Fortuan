@@ -819,6 +819,11 @@ int main(int argc, char** argv) {
     check(known() == 1 && std::fabs(freq() - f0) > 1, "let go while playing: learned (" + std::to_string(known()) + ")");
     check(S->history().undoSteps().size() == steps + 1 && A->stats.loads == loads, "one undo step, and nothing loads again");
     check(has(E.lastAuto, "\"ex\":[0.5"), "the engine knows it at once");
+    D->openModulators("f1");
+    settle(0.3);
+    png("your-playing.png");
+    D->closeModulators();
+    settle(0.1);
     A->undo();
     settle();
     check(known() == 0 && std::fabs(freq() - f0) < 1, "Undo takes the turn and the lesson back (" + std::to_string(known()) + ", " + std::to_string(freq()) + " was " + std::to_string(f0) + ", " + std::to_string(S->history().undoSteps().size()) + " steps were " + std::to_string(steps) + ")");
