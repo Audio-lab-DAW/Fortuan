@@ -20,8 +20,8 @@ const char* guardSays(int why) {
 void outputSide(AppCore& app, std::vector<Silence>& out) {
   song::Engine& e = app.arrangement()->engine();
   AppCore* ap = &app;
-  if (!e.hasSound()) { out.push_back({"No sound engine is running", "", nullptr}); return; }
   if (const int why = e.guardState()) out.push_back({guardSays(why), "Turn sound back on", [ap] { ap->arrangement()->engine().guardRelease(); }});
+  if (!e.hasSound()) { out.push_back({"No sound engine is running", "", nullptr}); return; }
   const std::string st = e.statusJson();
   if (st.empty()) return;
   const auto s = frame::Json::parse(st);

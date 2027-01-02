@@ -454,6 +454,7 @@ void AppCore::wireSettings() {
     const std::string f = p.text("mixer.meterBallistics");
     o.fall = f == "slow" ? 2 : f == "normal" ? 1 : 0;
     o.peakHold = p.flag("mixer.peakHold");
+    o.calm = p.flag("mixer.calmMeters");
     levels(o);
   };
   if (auto& p = fFrame->prefs; p.get("window.mixerCalm").type != frame::Json::Bool) {
@@ -509,6 +510,7 @@ void AppCore::wireSettings() {
     p.set("mixer.channelNumber", frame::Json(o.number));
     p.set("mixer.showReduction", frame::Json(o.reduction));
     p.set("mixer.peakHold", frame::Json(o.peakHold));
+    p.set("mixer.calmMeters", frame::Json(o.calm));
     p.set("mixer.meterBallistics", frame::Json(std::string(o.fall == 2 ? "slow" : o.fall == 1 ? "normal" : "fast")));
     levels(o);
     p.set("mixer.showValue", frame::Json(o.value));

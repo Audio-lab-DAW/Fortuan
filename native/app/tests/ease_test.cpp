@@ -1683,7 +1683,7 @@ void testBlind(Rig& r) {
   check(S->sceneJson(48000, "") == saved && S->tracks[0].fx[0].on, "Blind test: the song itself is not changed");
   press("1 is better");
   sh->close();
-  r.app->frame().cmds.run("help.noSound");
+  r.settle();  // the window goes with the next frame
   check(S->fair.empty() && S->sceneJsonLive(48000, "") == live, "Blind test: closing puts the effect back");
 }
 
