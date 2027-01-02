@@ -312,8 +312,7 @@
      "name": "Your own devices",
      "sub": "patch, front, device file",
      "list": [
-      "Device Workshop: build instrument, effect, note effect",
-      "Note steps, sound and effects in one device",
+      "Grid: instrument, effect, note effect",
       "Steps or cables, own formulas and sounds",
       "Whole devices as modules",
       "Wishes and first steps",
@@ -326,7 +325,6 @@
       "native/app/devices/grid_help.cpp",
       "native/app/devices/grid_share.cpp",
       "native/app/rest/device_maker.cpp",
-      "native/app/rest/device_workshop.cpp",
       "native/instruments/grid_fx.h",
       "native/engine/core/dev_grid_notes.h",
       "native/common/formula.h"
@@ -389,6 +387,10 @@
      "icon": "rec",
      "name": "Keep dials",
      "sub": "copies of instruments, effects",
+     "list": [
+      "Snapshots start at Standard for the whole keyboard",
+      "Choose Song notes for a smaller copy"
+     ],
      "code": [
       "native/app/copies"
      ]
@@ -433,7 +435,7 @@
       "tools/native-app/keep_older.py",
       "tools/native-app/hand_publish.py"
      ],
-     "note": "Updates and older versions come from downloads.fortuan421.com first, with GitHub as a fallback. Mac and Windows each get their update as soon as their own build passes. The app checks file size and SHA-256 before unpacking."
+     "note": "Updates and older versions come from downloads.fortuan421.com first, with GitHub as a fallback. The app checks file size and SHA-256 before unpacking."
     },
     {
      "id": "splice",
@@ -469,10 +471,9 @@
      "sub": "an account if you want one",
      "status": "building",
      "code": [
-      "login",
-      "native/app/account"
+      "login"
      ],
-     "note": "Server online at login.fortuan421.com with one-button mail. The app has its page in Settings > Account. Google, Microsoft, Discord, GitHub and passkeys come with their keys."
+     "note": "Email, Google, Microsoft, Discord, GitHub and passkeys. Private Users page and app count are in draft. Account window is in a separate pull request."
     },
     {
      "id": "daily-run",
@@ -496,17 +497,13 @@
      "sub": "sound and design picks",
      "about": false,
      "list": [
-      "Picks page: every open pick",
-      "Picks send themselves to Claude",
       "Sound Lab, straight to the DAC: key layouts, melodies that learn your taste",
       "Desktop SDK",
       "The same picks on phone and here",
       "Notes by voice"
      ],
      "code": [
-      "native/app/labs",
-      "native/app/rest/picks_page.cpp",
-      "native/app/rest/pick_send.cpp"
+      "native/app/labs"
      ]
     },
     {
