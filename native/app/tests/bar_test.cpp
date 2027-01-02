@@ -581,9 +581,9 @@ int main(int argc, char** argv) {
     r.away();
     shot("keys-on");
     const SkColor blue = at(P->win);
-    auto near = [](SkColor a, SkColor b) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) < 12; };
+    auto alike = [](SkColor a, SkColor b) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) < 12; };
     std::printf("     rest %08x, on: arrow %08x, button %08x\n", rest, blue, at(K));
-    check(K->onFn() && !near(blue, rest) && near(blue, at(K)), "keyboard on: the arrow stands in the same blue as the button");
+    check(K->onFn() && !alike(blue, rest) && alike(blue, at(K)), "keyboard on: the arrow stands in the same blue as the button");
     r.rest(mid(P->win));
     shot("keys-on-arrow-hovered");
     r.rest(mid(K));
