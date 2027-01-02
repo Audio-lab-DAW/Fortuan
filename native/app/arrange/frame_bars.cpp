@@ -695,6 +695,10 @@ void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
   SkRect b = bounds();
   if (style == Lcd) { drawLcd(c, b, 6); return; }
   const bool hot = hovered() && enabled(), down = fPressed && hovered(), alone = style == Plain && ground == Own;
+  if (partOn && partOn()) {  // the part's blue stands behind: only the pointer shows here
+    if (hot || down) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(SkColorSetA(th.light ? SK_ColorBLACK : SK_ColorWHITE, down ? 40 : 18)));
+    return;
+  }
   if (captioned) {
     if (on || hot || down) openFace(c, th, b.makeOutset(1, 1), on, hot, down);
     return;
@@ -803,7 +807,7 @@ void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
       const SkFont tf = x.text.inter(600, kWordSize);
       SkColor tc = captioned ? wordInk(x) : on && (onInk || solid) ? onCol : flat ? x.th.lab : calmC(pageC(tinyInk));
       if (!enabled()) tc = withAlpha(tc, 0.4f);
-      utf8::draw(c, name, wordLeft ? 3 : std::round(cx - utf8::width(tf, name) / 2), base, tf, fillP(tc));
+      utf8::draw(c, name, std::round(cx - utf8::width(tf, name) / 2), base, tf, fillP(tc));
     }
     return;
   }
@@ -1689,9 +1693,9 @@ class FloatTools : public View {
 };
 }  // namespace
 
-// Over the arrangement (Ilja, 23 Dec 2026). On the left, scrolling with the tracks and going over the time ruler: Arrange / Clips /
-// Live, which stand over the ruler from the start, and the header buttons and the archive on top of the first track. Always in reach at the
-// right end, under the ruler, while the tracks scroll beneath them: Grid, Overlap, the two tools and Follow. The view switch is a
+// Over the arrangement (Ilja, 23 Dec 2026). On the left: Arrange / Clips / Live, which stay on the ruler's left end, and the header
+// buttons and the archive on top of the first track, which scroll with it and go under the ruler (Ilja, 2 Jan 2027). Always in reach
+// at the right end, under the ruler, while the tracks scroll beneath them: Grid, Overlap, the two tools and Follow. The view switch is a
 // layer of its own over all three views, so it stands in the same place in each.
 void ArrangeScreen::buildFloats() {
   fHeadTools = fHeaders->parent()->add<FloatTools>();
@@ -1936,7 +1940,7 @@ void ArrangeScreen::buildBottom() {
   runs(kb->play, "keyboard.play", "Keys play notes: on / off");
   runs(kb->win, "view.keyboard", "Keyboard piano window");
   kb->play->setText("Qwerty");
-  kb->play->stacked = kb->play->captioned = kb->play->wordLeft = true;
+  kb->play->stacked = kb->play->captioned = true;
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
   fLocL->tip = "Loop start, and its song part. Drag up or down: whole bars. Right-click: loop a part of the song";
@@ -2552,10 +2556,8 @@ void ArrangeScreen::setFoot(float h) {
   fFootH = h;
   for (auto& d : fDocks) mapUnder(*d);
   for (View* v : {(View*)this, fSideV, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, fMapSlot[0], fMapSlot[1], (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
-  // scrolled up, the track headers and the buttons on them go over the ruler and its rows, up to the top bar (Ilja, 23 Dec 2026)
-  const float over = fMode == Mode::Live ? 0 : ArrRuler::kH + rowsAbove();
-  // The row holding the cable rail must also reach there, or a partial redraw can skip its headers.
-  for (View* v : {(View*)fHeaders, fHeaders->parent(), fTrackCables->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
+  // scrolled up, the track headers and the buttons on them stop at the ruler and its rows and go under them (Ilja, 2 Jan 2027)
+  for (View* v : {(View*)fHeaders, fHeaders->parent(), fTrackCables->parent(), fHeadTools}) v->setUnder(h);
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width() + (fClipDials->hidden() ? 0 : fClipDials->frame().width()), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);
@@ -2573,13 +2575,6 @@ void ArrangeScreen::setHeadersRight(bool on) {
   fClipsV->modesRight(on);
   body->relayout();
   body->invalidate();
-}
-
-void ArrangeScreen::modesScroll() {
-  const float y = fMode == Mode::Arrangement ? -std::max(0.f, fV.y0) : 0;
-  if (y == fModeTools->scrollOff.fY) return;
-  fModeTools->scrollOff.fY = y;
-  fModeTools->invalidate();
 }
 
 void ArrangeScreen::frameStateChanged() {

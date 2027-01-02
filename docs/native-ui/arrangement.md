@@ -385,11 +385,10 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     and the archive there on the left (`fHeadTools`), and at the right end Grid, Overlap, the two mouse tools and Follow (`fTools`).
     Those at the right end stay under the ruler, always in reach, and the tracks scroll beneath them. Use `rowTop()`, never 0, for
     the first row.
-  - The time ruler lies behind the left column (Ilja, 23 Dec 2026, evening): scrolled up, the track headers and their buttons go over the
-    ruler and the rows under it, up to the top bar (the `over` of `View::setUnder`, set in `setFoot`; in Live they end under its bar).
-    So y < 0 in `ArrHeaders` is in view: use `area().top()`, never 0. Over the clips the ruler stays.
+  - The time ruler lies behind the left column too. Scrolled up, the track headers and their buttons stop at the ruler and the rows
+    under it and go under them (Ilja, 2 Jan 2027; before that, 23 Dec, they went over them).
   - Arrange / Clips / Live float over the ruler's left end, in the same place in the window in all three views (`fModeTools`, a layer
-    over all of them; the Clips bar leaves the place free). They go up with the tracks (`modesScroll()`). Commands `view.clips` (Tab)
+    over all of them; the Clips bar leaves the place free). They stay there while the tracks scroll. Commands `view.clips` (Tab)
     and `view.live` (Shift + Tab).
     Put away for now, see "The live parts are put away for now".
   - Follow rests while you move the view during playing (`followRests()`): its button goes dim, a click brings the view back.
