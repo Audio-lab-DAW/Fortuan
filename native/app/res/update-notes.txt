@@ -1,3 +1,17 @@
+v1.874 [better Instruments] Sharing note. Freeze says to check plug-in licence before sharing song.
+v1.874 [new Plug-ins] One computer for Native Instruments. With a helper computer, all its plug-ins run there or all here, as its licence asks.
+v1.874 [better Look] Clearer transport bar. Mixer button shows your faders in silence, words are bigger, the bar stands out.
+v1.874 [new Browser] Same name, two folders. Search results say each folder, and mark the same sample kept twice.
+v1.874 [fixed Tracks] Cables stay when let go. Drop one on a track or beside it in the cable strip.
+v1.874 [fixed Controllers] Play cables play. A keyboard or the computer keys now play the track they are cabled to.
+v1.874 [better Tracks] Clearer cable strip. It has a key for both colours, full keyboard names and a close button.
+v1.874 [better Tracks] Buttons over tracks. Clearer signs, names on hover, and Cables sits beside the archive.
+v1.874 [better Tracks] Group lanes use their height. In a tall group, each track's bar grows to fill the lane.
+v1.874 [better Export] Stems carry the song's name. Each file is named by song, number and track, like Fractals 1 Kick.
+v1.874 [new Look] QD-OLED fringe filter. Settings, Look: less green above and purple below edges. Off until you switch it on.
+v1.874 [better Map] Darker view box. What you see is darker in the box. Six other fills under Settings, Arrange, Map box fill.
+v1.874 [fixed Look] Loop and metronome edges. Their straight edges sit on whole pixels.
+v1.874 [fixed Notes] One song key. Sample search, Ask and Start me a loop now use the key you set, and Save for Live writes it.
 v1.874 [new Look] Reserve your artist name. Yours alone, under Settings, Account.
 v1.874 [new Look] Account in Settings. Sign in with one button in a mail. Never needed to make music.
 v1.874 [new Instruments] Device Workshop. Build your own instrument, sound effect or note effect in one window: Window, Device Workshop.
