@@ -109,12 +109,22 @@ static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPat
     };
     if (!playbackPath) levels(g->masterChain.get(), Eng::DR_MASTER);
     for (int i = 0; i < n; i++) if (playbackPath ? live[i] == 0 : cbOwns(i)) levels(g->nodes[i].chain.get(), (uint16_t)i);
-    for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.chain) continue;
-        if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;
-        for (size_t k = 0; k < nd.chain->size() && k < 65535 && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = nd.chain->slot(k); if (!s.on) continue;
+    auto devices = [&](Chain* chain, uint16_t node, bool frozen) {
+        if (!chain) return;
+        for (size_t k = 0; k < chain->size() && k < Eng::DR_SOURCE && dn < (uint32_t)Eng::DRN; k++) {
+            ChainSlot& s = chain->slot(k); if (!s.on) continue;
+            if (node == Eng::DR_MASTER && s.type != "comb") continue;
             uint32_t sq = 0; float dv[Processor::DR_MAX]; int m = s.dev->proc().drRead(dv, sq);
+            if (frozen && s.type == "comb") std::fill_n(dv, m, 0.f);
             if (s.wetTap) { dv[0] = s.wetLast; dv[1] = s.inLast; sq = s.wetSeq; m = std::max(m, 2); }   // what a delay or reverb adds now, and what goes in (ChainSlot::wetTap); its own numbers begin at the third
-            if (m <= 0) continue; drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, (uint16_t)i, (uint16_t)k); dn++; } }
+            if (m <= 0) continue;
+            drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, node, (uint16_t)k); dn++;
+        }
+    };
+    if (!playbackPath) devices(g->masterChain.get(), Eng::DR_MASTER, false);
+    for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++)
+        if (playbackPath ? live[i] == 0 : cbOwns(i))
+            devices(g->nodes[i].chain.get(), (uint16_t)i, g->nodes[i].frzM == BusNode::FRZ_ON);
     for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.inst || nd.instByp) continue;   // task NB 0.79: instruments' reports
         if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;
         uint32_t sq = 0; float dv[Processor::DR_MAX]; const int m = nd.inst->drRead(dv, sq);
@@ -211,6 +221,7 @@ static void renderProject(float* L, float* R, int frames) {
     if (E.hushPend && !E.playing.load() && E.fade == 0) {   // the notes, held keys, pedal and delay lines end; the live gain fades in 64 samples
         E.hushPend = false; E.liveIdle = 0; E.liveStopped = true;
         if (g) {
+            g->clearPush();
             for (auto& n : g->nodes) if (n.inst) {
                 E.liveHeldN -= n.npClear();
                 n.clearKeys(); n.clearClips();
@@ -245,7 +256,7 @@ static void renderProject(float* L, float* R, int frames) {
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
-                if (E.qRead >= E.qFill) { applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
+                if (E.qRead >= E.qFill) { g->beginMagnetBlock(-1); applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
                     ovsQuantum(g, pf, keep); dfHear(g, nullptr, g->quantum); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
                 L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; NPB.put(i, E.qRead, E.liveGain); LKB.put(i, E.qRead, E.liveGain); outb::hub().put(i, E.qRead, E.liveGain); E.qRead++;
@@ -261,10 +272,10 @@ static void renderProject(float* L, float* R, int frames) {
     if (sk >= 0) {
         if (E.wasLiveOnly) { g->liveOnly = false; E.wasLiveOnly = false; g->clearDelays(); }   // task NB, live notes
         E.liveStopped = false; E.lvHead = false; BRG.cut.store(true, std::memory_order_relaxed);
-        for (auto& n : g->nodes) if (n.inst)
-            for (int k = 0; k < 128; k++) if (n.pedKey[k]) E.liveHeldN -= n.releaseKey(k, 0, g->quantum);
+        for (auto& n : g->nodes) if (n.inst) E.liveHeldN -= n.releasePedalKeys(0, g->quantum);
         E.passDev = ++E.passGen; g->seek((size_t)sk); g->forgetSeams(); partsSeek(g, sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
-        for (auto& n : g->nodes) if (n.inst) n.restoreLive(0, g->quantum, g->sr);
+        for (auto& n : g->nodes) if (n.inst)
+            n.restoreLive(0, g->quantum, g->sr, E.playing.load() && !n.noteBus && n.inst->chases());
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
         // played in the last 4 s; the rest goes (back) to the playback path.
@@ -327,12 +338,11 @@ static void renderProject(float* L, float* R, int frames) {
             }
             if (cuStep(g, r, sl)) nl--;   // task NB H26 step 3: a quiet live node on its way back plays from the catch-up ring
             E.tbLiveN.store(nl, std::memory_order_relaxed); E.tbPlayN.store((int)N - nl, std::memory_order_relaxed);
+            g->beginMagnetBlock((long)pf);
             if (sl.pn.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, E.cbLive.data(), 1);
-            applyLiveQuantum(g, i, (long)pf);
-            applyLiveDeferred(g, (long)pf);
             E.passDev = sl.pass;
+            applyQuantumInput(g, i, (long)pf, 1);
             applyAuto(g, pf);
-            applyClips(g, pf, 1, nullptr);   // task NB launch
             monFetch(g); outb::hub().quantum(i, g->quantum);
             g->renderLive((size_t)pf, E.cbLive.data(), E.cbSrcL.data(), E.cbSrcR.data(), E.qL.data(), E.qR.data());
             dfHear(g, &sl, Q);
@@ -348,11 +358,10 @@ static void renderProject(float* L, float* R, int frames) {
             const long long la = gDawRolls ? -1 : E.loopA.load(std::memory_order_relaxed), lb = gDawRolls ? -1 : E.loopB.load(std::memory_order_relaxed);
             partsTake(E.lvDevCfg); E.lvDev.pos = pf; partClock(E.lvDev, E.lvDevCfg, g->quantum, la, lb);   // Live with parts, or the loop
             pf = E.lvDev.pos; if (E.lvDev.cut >= 0) E.passDev = ++E.passGen;
+            g->beginMagnetBlock((long)pf);
             g->loopHere(E.lvDev); if (E.lvDev.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, nullptr, 0);
-            applyLiveQuantum(g, i, (long)pf);
-            applyLiveDeferred(g, (long)pf);
+            applyQuantumInput(g, i, (long)pf, 0);
             applyAuto(g, pf);   // task NB, automation in the engine
-            applyClips(g, pf, 0, nullptr);   // task NB launch
             monFetch(g); outb::hub().quantum(i, g->quantum);        // task NB, input monitoring
             g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data()); dfHear(g, nullptr, g->quantum);
             E.qRead = 0; E.qFill = g->quantum;

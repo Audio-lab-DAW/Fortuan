@@ -97,7 +97,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
 - Add automation (`arrange/lane_list.cpp`): the + on a track's first lane, or the menu; suggested controls first, search, Shift adds more.
 - The buttons' right-click menus (`arrange/auto_menus.cpp`): `lanesMenuItems` (a track's pencil and lanes buttons), `autoMenuItems` (Record
-  automation, transport bar; the arrow beside it opens the same). Write / Touch / Latch is `autoMode`; the button turns recording on and off. Clip write puts volume and pan
+  automation, transport bar; the arrow beside it opens the same). Write, Touch, Latch and Trim are the record modes. The button arms automation. Clip write puts volume and pan
   moves into the playing clip's envelopes. `Track::read` off: the track's lanes and envelopes are kept, not played.
 - Lanes open and close with a slide of 0.18 s (`ArrHeaders::rowsLaid`, `track_drag.cpp`, the same glide as folding a group): the
   layout is new at once, only `rowShift` and `masterShift` are drawn behind it; closed lanes stay in `lanesLeaving` until they are
@@ -1007,7 +1007,8 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **The clock** (PT2): BAR over T+ always, one box, with a scrolling tick strip at its foot.
 - **Automation** is one pill (`AutoPill`): Back (the arrow back to the line) only while a lane is off because its knob was
   moved by hand; Record automation, which keeps its shape and is solid red while on; and an arrow that opens Write, Touch,
-  Latch and the glide back time.
+  Latch, Trim and the Touch return time. In Trim, arm automation and move a dial during playback to raise or lower its whole
+  existing curve. One move is one undo step.
 - **The Mixer's channels rise from the bar** and drop back behind it (`ArrangeScreen::toggleMixer`, `arrange/channels_rise`, a
   `Genie` that moves its picture in strips: 0.09 s; Ilja, 27 Dec 2026). The channel nearest to the button comes first, the last one
   starts at half of the time; each brakes hard and lands about 1 % past its place. Closing is the other way round. The cuts are the

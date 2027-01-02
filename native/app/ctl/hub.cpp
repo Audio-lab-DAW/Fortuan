@@ -20,6 +20,7 @@
 #include "ctl/push_map.h"
 #include "ctl/ump.h"
 #include "frame/store.h"
+#include "engine/core/key_magnet.h"
 
 namespace fn::ctl {
 
@@ -86,7 +87,8 @@ class Generic : public Surface, Fingers<int> {
   void attach() override {}
   bool fingers() const override { return channels() || (fNotes && mpe.use != Mpe::Off); }
   void detach() override {
-    for (auto& [p, t] : fOn) fHub.model().note(t, false, p, 0);
+    const song::PlayingFrom player(fHub.inputPlayer(*this));
+    for (auto& [key, t] : fOn) fHub.model().key(t, false, key & 127, 0, key >> 8);
     fOn.clear();
     for (int t : fPedal) fHub.model().cc(t, 64, 0);
     fPedal.clear();
@@ -102,6 +104,7 @@ class Generic : public Surface, Fingers<int> {
       for (int t : targets()) if (std::string id = fHub.model().soundId(t); !id.empty()) r.tracks.push_back(std::move(id));
   }
   void refresh() override {  // another track, another song, or the switch in Settings
+    const song::PlayingFrom player(fHub.inputPlayer(*this));
     look();
     const bool on = fingers();
     if (!on) letGo();
@@ -120,7 +123,7 @@ class Generic : public Surface, Fingers<int> {
       return true;
     }
     if (n < 2 || b[0] >= 0xF0) return false;
-    const int c = b[0] & 0xF0, d1 = b[1], d2 = n > 2 ? b[2] : 0;
+    const int c = b[0] & 0xF0, ch = b[0] & 15, d1 = b[1], d2 = n > 2 ? b[2] : 0;
     const MidiFine fine = midiFine();
     const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)(((d2 << 7) | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
     look();
@@ -129,13 +132,14 @@ class Generic : public Surface, Fingers<int> {
     if (!channels() && fNotes && mpe.use != Mpe::Off && named(b[0] & 15, c, d1, d2, v)) return true;
     if ((c == 0xA0 || c == 0xD0) && !mpe.pressure) return true;
     auto tracks = targets();
+    const int key = ch << 8 | d1;
     if (c == 0x90 && d2 > 0) {
-      for (int t : tracks) m.note(t, true, d1, v), fOn.emplace_back(d1, t);  // every one of them lets go later
+      for (int t : tracks) m.key(t, true, d1, v, ch), fOn.emplace_back(key, t); // every one of them lets go later
       return true;
     }
     if (c == 0x80 || c == 0x90) {
       for (auto it = fOn.begin(); it != fOn.end();)
-        if (it->first == d1) { m.note(it->second, false, d1, 0); it = fOn.erase(it); } else ++it;
+        if (it->first == key) { m.key(it->second, false, d1, 0, ch); it = fOn.erase(it); } else ++it;
       return true;
     }
     if (c == 0xE0) { for (int t : tracks) m.bend(t, v); return true; }
@@ -169,7 +173,7 @@ class Generic : public Surface, Fingers<int> {
   void sound(const int& t, const song::LiveEvent& e) override { fHub.model().mpe(t, e); }
   void begins(const std::vector<int>& tracks) override { fHub.model().mpeTracks(tracks); }
   void switched() override {
-    for (auto& [p, t] : fOn) fHub.model().note(t, false, p, 0);
+    for (auto& [key, t] : fOn) fHub.model().key(t, false, key & 127, 0, key >> 8);
     fOn.clear();
     letGo();
     refresh();
@@ -207,7 +211,7 @@ class Generic : public Surface, Fingers<int> {
 
   Hub& fHub;
   std::string fDev, fBox;
-  std::vector<std::pair<int, int>> fOn;  // pitch, track
+  std::vector<std::pair<int, int>> fOn;  // MIDI channel and pitch, track
   std::set<int> fPedal;  // the tracks whose sustain pedal is down
   std::map<int, Finger> fNext;  // MIDI 2.0: what was said about a note before it began
   bool fKnown = false, fNotes = false;  // it plays MPE by its name; it moves notes the MIDI 2.0 way
@@ -219,6 +223,8 @@ class Generic : public Surface, Fingers<int> {
 Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, std::function<double()> clock)
     : fMidi(std::move(midi)), fModel(model), fPrefs(prefs), fClock(std::move(clock)), fMaps(model, prefs), fFollow(model), fTemplates(fMaps, prefs) {
   fStopped = fPrefs && fPrefs->get("midi.stopAll").boolean();
+  if (fPrefs) for (const auto& [id, box] : fPrefs->get("midi.pushBoxes").o)
+    if (!id.empty() && !box.str().empty()) fPushBoxes.emplace(id, box.str());
   if (fPrefs && fPrefs->get("midi.mpe").type == frame::Json::Bool) fPrefs->set("midi.mpe", frame::Json(fPrefs->get("midi.mpe").boolean() ? "on" : "auto"));  // it was a switch up to 1.868
   fMaps.onChanged = [this] {
     changed();
@@ -286,6 +292,18 @@ std::vector<std::string> Hub::keyboards() const {
   return r;
 }
 std::vector<int> Hub::keyboardPlays(const std::string& box) { return fKeys.of(box, keyboards(), fModel.tracks(), fModel.selectedTrack(), eachItsOwn()); }
+std::optional<std::vector<std::string>> Hub::pushTargets(const Surface& push) const {
+  if (pushPins) for (const auto& d : fDevs) if (d->s.get() == &push) return pushPins(d->box);
+  return std::nullopt;
+}
+std::string Hub::pushHarmonySource(const Surface& push) const {
+  for (const auto& d : fDevs) if (d->s.get() == &push) return al::magnet::pushSourceFor(d->box);
+  return al::magnet::pushSource;
+}
+uint32_t Hub::inputPlayer(const Surface& surface) const {
+  for (const auto& d : fDevs) if (d->s.get() == &surface) return song::playerId(d->inId);
+  return song::livePlayer;
+}
 void Hub::keyboardPlayed(const std::string& box) {
   if (fKeys.touch(box, eachItsOwn() ? keyboardPlays(box) : std::vector<int>{}, fModel.tracks())) fKeyMoved = true;
 }
@@ -318,17 +336,31 @@ void Hub::scan() {
   if (!fMidi) return;
   auto ports = fMidi->ports();
   std::vector<std::unique_ptr<Device>> next;
+  bool pushBoxesChanged = false;
   for (auto& p : ports) {
     if (!p.input) continue;
     auto d = std::make_unique<Device>();
     d->name = devName(p.name);
     d->inId = p.id;
     d->box = boxName(d->name);
-    for (auto& o : next) if (o->name == d->name) d->box += "'";  // a second one of the same kind
     d->isVirtual = isVirtualPort(p);
+    if (isPush1(d->name) && !d->isVirtual) {
+      if (const auto known = fPushBoxes.find(d->inId); known != fPushBoxes.end()) d->box = known->second;
+      else {
+        while (std::any_of(fPushBoxes.begin(), fPushBoxes.end(), [&](const auto& item) { return item.second == d->box; }))
+          d->box += "'";
+        fPushBoxes.emplace(d->inId, d->box);
+        pushBoxesChanged = true;
+      }
+    } else for (auto& o : next) if (o->name == d->name) d->box += "'";
     for (auto& o : ports)
       if (!o.input && devName(o.name) == d->name) d->outId = o.id;
     next.push_back(std::move(d));
+  }
+  if (pushBoxesChanged && fPrefs) {
+    auto boxes = frame::Json::object();
+    for (const auto& [id, box] : fPushBoxes) boxes.set(id, box);
+    fPrefs->set("midi.pushBoxes", std::move(boxes));
   }
   // keep devices that are still there (their state), start the new ones, say goodbye to the gone ones
   for (auto& old : fDevs) {
@@ -616,6 +648,7 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
       if (!touch && !done && learnInput(d->name, b, n)) return;
     }
     const bool was = d->s->fingers();
+    const song::PlayingFrom player(song::playerId(inId));
     d->s->message(b, n);
     if (std::exchange(fKeyMoved, false)) {  // the first key of another keyboard, or on another track
       routeKeys();
@@ -633,6 +666,7 @@ void Hub::move(const std::string& inId, const MidiNoteMove& m) {
     if (d->inId != inId || !d->s) continue;
     const uint8_t b[3] = {(uint8_t)(0xE0 | m.ch), (uint8_t)m.note, 0};
     if (guard(*d, b, 3)) return;
+    const song::PlayingFrom player(song::playerId(inId));
     d->s->move(m);
     if (onMidi) onMidi(false);
     rewake();
@@ -660,6 +694,7 @@ void Hub::tick() {
   if (fFbDue >= 0 && fFbDue <= t + 0.002) feedback(t);
   for (auto& d : fDevs)
     if (d->s) {
+      const song::PlayingFrom player(song::playerId(d->inId));
       if (!d->again.empty() && d->again.front() <= t + 0.002) {
         d->again.erase(d->again.begin());
         d->s->sayAgain();
@@ -711,7 +746,9 @@ void Hub::routeKeys() {
     DirectRoute& to = r[d->inId];
     d->s->direct(to);
     to.lightOut = d->outId;
-    if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) { to.tracks.clear(); to.song.reset(); }
+    if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) {
+      to.tracks.clear(); to.song.reset(); to.pushHarmony = false;
+    }
     for (auto& m : fMaps.all())
       if (m.dev == "*" || m.dev == d->name) to.linked.push_back(DirectRoute::control((m.type == 'n' ? 0x90 : m.type == 'p' ? 0xE0 : 0xB0) | m.ch, m.num));
   }

@@ -758,7 +758,7 @@ void installSetCommands(AppCore& app) {
     }));
   C("track.louder", "Selected track 1 dB louder", "Edit", "track volume up fader", S([ap](Screen* a, Song* s) { trackVolume(ap, a, s, 1); }));
   C("track.softer", "Selected track 1 dB softer", "Edit", "track volume down fader", S([ap](Screen* a, Song* s) { trackVolume(ap, a, s, -1); }));
-  C("auto.write", "Record automation on / off", "Edit", "automation write touch latch record", [A] { A->setAutoRec(A->autoRec == Screen::AutoRec::Off ? A->autoMode : Screen::AutoRec::Off); },
+  C("auto.write", "Record automation on / off", "Edit", "automation write touch latch trim record", [A] { A->setAutoRec(A->autoRec == Screen::AutoRec::Off ? A->autoMode : Screen::AutoRec::Off); },
     [A] { return A->autoRec != Screen::AutoRec::Off; });
 
   // ---- modes and tools

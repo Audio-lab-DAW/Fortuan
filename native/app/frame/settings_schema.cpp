@@ -202,7 +202,7 @@ std::vector<SettingTab> build() {
     T("tracks.phase", "Phase button", false, "On every track, after Effects off", "tracks header polarity invert"),
     T("tracks.devices", "Device count", false, "Under a track's number: how many devices it has", "tracks header instrument effects number"),
     T("tracks.load", "Load line", false, "Under a track's picture, while the song plays: how much processor it needs", "tracks header cpu performance impact"),
-    T("tracks.autoMode", "Automation mode letter", false, "Beside the pencil of a track that writes automation: T, L or W", "tracks header touch latch write"),
+    T("tracks.autoMode", "Automation mode letter", false, "Shows W, T, L or Tr beside an armed track", "tracks header write touch latch trim"),
     H("Track controls"),
     A("hdr.window", "Track controls", "The buttons and sliders on every track: drag them where you want them", "Customise…", "header layout mute solo pan volume picture compact"),
     A("hdr.reset", "Put track controls back", "The layout they came with. A track's own layout stays in its song", "Reset", "header layout default"),
@@ -341,6 +341,7 @@ std::vector<SettingTab> build() {
     H("Live"),
     T("live.zoom", "Zoom to playing part", false, "With Live on, the view goes to the playing part, and back afterwards. Off: the view stays", "live part zoom follow stage"),
     T("live.lowLatency", "Low latency while Live is on", true, "Low latency mode goes on and off with Live", "live delay perform stage"),
+    T("live.clipDials", "Clip dials", true, "Four dials beside each track's Hold, for the clip that plays. Right-click one to choose its knob", "live performance knobs macro envelopes"),
     T("room.on", "Room correction", false, "Only what you hear, never an export. Measure the room first", "live venue acoustics speakers microphone equalizer"),
     A("room.correct", "Measure room…", "With a microphone where you listen", "Open…", "room correction venue acoustics calibrate"),
     H("How Live shows"),
@@ -442,7 +443,7 @@ std::vector<SettingTab> build() {
     A("export.savePreset", "Save as a preset", "Keeps the export choices below under a name, on this computer", "Save"),
     A("export.deletePreset", "Delete picked preset", "Your own only", "Delete"),
     H("File"),
-    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3"}),
+    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3", "iamf|IAMF (stereo, 24-bit / 48 kHz)"}),
     C("export.bitDepth", "Bit depth", "24", {"16|16 bit (CD)", "24|24 bit (studio)", "32|32-bit float (no rounding)"}, "WAV and FLAC; FLAC goes up to 24 bit"),
     C("export.flac", "FLAC compression", "best", {"best|Best (smaller file)", "fast|Fast"}, "Sound is identical either way", "size"),
     C("export.mp3", "MP3 quality", "320", {"320|320 kbit/s", "256|256 kbit/s", "192|192 kbit/s", "128|128 kbit/s"}),
@@ -599,6 +600,7 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"developer", "Developer", {
     H("Labs"),
+    A("dev.picks", "Picks…", "Everything waiting for your pick, on one page", "Open"),
     A("dev.soundLab", "Sound Lab…", "Pick sounds, straight through your sound card", "Open"),
     A("dev.sdk", "Desktop SDK…", "Pick how Fortuan looks and works", "Open"),
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),

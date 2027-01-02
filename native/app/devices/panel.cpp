@@ -9,6 +9,7 @@
 #include "devices/pic_controls.h"
 #include "devices/note_lengths.h"
 #include "devices/panel.h"
+#include "devices/gaia_time.h"
 #include "devices/grid_front.h"
 #include "arrange/float_glass.h"
 #include "devices/add_sketch.h"
@@ -2690,6 +2691,28 @@ void DevicePanel::volShaped(const std::string& key) {
   sync();
 }
 
+void DevicePanel::syncCombChoices() {
+  if (fD.type != "comb") return;
+  const auto& report = fPic->ui().comb;
+  auto set = [&](const std::string& key, View* view) {
+    if (key != "chord" && key != "ptrk") return;
+    const bool live = vshape::combChoiceEnabled(fS, key, report);
+    view->setEnabled(live);
+    if (const auto* ch = fD.choice(key)) view->tip = live ? ch->says() : "Pitch follows song harmony";
+  };
+  for (auto& [k, button] : fChoices) set(k, button);
+  for (auto& [k, strip] : fStrips) set(k, strip);
+}
+
+void DevicePanel::combTold(const std::vector<float>& report) {
+  if (report.size() != fPic->ui().comb.size() || !vshape::combSongPitch(fS)) return;
+  auto& was = fPic->ui().comb;
+  if (std::equal(report.begin(), report.end(), was.begin())) return;
+  std::copy(report.begin(), report.end(), was.begin());
+  syncCombChoices();
+  fPic->invalidate();
+}
+
 std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
   const auto it = fS.s.find(ch->k);
   const std::string v = it == fS.s.end() ? "" : it->second;
@@ -2718,6 +2741,7 @@ std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
 
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
+  if (fD.type == "comb" && !vshape::combChoiceEnabled(fS, ch->k, fPic->ui().comb)) return;
   if (castChoice(ch->k)) { castMenu(ch, at); return; }
   if (soundsChoice(ch->k)) { soundsMenu(ch, at); return; }
   if (ownList(ch->k) && !trackChoice(ch->k) && window()) {
@@ -2902,6 +2926,8 @@ void DevicePanel::act(const ChoiceDef& ch) {
     emit("c:swap");
   } else if (what == "@vocal") {  // the Vocal window
     if (fHost && fHost->vocal) fHost->vocal();
+  } else if (what == "@bpm") {  // Gaia: the song's tempo, not its own
+    if (songTempo()) songTempo()(117.45);
   } else if (what == "@zones") {
     if (fHost && fHost->zones) fHost->zones();
   } else if (what == "@tables") {
@@ -3474,6 +3500,7 @@ void DevicePanel::sync() {
   for (auto& [k, s] : fSliders) pale(s, k);
   for (auto& [k, b] : fChoices) pale(b, k);
   for (auto& [k, b] : fStrips) pale(b, k);
+  syncCombChoices();
   if (DuckGraph* g = fPic->duck(); g && fHost && fHost->trackLook) {
     auto [own, col] = fHost->trackLook("");
     g->own = {own, col};
@@ -3616,6 +3643,10 @@ void DevicePanel::matched(bool ok, double db, double was) {
 }
 
 void DevicePanel::emit(const std::string& k) {
+  if (fD.type == "comb" && (k == "c:psrc" || !fS.on)) {
+    fPic->ui().comb = {};
+    syncCombChoices();
+  }
   if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
   if (!fD.inst && fD.type == "pcorr" && ownNotesPicked(fD, fS, k)) sync();
   volShaped(k);
@@ -3628,6 +3659,7 @@ void DevicePanel::emit(const std::string& k) {
 void DevicePanel::setState(const DeviceState& s) {
   if (fRcOpen && !(s.rc == fS.rc)) remotesLater();
   const int pad = fPadName ? pads::selected(fS) : -1;
+  if (fD.type == "comb" && (vshape::combSongPitch(fS) != vshape::combSongPitch(s) || !s.on)) fPic->ui().comb = {};
   fS = s;
   if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
   if (pad >= 0 && pad != pads::selected(fS)) pads::select(fS, pad);  // the pad being worked on stays (undo, another screen)

@@ -52,11 +52,16 @@ class SongPads {
   Split split;                                                      // the app's stem splitter
   void make(const std::string& file, double start = -1);            // start: seconds, < 0: the loudest bars
   void again(double start) { if (!fSource.file.empty()) make(fSource.file, start); }  // the same song, other bars
+  // the speed found can be half or double of what is meant, and a loop can be 4 bars: the same place, cut again
+  static constexpr double kSlowest = 50, kFastest = 220;
+  bool canScale(double k) const { return !fSource.file.empty() && fSource.bpm * k >= kSlowest && fSource.bpm * k <= kFastest; }
+  void scaleSpeed(double k) { if (canScale(k) && !making()) recut(fSource.bpm * k, fSource.want); }
+  void length(int bars) { if (!fSource.file.empty() && !making()) recut(fSource.set, bars); }
   bool making() const { return fMake.valid(); }
   void stopMaking() { fStopMake = true; }
   Step step() const { return (Step)fStep.load(); }
   double done() const { return fDone.load(); }                      // of this step, 0..1
-  struct Source { std::string file, name; double secs = 0, from = 0, to = 0, bpm = 0; std::vector<float> peaks; };  // the song that was cut last, and which bars
+  struct Source { std::string file, name; double secs = 0, from = 0, to = 0, bpm = 0; std::vector<float> peaks; double set = 0; int want = 8, bars = 8; };  // set: a speed chosen by hand (0: found); want: bars asked for  // the song that was cut last, and which bars
   const Source& source() const { return fSource; }
 
   bool tick();                        // app's thread, now and then; true: something to show
@@ -104,6 +109,7 @@ class SongPads {
   std::string fDir, fErr;
   std::shared_ptr<perform::Deck> fDeck = std::make_shared<perform::Deck>();
   std::future<std::pair<std::shared_ptr<const perform::Loop>, std::string>> fRead;
+  void recut(double bpm, int bars);
   struct Made { Source from; std::shared_ptr<const ai::Audio> sound; std::string folder, err; };
   std::future<Made> fMake;
   std::atomic<bool> fStopMake{false};

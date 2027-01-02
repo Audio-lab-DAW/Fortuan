@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <thread>
 
+#include "devices/gaia_time.h"
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
@@ -560,6 +561,7 @@ void AppCore::wireSettings() {
     fArr->songOverview()->byZoom = p.flag("arrange.overview");
     fArr->setGridAfter(p.text("arrange.gridAfter"));
     fArr->setLiveOptions(p.flag("live.zoom"), p.flag("live.lowLatency"));
+    fArr->setLiveDials(p.flag("live.clipDials"));
     fArr->setLiveLook({p.text("live.edge"), p.flag("live.edgeThick"), p.flag("live.bigParts"), p.flag("live.stepBack"), p.flag("live.beat"),
                        p.flag("live.countdown"), p.flag("live.partSigns"), p.flag("live.clips"), p.flag("live.tracks"), p.flag("live.lines"), p.flag("live.dials"), p.flag("live.warn"), p.text("live.light")});
   };
@@ -714,11 +716,10 @@ void AppCore::wireSettings() {
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {
     auto& p = fFrame->prefs;
-    using R = ui::ArrangeScreen::AutoRec;
     if (id == "arrange.sections") fArr->setSectionRow(p.flag(id));
     else if (id == "arrange.tempoLane") fArr->setTempoLane(p.flag(id));
     else if (id == "arrange.autozoom") fArr->setAutoZoom(p.flag(id));
-    else if (id == "automation.mode") { const std::string m = p.text(id); fArr->autoMode = m == "touch" ? R::Touch : m == "latch" ? R::Latch : R::Write; }
+    else if (id == "automation.mode") fArr->setAutoMode(ui::ArrangeScreen::autoModeFrom(p.text(id)));
     else if (id == "automation.glide") fArr->autoGlideMs = std::clamp(std::atof(p.text(id).c_str()), 0.0, 5000.0);
     else if (id == "automation.simplify") fArr->autoSimplify = p.flag(id);
     else if (id == "browser.listen") { if (dev::BrowserDrawer* b = fDevices->browser(); b->listen() != p.flag(id)) b->setListen(p.flag(id)); }
@@ -931,12 +932,18 @@ void AppCore::wireSettings() {
     if (!s) return "No song is open";
     return "“" + s->name + "”  ·  " + (s->path.empty() ? "not saved to a file yet" : s->path) + (s->dirty() ? "  ·  unsaved changes" : "  ·  saved");
   };
+  song::Song::atSave = [this](song::Song& s) {
+    if (&s != fArr->song() || dev::earthSavedSong(s.value()).sameNode(s.value())) return;
+    s.layIn(dev::earthSavedSong);   // under the history: Undo takes back one's own work, not the time
+    fArr->edited(true);
+  };
   song::Song::beforeSave = [this](const std::string& path) {
     copies::follow(*this);
     versionsOutOfFile();
     backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
   };
   song::Song::afterSave = [this](const song::Song& s) {
+    if (&s == fArr->song()) magnetProject(&s, true);
     if (fSealer) fSealer->look();
     dropKept(s);  // the song's own file is newer now
     copyBackup(s.path);

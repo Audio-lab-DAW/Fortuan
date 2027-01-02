@@ -12,10 +12,12 @@
 #include <string_view>
 #include <vector>
 
+#include "ctl/playable.h"
 #include "core/ui/hdr.h"
 #include "core/comfort.h"
 #include "core/energy.h"
 #include "core/hud.h"
+#include "core/magnet_learning.h"
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
@@ -57,7 +59,7 @@ namespace splice { class SplicePage; class Client; }
 namespace cloud { class Cloud; }
 namespace together { class Together; }
 namespace dev { class DragMark; }
-namespace ui { class StashPage; }
+namespace ui { class StashPage; class Reader; }
 class SoundPage;
 class Desktops;
 class DeskSystem;
@@ -77,6 +79,7 @@ class AppCore {
   // CMake fn_testscreens); the app itself is built without them (Ilja 21 Dec 2026)
   static ui::Gallery (*testScreens)(ui::Window& w, int shapes);
   ~AppCore();
+  static bool usesProjectKey(const song::Song& s, bool keyEdit = false);
 
   static const std::vector<std::string>& menuIds();  // registry commands in the menu bar (Command::FirstById + index)
   bool menuEnabled(Command c) const;  // false = grey in the native menu bar: it needs an open song
@@ -179,10 +182,15 @@ class AppCore {
   const std::vector<std::string>& files() const { return fFiles; }
   int shapeCount() const { return fG.shapes ? fG.shapes->scene().count() : 0; }
   ui::Window& ui() { return fUi; }
+  ui::Reader& reader() { return *fReader; }  // what a screen reader walks (core/app_reader.cpp)
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
   ui::KeyPiano* keyPiano() const { return fKeys; }
+  // keypad, game controller and trackpad as instruments (ctl/playable.h); the platform says what was pressed
+  ctl::Playable& playable();
+  void playButton(ctl::PlayFrom from, int code, bool down, float vel = 0.8f);
+  void playFinger(int finger, float x, float y, bool down);
   dev::DevicesDock* devicesDock() const { return fDevices; }
   ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
   bool devicesOn() const { return fDevicesOn; }
@@ -476,6 +484,8 @@ class AppCore {
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
+  std::unique_ptr<ui::Reader> fReader;
+  void wireReader();
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
@@ -511,6 +521,14 @@ class AppCore {
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   void feedNotes();
+  dev::DevicesDock::MagnetLearned magnetLearned(const std::string& track);
+  void magnetUndo(const fm::Value& before, const fm::Value& after);
+  void keepMagnetLearning(const song::MagnetLearning::Key& key);
+  void magnetProject(const song::Song* s, bool saved = false);
+  song::MagnetLearning fMagnetLearning;
+  std::string fMagnetProject, fMagnetSession;
+  std::map<std::string, song::MagnetInput> fMagnetInputs;
+  uint16_t fMagnetBypassGesture = 0;
   std::string fNotesOf;     // the track whose notes the engine writes down for its picture
   bool fNotesPlay = false;
   bench::B1Runner* fB1 = nullptr;
@@ -594,6 +612,7 @@ class AppCore {
   const song::Song* fTrainSong = nullptr;   // the song the training was started in
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
+  std::unique_ptr<ctl::Playable> fPlayable;
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
   std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn

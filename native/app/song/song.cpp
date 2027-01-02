@@ -270,9 +270,15 @@ class Edges {
 }  // namespace
 std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
-Song::Song() {
+Song::Song() : magnetSession(fm::pf::uuid()) {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
   fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); settleKinds(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
+}
+
+std::string Song::magnetProject() const {
+  if (path.empty()) return "unsaved:" + magnetSession;
+  const auto file = std::filesystem::u8path(path).lexically_normal().generic_u8string();
+  return "file:" + std::string(fFile.manifest.get("fileId").str()) + ":" + std::string(file.begin(), file.end());
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -435,6 +441,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
 
 bool Song::undoInFile = true;
 int Song::undoKeep = 40;
+std::function<void(Song&)> Song::atSave;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
 std::function<void(const Song&)> Song::beforeWrite;
@@ -520,6 +527,7 @@ bool Song::save(const std::string& to, std::string& err) {
   if (fFile.isAudiolab)  // never a new file without the sounds of the old one
     for (size_t i = 0; i < fFile.manifest.get("audio").size(); ++i)
       if (!audio.count(text(fFile.manifest.get("audio").at(i).get("id")))) { err = "a recording in the old file could not be read, so the song is not saved without it"; return false; }
+  if (atSave && beforeSave) atSave(*this);  // (without beforeSave: a save the app makes by itself)
   if (beforeWrite) beforeWrite(*this);
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;
@@ -1776,6 +1784,22 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           if (const std::string id = text(inst.get(k)); !id.empty())
             if (const std::string f = gCortex(id, own.get(id)); !f.empty()) inst = fm::objWith(inst, fm::key(std::string(k) + "file"), Value::str(f));
         n = fm::objWith(n, fm::key("inst"), inst);
+      }
+      if (const Value fx = n.get("fx"); fx.size() > 0) {  // Cortex as an effect: the same files, in its settings (engine dev_cortex.h)
+        std::vector<Value> L;
+        bool any = false;
+        for (size_t j = 0; j < fx.size(); ++j) {
+          Value f = fx.at(j);
+          if (text(f.get("type")) == "cortex" && f.get("p").isObj()) {
+            Value p = f.get("p");
+            for (const char* k : {"ma", "mb", "mc", "md"})
+              if (const std::string id = text(p.get(k)); !id.empty())
+                if (const std::string fl = gCortex(id, own.get(id)); !fl.empty()) { p = fm::objWith(p, fm::key(std::string(k) + "file"), Value::str(fl)); any = true; }
+            f = fm::objWith(f, fm::key("p"), p);
+          }
+          L.push_back(f);
+        }
+        if (any) n = fm::objWith(n, fm::key("fx"), fm::makeArr(std::move(L)));
       }
       out.push_back(n);
     }

@@ -63,7 +63,10 @@ struct LiveSpectrum {
   float col[6] = {0, 0, 0, 0, 0, 0};  // lowest, highest sample of the time since the last report, in three parts
 };
 
-struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0; }; // original >= 0 is a Key Magnet report
+struct PlayedNote { // original >= 0 is a Key Magnet report
+  int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0;
+  uint32_t player = 0; bool corrected = false; uint16_t bypassGesture = 0;
+};
 // Live with parts (song/live_play.h decides, native/engine/thalamus/parts/live.inc plays): what goes round, what takes over and
 // which tracks go on round their own part. Beats of the song. Numbers of parts only rise: a new one for every start of the
 // transport and for every waiting part; once the engine says that `next` has taken over, its number is the playing part's.
@@ -396,16 +399,20 @@ class Engine {
   bool scopesOn = false;
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
   // Counted here so the headless tests see what would sound.
-  void note(const std::string& track, bool on, int pitch, float vel) {
+  uint64_t note(const std::string& track, bool on, int pitch, float vel, bool record = false) {
     (on ? notesOn : notesOff)++;
     if (on && onSound) onSound();
-    liveNote(track, on, pitch, vel);
+    uint64_t attack = 0;
+    if (record) attack = liveRecorded(track, {on ? LiveEvent::On : LiveEvent::Off, pitch, vel});
+    else liveNote(track, on, pitch, vel);
     if (onNote) onNote();
+    return attack;
   }
   std::function<void()> onNote;  // a note was played live: the pictures should look (frames may be standing)
   // the notes the shown track's instrument gets (the song's and live ones), for its picture; "" = none
   virtual void watchNotes(const std::string& track) { (void)track; }
   virtual void playedNotes(std::vector<PlayedNote>& out) { (void)out; }
+  virtual void magnetStrength(const std::string&, uint32_t, int) {}
   // what that instrument last told of its own state (Instrument::drRead, up to 64 numbers); false: nothing new
   virtual bool playedReport(std::vector<float>& out) { (void)out; return false; }
   int notesOn = 0, notesOff = 0;
@@ -577,6 +584,8 @@ class Engine {
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // What is played live, the app's thread: a finger's note moves alone on a track of Song::mpeTracks, on any other it plays without the bend.
   virtual void live(const std::string& trackId, const LiveEvent& e) { (void)trackId; (void)e; }
+  virtual uint64_t liveRecorded(const std::string& trackId, const LiveEvent& e) { live(trackId, e); return 0; }
+  virtual int recordedPitch(uint64_t attack) const { (void)attack; return -1; }
   // The same from any thread, before the app's thread hears of it (a MIDI system's own); empty = there is none.
   virtual LiveSink liveSink() { return {}; }
 

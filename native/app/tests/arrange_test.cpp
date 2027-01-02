@@ -38,6 +38,7 @@
 #include "devices/dock.h"
 #include "mixer/mixer.h"
 #include "mixer/cables.h"
+#include "model/scene.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fs = std::filesystem;
@@ -2591,6 +2592,19 @@ int main(int argc, char** argv) {
     tp = S->pauto.find(pp);
     check(!A->recording() && tp != S->pauto.end() && tp->second.back().b > endB - 0.5 && song::ptsAt(tp->second, endB - 0.3, 0) > 0.7,
           "Stop ends Latch; the lane holds the knob's last value to there (" + std::to_string(tp == S->pauto.end() ? 0 : tp->second.back().b) + ")");
+    // The header's relative pan drag starts at the track's base value.
+    A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Trim);
+    A->locate(endB - 0.3);
+    A->play(endB - 0.3);
+    frame();
+    const auto panBefore = S->value().get("pauto").get(pp);
+    const SkRect panTrim = A->headers()->panRect(pad).makeOffset(hwp.left(), hwp.top());
+    press(panTrim.centerX(), panTrim.centerY());
+    check(A->recording(), "Trim: pressing the header pan takes its automation lane");
+    release(panTrim.centerX(), panTrim.centerY());
+    check(S->value().get("pauto").get(pp).sameNode(panBefore), "Trim: clicking the header pan without a drag keeps its curve");
+    A->stop();
+    frame();
     A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Off);
     // Read mode: moving an automated knob turns its automation off
     SkRect pr2 = A->headers()->panRect(pad);
@@ -3264,6 +3278,36 @@ int main(int argc, char** argv) {
       check(rail->setOn(ab, false) && !rail->connect(ba) &&
             testSong->trackValue(second).get("kmag").get("leader").str() == a, "a paused cable retains its leader and cannot hide a loop");
       check(rail->remove(ab) && testSong->trackValue(second).get("kmag").get("leader").isNull(), "removing a Magnet clears its leader");
+
+      const auto sourceId = al::magnet::pushSourceFor("usb-push");
+      const TrackCable pushPlay{Cable::Play, "usb-push", b}, pushMagnet{Cable::Magnet, sourceId, b};
+      inputs.push_back({"usb-push", "Push", {}, true});
+      rail->refresh();
+      check(testSong->setTrackDevices(second, "kmag", fm::scene::magnetDefaults(), false) && rail->connect(pushPlay),
+            "pin Push to a track with automatic harmony");
+      auto shown = [&](bool automatic, bool off) {
+        const auto& links = TrackCableRailTest::links(*rail);
+        return std::any_of(links.begin(), links.end(), [&](const auto& link) {
+          return link.cable == pushMagnet && link.automatic == automatic && link.off == off;
+        });
+      };
+      check(shown(true, false) && fm::scene::magnetLeader(testSong->trackValue(second)) == sourceId,
+            "a Push Play pin exposes its automatic Magnet cable");
+      inputs.back() = {"usb-other-push", "Other Push", {}, true};
+      rail->refresh();
+      const auto links = TrackCableRailTest::links(*rail);
+      check(std::any_of(links.begin(), links.end(), [&](const auto& link) { return link.cable == pushMagnet && link.missing; }),
+            "a different connected Push cannot satisfy a disconnected pinned source");
+      inputs.back() = {"usb-push", "Push", {}, true};
+      rail->refresh();
+      check(rail->setOn(pushMagnet, false) && shown(false, true) && rail->setOn(pushMagnet, true),
+            "the automatic Push cable can be paused and re-enabled");
+      check(rail->remove(pushMagnet) && !shown(false, false) && !shown(true, false) &&
+            TrackCableRail::playTargets(*A, "usb-push") == std::vector<std::string>{b},
+            "remove the automatic Magnet cable independently of the Push Play pin");
+      check(rail->remove(pushPlay), "remove the Push Play pin");
+      inputs.pop_back();
+      rail->refresh();
 
       const TrackCable playA{Cable::Play, "usb-a", a}, playB{Cable::Play, "usb-b", b}, alsoB{Cable::Play, "usb-a", b};
       check(!TrackCableRail::playTargets(*A, "usb-a") && rail->connect(playA) && rail->connect(playB) && rail->connect(alsoB),

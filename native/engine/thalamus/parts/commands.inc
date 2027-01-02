@@ -97,7 +97,7 @@ static void startEngine() {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
 #ifdef AL_WITH_VST3
             if (E.latRun.load()) for (const std::string& l : vst3AraPump(true)) say(l);   // task ARA: analysis progress, changed edits, the plug-in's Play/Stop (nothing without an ARA plug-in)
-            if (E.latRun.load()) for (const std::string& l : vst3Revive()) say(l);   // plug-ins whose process ended
+            if (E.latRun.load()) vst3Revive();   // plug-ins whose process ended
             if (E.latRun.load()) apartGroup(E.dev.load());
             if (++ranTick % 240 == 0) if (const std::string l = apartRan(); !l.empty()) say("{\"ev\":\"plugran\",\"list\":" + l + "}");   // once a minute
 #endif

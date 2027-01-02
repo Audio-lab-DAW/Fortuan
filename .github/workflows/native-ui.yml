@@ -1,8 +1,10 @@
 # Fortuan Native: the native C++ app with Skia (task NUI, stage 3 onwards). Builds native/app/ for Linux (headless checks,
 # PNGs; the window app with its packages),
 # Windows x64 (Direct3D 12) and Mac (one universal app: Apple Silicon + Intel, Metal), runs each platform's checks,
-# and on main publishes the app as the Latest release on its own tag 'fortuan-<version>-build<run>' (never a 'native-app-<run>' tag,
-# so the Electron app's updater never sees it).
+# and on main publishes it, each system as soon as its own build and checks pass (1 Jan 2027): the Mac's and Windows' own update
+# lists first (publish-mac, publish-win: tools/native-app/publish_system.py), the Latest release on its own tag
+# 'fortuan-<version>-build<run>' once both are out (publish), the Linux packages when they are ready (publish-linux). The long
+# Linux test suite holds nobody back while it runs; a red one stops the next publishing (tools/native-app/linux_gate.py).
 # A separate workflow from native-app.yml on purpose: a red preview build must never stop or mark the Electron app's
 # builds, and native/app/ is excluded from native-app.yml's and native-ci.yml's triggers and from shell_changed.js.
 # Mac machine: GitHub's hosted macos-15 (pull requests and by default). Started by hand with machine: own, it builds on
@@ -18,7 +20,10 @@ on:
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
+      - 'native/tests/dac_render_check.cpp'
+      - 'native/tests/million_notes_check.cpp'
       - 'tools/native-app/**'
+      - 'tools/native-lab/pace_check.py'
       - '.github/workflows/native-ui.yml'
   push:
     branches: [main]
@@ -29,7 +34,9 @@ on:
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
+      - 'native/tests/dac_render_check.cpp'
       - 'tools/native-app/**'
+      - 'tools/native-lab/pace_check.py'
       - '.github/workflows/native-ui.yml'
   workflow_dispatch:
     inputs:
@@ -42,13 +49,18 @@ on:
         description: 'Publish the preview pre-release (main only)'
         type: boolean
         default: true
+      ignore_linux:
+        description: 'Publish although the Linux test suite is red'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  # builds started by hand have their own queue: a merge to main must not cancel the build that gets published
-  group: native-ui-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'hand' || 'auto' }}
+  # every build started by hand has a queue of its own: neither a merge nor the next hand start cancels it (1 Jan 2027: 7 of
+  # 11 hand-started release runs were cancelled that way). Cancel a doomed one by hand.
+  group: native-ui-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
   cancel-in-progress: true
 
 jobs:
@@ -75,7 +87,14 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine aldacrendercheck almillionnotescheck > /dev/null
+      - name: Measure DAC render residual
+        run: |
+          report=$(build/engine-lab/aldacrendercheck)
+          printf '%s\n' "$report"
+          grep -Exq 'Drop threshold met: (yes|no)' <<< "$report"
+      - name: A million live notes reach and leave the instruments
+        run: build/engine-lab/almillionnotescheck
       - name: A CLAP plug-in computes on our own threads
         run: python3 tools/native-lab/clap_pool_check.py build/engine-lab/alengine "build/CLAP/Fortuan Test.clap"
       - name: App icon files
@@ -84,6 +103,8 @@ jobs:
         run: python3 tools/native-app/check_clear.py
       - name: No new literal colours (a colour comes from the theme)
         run: python3 tools/native-app/check_colours.py
+      - name: No new detached threads (docs/bugs/PREVENT.md, rule 7)
+        run: python3 tools/bugs/check_threads.py
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
         run: |
           build/fortuan_native_headless --out nui-out --golden native/app/tests/golden | tee out.txt
@@ -98,6 +119,8 @@ jobs:
           { echo "### Linux window tabs"; echo; echo '```'; tail -3 wintab.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Press again to close - the button, key or menu entry that opened a window closes it
         run: build/fortuan_native_again_test --out nui-out/again
+      - name: What a screen reader is told
+        run: build/fortuan_native_reader_test --out nui-out/reader --song tools/test-songs/Fractals_remake.audiolab
       - name: Glass windows - their switches in Settings, the song shows through, nothing is painted while nothing changes
         run: |
           build/fortuan_native_glass_test --out nui-out/glass | tee glass.txt
@@ -113,9 +136,11 @@ jobs:
           build/fortuan_native_update_test --out nui-out/update | tee update.txt
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
           python3 tools/native-app/make_manifest.py --version "$V" --build "$GITHUB_RUN_NUMBER" --base "https://github.com/$GITHUB_REPOSITORY/releases/download/check" \
-            --mac nui-out/update/package.zip --win nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
+            --mac nui-out/update/package.zip --win nui-out/update/package.zip --linux nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
           python3 tools/native-app/check_notes.py --manifest nui-out/manifest.json
           python3 tools/native-app/test_keep_older.py | tee -a update.txt
+          python3 tools/native-app/test_publish_system.py | tee -a update.txt
+          python3 tools/native-app/test_linux_gate.py | tee -a update.txt
           { echo "### Linux updates"; echo; echo '```'; tail -5 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Settings rows and small frame windows (task NGP)
         run: |
@@ -191,6 +216,8 @@ jobs:
           mkdir -p both && cp -rL build/VST3/Release/al-strict-synth.vst3 build/CLAP/*.clap both/ && python3 tools/native-lab/nb_plugtime_check.py build/engine-lab/alengine both | tee plugtime.txt
           # every finger's bend, pressure and slide in a plug-in
           python3 tools/native-lab/mpe_plug_check.py build/engine-lab/alengine both | tee mpe-plug.txt
+          # modulators beside a CLAP plug-in's values, each note its own; and the rules of CLAP
+          python3 tools/native-lab/clap_mod_check.py build/engine-lab/alengine both | tee clap-mod.txt
           build/fortuan_native_play_test --plugins-apart "$PWD/strict" | tee plugins-apart.txt
           build/fortuan_native_standby_test --out nui-out/standby --plugins "$PWD/strict" | tee standby.txt
           build/fortuan_native_standby_test --out nui-out/standby --again | tee -a standby.txt
@@ -220,6 +247,18 @@ jobs:
           build/fortuan_native_edit_safe_test --out nui-out/edit-safe | tee edit-safe.txt
           build/fortuan_native_sound_test --out nui-out/sound-bt --bluetooth 1 | tee sound-bt.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Decode IAMF exports with libiamf
+        env:
+          LIBIAMF_COMMIT: 63cafdd9b2d7bdba08cfeec2f008718198d7362e # v2.0.1
+        run: |
+          git init -q "$RUNNER_TEMP/libiamf"
+          git -C "$RUNNER_TEMP/libiamf" fetch -q --depth 1 https://github.com/AOMediaCodec/libiamf.git "$LIBIAMF_COMMIT"
+          git -C "$RUNNER_TEMP/libiamf" checkout -q --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/libiamf" submodule update --init --recursive --depth 1
+          cmake -S "$RUNNER_TEMP/libiamf/code" -B "$RUNNER_TEMP/iamf-build" -G Ninja \
+            -DIAMF_TEST_TOOL=ON -DIAMF_ENABLE_BINAURALIZER=OFF -DENABLE_BUILD_CODECS=OFF
+          cmake --build "$RUNNER_TEMP/iamf-build" --target iamfdec
+          python3 tools/native-app/check_iamf.py "$RUNNER_TEMP/iamf-build/test/tools/iamfdec/iamfdec" nui-out/files
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
         run: |
           set -o pipefail
@@ -466,6 +505,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_groups_test --out nui-out/groups | tee groups.txt
           { echo "### Linux device groups"; echo; echo '```'; grep -v '^ok' groups.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Clean Up Project (a messy song cleaned, rendered before and after, and back to its own layout)
+        run: |
+          set -o pipefail
+          build/fortuan_native_tidy_test --out nui-out/tidy | tee tidy.txt
+          { echo "### Linux Clean Up Project"; echo; echo '```'; grep -v '^ok' tidy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Files tab (folders, sounds onto tracks, tracks out of another song)
         run: |
           set -o pipefail
@@ -679,6 +723,13 @@ jobs:
           try appimage env APPIMAGE_EXTRACT_AND_RUN=1 "$D/Fortuan-Native-linux-x64.AppImage"
           (cd "$RUNNER_TEMP" && "$D/Fortuan-Native-linux-x64.AppImage" --appimage-extract > /dev/null) || true
           singer appimage "$RUNNER_TEMP/squashfs-root/usr/lib/fortuan/fortuan-singer"
+          # the AppImage's own update: a downloaded one tries itself out, then takes an older file's place
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          U="$RUNNER_TEMP/update"; mkdir -p "$U/updates"; cp "$D/Fortuan-Native-linux-x64.AppImage" "$U/new"; echo old > "$U/fortuan"
+          "$U/new" --update-probe "$U/probe.txt" || true
+          "$U/new" --update-finish 999999999 "$U/new" "$U/fortuan" "$U/updates/result.json" check closed || true
+          if [ -s "$U/probe.txt" ] && cmp -s "$U/new" "$U/fortuan" && [ -x "$U/fortuan" ]; then echo "appimage update: replaced, $(cat "$U/probe.txt")" | tee -a out/packages.txt; else bad="$bad appimage-update"; fi
+          unset APPIMAGE_EXTRACT_AND_RUN
           flatpak install --user -y --noninteractive "$D/Fortuan-Native-linux-x64.flatpak" > /dev/null; try flatpak flatpak run com.fortuan.Fortuan
           singer flatpak flatpak run --command=/app/lib/fortuan/fortuan-singer com.fortuan.Fortuan
           sudo snap install --dangerous "$D/Fortuan-Native-linux-x64.snap"; try snap snap run fortuan
@@ -730,6 +781,7 @@ jobs:
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame || bad="$bad frame"
           build/Release/fortuan_native_wintab_test.exe --out nui-out/wintab || bad="$bad wintab"
           build/Release/fortuan_native_again_test.exe --out nui-out/again || bad="$bad again"
+          build/Release/fortuan_native_reader_test.exe --out nui-out/reader --song tools/test-songs/Fractals_remake.audiolab || bad="$bad reader"
           build/Release/fortuan_native_glass_test.exe --out nui-out/glass || bad="$bad glass"
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
@@ -802,6 +854,7 @@ jobs:
           build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"
           build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
+          build/Release/fortuan_native_tidy_test.exe --out nui-out/tidy || bad="$bad tidy"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_imports_test.exe --out nui-out/imports || bad="$bad imports"
           build/Release/fortuan_native_daw_test.exe --out nui-out/daw || bad="$bad daw"
@@ -841,6 +894,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_files_test.exe --out nui-out/files | tail -3
+      - name: Song speed - a test song keeps its tempo (this system's update waits for it)
+        if: ${{ !cancelled() }}
+        run: |
+          cmake --build build --config Release --target alengine_null > speed-build.txt 2>&1 || { tail -40 speed-build.txt; exit 1; }
+          python tools/native-lab/pace_check.py "$(find build/engine-lab -name alengine_null.exe | head -1)"
       - name: Pulled-out sound card and a recording after a power cut
         if: ${{ !cancelled() }}
         run: |
@@ -965,6 +1023,11 @@ jobs:
           rm -rf "$RUNNER_TEMP/vst3sdk"
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: Measure DAC render residual
+        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
+        run: |
+          cmake --build "$TB" --target aldacrendercheck
+          "$TB/engine-lab/aldacrendercheck"
       - name: Compile cache use
         if: always() && env.CCACHE_DIR != ''
         run: ccache --show-stats
@@ -1005,6 +1068,8 @@ jobs:
           $TB/fortuan_native_stage_safe_test --out nui-out/stage-safe   # a pulled-out card, a recording after a power cut
           $TB/fortuan_native_edit_safe_test --out nui-out/edit-safe     # killed while it plays: every edit comes back
           $TB/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
+      - name: Song speed - a test song keeps its tempo (this system's update waits for it)
+        run: python3 tools/native-lab/pace_check.py "$(find $TB/engine-lab -name alengine_null -type f | head -1)"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |
           B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
@@ -1185,12 +1250,115 @@ jobs:
           path: nui-out/
           retention-days: 14
 
-  publish:
-    needs: [linux, windows, mac, linux-packages]
-    # a Linux package that fails keeps nobody else's update back: then the release has none
-    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.mac.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
+  publish-mac:
+    needs: [mac]
+    # this system's update, by itself: nobody waits for another system (publish_system.py)
+    if: ${{ !cancelled() && needs.mac.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    concurrency:
+      group: native-publish-mac
+      queue: max
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          path: src
+      - name: The Linux test suite is not red
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.ignore_linux) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 src/tools/native-app/linux_gate.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: fortuan-native-mac
+          path: dist
+      - name: Update notes are in order
+        run: cd src && python3 tools/native-app/check_notes.py
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: crash-symbols-mac
+          path: symbols
+      - name: The names of its functions, for reading crash reports (docs/native-ui/crash-reports.md)
+        continue-on-error: true   # it holds no update back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view crash-symbols > /dev/null 2>&1 || gh release create crash-symbols --prerelease --latest=false --title "Function names for crash reports" --notes "Not the app. Used to read crash reports (docs/native-ui/crash-reports.md)." || true
+          gh release upload crash-symbols symbols/*.gz --clobber
+      - name: Publish the update for this system
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINK_REPO: Audio-lab-DAW/Fortuan421   # see the job "publish"
+        run: |
+          V=$(head -n1 src/native/app/res/daw-version.txt | tr -d '[:space:]')
+          python3 src/tools/native-app/publish_system.py --repo "$GITHUB_REPOSITORY" --link-repo "$LINK_REPO" --system mac \
+            --zip "dist/Fortuan-Native-mac-universal.zip" --version "$V" --build "${{ github.run_number }}" --sha "$GITHUB_SHA" \
+            --notes src/native/app/res/update-notes.txt
+          echo "Out for mac: Fortuan $V build ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-win:
+    needs: [windows]
+    # this system's update, by itself: nobody waits for another system (publish_system.py)
+    if: ${{ !cancelled() && needs.windows.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: native-publish-win
+      queue: max
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          path: src
+      - name: The Linux test suite is not red
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.ignore_linux) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 src/tools/native-app/linux_gate.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: fortuan-native-windows
+          path: dist
+      - name: Update notes are in order
+        run: cd src && python3 tools/native-app/check_notes.py
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: crash-symbols-windows
+          path: symbols
+      - name: The names of its functions, for reading crash reports (docs/native-ui/crash-reports.md)
+        continue-on-error: true   # it holds no update back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view crash-symbols > /dev/null 2>&1 || gh release create crash-symbols --prerelease --latest=false --title "Function names for crash reports" --notes "Not the app. Used to read crash reports (docs/native-ui/crash-reports.md)." || true
+          gh release upload crash-symbols symbols/*.gz --clobber
+      - name: Publish the update for this system
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINK_REPO: Audio-lab-DAW/Fortuan421   # see the job "publish"
+        run: |
+          V=$(head -n1 src/native/app/res/daw-version.txt | tr -d '[:space:]')
+          python3 src/tools/native-app/publish_system.py --repo "$GITHUB_REPOSITORY" --link-repo "$LINK_REPO" --system win \
+            --zip "dist/Fortuan-Native-windows-x64.zip" --version "$V" --build "${{ github.run_number }}" --sha "$GITHUB_SHA" \
+            --notes src/native/app/res/update-notes.txt
+          echo "Out for win: Fortuan $V build ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    # the release itself, with the combined list that copies up to 1.871 read: once the Mac and Windows are both out
+    needs: [publish-mac, publish-win]
+    if: ${{ !cancelled() && needs.publish-mac.result == 'success' && needs.publish-win.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: native-publish-release
+      queue: max
     permissions:
       contents: write
       actions: write   # to start the workflow Downloads for the new release
@@ -1198,12 +1366,6 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           pattern: fortuan-native-{mac,windows}
-          merge-multiple: true
-          path: dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        if: needs.linux-packages.result == 'success'
-        with:
-          pattern: fortuan-native-linux-{app,store}
           merge-multiple: true
           path: dist
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
@@ -1219,8 +1381,14 @@ jobs:
             tools/native-app/make_manifest.py
             tools/native-app/check_notes.py
             tools/native-app/keep_older.py
+            tools/native-app/linux_gate.py
           sparse-checkout-cone-mode: false
           path: src
+      - name: The Linux test suite is not red
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.ignore_linux) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 src/tools/native-app/linux_gate.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID"
       - name: The names of its functions, for reading crash reports (docs/native-ui/crash-reports.md)
         continue-on-error: true   # it holds no update back
         env:
@@ -1231,6 +1399,7 @@ jobs:
           gh release view crash-symbols > /dev/null 2>&1 || gh release create crash-symbols --prerelease --latest=false --title "Function names for crash reports" --notes "Not the app. Used to read crash reports (docs/native-ui/crash-reports.md)."
           gh release upload crash-symbols symbols/*.gz --clobber
       - name: Publish the app as the Latest release on its own tag (fortuan-<version>-build<run>)
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -1246,14 +1415,15 @@ jobs:
           The installers for Mac and Windows follow in a few minutes.
           Linux (64-bit PC): Fortuan-Native-linux-x64.AppImage runs on every distribution (allow it to run as a program, then open it); .deb is for Ubuntu, Debian and Mint, .rpm for Fedora and openSUSE, and there are a .flatpak and a .snap.
           Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
-          # the two zips of the app's own updates go to the release "Older versions" (Ilja, 26 Dec 2026: off the page), before
-          # anything names them. That release is never the Latest one.
+          # a newer build that is already the Latest release stays it
+          LATEST=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name || true)
+          case "$LATEST" in fortuan-*-build*)
+            if [ "${LATEST##*build}" -gt "${{ github.run_number }}" ]; then echo "::warning title=Release::$LATEST is newer: this build is not made the Latest one"; exit 0; fi;;
+          esac
+          # the two zips are on "Older versions" already (publish-mac, publish-win): only their names are needed here
           O=older-versions
           MAC="Fortuan-Native-$V-build${{ github.run_number }}-mac-universal.zip"; WIN="Fortuan-Native-$V-build${{ github.run_number }}-windows-x64.zip"
           mkdir -p up && mv dist/Fortuan-Native-mac-universal.zip "up/$MAC" && mv dist/Fortuan-Native-windows-x64.zip "up/$WIN"
-          gh release view "$O" --json tagName > /dev/null || gh release create "$O" --prerelease --latest=false --target "$GITHUB_SHA" --title "Older versions" \
-            --notes "Files for the app itself: its updates, and earlier builds for Help > Revert to Older Version. To install Fortuan, take the release marked Latest."
-          gh release upload "$O" "up/$MAC" "up/$WIN" --clobber
           # what the installed app reads to find this build (native/app/frame/updater.h): always from releases/latest
           python3 src/tools/native-app/make_manifest.py --version "$V" --build "${{ github.run_number }}" --base "https://github.com/$LINK_REPO/releases/download/$O" \
             --mac "up/$MAC" --win "up/$WIN" --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
@@ -1261,20 +1431,23 @@ jobs:
           python3 - <<'PY'
           import json
           m = json.load(open('dist/fortuan-native-manifest.json', encoding='utf-8'))
-          open('sums.txt', 'w').write(''.join(f"{b['sha256']} {b['url']}\n" for b in (m, m['win'])))
+          open('sums.txt', 'w').write(''.join(f"{b['sha256']} {b['url']}\n" for b in (m, m['win'], m.get('linux')) if b))
           PY
           while read -r want url; do
             curl -fsSL --retry 5 --retry-all-errors "$url" | sha256sum | grep -q "^$want " || { echo "::error::$url does not give the file that was uploaded"; exit 1; }
             echo "checked: $url"
           done < sums.txt
           # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
-          gh release create "$T" dist/fortuan-native-manifest.json $(ls dist/Fortuan-Native-linux-x64.* 2>/dev/null) --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
+          # the Linux packages of the release before stay on the page until this build's are ready (publish-linux)
+          mkdir -p carry
+          [ -z "$LATEST" ] || gh release download "$LATEST" --pattern 'Fortuan-Linux.*' --pattern 'Fortuan-Native-linux-x64.*' --dir carry || echo "::warning title=Linux packages::none carried over from $LATEST"
+          gh release create "$T" dist/fortuan-native-manifest.json $(ls carry/* 2>/dev/null) --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
           # the builds this one replaces move into the one release "Older versions", for Revert to older version in the app
           python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --link-repo "$LINK_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
           # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;
           # the cortex-* model releases stay (the app downloads models from them)
           for round in 1 2 3 4 5 6 7 8 9 10; do
-            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' -e older-versions -e crash-symbols -e singer-models -e app-pictures -e 'fortuan-[0-9.]*-build[0-9]*' || true)
+            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' -e older-versions -e update-lists -e crash-symbols -e singer-models -e app-pictures -e 'fortuan-[0-9.]*-build[0-9]*' || true)
             [ -z "$tags" ] && break
             for t in $tags; do gh release delete "$t" --yes --cleanup-tag || true; done
           done
@@ -1283,6 +1456,63 @@ jobs:
           gh workflow run downloads.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$T" || echo "::warning title=Downloads::not started. Start it by hand: Actions, Downloads, Run workflow"
           # the same release to the Microsoft Store at once (it skips itself while a submission waits there; the daily run retries)
           gh workflow run store-package.yml --repo "$GITHUB_REPOSITORY" --ref main || echo "::warning title=Microsoft Store::not started. The daily run of store-package.yml sends it"
+          echo "tag=$T" >> "$GITHUB_OUTPUT"
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+
+  publish-linux:
+    # the Linux packages, when they are ready: only on this build's own release
+    needs: [linux-packages, publish]
+    if: ${{ !cancelled() && needs.linux-packages.result == 'success' && needs.publish.result == 'success' && needs.publish.outputs.tag != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: native-publish-linux
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          sparse-checkout: |
+            native/app/res/daw-version.txt
+            native/app/res/update-notes.txt
+            tools/native-app/linux_gate.py
+            tools/native-app/publish_system.py
+            tools/native-app/make_manifest.py
+            tools/native-app/check_notes.py
+          sparse-checkout-cone-mode: false
+          path: src
+      - name: The Linux test suite is not red
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.ignore_linux) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 src/tools/native-app/linux_gate.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: fortuan-native-linux-{app,store}
+          merge-multiple: true
+          path: dist
+      - name: Publish the update for installed Linux copies (their AppImage updates itself)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINK_REPO: Audio-lab-DAW/Fortuan421   # see the job "publish"
+        run: |
+          V=$(head -n1 src/native/app/res/daw-version.txt | tr -d '[:space:]')
+          python3 src/tools/native-app/publish_system.py --repo "$GITHUB_REPOSITORY" --link-repo "$LINK_REPO" --system linux \
+            --zip dist/Fortuan-Native-linux-x64.AppImage --version "$V" --build "${{ github.run_number }}" --sha "$GITHUB_SHA" \
+            --notes src/native/app/res/update-notes.txt
+      - name: Put the Linux packages on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          T: ${{ needs.publish.outputs.tag }}
+        run: |
+          gh release upload "$T" dist/Fortuan-Native-linux-x64.* --clobber
+          echo "Linux packages of build ${{ github.run_number }} are on $T" >> "$GITHUB_STEP_SUMMARY"
+          # short names, install.sh's checksums and the page's text again
+          gh workflow run downloads.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$T" || echo "::warning title=Downloads::not started. Start it by hand: Actions, Downloads, Run workflow"
           # Fortuan OS with this version in it, onto the same release once its checks passed (own-system.yml, about 15 minutes);
           # installed copies then find it under "Update Fortuan"
-          [ "${{ needs.linux-packages.result }}" != success ] || gh workflow run own-system.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$T" -f app_run="${{ github.run_id }}" || echo "::warning title=Fortuan OS::not started. Start it by hand: Actions, Own system, Run workflow, release_tag $T"
+          gh workflow run own-system.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$T" -f app_run="${{ github.run_id }}" || echo "::warning title=Fortuan OS::not started. Start it by hand: Actions, Own system, Run workflow, release_tag $T"

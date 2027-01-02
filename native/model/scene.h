@@ -12,6 +12,7 @@
 #include "song_tuning.h"
 #include "vocals.h"
 #include "../common/note_devices.h"
+#include "../engine/core/effect_harmony.h"
 #include "../dsp/al_stage_room.h"   // the Stage's rooms and walls by name (numbers only, no sound code)
 #include <algorithm>
 #include <cmath>
@@ -45,6 +46,24 @@ inline double numOr0(const Value& v) {
     if (v.isBool()) return v.boolean() ? 1 : 0;
     if (v.isStr()) { std::string s(v.str()); char* e = nullptr; double d = std::strtod(s.c_str(), &e); return (e && *e == 0 && !s.empty()) ? d : 0; }
     return 0;
+}
+inline bool effectsFollowHarmony(const Value& list) {
+    for (size_t i = 0; i < list.size(); ++i) {
+        const Value fx = list.at(i), p = fx.get("p"), branches = p.get("ch");
+        if (al::magnet::effectFollowsHarmony(fx.get("type").str(), p.get("psrc").str(),
+                                           p.get("ksrc").str(), numOr0(p.get("chordEcho")) == 1)) return true;
+        for (size_t k = 0; k < branches.size(); ++k)
+            if (effectsFollowHarmony(branches.at(k).get("fx"))) return true;
+    }
+    return false;
+}
+
+inline bool songEffectsFollowHarmony(const Value& song) {
+    if (effectsFollowHarmony(song.get("mfx"))) return true;
+    const Value tracks = song.get("tracks");
+    for (size_t i = 0; i < tracks.size(); ++i)
+        if (effectsFollowHarmony(tracks.at(i).get("fx"))) return true;
+    return false;
 }
 inline std::string idText(const Value& v) {
     if (v.isStr()) return std::string(v.str());
@@ -163,6 +182,21 @@ inline Value magnetDefaults() {
     return settings.build();
 }
 
+inline std::string magnetLeader(const Value& track) {
+    const Value magnet = track.get("kmag");
+    const auto source = magnet.get("source").str();
+    if (source == "song") return {};
+    if (const auto leader = magnet.get("leader").str(); !leader.empty()) return std::string(leader);
+    if ((!source.empty() && source != "auto") || !magnet.get("on").boolean()) return {};
+    const Value pins = track.get("playCables");
+    for (size_t i = 0; i < pins.size(); ++i) {
+        const Value pin = pins.at(i), on = pin.get("on");
+        if (pin.get("push").boolean() && (!on.isBool() || on.boolean()))
+            return al::magnet::pushSourceFor(pin.get("source").str());
+    }
+    return {};
+}
+
 // Devices that follow the song's notes get p.kp, p.kr and p.tl for their chosen source (SongNotes).
 inline bool songNotesFx(std::string_view t) {
     static const std::string_view T[] = {
@@ -181,6 +215,8 @@ inline bool songNotesFx(std::string_view t) {
         "starl", "canvs",
         // Cicadas (31 Dec 2026)
         "cicad",
+        // Gaia: the note of its drone and bells
+        "gaia",
         // the two-part synth
         "meldo",
         // the unison of the wavetable synths in steps of the key
@@ -375,7 +411,13 @@ public:
                     if (vocals::harmonies(I)) I = objWith(I, key("vk"), fitNotes(idText(t.get("id"))));
                 }
                 n.set(key("inst"), I);
-                if (const Value settings = t.get("kmag"); settings.isObj() && magnetPitched(inst)) n.set(key("kmag"), settings);
+                if (magnetPitched(inst)) {
+                    n.set(key("magnetPitched"), Value::boolean(true));
+                    if (const Value settings = t.get("kmag"); settings.isObj()) {
+                        const auto leader = magnetLeader(t);
+                        n.set(key("kmag"), leader.empty() ? settings : objWith(settings, key("leader"), Value::str(leader)));
+                    }
+                }
                 n.set(key("clips"), makeArr(std::move(clips)));
                 // audio beside the notes: it joins behind the instrument (bus_graph.h clipsJoin)
                 for (size_t c = 0; c < cl.size(); c++)
@@ -685,7 +727,7 @@ private:
         if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
         if (f.get("type").str() == "grfx" || f.get("type").str() == "grnt") p = gridInst(p);   // the Grid as an effect: its knobs' numbers beside the patch, as the instrument's
         if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
-        if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
+        if (songNotesFx(f.get("type").str())) { p = songNotes(p, track); if (f.get("type").str() == "gaia") if (const std::string tune = tuning::engineText(S_.get("tun")); !tune.empty()) p = objWith(p, key("tun"), Value::str(tune)); }   // the notes it may use, and when they change
         if (f.get("type").str() == "ech") p = objWith(p, key("ev"), echoLine(track, std::string(p.get("feed").str())));   // Echo: which notes echo, and which of them the next chord does not hold
         if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
         if (const std::string_view ty = f.get("type").str(); (ty == "tide" && p.get("src").str() != "even") || (ty == "ntide" && p.get("src").str() != "held" && p.get("src").str() != "off")) p = keystoneKey(objWith(p, key("kv"), Value::num(1)));   // Tide and Tide Notes: the notes their bands and their melody sit on, from the same three places
@@ -816,7 +858,7 @@ private:
     // Same packing as ledByChords. Keep the written root even where successive chords have identical pitch sets.
     static int ledMask(int kp, int m, int root) {
         if (!m) return 0;
-        const int rubs = rot12(m, 1) & ~m, fit = m | ((kp == 4095 ? rot12(m, 2) : kp) & ~rubs);
+        const int fit = m | al::magnet::compatibleColours(m, kp);
         return fit | (m << 12) | ((root + 1) << 24);
     }
     Value keystoneChords(int harmonyKey = 0) const {   // the chord lane; a gap between two chords is a step to 0
@@ -1143,7 +1185,11 @@ private:
     // Note (and its strings at a major chord on the played note), and still does. A Resonant Matter from before let the sound of its
     // track through as an effect: it does that at Mix 0 with the dry sound in stereo ("sd").
     Value bodyKey(Value p, std::string_view type, bool fx) const {
-        if (!(p.get("kv").isNum() && p.get("kv").num() == 1)) return fx && type == "rmat" ? objWith(objWith(p, key("mix"), Value::num(0)), key("sd"), Value::num(1)) : p;
+        if (!(p.get("kv").isNum() && p.get("kv").num() == 1)) {
+            if (!fx || type != "rmat") return p;
+            if (p.get("ksrc").str() != "Song harmony") p = objWith(p, key("mix"), Value::num(0));
+            return objWith(p, key("sd"), Value::num(1));
+        }
         Value K = S_.get("prKey");
         const int bits = K.isObj() ? scaleBits(K.get("scale").str()) : 0;
         const bool strings = type == "fila" && p.get("syset").str() == "Song key";

@@ -324,6 +324,11 @@ class IconButton : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return tip; }
+  void speak(ui::Spoken& s) const override {
+    s.role = ui::Role::Button;
+    if (fIcon == Power) s.name = "Device on";
+    if (fIcon == Power || on) s.on = on;
+  }
   std::function<void()> onClick;
   std::function<void()> onAlt;  // Alt + click (none: the same as a click)
   std::function<void()> onRight;  // right click (none: nothing)
@@ -422,6 +427,7 @@ class DevicePanel : public ui::View {
   void showParams(bool on);
   bool visualShown() const { return fShowVis; }
   void echoTold(const std::vector<float>& report);  // the Echo's lamps
+  void combTold(const std::vector<float>& report);
   void echoLook();                                  // its picture reads the song again
   class EchoLamps* echoLamps() const { return fEchoLamps; }
   bool paramsShown() const { return fShowPar; }
@@ -509,6 +515,7 @@ class DevicePanel : public ui::View {
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;  // a bypassed device: dimmed beside its rail
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
+  void speak(ui::Spoken& s) const override { s.role = ui::Role::Group; s.name = fD.name; }
 
  public:
   void ownSave(const std::string& name);  // all it is set to, as a preset of the user's own
@@ -570,6 +577,7 @@ class DevicePanel : public ui::View {
   void soundsMenu(const ChoiceDef* ch, SkPoint at);
   void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
   void volShaped(const std::string& key);              // the Volume Shaper: what a new Start, Bands or Follow brings with it
+  void syncCombChoices();
   // Ballistic's Source: a table or one of the song's casts
   bool castChoice(const std::string& k) const { return fD.inst && fD.type == "venom" && (k == "acn" || k == "bcn"); }
   std::string castName(const std::string& k) const;    // "" = it plays its table

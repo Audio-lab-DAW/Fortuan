@@ -43,7 +43,7 @@ std::string vst3TakeLatencyJson();
 std::string vst3Renew(const std::string& key);
 std::vector<std::string> vst3TakeReload();
 bool vst3IsDead(const std::string& key);   // its process ended (apart.h)
-std::vector<std::string> vst3Revive(const std::string& key = "");   // plug-ins whose process ended (apart.h), loaded again: the event lines about it. key: that one, by hand
+void vst3Revive(const std::string& key = "", std::string* error = nullptr);   // sends automatic recovery events, or retries one plug-in by hand
 int vst3Count();
 bool vst3ScannerChild(int argc, char** argv, int& code);
 // task VRC (alengine 1.55): parameters and presets on the device panel; plug-in events ({"ev":"plug",...}) go to f
