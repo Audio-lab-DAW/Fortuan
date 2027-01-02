@@ -1196,7 +1196,6 @@ void ArrangeScreen::viewChanged() {
   fHeaders->viewMoved();
   fHeadTools->scrollOff.fY = -fV.y0;
   if (fAutoHold) fAutoHold->scrollOff.fY = -fV.y0;
-  modesScroll();
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fTimeline->invalidate();

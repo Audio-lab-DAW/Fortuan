@@ -319,7 +319,7 @@ int main(int argc, char** argv) {
       const auto* headers = A->headers();
       const auto* headerRow = A->trackCables()->parent();
       check(headers->winArea().bottom() > headers->winRect().bottom() && headerRow->winArea().contains(headers->winArea()),
-            "partial redraws reach the headers over the ruler and behind the Devices dock");
+            "partial redraws reach the headers behind the Devices dock");
       {
         const std::vector<uint8_t> part = grab();
         app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
