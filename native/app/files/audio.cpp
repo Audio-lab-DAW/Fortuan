@@ -48,6 +48,7 @@ bool writeFile(const std::string& p, const std::string& b) {
   std::ofstream f(p, std::ios::binary | std::ios::trunc);
   if (!f) return false;
   f.write(b.data(), (std::streamsize)b.size());
+  f.close();
   return bool(f);
 }
 uint32_t rd32(const char* p) { return (uint32_t)(uint8_t)p[0] | (uint32_t)(uint8_t)p[1] << 8 | (uint32_t)(uint8_t)p[2] << 16 | (uint32_t)(uint8_t)p[3] << 24; }
@@ -399,7 +400,15 @@ int shapeFor(const std::string& dither, Format format, int bits) {
   return dither == "strong" ? 2 : dither == "shaped" ? 1 : 0;
 }
 
-std::string formatExt(Format f) { return f == Format::Flac ? ".flac" : f == Format::Mp3 ? ".mp3" : ".wav"; }
+std::string formatExt(Format f) {
+  switch (f) {
+    case Format::Flac: return ".flac";
+    case Format::Mp3: return ".mp3";
+    case Format::Iamf: return ".iamf";
+    case Format::Wav: return ".wav";
+  }
+  return ".wav";
+}
 
 bool wavFits(size_t frames, int channels, int bits) {
   const uint64_t each = (uint64_t)channels * (bits >= 32 ? 4 : bits <= 16 ? 2 : 3);
@@ -407,6 +416,99 @@ bool wavFits(size_t frames, int channels, int bits) {
 }
 
 namespace {
+// IAMF v1.1, sections 3 and 5: one Simple Profile sequence, one stereo audio element and one stereo mix.
+// https://aomediacodec.github.io/iamf/v1.1.0.html
+void putLeb128(std::string& out, uint32_t v) {
+  while (v >= 128) {
+    out += (char)((v & 127) | 128);
+    v >>= 7;
+  }
+  out += (char)v;
+}
+
+void putBe(std::string& out, uint32_t v, int bytes) {
+  for (int i = bytes - 1; i >= 0; --i) out += (char)(v >> (8 * i));
+}
+
+void putIamfObu(std::string& out, uint8_t header, const std::string& body) {
+  out += (char)header;
+  putLeb128(out, (uint32_t)body.size());
+  out += body;
+}
+
+bool encodeIamf(const Pcm& in, const WriteOpts& o, std::string& out, std::string& err) {
+  if (in.sr != kIamfRate || o.bits != kIamfBits || in.L.empty() || in.L.size() != in.R.size()) {
+    err = "IAMF needs 48 kHz, 24-bit stereo";
+    return false;
+  }
+  const auto finite = [](float sample) { return std::isfinite(sample); };
+  if (!std::all_of(in.L.begin(), in.L.end(), finite) || !std::all_of(in.R.begin(), in.R.end(), finite)) {
+    err = "IAMF input has invalid samples";
+    return false;
+  }
+
+  constexpr size_t frameSamples = 960;  // 20 ms at 48 kHz
+  constexpr uint8_t sequenceHeader = 31 << 3, codecConfig = 0 << 3, audioElement = 1 << 3;
+  constexpr uint8_t mixPresentation = 2 << 3, delimiter = 4 << 3, frameId0 = 6 << 3, trimmed = 1 << 1;
+  putIamfObu(out, sequenceHeader, {'i', 'a', 'm', 'f', 0, 0});  // primary and additional profiles: Simple
+  std::string codec = {0, 'i', 'p', 'c', 'm'};                 // codec config ID 0, linear PCM
+  putLeb128(codec, frameSamples);
+  codec.append({0, 0, 1, kIamfBits});  // roll distance 0, little-endian samples, bit depth
+  putBe(codec, kIamfRate, 4);
+  putIamfObu(out, codecConfig, codec);
+  putIamfObu(out, audioElement, {
+    0, 0, 0, 1, 0, 0,  // element ID 0, channel-based, codec ID 0, one substream (ID 0), no parameters
+    0x20, 0x10, 1, 1    // one stereo layer, one substream, coupled L/R
+  });
+
+  std::string mix = {0, 0, 1, 1, 0, 0, 0};  // mix ID 0, no labels, one submix/element (ID 0), stereo headphones, no extension
+  for (char gainId : {0, 1}) {  // distinct parameter IDs for element and output gains
+    mix += gainId;
+    putLeb128(mix, kIamfRate);
+    mix.append({(char)0x80, 0, 0});  // timing would come from parameter blocks, default gain 0 dB
+  }
+  mix.append({1, (char)0x80, 0});  // one loudness layout, stereo Sound System A, mandatory loudness fields only
+  Rng rng(o.seed);
+  std::vector<int32_t> left, right;
+  quantize(in.L, kIamfBits, o.dither, 0, kIamfRate, rng, left);
+  quantize(in.R, kIamfBits, o.dither, 0, kIamfRate, rng, right);
+  constexpr double pcmScale = 1.0 / (1 << (kIamfBits - 1));
+  const double lufs = al::dsp::integratedLufs(left.data(), right.data(), left.size(), kIamfRate, pcmScale);
+  int32_t peakSample = 0;
+  for (size_t i = 0; i < left.size(); ++i)
+    peakSample = std::max({peakSample, std::abs(left[i]), std::abs(right[i])});
+  const double peak = peakSample * pcmScale;
+  const auto q78 = [](double d) { return (uint16_t)std::lround(256 * std::clamp(d, -128.0, 127.99609375)); };
+  putBe(mix, q78(lufs), 2);
+  putBe(mix, q78(peak > 0 ? 20 * std::log10(peak) : -128.0), 2);
+  mix += (char)(o.madeBy ? 1 : 0);  // mix presentation tags
+  if (o.madeBy) {
+    mix.append("encoder", 8);  // NUL-terminated tag name and value
+    mix.append(kMadeBy);
+    mix += '\0';
+  }
+  putIamfObu(out, mixPresentation, mix);
+
+  std::string frame;
+  for (size_t at = 0; at < in.frames(); at += frameSamples) {
+    putIamfObu(out, delimiter, {});
+    frame.clear();
+    const size_t count = std::min(in.frames() - at, frameSamples);
+    const auto padding = (uint32_t)(frameSamples - count);
+    if (padding) {
+      putLeb128(frame, padding);  // trim at end
+      putLeb128(frame, 0);        // trim at start
+    }
+    for (size_t i = at; i < at + count; ++i) {
+      for (uint32_t sample : {(uint32_t)left[i], (uint32_t)right[i]})
+        for (int byte = 0; byte < kIamfBits / 8; ++byte) frame += (char)(sample >> (8 * byte));
+    }
+    frame.append(padding * 2 * (kIamfBits / 8), '\0');
+    putIamfObu(out, frameId0 | (padding ? trimmed : 0), frame);
+  }
+  return true;
+}
+
 void addMadeBy(std::string& b, Format format) {
   const std::string name = kMadeBy;
   auto le32 = [](std::string& s, uint32_t v) { for (int i = 0; i < 4; ++i) s += (char)(v >> (8 * i)); };
@@ -448,6 +550,10 @@ bool encodeSound(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
 }  // namespace
 
 bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string& err) {
+  if (o.format == Format::Iamf) {
+    b.clear();
+    return encodeIamf(in, o, b, err);
+  }
   if (!encodeSound(in, o, b, err)) return false;
   if (o.madeBy) addMadeBy(b, o.format);
   return true;

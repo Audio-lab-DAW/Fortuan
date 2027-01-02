@@ -246,7 +246,26 @@ public:
         Setup s = setUp(*ln(), r, b, offline); err = s.err; if (!s.ok) return false;
         take(s); lat = ln()->sh->latency.load(); prepared = true; return true;
     }
-    // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first)
+    static bool restoreState(Line& l, const std::vector<uint8_t>& state, std::string* err = nullptr) {
+        In reply;
+        if (!l.proc->call(opSetState, l.id, Out().d(state), reply, 60)) {
+            if (err) {
+                if (l.proc->dead.load()) *err = l.proc->why;
+                else if (const char* why = l.proc->stopWhy.load()) *err = why;
+                else *err = "plug-in did not answer while restoring settings";
+            }
+            return false;
+        }
+        if (reply.b.size() != 1 || reply.b.front() > 1) {
+            if (err) *err = "plug-in host sent an invalid settings reply";
+            return false;
+        }
+        if (reply.b.front() == 1) return true;
+        if (err) *err = "plug-in refused its saved settings";
+        return false;
+    }
+
+    // Its process ended. The replacement takes over after it accepts the saved settings.
     bool revive(const std::vector<uint8_t>& state, std::string& err) override {
         if (!dead()) return true;
         std::unique_lock<std::mutex> away(gFarM, std::defer_lock); if (araRoom) away.lock();
@@ -254,7 +273,7 @@ public:
         std::shared_ptr<Line> l = lineOf(same, room(), err, nullptr, nullptr); if (!l) return false;
         if (ara && !ara->bindTo(*l, err)) return false;
         Setup s = setUp(*l, sr, block, off); err = s.err; if (!s.ok) return false;
-        if (!state.empty()) { In r; l->proc->call(opSetState, l->id, Out().d(state), r, 60); }
+        if (!state.empty() && !restoreState(*l, state, &err)) return false;
         if (ara) ara->giveTo(*l);
         if (l->proc->dead.load()) { err = l->proc->why; return false; }
         { std::lock_guard<std::mutex> g(l->proc->listM); l->proc->list[l->id] = this; }
@@ -330,7 +349,10 @@ public:
     int perNote() const override { return fingers; }
     int64_t tailSamples() const override { return tail; }
     bool getState(std::vector<uint8_t>& o) const override { In r; if (!ask(opGetState, {}, r, 30) || !r.v<bool>()) return false; o = r.d(); return !r.bad; }
-    bool setState(const std::vector<uint8_t>& s) override { In r; { std::lock_guard<std::mutex> g(valM); valsAt = 0; } return ask(opSetState, Out().d(s), r, 60) && r.v<bool>(); }
+    bool setState(const std::vector<uint8_t>& s) override {
+        { std::lock_guard<std::mutex> g(valM); valsAt = 0; }
+        return restoreState(*ln(), s);
+    }
 
     bool hasEditor() override { In r; return ask(opHasEditor, {}, r) && r.v<bool>(); }
     bool openEditor(void* parent, int& w, int& h, std::function<void(int, int)> f, std::string& err) override {
@@ -578,7 +600,7 @@ void Child::one(const Head& h, In& in, sys::Gift gift) {
         case opSet: { const uint32_t i = in.v<uint32_t>(); const double v = in.v<double>(); p.setParam(i, v); return; }
         case opText: { const uint32_t i = in.v<uint32_t>(); const double v = in.v<double>(); o.s(p.paramText(i, v)); break; }
         case opGetState: { std::vector<uint8_t> b; const bool ok = p.getState(b); o.v(ok).d(b); break; }
-        case opSetState: { const bool ok = p.setState(in.d()); o.v(ok); break; }
+        case opSetState: { const auto state = in.d(); o.v(uint8_t(!in.bad && p.setState(state))); break; }
         case opHasEditor: o.v(p.hasEditor()); break;
         case opOpen: {
             void* w = (void*)in.v<uint64_t>(); int x = 0, y = 0; const uint32_t id = h.id;

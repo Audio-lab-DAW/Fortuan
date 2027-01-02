@@ -168,6 +168,7 @@ class MixerStrip : public View {
   MixerStrip(MixerPanel* p, int track);  // track -1 = the Master
   int track() const { return fTrack; }
   bool master() const { return fTrack < 0; }
+  void speak(Spoken& s) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp

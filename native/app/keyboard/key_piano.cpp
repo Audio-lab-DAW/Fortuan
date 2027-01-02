@@ -520,11 +520,12 @@ std::vector<std::string> KeyPiano::targets() const {
 
 void KeyPiano::press(int id, int pitch, float vel, bool chord) {
   release(id);
+  const song::PlayingFrom player(song::computerPlayer);
   Held h{id, {}, chord && keys() != 2 ? kp::chordNotes(cfg, std::clamp(pitch, 0, 127)) : std::vector<int>{std::clamp(pitch, 0, 127)}};
   PianoRoll* R = fA->pianoRoll();
   for (const std::string& t : targets())
     for (int p : R && R->isOpen() && R->trackId == t && keys() != 2 ? R->shaped(h.pitches) : h.pitches) {
-      fA->engine().note(t, true, p, vel);
+      const song::TakingAttack recording(fA->engine().note(t, true, p, vel, true), song::keyOwner(song::computerPlayer));
       midiwin::hub().noteOn(t, p, vel);
       if (R && R->isOpen() && R->trackId == t) R->notePlayed(p, vel, true);
       h.notes.push_back({t, p});
@@ -535,6 +536,7 @@ void KeyPiano::press(int id, int pitch, float vel, bool chord) {
 }
 
 void KeyPiano::release(int id) {
+  const song::PlayingFrom player(song::computerPlayer);
   for (size_t i = 0; i < fHeld.size(); ++i) {
     if (fHeld[i].id != id) continue;
     const Held h = std::move(fHeld[i]);
@@ -545,6 +547,7 @@ void KeyPiano::release(int id) {
       for (auto& o : fHeld) for (auto& n : o.notes) still |= n.first == t && n.second == p;
       if (still) continue;
       fA->engine().note(t, false, p, 0);
+      const song::TakingAttack recording(0, song::keyOwner(song::computerPlayer));
       midiwin::hub().noteOff(t, p);
       if (R && R->isOpen() && R->trackId == t) R->notePlayed(p, 0, false);
     }

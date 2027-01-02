@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <utility>
 
@@ -725,8 +726,13 @@ void Window::layoutLayer(Layer& l) {
     y = fill.top();
   } else if (l.moved && l.modal) {  // a question that was moved: all of it stays on the screen, its buttons too (Ilja, 13 Dec)
   } else if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
-    x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
-    y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - 40));
+    // Only the user's own drag puts a part of a window past the right or bottom edge (Ilja, 31 Dec: "the software should
+    // never put buttons on the outside"): one that grows ("More"), comes back, or meets a smaller screen moves in instead
+    const bool held = fMoving && fMove == v;
+    const float right = held ? fSize.width() - 90 : std::min(fSize.width() - 90, fSize.width() - 4 - w + l.hang.x());
+    const float bottom = held ? fSize.height() - 40 : std::min(fSize.height() - 40, fSize.height() - 4 - h + l.hang.y());
+    x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, right));
+    y = std::clamp(l.at.y(), top, std::max(top, bottom));
   } else if (l.modal && !v->nearTo.isEmpty()) {  // beside what it is about: right of it, under its row; else above, else left
     const SkRect& n = v->nearTo;
     const float W = fSize.width(), H = fSize.height(), gap = 8;
@@ -1887,10 +1893,18 @@ void Window::moveLayer(const PointerEvent& e) {
     if (onLayerMove) onLayerMove(fMove, {e.x, e.y}, false);
   } else if (e.kind == PointerEvent::Up) {
     View* v = fMove;
+    if (fMoving && l) {  // where the drag ended, and how much of it the user pushed off the screen
+      layoutLayer(*l);  // while it still counts as held: as the drag showed it
+      const SkRect f = v->fFrame;
+      l->at = {f.left(), f.top()};
+      l->hang = {std::max(0.f, f.right() - (fSize.width() - 4)), std::max(0.f, f.bottom() - (fSize.height() - 4))};
+      layoutDirty();
+    }
     fMove = nullptr;
     if (fMoving && l && !l->modal) {
       const std::string n = layerName(v);
       if (!n.empty()) {
+        hangs[n] = l->hang;
         places[n] = l->at;  // not its frame: that is still the last one drawn
         if (onPlaced) onPlaced();
       }
@@ -2303,9 +2317,11 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
   const bool centred = modal;
   bool moved = false;
   noteOver();  // it may have appeared since the last layout: this window is newer
+  SkPoint hang{0, 0};
   if (p->movable && (p->floats || (!modal && !closeOutside))) {  // back where it was left
     auto it = places.find(layerName(p));
     if (it != places.end()) { at = it->second; moved = true; closeOutside = false; if (p->floats) modal = false; }
+    if (auto h = hangs.find(layerName(p)); moved && h != hangs.end()) hang = h->second;
   }
   if (p->floats || closeOutside) {  // one of a kind, also when the first one was moved and so stayed open
     const std::string n = layerName(p);
@@ -2313,7 +2329,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
       if (fLayers[i].moved && !n.empty() && layerName(fLayers[i].v.get()) == n) { closeLayer(fLayers[i].v.get()); break; }
   }
   v->attach(this);
-  fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, false, nullptr, moved, View::alive(fFocus) ? fFocus : nullptr});
+  fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, false, nullptr, moved, hang, View::alive(fFocus) ? fFocus : nullptr});
   if (p->movable || !asked) asked = p;  // a notice that comes with a window is not what was asked for
   if (modal && fPressed && View::alive(fPressed)) {
     const SkRect r = fPressed->winRect();
@@ -2391,6 +2407,8 @@ void Window::homeLayer(View* v) {
   if (!l) return;
   l->at = l->home;
   l->moved = false;
+  l->hang = {0, 0};
+  hangs.erase(layerName(v));
   if (places.erase(layerName(v)) && onPlaced) onPlaced();
   layoutDirty();
 }
@@ -2436,6 +2454,32 @@ void Window::fillLayer(View* v, bool on) {
   layoutDirty();
 }
 
+std::vector<std::string> Window::outOfReach() const {
+  std::vector<std::string> out;
+  const SkRect screen = SkRect::MakeSize(fSize).makeOutset(1, 1);
+  std::function<void(const View*, const View*)> walk = [&](const View* v, const View* layer) {
+    if (v->hidden() || v->alpha <= 0) return;
+    if (v->cursor == Cursor::Point && v->enabled()) {  // Button, Toggle and everything else that is pressed
+      SkRect r = v->winRect();
+      bool cut = r.isEmpty();
+      const View* k = v;
+      for (const View* p = v->parent(); p && !cut; k = p, p = p->parent()) {
+        const SkRect in = p->winRect();
+        if (p->scrolls) r = in;  // it can be scrolled to: what has to be on the screen is the part that scrolls
+        else if (p->clips && p->ear != k && !in.makeOutset(1, 1).contains(r)) cut = true;  // ear: stands outside on purpose
+      }
+      if (cut || !screen.contains(r)) {
+        const SkRect w = v->winRect();
+        out.push_back(layer->describe() + " / " + v->describe() + " at " + std::to_string((int)w.left()) + "," + std::to_string((int)w.top()) +
+                      " " + std::to_string((int)w.width()) + "x" + std::to_string((int)w.height()) + (cut ? " (cut off)" : " (off the screen)"));
+      }
+    }
+    for (auto& k : v->children()) walk(k.get(), layer);
+  };
+  for (auto& l : fLayers) walk(l.v.get(), l.v.get());
+  return out;
+}
+
 bool Window::layerMoved(const View* v) const {
   for (auto& l : fLayers) if (l.v.get() == v) return l.moved;
   return false;
@@ -2457,6 +2501,7 @@ void Window::placeLayer(View* v, SkPoint at, bool byHand) {
 }
 
 void Window::notify(const std::string& text, int kind) {
+  if (onNotice) onNotice(text, kind);
   if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
   auto made = makeToast(text, kind);
   if (bigNotes && kind >= 2) made = makeBigNotice(text, kind);
@@ -2475,6 +2520,7 @@ void Window::dropNote(const std::string& key) {
 void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds) {
   if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
   dropNote(key);
+  if (onNotice) onNotice(text, kind);
   auto made = bigNotes && kind >= 2 && buttons.empty() ? makeBigNotice(text, kind) : makeToast(text, kind, std::move(buttons), seconds);
   View* t = openLayer(std::move(made), {0, 0}, false, false);
   fToasts.push_back(t);

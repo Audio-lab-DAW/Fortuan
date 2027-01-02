@@ -100,7 +100,11 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
   works, and it lights when the device sends. One list per device with ready layouts (none for the Push). Keyboards with a
   known template: Instrument, Mixer levels, Mixer pans, Live control, Keys only (Prefs `midi.layout`). Macro devices:
   Standard, Tracks first, Editing first, and the user's own keys kept (Prefs `deck.own`). It looks again every 1.5 s while shown.
-  Keypads type ordinary keys, so they cannot be told apart from the keyboard yet: buttons of their own are Soon.
+  Playing with the rest (ctl/playable.h): a Razer Tartarus or Orbweaver can have buttons of its own (Drum Pads, or Transport and
+  Tracks). On the Mac this is macOS's own per-device key remap (hidutil, no permission), on only while Fortuan is in front: the
+  keypad then sends F13, F16 to F20 and number-pad keys, so those keys of another keyboard do the same meanwhile. A game
+  controller's buttons play drum pads by themselves. Finger pads turn the trackpad into 4 by 4 pads, for this run only, Esc ends
+  them. Mac only; sticks are Soon. Not tried on a real keypad or game controller.
 - `ctl_panel.*`: the Controllers window. "Send Values Back" per device (Prefs `midi.surfaces`): only those get values back, at
   most 30 a second. On from the start for a surface or grid known by its name.
 - `follow.*`: targets that follow the app: `@dev:0-7` (the selected track's device), `@vol:` / `@pan:0-7` (a bank of 8 tracks), `@ms`, `@pad:0-15`
@@ -208,7 +212,7 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   `shapeshift_sign.h`: each is written once. Not done: the shapes as small pads on the Push's display (its half-block signs are not
   checked on a real one). Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
   Any song: Choose Song in the Shapeshift window, or drop a file on it (`ctl/song_maker.*`): speed and beat 1, four stems with the app's own model, parts and
-  variations. Its loudest 8 bars become the loop; a click on its waveform takes others, as a loop of its own. One steady tempo is assumed. The Push's arrows choose.
+  variations. Its loudest 8 bars become the loop; a click on its waveform takes others, as a loop of its own. One steady tempo is assumed; where it was found twice too fast or too slow, Half and Double beside the waveform cut the same place again, and 8 Bars / 4 Bars sets the length (a map is only carried over to a cut of the same tempo and length). The Push's arrows choose.
   Tests: `macros_test.cpp` (the effects alone, needs nothing else) and `song_pads_test.cpp`, part of `fortuan_native_ctl_test`; `FN_PAD_SONG=<folder>` runs it with a real loop.
   **The strip's lights** (`stripPicture` in `ctl/push_light.h`) say what kind of value is in the hand: an amount from the bottom,
   a volume as a dim column with a bright top, a frequency, the pitch bend or who leads the speed as one mark, pan and other
