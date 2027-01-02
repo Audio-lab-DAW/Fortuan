@@ -3,6 +3,7 @@ v1.874 [new Help] Why No Sound. It names what is in the way and fixes it, from H
 v1.874 [new Effects] Blind test. Right-click an effect's Compare: on and off at the same loudness, in random order.
 v1.874 [new Mixer] Calm meters. Levels stay grey until close to full; switch it on in Settings.
 v1.874 [new Files] Listen before you open. Play and save a song, then hear its last seconds on the project page.
+v1.874 [better Instruments] Sharing note. Freeze says to check plug-in licence before sharing song.
 v1.874 [new Plug-ins] One computer for Native Instruments. With a helper computer, all its plug-ins run there or all here, as its licence asks.
 v1.874 [better Look] Clearer transport bar. Mixer button shows your faders in silence, words are bigger, the bar stands out.
 v1.874 [new Browser] Same name, two folders. Search results say each folder, and mark the same sample kept twice.
