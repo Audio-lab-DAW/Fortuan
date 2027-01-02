@@ -184,14 +184,4 @@ struct P {
   void magnifier(float X, float Y, float s, SkColor col) const { ring(X, Y, s, col, 1.6f); line(X + s * 0.75f, Y + s * 0.75f, X + s * 1.7f, Y + s * 1.7f, col, 2); }
 };
 
-// A picture that is off is drawn with full inks and then dimmed as one: dimmed shape by shape, an arrow's point and every
-// other crossing would be brighter than the rest
-template <class F> void drawDimmable(SkCanvas* c, const SkRect& r, bool lit, F draw) {
-  if (lit) return draw(true);
-  const SkRect around = r.makeOutset(2, 3);
-  c->saveLayerAlphaf(&around, 0.5f);
-  draw(true);
-  c->restore();
-}
-
 }  // namespace fn::frame::pics

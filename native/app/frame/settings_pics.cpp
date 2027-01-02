@@ -918,7 +918,7 @@ void drawSettingPic(SkCanvas* c, const Ctx& x, const std::string& key, const SkR
   if (it == table().end()) return;
   c->save();
   c->clipRect(r.makeOutset(2, 3));
-  drawDimmable(c, r, lit, [&](bool solid) { it->second.draw(P(c, x, r, solid)); });
+  it->second.draw(P(c, x, r, lit));
   c->restore();
 }
 
