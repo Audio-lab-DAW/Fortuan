@@ -364,6 +364,11 @@ publish-windows:
   script:
     - if out win; then echo "Windows $version is out already"; else publish --win-zip Fortuan-Native-windows-x64.zip --win-setup Fortuan-Windows-Setup.exe; fi
 
+# the four-part Windows build may pass first; whichever does publishes, the other finds it out already
+publish-windows-fast:
+  extends: publish-windows
+  needs: [windows-fast]
+
 publish-linux:
   extends: .publish
   needs: [linux]
