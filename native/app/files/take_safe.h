@@ -10,6 +10,7 @@
 // Each open app has a folder of its own with a lock on it, which the system lets go of when the app ends in any way: a
 // second open app never takes the recordings of the first one for lost ones.
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -37,6 +38,9 @@ class TakeSafe {
   std::string folder(const song::Song& s);
   void ended();                               // the recording is over and its sound is in the song
   void onDisk(const song::Song& s);           // the song is saved, or kept: its recordings' files go
+  std::function<void()> onEnded;              // after ended()
+  std::vector<std::string> inSong(const song::Song& s) const;  // the folders whose sound is in the song, but in no file of it yet
+  void forget(const std::string& dir);        // a lost one that came back another way (edit_safe.h)
   std::vector<LostTakes>& lost() { return fLost; }
   void tried(LostTakes& l);                   // noted before it is put back
   void back(const LostTakes& l, const song::Song& s);  // it is in this song now: its files go once the song is kept

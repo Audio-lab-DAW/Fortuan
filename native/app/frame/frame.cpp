@@ -155,10 +155,11 @@ void AppFrame::begin() {
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
-  updater.setFeeds({"https://github.com/Fortuan421/Fortuan/releases/latest/download/fortuan-native-manifest.json",
-                    "https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});  // and the name before the rename
-  updater.setOlderFeed("https://github.com/Fortuan421/Fortuan/releases/download/older-versions/older-versions.json");
-  updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/", "https://github.com/Fortuan421/");  // every name the account has had
+  const std::string downloads = "https://downloads.fortuan421.com/";
+  updater.setFeeds(updateFeeds(info.platform));
+  updater.setOlderFeed(downloads + "older-versions/older-versions.json",
+                       "https://github.com/Fortuan421/Fortuan/releases/download/older-versions/older-versions.json");
+  updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/", "https://github.com/Fortuan421/", downloads);
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
     if (updateMark) updateMark(v);

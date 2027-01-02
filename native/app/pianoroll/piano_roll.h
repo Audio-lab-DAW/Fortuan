@@ -300,7 +300,7 @@ class PianoRoll : public View {
   void notesMenu(SkPoint at);
   void toolMenu(Tool t, SkPoint at);
   void keyMenu(SkPoint at);
-  void preview(int pitch, float vel, bool on);  // the note sound (keys at the left always sound)
+  uint64_t preview(int pitch, float vel, bool on, bool record = false);  // the note sound (keys at the left always sound)
   int quantizeStrums = 0;
   // ghost notes: other tracks' notes drawn faintly behind (picked in the Ghosts menu, track ids)
   std::set<std::string> ghostTracks;

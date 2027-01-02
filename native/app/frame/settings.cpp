@@ -391,8 +391,9 @@ class RowView : public View {
     const std::string f = fPrefs.text("export.format");
     if (id == "export.flac") return f != "flac";
     if (id == "export.mp3") return f != "mp3";
-    if (id == "export.bitDepth") return f == "mp3";
-    if (id == "export.dither") return f == "mp3" || fPrefs.text("export.bitDepth") == "32";
+    if (id == "export.bitDepth") return f == "mp3" || f == "iamf";
+    if (id == "export.rate") return f == "iamf";
+    if (id == "export.dither") return f == "mp3" || (f != "iamf" && fPrefs.text("export.bitDepth") == "32");
     if (id == "export.normalize") return fPrefs.text("export.loudness") != "off";
     if (id == "export.ceiling") return !fPrefs.flag("export.truePeak") && fPrefs.text("export.loudness") == "off";
     if (id == "export.seed") return !fPrefs.flag("export.seedOn");

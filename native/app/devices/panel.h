@@ -426,6 +426,7 @@ class DevicePanel : public ui::View {
   void showParams(bool on);
   bool visualShown() const { return fShowVis; }
   void echoTold(const std::vector<float>& report);  // the Echo's lamps
+  void combTold(const std::vector<float>& report);
   void echoLook();                                  // its picture reads the song again
   class EchoLamps* echoLamps() const { return fEchoLamps; }
   bool paramsShown() const { return fShowPar; }
@@ -575,6 +576,7 @@ class DevicePanel : public ui::View {
   void soundsMenu(const ChoiceDef* ch, SkPoint at);
   void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
   void volShaped(const std::string& key);              // the Volume Shaper: what a new Start, Bands or Follow brings with it
+  void syncCombChoices();
   // Ballistic's Source: a table or one of the song's casts
   bool castChoice(const std::string& k) const { return fD.inst && fD.type == "venom" && (k == "acn" || k == "bcn"); }
   std::string castName(const std::string& k) const;    // "" = it plays its table

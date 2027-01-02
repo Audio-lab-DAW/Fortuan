@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14, connected in task IAU): the native app's updater.
-// Feed = fortuan-native-manifest.json of the newest release (tools/native-app/make_manifest.py): version, build, notes, and
-// url, size, sha256 per platform (top level = Apple Silicon, blocks `macx64` and `win`). The network, the worker thread and
+// Feed (tools/native-app/make_manifest.py): version, build, notes, and url, size, sha256 per platform (top level = Apple
+// Silicon, blocks `macx64` and `win`). Mac and Windows each read a list of their own, written as soon as that system's build
+// is out (tools/native-app/publish_system.py, release "update-lists"); after it the combined list of the newest release,
+// which is written once both are out. The network, the worker thread and
 // the file work are injected (core/app_update.cpp connects them), so everything here runs headless:
 // check -> available -> download -> checked (size, sha256), unpacked, tried out -> ready -> install.
 // One click does it all (Ilja, 26 Dec 2026): "Update and restart" downloads, and the app closes as soon as it may
@@ -22,6 +24,8 @@
 namespace fn::frame {
 
 int compareVersions(const std::string& a, const std::string& b);  // -1, 0, 1 ("1.12" > "1.9")
+// where a copy of this platform looks for a new version, tried in order
+std::vector<std::string> updateFeeds(const std::string& platform);
 std::string sha256Hex(const std::string& bytes);
 bool sha256File(const std::string& path, std::string* hex);
 
@@ -62,7 +66,12 @@ class Updater {
   void setIO(UpdateIO io) { fIO = std::move(io); }
   bool hasIO() const { return bool(fIO.fetch); }
   void setFeeds(std::vector<std::string> urls) { fFeeds = std::move(urls); }  // tried in order (the repo's old names)
-  void setOrigin(std::string prefix, std::string other = {}, std::string third = {}) { fOrigin = std::move(prefix); fOtherOrigin = std::move(other); fThirdOrigin = std::move(third); }  // downloads come only from these
+  void setOrigin(std::string prefix, std::string other = {}, std::string third = {}, std::string server = {}) {
+    fOrigin = std::move(prefix);
+    fOtherOrigin = std::move(other);
+    fThirdOrigin = std::move(third);
+    fServer = std::move(server);
+  }
   void setBuild(int n) { fBuild = n; }
   bool fromCI() const { return fBuild > 0; }  // a copy built by hand does not look by itself
   // quiet = the app looks by itself: a failure says nothing, and onFound runs when there is something new
@@ -92,7 +101,10 @@ class Updater {
   void closing(bool bySelf = false, bool systemEnds = false);
   // Revert to older version: the list (newest first, only what is older than this copy), then one of it instead of the newest
   enum OlderState { NotAsked, Asking, Listed, NoAnswer };
-  void setOlderFeed(std::string url) { fOlderFeed = std::move(url); }
+  void setOlderFeed(std::string url, std::string fallback = {}) {
+    fOlderFeed = std::move(url);
+    fOlderFallback = std::move(fallback);
+  }
   void findOlder();
   OlderState olderState() const { return fOlderState; }
   const std::vector<Manifest>& older() const { return fOlder; }
@@ -137,14 +149,19 @@ class Updater {
     set(Failed);
     if (asked && onFail) onFail();
   }
-  void tryFeed(size_t i);
+  void tryFeed(size_t i, Manifest candidate = {});
+  void acceptFeed(const Manifest& m);
+  void tryOlder(bool fallback);
   void start();
+  void downloadFrom(const std::string& url);
+  bool retryDownload();
   void verify();
   bool fromOrigin(const std::string& url) const {
     return url.rfind(fOrigin, 0) == 0 || (!fOtherOrigin.empty() && url.rfind(fOtherOrigin, 0) == 0) ||
-           (!fThirdOrigin.empty() && url.rfind(fThirdOrigin, 0) == 0);
+           (!fThirdOrigin.empty() && url.rfind(fThirdOrigin, 0) == 0) || (!fServer.empty() && url.rfind(fServer, 0) == 0);
   }
   std::string fCur, fPlat, fDir, fError, fFile, fPayload, fWait, fOrigin, fOtherOrigin, fThirdOrigin, fOlderFeed, fNewest;
+  std::string fServer, fOlderFallback, fRetryUrl;
   UpdateIO fIO;
   std::vector<std::string> fFeeds;
   Manifest fMan, fTop;

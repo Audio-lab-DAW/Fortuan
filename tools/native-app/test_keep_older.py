@@ -88,5 +88,17 @@ have = set(g.page[TAG])
 keep_older(g, 'o/r', n5, 'main', 1)
 check(have <= set(g.page[TAG]), 'when the newest manifest cannot be read, no file is deleted')
 Fake.download = real
+# a system whose own list is a build ahead of the newest release
+g.page[TAG]['ahead-mac.zip'] = b'ahead'
+g.page[TAG]['gone.zip'] = b'gone'
+g.page['update-lists'] = {'fortuan-native-manifest-mac.json': json.dumps({'url': 'https://github.com/o/r/releases/download/older-versions/ahead-mac.zip'}).encode()}
+g.app(873, 540, apart=True)
+keep_older(g, 'o/r', g.app(874, 550, apart=True), 'main', 30)
+check('ahead-mac.zip' in g.page[TAG] and 'gone.zip' not in g.page[TAG] and 'update-lists' in g.page, 'a file that a system\'s own list names stays')
+# a newer run has put its zip there and not yet written its list
+early = named(MAC, '1.875', 560)
+g.page[TAG][early] = b'early'
+keep_older(g, 'o/r', g.app(876, 555, apart=True), 'main', 30)
+check(early in g.page[TAG], 'a newer build\'s zip is not deleted before its list names it')
 print(f'{fails} failed')
 sys.exit(fails > 0)
