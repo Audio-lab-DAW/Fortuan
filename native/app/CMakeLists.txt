@@ -124,6 +124,7 @@ add_library(fn_core STATIC
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
+  core/ui/reader.cpp core/app_reader.cpp
   core/pointers.cpp core/lang.cpp visuals/show.cpp visuals/wall.cpp visuals/reel.cpp visuals/setup.cpp core/ui/view.cpp core/ui/again.cpp core/ui/soon.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/dial_ruler.cpp core/ui/dial_cap.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/hdr.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_icons.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp frame/scale_lab.cpp
@@ -136,7 +137,7 @@ add_library(fn_core STATIC
   arrange/tools.cpp arrange/mouse_tools.cpp arrange/quick.cpp
   arrange/master_pop.cpp arrange/metro_pop.cpp arrange/tutorial.cpp
   song/live.cpp song/parts.cpp song/live_play.cpp song/live_log.cpp song/live_take.cpp song/env_loop.cpp arrange/song_edge.cpp arrange/clip_look.cpp arrange/live_page.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/note_art.cpp clips/slot_rec.cpp clips/slot_menu.cpp
-  song/track_ops.cpp song/split_pan.cpp arrange/split_pan.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/map_docks.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
+  song/track_ops.cpp song/split_pan.cpp arrange/split_pan.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/map_docks.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp arrange/spoken_song.cpp pianoroll/spoken_notes.cpp
   mixer/fader_looks.cpp mixer/levels.cpp mixer/impact.cpp mixer/device_load.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
   core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/vocal_quick.cpp mixer/focus.cpp mixer/pan_screen.cpp mixer/row.cpp
@@ -492,6 +493,8 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_video_frames_test PRIVATE fn_core)
   add_executable(fortuan_native_wintab_test tests/wintab_test.cpp)  # task WCN: the window tab on every window
   target_link_libraries(fortuan_native_wintab_test PRIVATE fn_core)
+  add_executable(fortuan_native_reader_test tests/reader_test.cpp)  # what a screen reader is told
+  target_link_libraries(fortuan_native_reader_test PRIVATE fn_core)
   add_executable(fortuan_native_again_test tests/again_test.cpp)  # a second press closes what the first one opened
   target_link_libraries(fortuan_native_again_test PRIVATE fn_core)
   add_executable(fortuan_native_glass_test tests/glass_test.cpp)  # full glass windows and their switches
@@ -1081,6 +1084,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
   add_test(NAME glass COMMAND fortuan_native_glass_test --out ${CMAKE_BINARY_DIR}/glass-out)
   add_test(NAME windowtop COMMAND fortuan_native_windowtop_test --out ${CMAKE_BINARY_DIR}/windowtop-out)
+  add_test(NAME reader COMMAND fortuan_native_reader_test --out ${CMAKE_BINARY_DIR}/reader-out)
   add_test(NAME again COMMAND fortuan_native_again_test --out ${CMAKE_BINARY_DIR}/again-out)
   add_test(NAME wintab COMMAND fortuan_native_wintab_test --out ${CMAKE_BINARY_DIR}/wintab-out)
   add_test(NAME layout COMMAND fortuan_native_layout_test --out ${CMAKE_BINARY_DIR}/layout-out)
@@ -1218,8 +1222,8 @@ elseif(APPLE)
   # show as noise inside an .app (tools/native-app/check_icon.py fails on them)
   set(_icns "${CMAKE_CURRENT_SOURCE_DIR}/res/icon/icon.icns")
   set_source_files_properties("${_icns}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-  add_executable(fortuan_native MACOSX_BUNDLE platform/mac/main_mac.mm platform/mac/labs_mac.mm platform/gpu_selftest.cpp "${_icns}")
-  set_source_files_properties(platform/mac/main_mac.mm platform/mac/labs_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  add_executable(fortuan_native MACOSX_BUNDLE platform/mac/main_mac.mm platform/mac/labs_mac.mm platform/mac/reader_mac.mm platform/gpu_selftest.cpp "${_icns}")
+  set_source_files_properties(platform/mac/main_mac.mm platform/mac/labs_mac.mm platform/mac/reader_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   set_target_properties(fortuan_native PROPERTIES
     OUTPUT_NAME "${_appname}"
     MACOSX_BUNDLE_BUNDLE_NAME "${_appname}"
@@ -1242,11 +1246,11 @@ elseif(APPLE)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../../LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/../../NOTICE.md" "${CMAKE_CURRENT_SOURCE_DIR}/../../ADDITIONAL-TERMS.md" "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/licences/"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../../docs/licenses" "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/licences/")
 elseif(WIN32)
-  add_executable(fortuan_native WIN32 platform/win/main_win.cpp platform/gpu_selftest.cpp platform/win/app.rc)
+  add_executable(fortuan_native WIN32 platform/win/main_win.cpp platform/win/reader_win.cpp platform/gpu_selftest.cpp platform/win/app.rc)
   target_link_options(fortuan_native PRIVATE /MANIFEST:NO)   # app.rc embeds our own manifest
   target_link_options(fortuan_native PRIVATE "/map:$<TARGET_FILE_DIR:fortuan_native>/Fortuan Native.map")  # its functions by name, for crash reports (tools/native-app/make_symbols.py); small letters: CMake would turn /MAP into a setting that lld-link never gets
   set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "Fortuan Native")
-  target_link_libraries(fortuan_native PRIVATE fn_core shell32 comdlg32 dwmapi shcore imm32)
+  target_link_libraries(fortuan_native PRIVATE fn_core shell32 comdlg32 dwmapi shcore imm32 uiautomationcore ole32 oleaut32)
   # ICU's data file must sit next to the program (Skia's paragraph module loads it at start-up)
   add_custom_command(TARGET fortuan_native POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SKIA_LIB_DIR}/icudtl.dat" "$<TARGET_FILE_DIR:fortuan_native>/icudtl.dat")

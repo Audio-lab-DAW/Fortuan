@@ -848,6 +848,10 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
 
 // ============================================================================================ read-outs
 
+void LocatorLcd::speak(Spoken& s) const {
+  s.role = Role::Text;
+  if (const song::Song* q = fS->song()) s.value = "bar " + q->sigs.barBeat(beat());
+}
 double LocatorLcd::beat() const {
   song::Song* S = fS->song();
   if (!S) return 0;
@@ -1071,6 +1075,7 @@ class BarBox : public View {
     return true;
   }
   std::string describe() const override { return "BAR box"; }
+  void speak(Spoken& s) const override { s.role = Role::Button; s.name = "Position"; s.value = fC->barText(); }
 
  private:
   ArrClock* fC;

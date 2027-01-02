@@ -9,6 +9,7 @@
 #include "core/ui/anim.h"
 #include "core/ui/glass_windows.h"
 #include "core/ui/notice_heard.h"
+#include "core/ui/reader.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
@@ -1412,6 +1413,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fFrame->cmds.add(std::move(d));
   }
   wireUpdates();
+  wireReader();
   {
     frame::CommandDef d;
     d.id = "view.spectrum"; d.title = "Analyser"; d.group = "View"; d.keywords = "spectrum overlay analyzer spectrogram stereo field waveform correlation eq master";
@@ -2519,7 +2521,9 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fDesktops) fDesktops->frame(now);
   const bool hold = !fStartup && !(fDesktops && fDesktops->sliding()) && !wholeDue(now);  // Energy saver: only the playhead and other lines go on in this one
   if (!hold) fWholeAt = now;
-  if (fUi.prepare(widthPx, heightPx, scale, now, hold)) return true;
+  const bool draws = fUi.prepare(widthPx, heightPx, scale, now, hold);
+  if (fReader) fReader->frame(now);
+  if (draws) return true;
   plugCovered();
   feedDock();
   if (fVersionDue >= 0 && now >= fVersionDue) versionTick();
@@ -2708,6 +2712,7 @@ void AppCore::key(const KeyEvent& ev) {
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
   if (e.down && e.key == Key::Escape && fPlayable && fPlayable->fingers()) { fPlayable->setLayout(ctl::PlayFrom::Fingers, "off"); return; }
   touched();
+  if (fReader && fReader->listening && fReader->key(e)) return;  // a screen reader's hand is on a part of the picture
   if (fFillKey && !e.down && partKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();

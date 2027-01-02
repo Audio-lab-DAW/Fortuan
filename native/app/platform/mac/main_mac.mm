@@ -47,6 +47,8 @@
 #include "platform/quick_keys.h"
 #include "platform/mac/play_mac.h"
 #include "core/app_core.h"
+#include "core/ui/reader.h"
+#include "platform/mac/reader_mac.h"
 #include "visuals/wall.h"
 #include "core/safe_text.h"
 #include "places/scan.h"
@@ -854,6 +856,7 @@ class MacWindow : public fn::Host {
 // ---------------------------------------------------------------------------------------------------------------
 @interface FNView : NSView <NSTextInputClient>
 @property(nonatomic) MacWindow* host;
+@property(nonatomic, strong) FNReader* reader;  // VoiceOver (reader_mac.mm)
 @end
 
 static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*, CVOptionFlags, CVOptionFlags*, void*);
@@ -894,6 +897,12 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)e { return YES; }
+
+// ---- VoiceOver: the view itself is nothing, its controls are (core/ui/reader.h) ----
+- (BOOL)isAccessibilityElement { return NO; }
+- (NSArray*)accessibilityChildren { return self.reader ? [self.reader children] : @[]; }
+- (id)accessibilityHitTest:(NSPoint)p { return [self.reader hit:p] ?: [super accessibilityHitTest:p]; }
+- (id)accessibilityFocusedUIElement { return [self.reader focused] ?: self; }
 
 // ---- frame clock ----
 - (void)startClock {
@@ -1200,7 +1209,7 @@ void MacWindow::selftestStep(double now) {
   std::ofstream(selftestDir + "/window.json")
       << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
       << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"ownCursors\":" << own << ",\"top\":" << topCheck << "}\n";
+      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"ownCursors\":" << own << ",\"top\":" << topCheck << ",\"reader\":" << [view.reader check] << "}\n";
   [NSApp terminate:nil];
 }
 
@@ -1469,6 +1478,7 @@ static SEL editInSheet(fn::Command c) {
   if (!_main || !_main->core) return;
   _main->keepPlace();
   _main->core->frame().shutdown();
+  [_main->view.reader gone];
   _main->core.reset();
   [NSUserDefaults.standardUserDefaults synchronize];  // the window's place
   _exit(0);
@@ -1757,6 +1767,7 @@ int main(int argc, const char* argv[]) {
     if (selftestWindow.empty() && bench.empty()) fn::crash::begin(mw.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
     gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
+    mw.view.reader = [[FNReader alloc] initWithView:mw.view reader:&mw.core->reader()];
     fn::platform::readQuickKeys();
     mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder

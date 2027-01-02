@@ -63,6 +63,11 @@ namespace fn::ui {
 // ============================================================================================ screen
 
 namespace {
+// the clips' side of the arrangement: a screen reader reads the tracks before it
+class ClipSide : public View {
+ public:
+  bool spokenLast() const override { return true; }
+};
 // the track headers' column, and a place with something floating in it: only what stands in there takes the pointer and covers
 // the arrangement behind it
 class SeeThrough : public Box {
@@ -132,7 +137,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   YGNodeStyleSetFlexDirection(body->node(), YGFlexDirectionRowReverse);
   fClipsV = body->add<ClipsView>(this);
   fClipsV->setHidden(true);
-  View* right = body->add<View>();
+  View* right = body->add<ClipSide>();
   fRightV = right;
   right->grow();
   fLiveRow = right->add<LiveRow>(this);  // Live: the parts of the song, over the ruler (live_row.h)

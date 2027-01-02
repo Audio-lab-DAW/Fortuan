@@ -59,7 +59,7 @@ namespace splice { class SplicePage; class Client; }
 namespace cloud { class Cloud; }
 namespace together { class Together; }
 namespace dev { class DragMark; }
-namespace ui { class StashPage; }
+namespace ui { class StashPage; class Reader; }
 class SoundPage;
 class Desktops;
 class DeskSystem;
@@ -182,6 +182,7 @@ class AppCore {
   const std::vector<std::string>& files() const { return fFiles; }
   int shapeCount() const { return fG.shapes ? fG.shapes->scene().count() : 0; }
   ui::Window& ui() { return fUi; }
+  ui::Reader& reader() { return *fReader; }  // what a screen reader walks (core/app_reader.cpp)
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
@@ -483,6 +484,8 @@ class AppCore {
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
+  std::unique_ptr<ui::Reader> fReader;
+  void wireReader();
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
