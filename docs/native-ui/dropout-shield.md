@@ -17,6 +17,9 @@ Code: `native/engine/thalamus/parts/shield.inc`, `native/engine/mix/carry_on.h`,
   between two blocks (`swapMoment`, `parts/twobuf.inc`): the thread that loaded it waits for the right moment, the sound thread for nothing.
   Until v1.872 a block that met the change stood still for up to 5 ms. If one still meets it, it is carried on like a late block. An LV2 plug-in's messages are read up
   to where they stood when the block began. With several cards only the main one plays Fortuan OS's web sound: its pipe has one reader.
+- **Tracks that run ahead again after an edit** (2 Jan 2027, `hvoAgain`): armed at the end of a block, so they fill their queue in the
+  pause before the next one. Until v1.874 the sound thread stood and waited for them, up to 3 ms or 0.7 of a block. Not there in time: a
+  hole that is carried over. Only a start inside another DAW (Fortuan Bridge) still waits, as that DAW expects sound from its first frame.
 - **Not shielded:** Ableton Link, Outboards, tracks with speakers of their own, several cards at once. They are bound to the card's moment.
 - **Counting.** `status` has `shield` (holes, late, withBand, eased) and `memory`. A hole that was covered still counts as a drop where the
   engine picks its buffer size (`parts/low_buffer.inc`).

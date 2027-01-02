@@ -83,10 +83,12 @@ c = heavy("h2", True, P * .8); check(c[0] * 1.5 / P * 1000 <= c[1]["missed"] + .
 E = engine("edits"); E.cmd(cmd="open", rate=48000, buffer=BUF); E.cmd(cmd="project", path=sp); E.cmd(cmd="twobuf", on=True, aheadMs=40, live=json.dumps(["pad"])); E.cmd(cmd="shield", on=True); E.cmd(cmd="play", beat=0, inMs=100); time.sleep(1.0)
 rs = []
 for _ in range(40): rs.append(E.cmd(cmd="project", path=sp)); time.sleep(.03)
-s = E.cmd(cmd="status")["shield"]; x = done(E); at = line_up(x); y = x[at + 48000:at + 48000 * 3]
+st = E.cmd(cmd="status"); s, tb = st["shield"], st["twoBuf"]; x = done(E); at = line_up(x); y = x[at + 48000:at + 48000 * 3]
 d = np.abs(np.diff(y, axis=0)).max() / np.abs(np.diff(ref[:48000 * 4], axis=0)).max()
 check(all(r["ok"] for r in rs) and rs[-1]["swapWaits"] == 0, "forty edits: the sound thread waited for none of them", {"swapWaits": rs[-1]["swapWaits"]})
 check(rs[-1]["swapGaps"] <= 2 and silent(y)[1] <= s["missed"] and d < 1.5, "forty edits: they take over between two blocks", {"met": rs[-1]["swapGaps"], "swapUs": sorted(r["swapUs"] for r in rs)[::13], "silent": silent(y), "steepest": round(float(d), 2), "shield": s}, timing=True)
+check(tb["rearms"] >= 20 and tb.get("rearmWaits", 1) == 0, "forty edits: nor for the tracks that run ahead again", {k: tb.get(k) for k in ("rearms", "rearmWaits", "rearmGaps", "state")})
+check(tb["rearmGaps"] <= 2, "forty edits: what runs ahead again is there in time", tb["rearmGaps"], timing=True)
 # a reload whose swap takes longer than the room between two blocks: carried on, not cut
 E = engine("swap"); E.cmd(cmd="open", rate=48000, buffer=BUF); E.cmd(cmd="project", path=sp); E.cmd(cmd="twobuf", on=True, aheadMs=40, live=json.dumps(["pad"])); E.cmd(cmd="shield", on=True); E.cmd(cmd="play", beat=0, inMs=100); time.sleep(1.5)
 a = E.cmd(cmd="status")["shield"]; E.cmd(cmd="shield", swapMs=30); E.cmd(cmd="project", path=sp); time.sleep(.6); b = E.cmd(cmd="status")["shield"]; x = done(E); at = line_up(x); y = x[at + 48000:at + int(48000 * 1.9)]

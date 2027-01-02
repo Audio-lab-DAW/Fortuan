@@ -272,8 +272,10 @@ struct Eng {
     std::atomic<uint64_t> tbReturns{0}, tbRetStops{0}, tbRetRenders{0};
     // task HVO (14 Dec 2026, bench B1 Heavy: overloads from 'Add a track and delete it' until Stop): a reload while playing left the
     // device's thread rendering every node alone (state 1) until the next Play or jump. The command thread now asks for the playback
-    // path again (tbRearm); the device's thread arms it at the frame it stands on (no seek, so nothing is cut) and waits for the first
-    // slots in that one callback (tbPrimeSpin, at most 3 ms) instead of playing a gap.
+    // path again (tbRearm); the sound thread arms it at the end of a block, for the frame the next one begins with (hvoAgain: no seek,
+    // nothing cut, and since 2 Jan 2027 no wait). tbGoing: the song sounded when it was armed. tbArmMissed: its first slots came too late.
+    // tbPrimeSpin: a start inside another DAW waits for them (at most 3 ms or 0.7 of the block), tbArmWaits counts.
+    bool tbGoing = false, tbArmMissed = false; std::atomic<uint64_t> tbArmWaits{0};
     std::atomic<bool> tbRearm{false}; bool tbPrimeSpin = false; std::atomic<uint64_t> tbRearms{0}, tbRearmGaps{0};
     // task OVS (14 Dec 2026, bench B1 on Ilja's Intel MacBook: +308 overloads after Stop, then 'gave-up'): while the transport stands,
     // the device's thread renders only the nodes that can sound (ovsWant -> liveClosure -> ovsMask); the rest read silence (ovsZero).

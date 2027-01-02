@@ -82,11 +82,19 @@ static bool hvoArm(BusGraph* g, long long sk, int frames) {
             E.tbNeed = hvoNeed(g, frames);
             E.tbD.store(std::min(E.tbK - 1, std::max(E.tbDSet, 2 * E.tbNeed)), std::memory_order_relaxed);
             std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)0);   // until the first slot says which are live, the device's thread touches none
-            E.tbStart.store(sk); E.lvStart = E.lvDev; E.passStart.store(E.passDev); E.tbW.store(0); E.tbR.store(0); E.tbPrime = true; E.tbPrimes++; E.tbRuns++;
+            E.tbStart.store(sk); E.lvStart = E.lvDev; E.passStart.store(E.passDev); E.tbW.store(0); E.tbR.store(0); E.tbPrime = true; E.tbArmMissed = false; E.tbPrimes++; E.tbRuns++;
             E.cuK = -1; E.cuTick = 0; E.tbRetAt.store(-1); E.tbRetOk.store(-1); E.tbRetK.store(-1); std::fill(E.cuMask.begin(), E.cuMask.end(), (uint8_t)0);
             E.tbState.store(2, std::memory_order_release); E.tbSem.post();
         }
         return true;
+}
+// after a reload while playing, the playback path takes its nodes back (task HVO). At the end of a block, at the frame the next one begins
+// with: the pause between the two is its time to fill the queue, so the sound thread does not stand and wait for it
+static void hvoAgain(BusGraph* g, int frames) {
+    if (!g || !E.tbRearm.load(std::memory_order_acquire) || !E.playing.load() || E.fade != 0 || E.stopReq.load(std::memory_order_relaxed) || E.seekReq.load(std::memory_order_relaxed) >= 0) return;
+    if (!(E.lvHead || E.waitFrames.load(std::memory_order_relaxed) == 0) || E.tbDrain.load(std::memory_order_acquire)) return;
+    E.tbRearm = false;
+    if (hvoArm(g, E.playFrame.load(std::memory_order_relaxed), frames)) { E.tbGoing = !E.lvHead; E.tbPrimeSpin = E.tbGoing && shieldWaits(); E.tbRearms++; }   // (behind a head there is time to fill the queue)
 }
 // one display report into its slot (audio thread; the meter thread reads it, see DrSlot)
 static inline void drPut(Eng::DrSlot& d, const float* v, int m, uint32_t sq, uint16_t node, uint16_t slot) {
@@ -279,11 +287,7 @@ static void renderProject(float* L, float* R, int frames) {
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
         // played in the last 4 s; the rest goes (back) to the playback path.
-        E.tbRearm = false; E.tbPrimeSpin = std::exchange(gDawSpin, false) && !E.lvHead; hvoArm(g, sk, frames);   // task HVO: the arming is shared with the re-arm after a reload
-    }
-    else if (on && E.tbRearm.load(std::memory_order_acquire) && E.fade == 0 && (E.lvHead || E.waitFrames.load(std::memory_order_relaxed) == 0) && !E.tbDrain.load(std::memory_order_acquire)) {
-        E.tbRearm = false;   // task HVO: after a reload while playing, the playback path takes its nodes back from the frame the sound stands on
-        if (hvoArm(g, E.playFrame.load(std::memory_order_relaxed), frames)) { E.tbPrimeSpin = !E.lvHead; E.tbRearms++; }   // (behind a head there is time to fill the queue)
+        E.tbRearm = false; E.tbGoing = false; E.tbPrimeSpin = std::exchange(gDawSpin, false) && !E.lvHead; hvoArm(g, sk, frames);   // task HVO: the arming is shared with the re-arm after a reload
     }
     E.outFpb.store(g->sr * 60.0 / g->ctx.lineBpm());
     // task NB, recording: the graph frame of the next sample handed to the device, and now
@@ -313,13 +317,20 @@ static void renderProject(float* L, float* R, int frames) {
         }
         if (E.qRead >= E.qFill && two) {   // task NB H26: the next quantum from the playback path's queue, the live nodes rendered now
             const uint64_t r = E.tbR.load(std::memory_order_relaxed); uint64_t w = E.tbW.load(std::memory_order_acquire);
-            if (E.tbPrime && E.tbPrimeSpin) {   // task HVO: a re-arm mid-song waits here for the first two slots instead of a gap
+            if (E.tbPrime && E.tbPrimeSpin) {   // another DAW expects sound from its first frame; the pretend card waits for whatever it needs
                 E.tbPrimeSpin = false; const uint64_t need = (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), E.tbNeed));   // task SPB: all this callback takes (was 2: a buffer over 256 frames could run dry here)
                 const auto t0 = std::chrono::steady_clock::now();
                 const double lim = std::max(0.003, 0.7 * (frames - i) / std::max(1.0, E.rate.load(std::memory_order_relaxed)));   // task SPB: the wait is the render this thread would else do itself
+                if (w - r < need) E.tbArmWaits++;
                 while (w - r < need && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < lim) w = E.tbW.load(std::memory_order_acquire);
                 w = E.tbW.load(std::memory_order_acquire);   // task W2-C: once more: a thread put aside during the wait comes back after the limit with an old number, and one silent frame would go out although the slots are there
-                if (w > r) { E.tbPrime = false; E.startOff = 0; E.startFrame = E.playFrame.load(std::memory_order_relaxed) - i; } else E.tbRearmGaps++;   // the sound went on: the block began i frames earlier
+                if (w > r) { E.tbPrime = false; E.startOff = 0; E.startFrame = E.playFrame.load(std::memory_order_relaxed) - i; }   // the sound went on: the block began i frames earlier
+                else if (!E.tbGoing) E.tbRearmGaps++;
+            }
+            if (E.tbPrime && E.tbGoing) {   // a song that sounded goes on with what is there; nothing there yet: a gap, which the shield carries over, until enough is
+                const bool enough = w - r >= (uint64_t)(E.tbArmMissed ? std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), E.tbNeed + 1)) : 1);
+                if (!enough) { if (!E.tbArmMissed) E.tbRearmGaps++; E.tbArmMissed = true; E.gapAt = i; for (; i < frames; i++) L[i] = R[i] = 0.f; break; }
+                E.tbPrime = false; E.startOff = E.tbArmMissed ? i : 0; E.startFrame = E.playFrame.load(std::memory_order_relaxed) - (E.tbArmMissed ? 0 : i);
             }
             if (E.tbPrime) {   // the first quanta are in hand before the sound starts (a few ms after Play)
                 if (w - r < (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), std::max(4, E.tbNeed)))) { E.tbPrimeFrames++; L[i] = R[i] = 0.f; continue; }
@@ -509,6 +520,7 @@ static void renderBlock(float** out, int frames) {
     if (link) LNK.end(E.playing.load(std::memory_order_relaxed));
     if (RST.want.load(std::memory_order_relaxed)) restCount(frames, pk < 1e-7f);   // (what the lines above add keeps it awake by itself)
     else RST.quiet = 0;
+    if (src == 4 && !cut) hvoAgain(E.graph, frames);
     shieldSide(src, cut); if (cut) E.gapAt = 0; E.inRender.store(0);
     E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);   // task OVS
 }
