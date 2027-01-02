@@ -1,3 +1,4 @@
+v1.874 [better Controllers] Shapeshift. Two new switches: Fortuan Leads and Speed at Bar, also in Settings. Kick and bass hit together: kick on lower pad.
 v1.874 [fixed Mouse and keys] Qwerty button. On, it lights as one with its arrow, and its word is centred.
 v1.874 [better Help] Dial tips, the last instruments. Every dial now says what you hear when you turn it up.
 v1.874 [better Help] Dial tips, basses and synths. Sub, Psy Bass, Ballistic, Bounce, Sing Synth and more say what each dial does.
