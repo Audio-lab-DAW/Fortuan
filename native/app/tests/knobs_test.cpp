@@ -821,7 +821,7 @@ int main(int argc, char** argv) {
     check(has(E.lastAuto, "\"ex\":[0.5"), "the engine knows it at once");
     A->undo();
     settle();
-    check(known() == 0 && std::fabs(freq() - f0) < 1, "Undo takes the turn and the lesson back");
+    check(known() == 0 && std::fabs(freq() - f0) < 1, "Undo takes the turn and the lesson back (" + std::to_string(known()) + ", " + std::to_string(freq()) + " was " + std::to_string(f0) + ", " + std::to_string(S->history().undoSteps().size()) + " steps were " + std::to_string(steps) + ")");
     w->put(now5, 7);
     down(c); up(c);
     settle(0.3);

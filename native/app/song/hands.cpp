@@ -88,6 +88,7 @@ std::vector<HandsLesson> handsAsk(const Song& s, const std::string& pid, double 
 }
 
 bool handsWrite(Song& s, const std::vector<HandsLesson>& L) {
+  if (L.empty()) return false;
   bool any = false;
   s.reopenStep();  // the turn ended its step; what it taught belongs to it
   for (const HandsLesson& l : L) {

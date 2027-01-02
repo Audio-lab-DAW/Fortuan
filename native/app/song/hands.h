@@ -19,7 +19,7 @@ fm::Value handsForget(const fm::Value& mod);        // the same one, knowing not
 std::string handsWatch(const std::string& pid, const std::string& mod);  // where the engine leaves how it is played now
 
 // What the hand that lets a knob go teaches: asked at that moment, written a frame later, when the knob's own value is in the song
-struct HandsLesson { std::string pid, mod; al::hands::Moment m; };
+struct HandsLesson { std::string pid, mod; al::hands::Moment m; double was = 0, at = 0, t = 0; };  // the knob before and after the turn, and when it was let go
 std::vector<HandsLesson> handsAsk(const Song& s, const std::string& pid, double at);  // at: where the hand left the knob, 0..1; empty: nobody plays, or nothing learns here
 bool handsWrite(Song& s, const std::vector<HandsLesson>& L);                          // part of the newest undo step
 
