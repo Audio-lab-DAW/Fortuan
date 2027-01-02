@@ -33,6 +33,17 @@ int compareVersions(const std::string& a, const std::string& b) {
   return 0;
 }
 
+std::vector<std::string> updateFeeds(const std::string& platform) {
+  const std::string repo = "https://github.com/Fortuan421/Fortuan/releases/";
+  // our own address first; a copy there that is behind does not hide a newer list on GitHub (tryFeed)
+  std::vector<std::string> r = {"https://downloads.fortuan421.com/latest/fortuan-native-manifest.json"};
+  if (platform.rfind("mac-", 0) == 0) r.push_back(repo + "download/update-lists/fortuan-native-manifest-mac.json");
+  if (platform.rfind("win-", 0) == 0) r.push_back(repo + "download/update-lists/fortuan-native-manifest-win.json");
+  r.push_back(repo + "latest/download/fortuan-native-manifest.json");
+  r.push_back("https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json");  // the name before the rename
+  return r;
+}
+
 // ---- SHA-256 (FIPS 180-4)
 namespace {
 struct Sha {

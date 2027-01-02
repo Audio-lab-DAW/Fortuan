@@ -158,9 +158,27 @@ def look_at_the_day(res, world, rel):
         res.problems.append(f'No update today: {waiting} change(s) from before noon are in no release')
 
 
+def look_at_systems(res, world):
+    """Each system's own list (publish_system.py) names a zip that is there, and the Linux suite is not red."""
+    older = world.older()
+    for name, man in world.lists().items():
+        block = man if 'url' in man else man.get('win') or {}
+        there = older.get(block.get('url', '').rsplit('/', 1)[-1])
+        if not there or there['size'] != block.get('size') or there.get('digest') not in (None, 'sha256:' + block.get('sha256', '')):
+            res.problems.append(f'{name} names a file that is not on Older versions as listed: that system gets no update')
+    runs = [r for r in world.runs('native-ui.yml') if r['head_branch'] == 'main' and r['event'] != 'pull_request']
+    for r in runs[:5]:  # the newest finished Linux job
+        said = [j for j in world.jobs(r['id']) if j['name'] == 'linux' and j['conclusion'] in ('success', 'failure', 'timed_out') and j.get('steps')]
+        if said:
+            if said[0]['conclusion'] != 'success':
+                res.problems.append(f'The Linux test suite is red (run {r["id"]}): no system publishes until it is green')
+            return
+
+
 def look(world):
     res = Result()
     rel, version = look_at_release(res, world)
+    look_at_systems(res, world)
     look_at_publishing(res, world, rel, version)
     look_at_the_day(res, world, rel)
     return res
@@ -197,6 +215,10 @@ class GitHub:
     def older(self):
         rel = self.release('older-versions') or {'assets': []}
         return {a['name']: a for a in rel['assets']}
+
+    def lists(self):
+        rel = self.release('update-lists') or {'assets': []}
+        return {a['name']: self.manifest(a) for a in rel['assets']}
 
     def manifest(self, asset):
         return self.api(f'releases/assets/{asset["id"]}', '-H', 'Accept: application/octet-stream')

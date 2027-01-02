@@ -211,11 +211,12 @@ def publish(gh, a):
         if s in zips or (a.mac_pkg if s == 'mac' else a.win_setup):
             if m and m['build'] > a.build:
                 errors.append(f'{label} already has build {m["build"]}')
-        if m and (m['version'], m['build']) == (a.version, a.build):
+        # the other system's entry stays when it is the same version from an earlier build
+        if m and m['version'] == a.version and (m['build'] == a.build or s not in zips and m['build'] < a.build):
             feeds[s] = m
         if s in zips:
             print(f'Ensure older-versions and update-lists, upload {zips[s]} to older-versions, verify download, publish {name}')
-            if s in feeds and zips[s].is_file() and sha(zips[s]) != (m if s == 'mac' else m['win'])['sha256']:
+            if s in feeds and m['build'] == a.build and zips[s].is_file() and sha(zips[s]) != (m if s == 'mac' else m['win'])['sha256']:
                 errors.append(f'{label} build {a.build} already has a different zip')
 
     missing = [label for s, label in SYSTEMS.items() if s not in feeds and s not in zips]
@@ -279,6 +280,8 @@ def publish(gh, a):
                    f'Fortuan {a.version} (build {a.build})', '--notes', f'Built from {a.sha}.')
         if offers:
             combined = {k: v for k, v in (feeds.get('mac') or feeds['win']).items() if k not in ('url', 'size', 'sha256', 'macx64', 'win')}
+            # the lowest build, or a copy already on the older one would be offered the same file again and again
+            combined['build'] = min(f['build'] for f in feeds.values())
             if 'mac' in feeds:
                 mac = {k: feeds['mac'][k] for k in ('url', 'size', 'sha256')}
                 combined.update(mac, macx64=mac)
