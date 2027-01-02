@@ -71,7 +71,8 @@ class WebButton : public Button {
   // middle. A name the user gave stays in sight.
   static bool words;
   // The five buttons at the right end (Ilja's pick, 30 Dec 2026): always with their word, in one gray; open = the whole face is blue
-  bool captioned = false, wordLeft = false;  // wordLeft: a word that changes begins at the same place
+  bool captioned = false;
+  std::function<bool()> partOn;
   bool worded() const { return (words || named || captioned) && bounds().height() >= 24; }  // the top row has no room for words
   bool named = false;
   float signTall = 17;            // the picture's height without words
