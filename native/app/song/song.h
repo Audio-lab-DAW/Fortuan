@@ -1396,7 +1396,7 @@ class Song {
   // ---- warp (stage 7b): a warped audio clip plays from a render 421Thalamus makes (its 'ajob' warp / cx kinds).
   // warpJob: the job line for a clip (kind, mode, pts as seconds in the recording -> seconds of song time from the clip's
   // audio start), with key = what the render depends on; "" when the clip has nothing to render.
-  std::string warpJob(const Clip& c, const std::string& audioDir, const std::string& outRaw, std::string& key) const;
+  std::string warpJob(const Clip& c, const std::string& outRaw, std::string& key) const;
   // the render's raw parts (O0 [O1], float) as a WAV; false when the file is not a whole render
   static std::string warpName(const std::string& key);  // the name of its files, without the ending
   static bool warpRawToWav(const std::string& raw, const std::string& wav, double seconds, int sr);
@@ -1504,7 +1504,7 @@ class Song {
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)
   std::string fAudioDir;
   mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
-  void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
+  void addCovers(fm::pf::SaveInfo& info, const fm::Value& root) const;
   void addAudioCuts(fm::pf::SaveInfo& info) const;
   bool packReadable(const fm::Value& root, const fm::pf::SaveInfo& info, fm::pf::Song& written, std::string& err) const;
   void readEven();
