@@ -1,5 +1,6 @@
 # Contributing
 
+- Questions: [hello@fortuan421.com](mailto:hello@fortuan421.com), or open an issue.
 - What you contribute is licensed under **GPL-3.0-or-later with the [additional terms](ADDITIONAL-TERMS.md)**, the same
   as the rest of Fortuan. For your own material, those terms also name you as you appear in [AUTHORS.md](AUTHORS.md).
 - You keep the copyright in your contribution. Add your name to AUTHORS.md in the same pull request.

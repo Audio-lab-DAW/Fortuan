@@ -70,6 +70,8 @@ class LearnedWindow : public Box {
     line->row().alignItems(1).gap(7);
     line->add<Toggle>(prefs(app).text("share.how") == "always", [this](bool on) { prefs(fApp).set("share.how", frame::Json(std::string(on ? "always" : "ask"))); });
     line->add<Label>("Share automatically from now on", 1, Label::Lab)->oneLine();
+    const bool enough = l.notes >= kEnough, there = online(app);
+    if (!enough || !there) add<Label>(!enough ? "Play a little more first: not enough to share yet" : "No internet: share it later", 1, Label::Mut);
     View* foot = add<View>();
     foot->row().justify(2).gap(8);
     foot->add<Button>("Not now", [this] {
@@ -78,7 +80,7 @@ class LearnedWindow : public Box {
     });
     Button* go = foot->add<Button>("Share", [this] { AppCore& a = fApp; window()->closeLayer(this); send(a); });
     go->setOn(true);
-    go->setEnabled(l.notes >= kEnough && online(app));
+    go->setEnabled(enough && there);
   }
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override {

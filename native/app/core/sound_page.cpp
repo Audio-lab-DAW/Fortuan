@@ -262,6 +262,11 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     const frame::Json* d = ok ? j.find("devices") : nullptr;
     if (!d) return;
     std::vector<std::string> out = {"|System default"}, in = out, pairs;
+    auto lists = [] {  // what an open list shows
+      auto& c = frame::settingChoices();
+      return std::vector<std::vector<std::string>>{c["audio.output"], c["audio.input"], c["audio.outPair"], c["audio.inputChannels"], c["audio.sampleRate"]};
+    };
+    const auto was = lists();
     const std::string chosen = fFrame.prefs.text("audio.output");
     int chans = 2;
     fDevices.clear();
@@ -347,6 +352,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     if (byRank()) mergeLists();
     checkDirect();
     if (then) then();
+    if (lists() != was) ui::refreshLiveMenus();  // a list that is open shows the card that came or went at once
     ranksChanged();
     if (onVolume) onVolume();
     if (onKeys) onKeys();
@@ -364,6 +370,11 @@ std::string SoundPage::nameOf(const std::string& uid, bool out) const {
   const Device* d = device(uid, out);
   if (uid.empty()) return d ? "the system default (" + d->name + ")" : "the system default";
   return d ? d->name : std::string(out ? "an output" : "an input") + " that is not connected";
+}
+
+bool SoundPage::outputHere() const {
+  const std::string u = fFrame.prefs.text("audio.output");
+  return u.empty() || device(u, true);
 }
 
 std::string SoundPage::outputNow() const {
@@ -1115,7 +1126,9 @@ void SoundPage::event(const std::string& l) {
   } else if (ev == "default-output") {
     findDevices(false, [this] {
       // Linux without a sound server: "default" keeps its name when it goes to another card, and has to be opened again
-      if (!fFrame.prefs.text("audio.output").empty() || (outputNow() == fOn && fOn != "default")) return;
+      // (its rank, or a pick from the list, can have chosen "default" by name)
+      const std::string chosen = fFrame.prefs.text("audio.output");
+      if ((!chosen.empty() && chosen != "default") || (outputNow() == fOn && fOn != "default")) return;
       fUpPaused = false;
       fOpen(false);  // "System default" follows the computer
       if (!fQuiet) fUi.notify("Fortuan plays through " + nameOf(fOn, true) + " now", 0);

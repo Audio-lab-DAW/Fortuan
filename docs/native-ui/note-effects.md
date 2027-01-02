@@ -65,3 +65,9 @@ Six of the 23 creative devices Ilja picked (`/mnt/project-files/creative-devices
 - A curve from velocity or key to a controller (the Note LFO covers the moving part).
 - Layers: several note effects side by side, or a switch between them.
 - The Step Sequencer's steps are dials on tabs; a row to draw in is a job for the device redesign.
+
+## A note effect of your own: Grid Notes (`grnt`, 31 Dec 2026, native/engine/core/dev_grid_notes.h)
+- The Grid (devices/grid_*.cpp) with modules for notes: Transpose, Chance (two ways out), Note Velocity, Note Length, Note Delay, Note Repeat (a number of times or while the key is held), Key Lock, Chord, Note Steps, Split, and Dice, LFO, Sample & hold, Velocity, Keytrack and Formula to move them.
+- A note runs along the cables as a small packet when its key goes down: pitch, level, how much later, how long. Every random choice comes from the note and its place in the song, so a bounce and a start in the middle play the same. Only held repeats keep a list; they end with their key.
+- A note cable (yellow-green) fits a note input only. A note input takes several cables, a control input one.
+- A loop of cables ends by itself (64 notes for each key at most, 24 modules deep).

@@ -744,7 +744,7 @@ int main(int argc, char** argv) {
     check(!S->drawnLanes(pad).empty(), "one undo brings it back");
     // the Record automation button
     const std::string top = labels(A->autoMenuItems());
-    check(top == "#Automation record mode|Write|Touch|Latch|#Glide back after Touch|Off (jump back)|100 ms|250 ms|500 ms|1 second|", "the Record automation button's menu " + top);
+    check(top == "#Automation record mode|Write|Touch|Latch|Trim|#Glide back after Touch|Off (jump back)|100 ms|250 ms|500 ms|1 second|", "the Record automation button's menu " + top);
   }
   // ================================================================ the box around a piece of a curve (arrange/lane_box.cpp)
   {

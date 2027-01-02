@@ -66,6 +66,16 @@ static bool frzSameTrack(const JValue& a, const JValue& b) {   // the same track
     for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sameValue(a[kv.first], b[kv.first])) return false;
     return true;
 }
+static bool frzFollowsHarmony(const JValue& effects) {
+    for (const auto& fx : effects.a) {
+        const auto& p = fx["p"];
+        if (magnet::effectFollowsHarmony(fx["type"].str(), p["psrc"].str(), p["ksrc"].str(),
+                                        Params::toNumber(p["chordEcho"]) == 1)) return true;
+        for (const auto& branch : p["ch"].a)
+            if (frzFollowsHarmony(branch["fx"])) return true;
+    }
+    return false;
+}
 // an effect that reads notes with Chance or "Plays on": the Canon's melody ("cn"), the starts of a Volume Shaper ("tb"); also in a Rack
 static bool frzRounds(const JValue& p) {
     if (!p["cn"]["lk"].a.empty()) return true;
@@ -78,6 +88,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     BusGraph* g = E.graph; BusNode& nd = g->nodes[(size_t)ni]; const JValue& J = *E.doc.nodes[(size_t)ni];
     if (ni >= Eng::TBN || !nd.planSource || nd.hasSrc) return "no instrument or clips";
     if (nd.plug || nd.ara) return "a plug-in";
+    if (nd.magnetLive) return "live harmony cable";
     if (!nd.keys.empty() || !nd.keyNames.empty() || nd.head > 0) return "listens to another track";
     if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty() || !nd.playNames.empty()) return "tied to another track";
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
@@ -114,12 +125,14 @@ static void frzAutoNew() {   // other lanes than the ones in the recording
     for (auto& kv : E.frzTakes) { const int k = g->find(kv.first); bool mods = false; if (k >= 0 && (frzLanes(a, kv.first, &mods) != kv.second->autoSig || mods || E.pgOn)) frzSend(k, FZ_NOW); }
 }
 // the swap to a new graph (both graphs off the audio threads): what the edit left alone plays on from its recording
-static void frzCarry(BusGraph* old, BusGraph* g, const SceneDoc& was, const SceneDoc& now, bool rolling) {
-    if (!old || !g->frzSay || was.nodes.size() != old->nodes.size() || now.nodes.size() != g->nodes.size() || old->sr != g->sr) return;
+static void frzCarry(BusGraph* old, BusGraph* g, const SceneDoc& was, const SceneDoc& now, bool rolling, bool sameHarmony) {
+    if (!old || !g->frzSay || !was.head || !now.head || was.nodes.size() != old->nodes.size() ||
+        now.nodes.size() != g->nodes.size() || old->sr != g->sr) return;
     for (size_t i = 0; i < g->nodes.size(); i++) {
         const int oi = old->find(g->nodes[i].id); if (oi < 0) continue;
-        BusNode &o = old->nodes[(size_t)oi], &n = g->nodes[i]; if (!o.frzM) continue;
-        const bool same = frzSameTrack(*was.nodes[(size_t)oi], *now.nodes[i]);
+        BusNode &o = old->nodes[(size_t)oi], &n = g->nodes[i]; if (!o.frzM || n.magnetLive) continue;
+        const bool same = frzSameTrack(*was.nodes[(size_t)oi], *now.nodes[i]) &&
+                          (sameHarmony || (!n.kmag.on && !frzFollowsHarmony((*now.nodes[i])["fx"])));
         if (!same && !rolling) continue;
         n.frz = o.frz; n.frzWrap = o.frzWrap; n.frzNext = o.frzNext; n.frzLeft = o.frzLeft; n.frzFade = o.frzFade; n.frzDL = o.frzDL; n.frzDR = o.frzDR; n.frzD = o.frzD;
         g->frzSet(n, o.frzM);

@@ -24,6 +24,7 @@
 #include "json.h"
 #include "labs/labs.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/picks_page.h"
 #include "arrange/lane_hand.h"
 #include "rest/clip_menu.h"
 #include "rest/rest.h"
@@ -631,8 +632,8 @@ const std::vector<std::string>& ids() {
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
     "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",
     // part C
-    "file.exportDawproject", "file.exportAbleton", "file.importDawproject", "file.importAbleton", "file.importBitwig", "file.importReaper", "file.importFlStudio", "file.importStudioOne", "file.importProTools", "file.importSampled", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
-    "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "rec.computer",
+    "file.exportDawproject", "file.exportAbleton", "file.importDawproject", "file.importAbleton", "file.importBitwig", "file.importReaper", "file.importCubase", "file.importLogic", "file.importFlStudio", "file.importStudioOne", "file.importProTools", "file.importSampled", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
+    "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "ltc.sync", "rec.computer",
   };
   return v;
 }
@@ -667,11 +668,13 @@ void install(AppCore& app) {
   installSongKey(app, C);
   installTuning(app, C);
   installPicker(app, C);
+  installPicks(app, C);
   installNames(app, C);
   labs::installLabs(app);
   installVoices(app, C);
   installTake(app, C);
   installSync(app, C);
+  installLtc(app, C);
   installCatchOut(app);
   installHardwareNotes(app);
   installLink(app, C);
