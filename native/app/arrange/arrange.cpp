@@ -1196,7 +1196,6 @@ void ArrangeScreen::viewChanged() {
   fHeaders->viewMoved();
   fHeadTools->scrollOff.fY = -fV.y0;
   if (fAutoHold) fAutoHold->scrollOff.fY = -fV.y0;
-  modesScroll();
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fTimeline->invalidate();
@@ -1490,7 +1489,7 @@ void ArrangeScreen::pressPlay() {
 }
 void ArrangeScreen::stop() {
   crash::step("stop");
-  if (!playing()) fEngine->send("{\"cmd\":\"stop\",\"hush\":true}", nullptr);  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
+  if (!playing()) fEngine->hush();  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
   fEngine->stop();
   finishAutoTrim();
   fStarting = false;
@@ -3083,8 +3082,9 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   for (int t = 0; t < (int)s->tracks.size() && t < (int)fS->fRowY.size(); ++t) {
     const SkRect v = volRect(t), p = panRect(t);
     if (v.bottom() < area().top() || v.top() > area().bottom()) continue;
-    out.push_back({"t:" + s->tracks[t].id + ":vol", v});
-    out.push_back({"t:" + s->tracks[t].id + ":pan", p});
+    // one that is not in the row (Live's own rows have no level) is no spot: the strip below has it
+    if (v.right() > 0) out.push_back({"t:" + s->tracks[t].id + ":vol", v});
+    if (p.right() > 0) out.push_back({"t:" + s->tracks[t].id + ":pan", p});
   }
   out.push_back({"ms", masterRect(1)});
 }

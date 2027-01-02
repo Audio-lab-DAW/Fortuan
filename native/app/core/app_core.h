@@ -17,6 +17,7 @@
 #include "core/comfort.h"
 #include "core/energy.h"
 #include "core/hud.h"
+#include "core/keep_beside.h"
 #include "core/magnet_learning.h"
 #include "core/text.h"
 #include "core/ui/gallery.h"
@@ -56,6 +57,7 @@ namespace plug { class PicKeeper; class PresetKeeper; }
 namespace picker { class System; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
 namespace splice { class SplicePage; class Client; }
+namespace account { class Client; }
 namespace cloud { class Cloud; }
 namespace together { class Together; }
 namespace dev { class DragMark; }
@@ -216,6 +218,11 @@ class AppCore {
   // the Browser's Stash tab (core/app_stash.cpp): clips kept out of the song
   struct StashTab;
   std::shared_ptr<StashTab> fStash;
+  // signing in (core/app_account.cpp): Settings > Account and the sign in the top bar
+  std::shared_ptr<account::Client> fAccount;
+  void wireAccount();
+  void dropAccount();
+  void accountPump();
   // the Browser's Splice tab (core/app_splice.cpp)
   struct SpliceTab;
   std::shared_ptr<SpliceTab> fSplice;
@@ -302,6 +309,8 @@ class AppCore {
   void setDesktops(std::unique_ptr<DeskSystem> s);
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
+  bool keepBeside(song::Song& s);  // keepSong while the song plays: written by a thread of its own (core/keep_beside.h)
+  KeepBeside& beside() { return fBeside; }
   void openAudioDevice(bool say, bool again = false);  // the output of Settings > Sound, or the DAW Fortuan sits in
 
  private:
@@ -333,6 +342,8 @@ class AppCore {
   void editsBack(std::vector<files::EditSafe::Back> songs, bool opens = true);  // opens: the tabs are read after this
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
+  void besidePump();               // that copy is there
+  std::string keptText(const song::Song& s, double asof) const;  // what stands beside such a file
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
   bool keepAll();               // the shown one and the ones in the other tabs
   static int nextTab() { static int n = 0; return ++n; }
@@ -458,6 +469,7 @@ class AppCore {
   double fMoveDue = 0;      // when nowAndThen() has something to do; 0 = nothing waits
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
   double fFileSaveT = -1, fAutosaveT = -1, fSnapT = -1;
+  KeepBeside fBeside;
   // the Time Machine (core/song_versions.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one
   bool keepVersion(const std::string& kind, const std::string& label);
   void versionTick();
