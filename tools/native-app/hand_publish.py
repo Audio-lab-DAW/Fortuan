@@ -132,6 +132,8 @@ def carry_names(assets):
 def install_scripts(gh, repo, tag, folder):
     assets = gh.release(tag)[1]
     mac = json.loads(gh.read(tag, MANIFEST))
+    if 'url' not in mac:
+        return set()
     url = re.sub(r'^https://github\.com/[^/]+/[^/]+/', f'https://github.com/{repo}/', mac['url'])
     if not re.fullmatch(r'https://github\.com/[\w./-]+', url):
         raise ValueError(f'Unexpected download address: {url}')
@@ -217,16 +219,20 @@ def publish(gh, a):
                 errors.append(f'{label} build {a.build} already has a different zip')
 
     missing = [label for s, label in SYSTEMS.items() if s not in feeds and s not in zips]
-    move = not missing and latest != tag
-    if missing and latest != tag:
-        print('Installed copies up to 1.871 are still waiting for', ' and '.join(missing), 'for', tag)
+    # Whatever is ready goes out (Ilja, 2 Jan 2027). A system that is not there gets no entry in the list, so its
+    # installed copies stay as they are and read "still being published".
+    move = latest != tag and bool(feeds or zips or a.linux)  # an installer alone offers nothing
+    if missing:
+        print('Going out without', ' and '.join(missing), 'for', tag)
     verify_errors = []
-    if move:
+    offers = bool(feeds or zips)  # Linux packages alone leave the old list in place
+    if offers:
         for s in feeds.keys() - zips.keys():
             try:
                 verify(gh, feeds[s] if s == 'mac' else feeds[s]['win'])
             except (OSError, ValueError, KeyError) as e:
                 verify_errors.append(f'Latest must wait for {SYSTEMS[s]}: {e}')
+    if offers:
         files[MANIFEST] = None
     if files and not existing:
         print('Create', tag, '--latest=false')
@@ -238,7 +244,10 @@ def publish(gh, a):
         print('Upload', path or 'combined list', 'as', name, 'on', tag)
     if files.keys() & have.keys() or any(ps.manifest_name(s) in names for s in zips):
         print('Skip identical assets. Stage replacements and keep the previous files under their asset IDs.')
-    carry = sorted(carry_names(old) - files.keys() - have.keys()) if move else []
+    carry = carry_names(old)
+    if 'mac' not in feeds and 'mac' not in zips:
+        carry |= {'install.sh', 'install.ps1'} & old.keys()  # cannot be written again without a Mac build
+    carry = sorted(carry - files.keys() - have.keys()) if move else []
     for name in carry:
         print('Copy from', latest, '(still the old version):', name)
     refresh = move or (latest == tag and bool(files))
@@ -268,9 +277,13 @@ def publish(gh, a):
         if files and not existing:
             gh.run('release', 'create', tag, '--latest=false', '--target', a.sha, '--title',
                    f'Fortuan {a.version} (build {a.build})', '--notes', f'Built from {a.sha}.')
-        if move:
-            mac = {k: feeds['mac'][k] for k in ('url', 'size', 'sha256')}
-            combined = dict(feeds['mac'], macx64=mac, win=feeds['win']['win'])
+        if offers:
+            combined = {k: v for k, v in (feeds.get('mac') or feeds['win']).items() if k not in ('url', 'size', 'sha256', 'macx64', 'win')}
+            if 'mac' in feeds:
+                mac = {k: feeds['mac'][k] for k in ('url', 'size', 'sha256')}
+                combined.update(mac, macx64=mac)
+            if 'win' in feeds:
+                combined['win'] = feeds['win']['win']
             files[MANIFEST] = Path(tmp) / MANIFEST
             files[MANIFEST].write_text(json.dumps(combined, ensure_ascii=False, indent=1), encoding='utf-8')
         for name, path in files.items():
@@ -286,7 +299,7 @@ def publish(gh, a):
             gh.upload(tag, dest)
         scripts = install_scripts(gh, a.repo, tag, Path(tmp)) if refresh else set()
         if move:
-            for s in SYSTEMS:
+            for s in feeds:
                 if json.loads(gh.read(ps.LISTS, ps.manifest_name(s))) != feeds[s]:
                     raise ValueError(f'{s} update list changed. Check it before retrying.')
             current, assets = gh.release()
