@@ -444,6 +444,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
       d.choices.push_back(std::move(c));
     }
     for (auto& c : d.choices) {
+      if (d.type == "etape" && c.k == "unlock") c.label = "Loose timing";  // what it does: the two sides stop lining up (dev_echotape.h)
       if (d.type == "comb" && c.k == "psrc") c.opts.emplace_back("harmony", "Song harmony");
       if ((d.type == "fila" || d.type == "rmat" || d.type == "latt") && c.k == "ksrc")
         c.opts.emplace_back("Song harmony", "Song harmony");
