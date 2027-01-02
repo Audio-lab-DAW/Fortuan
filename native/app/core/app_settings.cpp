@@ -835,7 +835,7 @@ void AppCore::wireSettings() {
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
     else if (id == "audio.headroom" || id == "audio.bitPerfect") {
       headroom();
-      if (id == "audio.bitPerfect") sendListen();
+      if (id == "audio.bitPerfect") fArr->mixer()->refreshMatch();
       if (auto* S = fArr->song()) {
         auto* m = fArr->mixer();
         m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));

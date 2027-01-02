@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the master's loudness button and window (see loudness.h). Sizes, colours and texts are the web app's.
+#include "mixer/blind.h"
 #include "arrange/loudness.h"
 
 #include <algorithm>
@@ -249,6 +250,7 @@ LoudButton::~LoudButton() { if (!fAlive.expired() && fM.button == this) fM.butto
 // A box that belongs to the Mixer beside it (Ilja's pick, 28 Dec 2026): the number, Lufs under it, and a light: green
 // on target or under it, amber louder, grey while nothing sounds
 void LoudButton::paint(SkCanvas* c, const Ctx& x) {
+  if (mixHidden()) { WebButton::paint(c, x); return; }
   const SkRect b = bounds().makeOutset(1, 1);
   const bool flat = x.th.flat, sounds = fM.S > kNone, hot = hovered(), on = onFn && onFn(), word = worded();
   if (on || hot) openFace(c, x.th, b, on, hot, fPressed && hot);

@@ -19,8 +19,8 @@
      "kind": "notes",
      "icon": "keys",
      "name": "MIDI controllers",
-     "sub": "keyboards, Push, MPE, keypads, game pads, finger pads",
-     "now": "Straight to the engine, then to the screen. Notes in 1.871, 0.03 ms typical on the Mac mini. Bend, wheels, pressure and pads in 1.872. Every note then sounds the same short moment after you play it, so your timing stays as played. Two keyboards play a track each. Other programs link through MIDI clock, time code, Machine Control and, on the Mac, a port of its own called Fortuan. A song's own loop can be played from Push: it learns which pad is which sound, then follows your speed. While you play it adapts to your timing, to variations you repeat and to new shapes, each with a switch. The dials turn sixteen effects on it, and the lights show what each does. A window shows the Push in 3D with the shapes you play.",
+     "sub": "keyboards, Push, MPE, ready layouts",
+     "now": "Straight to the engine, then to the screen. Notes in 1.871, 0.03 ms typical on the Mac mini. Bend, wheels, pressure and pads in 1.872. Every note then sounds the same short moment after you play it, so your timing stays as played. Two keyboards play a track each. A song's own loop can be played from Push: it learns which pad is which sound, then follows your speed. While you play it adapts to your timing, to variations you repeat and to new shapes, each with a switch. The dials turn sixteen effects on it, and the lights show what each does. A window shows the Push in 3D with the shapes you play.",
      "goal": "Under 0.1 ms, also with a busy screen.",
      "next": "Time it with your own keyboard. Windows MIDI Services is built in and starts by itself once Windows has it (2027).",
      "step": 1
@@ -38,24 +38,6 @@
      ],
      "code": [
       "native/app/ctl/phone.cpp"
-     ]
-    },
-    {
-     "id": "bridge",
-     "kind": "net",
-     "icon": "net",
-     "name": "Other DAW",
-     "sub": "through Fortuan Bridge",
-     "list": [
-      "A plug-in in the other DAW: VST3 or CLAP",
-      "Sound and MIDI both ways, bit for bit",
-      "Follows its Play, place and tempo",
-      "Its delay is reported, so it lines up"
-     ],
-     "code": [
-      "native/bridge",
-      "native/common/daw_bridge_dev.cpp",
-      "native/app/rest/daw_bridge.cpp"
      ]
     },
     {
@@ -86,35 +68,28 @@
      "list": [
       "Knows its screen, fits size and lines to it",
       "HDR light on HDR screens (Mac, Windows)",
-      "Screen readers: VoiceOver, Narrator, NVDA",
-      "Arrangement with cable bends per tab",
+      "Arrange",
       "Clip launcher (Live)",
-      "Clip dials beside Hold (Live)",
       "Piano roll",
       "Vocal window: words to singing, rap flow grid",
       "Devices",
       "Mixer and 3D room, with each singer",
+      "Scored blind mix comparison",
       "Automation",
       "Browser",
       "Help and tutorials",
-      "Terminal (commands and pasted fixes)",
-      "Fortuan links (Mac and Windows): open a view",
       "Sound Lab",
       "Artist Name Lab, with names for songs",
       "Most seen words in Dutch, Spanish, German, French"
      ],
      "code": [
-      "native/app/core/ui",
       "native/app/core/screen_find.cpp",
-      "native/app/core/place_link.h",
-      "native/app/core/song_tabs.cpp",
       "native/app/arrange",
       "native/app/mixer",
       "native/app/pianoroll",
       "native/app/vocal",
       "native/app/devices",
-      "native/app/lessons",
-      "native/app/terminal"
+      "native/app/lessons"
      ],
      "now": "Drawn with Skia at the screen's own rate, up to 240. Playhead and levels wait for the ear: you see what you hear, on Bluetooth too (1.872). Dropped pictures are not counted yet.",
      "goal": "240 a second, none dropped, every edge sharp at any size.",
@@ -128,20 +103,15 @@
      "sub": "one model of everything",
      "list": [
       "Undo and Time Machine",
-      "Autosave, and every edit kept while playing",
+      "Autosave",
       "Save, open and export",
       "High-quality render",
       "Upsample File",
       "Own tunings, scale files",
-      "Group tracks edited together",
-      "Magnet and Play cable assignments",
-      "Clean Up Project, your layout kept"
+      "Group tracks edited together"
      ],
      "code": [
-      "native/model",
-      "native/app/mixer/cables.h",
-      "native/app/mixer/cables.cpp",
-      "native/app/tidy"
+      "native/model"
      ]
     }
    ]
@@ -187,24 +157,6 @@
      "note": "Catch hears the notes in a sound and plays another track or a MIDI output."
     },
     {
-     "id": "key-magnet",
-     "kind": "notes",
-     "icon": "piano",
-     "name": "Key Magnet",
-     "sub": "song, track or Push harmony",
-     "code": [
-      "native/engine/core/key_magnet.h",
-      "native/engine/core/magnet_learning.h",
-      "native/engine/mix/harmony.h",
-      "native/engine/mix/bus_graph.h",
-      "native/app/core/magnet_learning.h",
-      "native/app/ctl/push1_chords.cpp",
-      "native/app/files/note_rec.cpp",
-      "native/app/mixer/cables.cpp"
-     ],
-     "now": "Follow song chords, played pitches or recognised leader chords. Auto learns by project, track and input. Record keeps played and corrected pitches."
-    },
-    {
      "id": "plugins",
      "kind": "sound",
      "icon": "plug",
@@ -214,7 +166,7 @@
       "native/engine/plug",
       "native/host"
      ],
-     "note": "A second computer can run heavy ones (View, Helper Computer). Proven, light plug-ins share one process; new, heavy and once crashed ones each run alone. One that crashes turns grey and is loaded again. ARA plug-ins too, one process for each kind.",
+     "note": "Proven, light plug-ins share one process; new, heavy and once crashed ones each run alone. One that crashes turns grey and is loaded again. ARA plug-ins too, one process for each kind.",
      "now": "Every system: kept apart, no added delay. ARA plug-ins (Melodyne) too.",
      "goal": "A broken plug-in never stops the music.",
      "next": "Try the ARA way with Melodyne itself.",
@@ -242,7 +194,10 @@
      "kind": "sound",
      "icon": "rec",
      "name": "Recorder",
-     "sub": "takes, Capture, play styles, kept through a power cut"
+     "sub": "takes, Capture, play styles, kept through a power cut",
+     "now": "No count of lost or stuck notes yet.",
+     "goal": "Not one in a million notes.",
+     "next": "A test that plays a million notes and counts them."
     }
    ]
   },
@@ -261,8 +216,7 @@
       "Linux: ALSA",
       "First start picks and ranks by itself",
       "Straight to DAC, nothing mixed in",
-      "Upsampling to DAC, off at start",
-       "Headphone correction, by ear or lavalier mic"
+      "Upsampling to DAC, off at start"
      ],
      "code": [
       "native/common"
@@ -277,10 +231,9 @@
      "kind": "sound",
      "icon": "plug",
      "name": "Your hardware",
-     "sub": "effects, synths, time code",
+     "sub": "effects and synths, through Outboard",
      "code": [
-      "native/engine/mix",
-      "native/app/rest/ltc_sync.cpp"
+      "native/engine/mix"
      ]
     },
     {
@@ -309,9 +262,9 @@
      "code": [
       "native/app/visuals"
      ],
-     "now": "Your videos follow the tempo and start on your sounds. Not tried on a real second screen.",
+     "now": "Light follows the notes you play.",
      "goal": "One cable to a projector, video synced to the song.",
-     "next": "Try it on your screen.",
+     "next": "Video clips in time with your playing.",
      "step": 1
     }
    ]

@@ -234,8 +234,67 @@ inline void mixerCompareChecks(MixRig& R) {
     M->setMatch(false);
     M->setMatch(true);
     check(M->matchCan() && M->matchDb() < -7, "and again where it may");
-    song::setSimMeters(true);
+    M->setBlind(true);
+    R.settle(0.1);
+    auto control = [&](const std::string& name) { return find(M->blindCover(), name); };
+    auto press = [&](const std::string& name) {
+      auto* view = control(name);
+      check(view && view->enabled(), "blind score: " + name + " is available");
+      if (view && view->enabled()) tapView(view);
+    };
+    auto lamp = [&](int pos) { return static_cast<ui::Button*>(M->mixButton(pos))->on(); };
+    M->setMatch(false);
+    check(control("Play X") && !control("Play X")->enabled(), "scored trials require loudness matching");
+    M->setMatch(true);
+    check(control("X is 1") && !control("X is 1")->enabled(), "a guess requires an audition");
+    press("Play X");
+    const int first = M->mixAB() == M->blindMix(0) ? 0 : 1;
+    check(!lamp(0) && !lamp(1), "playing X keeps both reference lamps off");
+    const float expected = M->mixAB() == 0 ? d : 0;
+    check(std::fabs(M->matchDb() - expected) < 0.11f, "X uses the same loudness trim as its reference");
+    tapView(M->mixButton(1 - first));
+    press("Play X");
+    check(M->mixAB() == M->blindMix(first), "replaying X keeps the same target");
+    press(first == 0 ? "X is 1" : "X is 2");
+    const auto result = first == 0 ? "1/1 correct · X was 1" : "1/1 correct · X was 2";
+    check(control(result) && control("X is 1") && !control("X is 1")->enabled(), "one guess scores once and reveals X");
+    check(lamp(first) && !lamp(1 - first), "revealing X restores the playing mix's lamp");
+    press("Next X");
+    const int next = M->mixAB() == M->blindMix(0) ? 0 : 1;
+    press(next == 0 ? "X is 2" : "X is 1");
+    check(control(next == 0 ? "1/2 correct · X was 1" : "1/2 correct · X was 2"), "an incorrect guess counts as a trial");
+    M->setBlind(false);
+    M->setBlind(true);
+    check(control("0/0 correct · Play X to start"), "a new blind test clears the score");
+
+    press("Play X");
+    const int cancelled = M->mixAB() == M->blindMix(0) ? 0 : 1;
+    M->setMatch(false);
+    R.settle(0.1);
+    check(lamp(cancelled) && !lamp(1 - cancelled), "cancelling X restores the playing mix's lamp");
+    M->setMatch(true);
+
+    press("Play X");
+    const int audition = M->mixAB() == M->blindMix(0) ? 0 : 1;
+    tapView(M->mixButton(1 - audition));
+    press("Play X");
+    check(A->undoRedo(false) && M->mixAB() == M->blindMix(1 - audition), "undo switches away from X");
+    R.settle(0.1);
+    check(control("0/0 correct · Play X to start") && control("X is 1") && !control("X is 1")->enabled(),
+          "undo cancels an unanswered trial when it changes the mix");
+
     M->sendListen = send0;
+    M->switchMix(1);
+    app.frame().prefs.set("audio.bitPerfect", frame::Json(true));
+    M->switchMix(0);
+    check(M->matchDb() == 0 && control("Play X") && !control("Play X")->enabled(), "Bit-perfect disables scored trials");
+    app.frame().prefs.set("audio.bitPerfect", frame::Json(false));
+    check(control("Play X") && control("Play X")->enabled() && std::fabs(M->matchDb() - d) < 0.11f,
+          "turning Bit-perfect off restores the current mix's trim and enables scored trials");
+
+    M->setBlind(false);
+    M->switchMix(0);
+    song::setSimMeters(true);
     if (send0) send0();
   }
 
