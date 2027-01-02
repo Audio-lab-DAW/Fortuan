@@ -44,6 +44,7 @@ v1.874 [new Effects] Voice pad. On Voice Effects, drag one point: tuning across,
 v1.874 [new Effects] Sing it once. Record part, press Sing it once, then sing: you are pulled to those notes.
 v1.874 [better Effects] Voice Effects. The Voice device has its new name.
 v1.874 [better Effects] Man, woman and other voices live. Tick Low delay: characters, Formant and harmonies now keep up with your singing.
+v1.874 [better Look] Sharpest resolution by name. If your computer rescales the picture, Settings says which resolution is sharp.
 v1.874 [fixed Sound] Sound buffer. Reopening a device while the buffer is changed no longer crashes.
 v1.874 [fixed Sound] Failed start. A device that does not start leaves nothing listening behind.
 v1.874 [fixed Controllers] Endless SysEx. A device that never ends one no longer fills memory (Mac).
