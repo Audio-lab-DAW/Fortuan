@@ -11,6 +11,7 @@
 #include <string>
 
 #include "arrange/arrange.h"
+#include "arrange/clip_dials.h"
 #include "arrange/live_row.h"
 #include "arrange/live_signs.h"
 #include "arrange/live_stage.h"
@@ -28,6 +29,7 @@
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "song/engine.h"
+#include "song/env_layers.h"
 #include "song/live_play.h"
 #include "song/song.h"
 
@@ -201,7 +203,7 @@ int main(int argc, char** argv) {
   a.settle(0.4);
   check(L.on() && A->liveButton()->on() && !a.find("Go live"), "Go live: Live is on");
   check(A->liveRowH() == ui::LiveRow::high(A) && a.row()->count() == 4, "the row of parts is there, with four buttons");
-  check(std::fabs(A->timeline()->winRect().top() - top0 - ui::LiveRow::high(A)) < 1 && std::fabs(A->timeline()->winRect().left() - left0 - ui::HoldCol::kW) < 1, "the arrangement made room for it: nothing is covered");
+  check(std::fabs(A->timeline()->winRect().top() - top0 - ui::LiveRow::high(A)) < 1 && std::fabs(A->timeline()->winRect().left() - left0 - ui::HoldCol::kW - A->clipDials()->wide()) < 1, "the arrangement made room for it: nothing is covered");
   check(L.part() == id(0), "the part at the playhead is the one");
   check(a.row()->under(0) == "4 bars", "a button says how long its part is: " + a.row()->under(0));
   a.settle(1);  // the big word is gone
@@ -305,6 +307,7 @@ int main(int argc, char** argv) {
   P.set("live.lowLatency", frame::Json(true));
   a.settle(0.2);
   check(A->latencyActive(), "with the setting it is on while Live is");
+    check(!A->clipsBare(), "and the clips keep their notes and waves");
   a.run("live.on");
   check(!L.on() && !A->latencyActive(), "and off with it");
   check(P.isDefault("live.lowLatency"), "that is how it comes (Ilja, 28 Dec 2026)");
@@ -353,7 +356,8 @@ int main(int argc, char** argv) {
     a.png("signs-on-1.png");
     a.settle(1.2);
     check(!E->wordShows() && E->drawn() == 1, "a second later the word is gone and the edge stands");
-    check(a.app->ui().theme().id == a.app->frame().stageTheme(), "Live shows in its stage colours");
+    check(a.app->ui().theme().id == theme0 && a.app->ui().theme().pure, "Live keeps your own theme, its colours pure");
+    check(E->bar().width() == (float)a.W && E->bar().top() == 0 && E->bar().height() >= 6, "a bar along the top, over the whole width");
     check(ui::songGridStage, "the grid lines are clear");
     {  // 40 points a beat: the second beat has no line, the second bar has a clear one
       auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(400, 1));
@@ -372,7 +376,8 @@ int main(int argc, char** argv) {
     a.settle(1.5);
     const float at = E->around();
     a.settle(1);
-    check(Q->lit() && E->around() > at, "playing: the sign is lit, the edge runs with the part");
+    check(Q->lit() && E->around() > at, "playing: the sign is lit, the bar fills with the part");
+    check(E->marks() > 1, "a mark at each bar of the part: " + std::to_string(E->marks()));
     check(A->liveSays().find("Verse, ") == 0 && A->liveSays().find(" left") != std::string::npos, "it says what plays: " + A->liveSays());
     int lamp = Q->beatLit(), turns = 0;
     bool order = Q->lamps() == 4 && lamp >= 0;
@@ -398,6 +403,14 @@ int main(int argc, char** argv) {
     check(least < 0.6f && most > 0.8f, "a part waits: the sign blinks on the beat");
     check(A->liveSays().find("Drop in ") == 0, "and the countdown runs: " + A->liveSays());
     a.png("signs-waiting.png");
+    // in a window the frame follows the round corners; full screen has the bar alone (corner 0, as above)
+    E->corner = 16;
+    a.app->ui().root()->invalidate();
+    a.settle(0.2);
+    a.png("signs-window.png");
+    E->corner = 0;
+    P.set("live.stepBack", frame::Json(true));
+    a.settle(0.3);
     // the tools a step back, and forward again under the pointer
     check(!E->back.empty() && E->back[0]->alpha < 0.8f, "building tools stand back");
     for (ui::View* v : E->back) if (!v->hidden() && v->winRect().width() > 20) { a.ev(PointerEvent::Move, mid(v->winRect())); check(v->alpha == 1, "under the pointer they come forward"); break; }
@@ -422,12 +435,12 @@ int main(int argc, char** argv) {
     a.app->ui().closeLayer(set);
     a.settle(0.2);
     // the ways of the edge
-    for (const char* e : {"line", "corners", "top", "none"}) {
+    for (const char* e : {"low", "runs", "line", "corners", "top", "none"}) {
       P.set("live.edge", frame::Json(e));
       a.settle(0.2);
       a.png(std::string("signs-edge-") + e + ".png");
     }
-    P.set("live.edge", frame::Json("runs"));
+    P.set("live.edge", frame::Json("bar"));
     P.set("live.edgeThick", frame::Json(true));
     a.settle(0.2);
     a.png("signs-thick.png");
@@ -442,7 +455,10 @@ int main(int argc, char** argv) {
     check(a.app->ui().theme().id == a.app->frame().stageTheme() && A->liveRowH() > 50, "and on again");
     P.set("look.theme", frame::Json(theme0 == "light" ? "dark" : "light"));
     a.settle(0.2);
-    check(a.app->ui().theme().id != a.app->frame().stageTheme(), "a theme picked while Live is on shows");
+    check(a.app->ui().theme().id != theme0, "a theme picked while Live is on shows");
+    P.set("live.ground", frame::Json("black"));
+    a.settle(0.3);
+    P.set("live.ground", frame::Json("same"));
     P.set("look.theme", frame::Json(theme0));
     a.run("live.on");
     a.settle(0.3);
@@ -497,6 +513,94 @@ int main(int argc, char** argv) {
     for (const char* e : {"live.countdown", "live.partSigns", "live.clips", "live.tracks", "live.lines", "live.dials", "live.warn"}) P.set(e, frame::Json(true));
     L.releaseAll();
     L.setWhen("bar");
+    a.settle(0.4);
+  }
+
+  // ---- the clip dials (docs/native-ui/live-clip-dials.md): every clip has its own four, beside its track's Hold button
+  {
+    a.key(Key::Num1);
+    A->stop();
+    A->locate(1);
+    a.settle(0.8);
+    ui::ClipDials* D = A->clipDials();
+    const int t0 = inst[0], t1 = inst[1];
+    auto row = [&](int t) -> const ui::ClipDials::Row& { return D->rows()[(size_t)t]; };
+    auto clipOf = [&](int t, int k) { for (const song::Clip& c : S->tracks[(size_t)t].clips) if (std::fabs(c.start - k * 16) < 1e-6) return c.id; return std::string(); };
+    check(!D->hidden() && D->winRect().left() >= A->holdCol()->winRect().right() - 1 && D->winRect().right() <= A->timeline()->winRect().left() + 1, "the clip dials stand between Hold and the tracks");
+    check(row(t0).clip == clipOf(t0, 0) && row(t0).dials.size() == 4 && row(t0).pids[3] == "t:" + S->tracks[(size_t)t0].id + ":vol", "the playing clip shows four dials, the last one its level: " + row(t0).pids[3]);
+    std::printf("     standard: %s | %s | %s\n", row(t0).pids[0].c_str(), row(t0).pids[1].c_str(), row(t0).pids[2].c_str());
+    a.png("dials.png");
+    const float x0 = row(t0).dials[0]->winRect().left();
+    // its own dials for the second clip only
+    const std::string c0 = clipOf(t0, 0), c1 = clipOf(t0, 1), pan = "t:" + S->tracks[(size_t)t0].id + ":pan";
+    const std::vector<std::string> std_ = row(t0).pids;
+    check(D->setDial(c1, 0, pan) && D->dialsOf(t0, c1)[0] == pan && D->dialsOf(t0, c0) == std_, "a dial chosen for one clip is that clip's alone");
+    A->locate(17);
+    a.settle(0.4);
+    check(row(t0).clip == c1 && row(t0).pids[0] == pan && row(t0).dials[0]->winRect().left() == x0, "the next clip plays: its own dials, in the same place");
+    a.undo();
+    check(D->dialsOf(t0, c1) == std_ && row(t0).pids == std_, "undo takes the choice back");
+    a.redo();
+    check(row(t0).pids[0] == pan, "redo brings it again");
+    // a turn moves the knob
+    const SkPoint p = {row(t0).dials[0]->winRect().centerX(), row(t0).dials[0]->winRect().top() + 14};
+    const double was = A->knobNow(pan);
+    a.drag(p, {p.x(), p.y() - 40}, 0, "dials-turn.png");
+    a.settle(0.4);
+    check(A->knobNow(pan) > was + 0.05, "a turn moves the knob: " + std::to_string(was) + " to " + std::to_string(A->knobNow(pan)));
+    // the list
+    const size_t lay = a.app->ui().layers().size();
+    a.click(p, 1);
+    check(a.app->ui().layers().size() > lay, "a right-click opens the list of knobs");
+    a.png("dials-menu.png");
+    a.key(Key::Escape);
+    // envelopes beside the dials, dragged onto the other track's clip
+    song::EnvLayer l;
+    l.id = song::newLayerId();
+    l.s = 0;
+    l.e = 16;
+    l.z = 1;
+    l.pts = {{0, 0.1}, {8, 0.9}, {16, 0.3}};
+    check(S->setEnvLayers({{c1, "vol", {l}}}, "Envelope"), "a clip gets an envelope");
+    A->envelopesChanged();
+    a.settle(0.4);
+    check(row(t0).envs.size() == 1 && std::fabs(D->bounds().width() - D->wide()) < 1, "it stands beside the dials, and they made room for it");
+    a.png("dials-env.png");
+    auto tile = [&](int t) { const SkRect w = D->plane()->winRect(), q = D->envRect(row(t), 0); return SkPoint{w.left() + q.centerX(), w.top() + q.centerY()}; };
+    const SkRect to = D->card(row(t1));
+    const std::string d1 = row(t1).clip;
+    const SkPoint from = tile(t0), dest = {from.x(), D->plane()->winRect().top() + to.centerY()};
+    a.drag(from, dest, kAlt, "dials-env-drag.png");
+    int q, r;
+    auto has = [&](const std::string& c) { return S->findClip(c, q, r) && S->tracks[(size_t)q].clips[(size_t)r].envL.count("vol") && !S->tracks[(size_t)q].clips[(size_t)r].envL.at("vol").empty(); };
+    check(has(c1) && has(d1), "with Alt it is copied to the clip that plays on the other track");
+    a.undo();
+    check(has(c1) && !has(d1), "one undo step");
+    a.drag(from, dest);
+    check(!has(c1) && has(d1), "without Alt it moves");
+    a.undo();
+    // saved with the song, and one switch takes them away
+    check(S->clipValue(c1).get("dials").isArr() && S->clipValue(c1).get("dials").size() == 4, "the four are kept with the clip in the file");
+    a.settle(4);  // the notices of the undo steps are gone
+    const int n0 = a.drawn;
+    a.settle(1);
+    check(a.drawn - n0 <= 2, "standing still they draw nothing (" + std::to_string(a.drawn - n0) + " frames in a second)");
+    A->view().y0 += 30;
+    A->viewChanged();
+    a.settle(0.1);
+    check(std::fabs(row(t0).dials[0]->winRect().centerY() - A->headers()->winRect().top() - (A->rowTop(t0) + A->rowHeight(t0) / 2 - A->view().y0)) < 12, "a scroll takes them along");
+    a.png("dials-scroll.png");
+    A->view().y0 -= 30;
+    A->viewChanged();
+    const float w1 = A->timeline()->bounds().width();
+    P.set("live.clipDials", frame::Json(false));
+    a.settle(0.3);
+    check(D->hidden() && A->timeline()->bounds().width() > w1 + 100, "Settings: off, and the tracks have the room");
+    P.set("live.clipDials", frame::Json(true));
+    a.settle(0.3);
+    check(!D->hidden() && std::fabs(A->timeline()->bounds().width() - w1) < 1, "and on again");
+    a.key(Key::Num1);
+    A->play(0);
     a.settle(0.4);
   }
 

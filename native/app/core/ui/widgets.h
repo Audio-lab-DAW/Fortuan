@@ -117,6 +117,7 @@ class Button : public View {
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }
   std::string describe() const override { return fSaid.empty() ? fLabel->text() : fSaid; }
+  void speak(Spoken& s) const override { s.role = Role::Button; if (fToggles) s.on = fOn; else s.chosen = fOn; }
   Label* label() const { return fLabel; }
 
  protected:
@@ -131,10 +132,11 @@ void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow 
 void drawRightClickArrow(SkCanvas* c, SkPoint centre, SkColor ink);
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
-void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);
+// live = false: it cannot be pressed now. Then it is grey, never the blue of a live one (docs/design/clear-controls.md)
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot, bool live = true);
 // a slide switch for what changes the sound (Ilja's picks KS8 and SW1, 30 Dec 2026): blue with its square at the right when on
 constexpr float kSwitchW = 24, kSwitchH = 13;
-void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot);
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, bool live = true);
 // One option of a choice (Ilja's pick CH7, 28 Dec 2026): it lies in the dark well its row draws, with a short mark under it,
 // so a row reads as a switch and not as a screen. The chosen one is tinted in `col` and its mark is longer and in that
 // colour; the one under the pointer is a step lighter. Its words stand kChoiceLift points above the middle.
@@ -157,6 +159,7 @@ class Toggle : public View {
   bool tick(double now) override;
   static constexpr float kSide = 14;  // the box, points
   std::string describe() const override { return "switch"; }
+  void speak(Spoken& s) const override { s.role = Role::Switch; s.on = fOn; }  // its name stands beside it
 
  private:
   bool fOn;
@@ -267,6 +270,7 @@ class Dial : public ValueView {
   float shown() const { return fLook.lane && fLook.on && !fDragging ? fLook.v : fV; }
   bool held() const { return fDragging; }
   std::string describe() const override { return "dial"; }
+  void speak(Spoken& s) const override;
   SkRect numberRect() const override;
   std::string numberText() const override { return read(); }
   std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
@@ -368,6 +372,7 @@ class Slider : public ValueView {
   bool bipolar = false;  // its rest is the middle: the bar fills from there
   bool fromEnd = false;  // its rest is the right end (a high cut): the bar fills from there
   std::string describe() const override { return "Slider"; }
+  void speak(Spoken& s) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
@@ -419,6 +424,7 @@ class NumberField : public View {
   bool editing() const { return fEditing; }
   bool quiet = false;  // no dark well and no outline until the pointer is on it (quietFace)
   std::string describe() const override { return "number"; }
+  void speak(Spoken& s) const override { s.role = Role::Slider; s.value = shown() + (fUnit.empty() ? "" : " " + fUnit); }
   bool typing() const override { return fEditing; }
   void themeChanged() override { fP.reset(); }
 
@@ -461,6 +467,7 @@ class TextField : public View {
   std::string selected() const;
   bool typing() const override { return true; }
   std::string describe() const override { return fPlaceholder; }  // the field's name for tests and screen readers
+  void speak(Spoken& s) const override { s.role = Role::Field; s.value = fText; }
 
  private:
   void layoutText(const Ctx& x);
@@ -511,6 +518,12 @@ struct MenuItem {
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
+// a menu whose list can change while it is open (sound cards plugged in or switched off): `again` makes its entries anew
+// where it stands each time refreshLiveMenus() is called. `menu` = what openMenu returned.
+void liveMenu(View* menu, std::function<std::vector<MenuItem>()> again);
+void refreshLiveMenus();
+// the same, standing on `foot` (the top left of its button). Every menu is held inside the window, whatever `at` says
+View* openMenuAbove(Window& w, std::vector<MenuItem> items, SkPoint foot, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
 class ScrollView : public View {
@@ -523,6 +536,7 @@ class ScrollView : public View {
   float offset() const { return -scrollOff.y(); }
   void scrollTo(float y);
   std::string describe() const override { return "scroll"; }
+  void reveal(const SkRect& win) override;
 
  private:
   View* fContent;
@@ -537,6 +551,7 @@ class Tabs : public View {
   int selected() const { return fSel; }
   std::function<void(int)> onSelect;
   int count() const { return (int)fPages.size(); }
+  std::string describe() const override { return "tabs"; }
 
  private:
   View *fBar, *fBody;

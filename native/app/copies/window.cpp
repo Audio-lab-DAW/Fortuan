@@ -52,9 +52,9 @@ class KeepSheet : public Sheet {
     k->row().alignItems(1).gap(6);
     k->add<Label>("Kind", 2, Label::Ink, 600)->oneLine();
     fStill = k->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Snapshot", [this] { kind(true); });
-    fStill->tip = "Samples only: plays back as recorded. Smallest";
-    fMoves = k->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Dynamic snapshot", [this] { kind(false); });
-    fMoves->tip = "Recorded in steps: up to eight dials still turn";
+    fStill->tip = "Simple: samples only, plays back as recorded. Smallest";
+    fMoves = k->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Dynamic Multisample", [this] { kind(false); });
+    fMoves->tip = "Advanced: recorded in steps, up to eight dials still turn";
     fRows = body->add<View>();
     fRows->gap(4);
     fVers = body->add<View>();

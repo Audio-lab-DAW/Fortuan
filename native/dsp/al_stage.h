@@ -447,7 +447,7 @@ struct PlaceSet {
 
 // The listener's ears for the direct sound on headphones: a pair of short filters and delays for a direction.
 // Filled in by al_stage_ears.h (measured ears); without it the head is a plain ball (see Placer::ballEars).
-struct EarPair { static constexpr int kTaps = 128; float h[2][kTaps]; int taps = 0; int delay[2] = {0, 0}; };
+struct EarPair { static constexpr int kTaps = 128; float h[2][kTaps]; int taps = 0; float delay[2] = {0, 0}; };
 typedef void (*EarsFn)(double sr, double x, double y, double z, EarPair& out);   // direction: x right, y front, z up (unit length)
 
 struct Placer {
@@ -467,7 +467,8 @@ struct Placer {
     // for the lows' balance (aim): the echoes' low cut at 100, 125 ... 400 Hz, as complex numbers
     static constexpr int kProbe = 13; static constexpr double kProbeHz = 100.0, kProbeStep = 25.0;
     double heRe[kProbe] = {}, heIm[kProbe] = {};
-    struct Tap { int d = 0; float c0 = 0, c1 = 0, c2 = 0, cs = 0; bool on() const { return c0 != 0 || c1 != 0 || c2 != 0 || cs != 0; } };
+    // d: the echo's delay in samples. While the sound moves it is not a whole number (see echoMoving); standing, it is.
+    struct Tap { float d = 0; float c0 = 0, c1 = 0, c2 = 0, cs = 0; bool on() const { return c0 != 0 || c1 != 0 || c2 != 0 || cs != 0; } };
     Tap now[kMaxImages][2], nxt[kMaxImages][2]; int nImg = 0;
     int velD[2][kVel] = {}; float velG[2][kVel] = {};
     // the direct sound: on speakers a 2 x 2 mix of left and right, and a shelf for the air (and for behind)
@@ -670,7 +671,8 @@ struct Placer {
             const Raw& q = raw[i];
             for (int e = 0; e < 2; e++) {
                 const double gl = D3[0] * q.spec[0] * q.eg[e][0], gm = D * q.spec[1] * q.eg[e][1], gh = D3[2] * q.spec[2] * q.eg[e][2];
-                t[e].d = std::max(0, std::min(m0.size - 2 * kChunk, (int)std::lround(q.dl[e] * sr)));
+                const double back = std::max(0.0, std::min((double)(m0.size - 2 * kChunk), q.dl[e] * sr));
+                t[e].d = (float)(moving ? back : (double)std::lround(back));
                 t[e].c0 = (float)gh; t[e].c2 = (float)(gm - gh); t[e].c1 = (float)(gl - gm); t[e].cs = (float)(D * q.scat * q.eg[e][1]);
                 if (std::fabs(gl) + std::fabs(gm) + std::fabs(gh) + std::fabs(t[e].cs) < 2e-5) { t[e].c0 = t[e].c1 = t[e].c2 = t[e].cs = 0; }
             }
@@ -690,6 +692,7 @@ struct Placer {
             shGTo = (float)(D3[2] / D * airHigh * (1 - 0.2 * std::max(0.0, -py)));
         } else {
             if (ears) ears(sr, px, py, pz, earNxt); else ballEars(px, earNxt);
+            if (!moving) for (float& d : earNxt.delay) d = (float)std::lround(d);
             earMove = true; dirGTo = (float)D; sideGTo = (float)(Dside * w * sideFade); shGTo = (float)(D3[2] / D * airHigh);
         }
         subGTo = (float)(1 / D); lowGTo = (float)(D3[0] / D);
@@ -706,12 +709,57 @@ struct Placer {
             for (int i = 0; i < o.taps; i++) { const double x = i == 0 ? 1 : 0; v += k * (x - v); o.h[e][i] = (float)(a * x + (lo - a) * v); }
             for (int i = o.taps; i < EarPair::kTaps; i++) o.h[e][i] = 0;
         }
-        o.delay[0] = px > 0 ? (int)std::lround(itd * sr) : 0; o.delay[1] = px < 0 ? (int)std::lround(itd * sr) : 0;
+        o.delay[0] = px > 0 ? (float)(itd * sr) : 0; o.delay[1] = px < 0 ? (float)(itd * sr) : 0;
     }
 
     static inline void add(float* out, const float* r, float g0, float g1, const float* ramp, int n) {
         if (g0 == g1) { if (g0 == 0) return; for (int t = 0; t < n; t++) out[t] += g0 * r[t]; }
         else { const float dg = g1 - g0; for (int t = 0; t < n; t++) out[t] += (g0 + dg * ramp[t]) * r[t]; }
+    }
+
+    // Whether a delay is slid from `da` to `db` sample by sample: while the sound moves, and on the last block of a move,
+    // from between two samples back onto one. A jump (another room) is not slid: the old fades into the new.
+    bool glides(float da, float db) const {
+        const bool between = da != (float)(int)da || db != (float)(int)db;
+        return (between || (moving && da != db)) && std::fabs(db - da) <= 32;
+    }
+
+    // An echo whose way grows or shrinks. Its delay goes from `da` to `db` samples a little with every sample, and is read
+    // between two samples (as a Doppler delay line does: J. O. Smith, "Physical Audio Signal Processing"). Stepping it by
+    // whole samples once a block, with a crossfade, bent a moving sound audibly: at 7 m a second what stood beside a 400 Hz
+    // tone was only 28 dB under it.
+    void echoMoving(const Tap& a, const Tap& b, float da, float db, float* out, float* scat, int n) const {
+        const int base = (int)std::max(da, db) + 2;
+        const float* p0 = m0.past(n + base); const float* p1 = m1.past(n + base); const float* p2 = m2.past(n + base); const float* pd = md.past(n + base);
+        const float u0 = (float)base - da, du = da - db;
+        for (int t = 0; t < n; t++) {
+            const float f = ramp[t], u = u0 + du * f;
+            const int i = (int)u; const float w = u - (float)i; const int k = t + i;
+            out[t] += (a.c0 + (b.c0 - a.c0) * f) * (p0[k] + w * (p0[k + 1] - p0[k]))
+                    + (a.c1 + (b.c1 - a.c1) * f) * (p1[k] + w * (p1[k + 1] - p1[k]))
+                    + (a.c2 + (b.c2 - a.c2) * f) * (p2[k] + w * (p2[k + 1] - p2[k]));
+            scat[t] += (a.cs + (b.cs - a.cs) * f) * (pd[k] + w * (pd[k + 1] - pd[k]));
+        }
+    }
+
+    // The same for the ears on headphones, where the direct sound itself is late at the far ear: the delay moves with
+    // every sample (read with a cubic, so its highs stay) while the old ears' filter fades into the new one.
+    void earMoving(int e, float g0, float g1, float* out, int n) const {
+        const float da = earNow.delay[e], db = earNxt.delay[e];
+        const int taps = std::max(earNow.taps, earNxt.taps), base = (int)std::max(da, db) + 2;
+        float sig[kChunk + EarPair::kTaps];      // the sound at the ear's delay, from taps - 1 samples before this block
+        const float* p = mm.past(n + base + taps - 1);
+        for (int j = 0; j < taps - 1 + n; j++) {
+            const int t = j - (taps - 1);
+            const float d = t < 0 ? da : da + (db - da) * ramp[t], u = (float)base - d;
+            const int i = (int)u; const float w = u - (float)i; const float* q = p + j + i;
+            if (w == 0) sig[j] = q[0];
+            else if (d < 1) sig[j] = q[0] + w * (q[1] - q[0]);      // nothing later is written yet
+            else sig[j] = q[0] + 0.5f * w * ((q[1] - q[-1]) + w * ((2 * q[-1] - 5 * q[0] + 4 * q[1] - q[2]) + w * (3 * (q[0] - q[1]) + q[2] - q[-1])));
+        }
+        const float* x = sig + taps - 1;
+        for (int k = 0; k < earNow.taps; k++) add(out, x - k, earNow.h[e][k] * g0, 0, ramp, n);
+        for (int k = 0; k < earNxt.taps; k++) add(out, x - k, 0, earNxt.h[e][k] * g1, ramp, n);
     }
 
     void chunk(const float* inL, const float* inR, float* outL, float* outR, int n) {
@@ -749,17 +797,21 @@ struct Placer {
             const Tap& A = now[i][e]; const Tap& B = fresh ? nxt[i][e] : A;
             const bool aOn = A.on(), bOn = B.on();
             if (!aOn && !bOn) continue;
-            if (A.d == B.d || !aOn || !bOn) {
-                const int d = bOn ? B.d : A.d;
-                const Tap z; const Tap& a = aOn ? A : z; const Tap& b = bOn ? B : z;
+            // (an echo that comes or goes keeps the delay it has while it fades)
+            const float da = aOn ? A.d : B.d, db = bOn ? B.d : A.d;
+            const Tap z; const Tap& a = aOn ? A : z; const Tap& b = bOn ? B : z;
+            if (glides(da, db)) echoMoving(a, b, da, db, acc[e], sc[e], n);
+            else if (da == db) {
+                const int d = (int)da;
                 add(acc[e], m0.past(n + d), a.c0, b.c0, ramp, n); add(acc[e], m1.past(n + d), a.c1, b.c1, ramp, n);
                 add(acc[e], m2.past(n + d), a.c2, b.c2, ramp, n); add(sc[e], md.past(n + d), a.cs, b.cs, ramp, n);
             } else {
-                // the echo's delay moved: the old one fades out as the new one fades in
-                add(acc[e], m0.past(n + A.d), A.c0, 0, ramp, n); add(acc[e], m1.past(n + A.d), A.c1, 0, ramp, n);
-                add(acc[e], m2.past(n + A.d), A.c2, 0, ramp, n); add(sc[e], md.past(n + A.d), A.cs, 0, ramp, n);
-                add(acc[e], m0.past(n + B.d), 0, B.c0, ramp, n); add(acc[e], m1.past(n + B.d), 0, B.c1, ramp, n);
-                add(acc[e], m2.past(n + B.d), 0, B.c2, ramp, n); add(sc[e], md.past(n + B.d), 0, B.cs, ramp, n);
+                // another room: the old echo fades out as the new one fades in
+                const int d0 = (int)da, d1 = (int)db;
+                add(acc[e], m0.past(n + d0), a.c0, 0, ramp, n); add(acc[e], m1.past(n + d0), a.c1, 0, ramp, n);
+                add(acc[e], m2.past(n + d0), a.c2, 0, ramp, n); add(sc[e], md.past(n + d0), a.cs, 0, ramp, n);
+                add(acc[e], m0.past(n + d1), 0, b.c0, ramp, n); add(acc[e], m1.past(n + d1), 0, b.c1, ramp, n);
+                add(acc[e], m2.past(n + d1), 0, b.c2, ramp, n); add(sc[e], md.past(n + d1), 0, b.cs, ramp, n);
             }
         }
         // what the walls scatter: through each ear's sparse filter
@@ -781,11 +833,13 @@ struct Placer {
             const float g0 = dirG, g1 = fresh ? dirGTo : dirG;
             for (int e = 0; e < 2; e++) {
                 float* o = e ? dR : dL;
-                if (fresh && earMove) {
-                    for (int k = 0; k < earNow.taps; k++) add(o, mm.past(n + earNow.delay[e] + k), earNow.h[e][k] * g0, 0, ramp, n);
-                    for (int k = 0; k < earNxt.taps; k++) add(o, mm.past(n + earNxt.delay[e] + k), 0, earNxt.h[e][k] * g1, ramp, n);
+                const float da = earNow.delay[e], db = earNxt.delay[e];
+                if (fresh && earMove && glides(da, db)) earMoving(e, g0, g1, o, n);
+                else if (fresh && earMove) {
+                    for (int k = 0; k < earNow.taps; k++) add(o, mm.past(n + (int)da + k), earNow.h[e][k] * g0, 0, ramp, n);
+                    for (int k = 0; k < earNxt.taps; k++) add(o, mm.past(n + (int)db + k), 0, earNxt.h[e][k] * g1, ramp, n);
                 } else {
-                    for (int k = 0; k < earNow.taps; k++) { const float g = earNow.h[e][k] * g0; if (g != 0) { const float* r = mm.past(n + earNow.delay[e] + k); for (int t = 0; t < n; t++) o[t] += g * r[t]; } }
+                    for (int k = 0; k < earNow.taps; k++) { const float g = earNow.h[e][k] * g0; if (g != 0) { const float* r = mm.past(n + (int)da + k); for (int t = 0; t < n; t++) o[t] += g * r[t]; } }
                 }
             }
             const float s0 = sideG, s1 = fresh ? sideGTo : sideG;

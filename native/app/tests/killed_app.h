@@ -79,6 +79,7 @@ struct Rig {
   bool until(double s, const std::function<bool()>& done) {
     for (const double end = now() + s; now() < end;) {
       if (host.ready.exchange(false)) app->engineReady();
+      app->timeUp();  // Host::callLater
       if (app->needsFrame(now())) { app->draw(surf->getCanvas(), 1000, 700, 1, now()); app->frameDone({2.0, -1, 16}); }
       if (done()) return true;
       std::this_thread::sleep_for(std::chrono::milliseconds(8));

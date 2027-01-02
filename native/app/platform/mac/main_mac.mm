@@ -45,7 +45,10 @@
 #include "crash/crash.h"
 #include "fn_preview.h"
 #include "platform/quick_keys.h"
+#include "platform/mac/play_mac.h"
 #include "core/app_core.h"
+#include "core/ui/reader.h"
+#include "platform/mac/reader_mac.h"
 #include "visuals/wall.h"
 #include "core/safe_text.h"
 #include "places/scan.h"
@@ -355,6 +358,7 @@ class MacWindow : public fn::Host {
   FNWallView* wallView = nil;
   bool wallWindow(bool on) override;
   bool wallCan() override { return true; }
+  std::string wallScreenName() override;
   void wallWake() override;
   NSScreen* wallScreen();
   void wallPlace();  // after screens or the app's window moved: onto the other screen, or closed when there is none
@@ -527,6 +531,7 @@ class MacWindow : public fn::Host {
     fn::WindowTop t;
     NSArray<NSButton*>* b = buttons();
     if (full || !b.count) return t;
+    t.corner = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? 16 : 10;
     if (buttonStep <= 0) buttonStep = std::max(18.0, std::fabs(b[1].frame.origin.x - b[0].frame.origin.x));
     t.left = kButtonsX + 2 * buttonStep + b[2].frame.size.width + 8;
     return t;
@@ -654,6 +659,17 @@ class MacWindow : public fn::Host {
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
   std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
   std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
+  bool canOwnKeypad(const fn::MouseDevice& d) override { return fn::platform::canOwnKeypad(d); }
+  void ownKeypad(const fn::MouseDevice& d, bool own) override { fn::platform::ownKeypad(d, own); }
+  bool canPlayPads() override { return true; }
+  void watchPads(bool on) override {
+    fn::platform::watchPads(on, [this](int b, bool down, float v) {
+      if (core) core->playButton(fn::ctl::PlayFrom::GamePad, b, down, v);
+    });
+  }
+  bool canPlayFingers() override { return true; }
+  void watchFingers(bool on) override { fingers = on; }
+  bool fingers = false;
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
@@ -753,6 +769,7 @@ class MacWindow : public fn::Host {
     r.pxPerMm = pixelsPerMm();
     r.scale = (float)s.backingScaleFactor;
     r.laptop = CGDisplayIsBuiltin(d);
+    r.high = (int)std::lround(std::min(s.frame.size.width, s.frame.size.height) * s.backingScaleFactor);
     if (@available(macOS 10.15, *)) r.name = s.localizedName.UTF8String ?: "";
     const uint32_t maker = CGDisplayVendorNumber(d), model = CGDisplayModelNumber(d);
     if (!r.laptop) r.code = fn::codeOf(maker, model);
@@ -839,6 +856,7 @@ class MacWindow : public fn::Host {
 // ---------------------------------------------------------------------------------------------------------------
 @interface FNView : NSView <NSTextInputClient>
 @property(nonatomic) MacWindow* host;
+@property(nonatomic, strong) FNReader* reader;  // VoiceOver (reader_mac.mm)
 @end
 
 static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*, CVOptionFlags, CVOptionFlags*, void*);
@@ -853,6 +871,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 - (instancetype)initWithFrame:(NSRect)r {
   if ((self = [super initWithFrame:r])) {
+    self.allowedTouchTypes = NSTouchTypeMaskIndirect;  // the trackpad's own surface (finger pads)
     self.wantsLayer = YES;
     self.layerContentsRedrawPolicy = NSViewLayerContentsRedrawDuringViewResize;
     _marked = [[NSMutableAttributedString alloc] init];
@@ -878,6 +897,12 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)e { return YES; }
+
+// ---- VoiceOver: the view itself is nothing, its controls are (core/ui/reader.h) ----
+- (BOOL)isAccessibilityElement { return NO; }
+- (NSArray*)accessibilityChildren { return self.reader ? [self.reader children] : @[]; }
+- (id)accessibilityHitTest:(NSPoint)p { return [self.reader hit:p] ?: [super accessibilityHitTest:p]; }
+- (id)accessibilityFocusedUIElement { return [self.reader focused] ?: self; }
 
 // ---- frame clock ----
 - (void)startClock {
@@ -1042,6 +1067,10 @@ static int buttonOf(NSEvent* e) { return (int)std::clamp<NSInteger>(e.buttonNumb
 
 // ---- keyboard and text input ----
 - (void)keyDown:(NSEvent*)e {
+  if (const int b = fn::platform::keypadButton(e.keyCode); b >= 0) {  // a keypad's own button, not a key
+    if (!e.isARepeat) _host->core->playButton(fn::ctl::PlayFrom::Keypad, b, true);
+    return;
+  }
   _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
   if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
@@ -1051,7 +1080,19 @@ static int buttonOf(NSEvent* e) { return (int)std::clamp<NSInteger>(e.buttonNumb
   _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
 }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
-- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)}); }
+// fingers on the trackpad itself, while the finger pads are on
+- (void)touches:(NSEvent*)e phase:(NSTouchPhase)phase down:(bool)down {
+  if (!_host->fingers || !_host->core) return;
+  for (NSTouch* t in [e touchesMatchingPhase:phase inView:self])
+    _host->core->playFinger((int)(t.identity.hash % 100000), (float)t.normalizedPosition.x, (float)t.normalizedPosition.y, down);
+}
+- (void)touchesBeganWithEvent:(NSEvent*)e { [self touches:e phase:NSTouchPhaseBegan down:true]; }
+- (void)touchesEndedWithEvent:(NSEvent*)e { [self touches:e phase:NSTouchPhaseEnded down:false]; }
+- (void)touchesCancelledWithEvent:(NSEvent*)e { [self touches:e phase:NSTouchPhaseCancelled down:false]; }
+- (void)keyUp:(NSEvent*)e {
+  if (const int b = fn::platform::keypadButton(e.keyCode); b >= 0) { _host->core->playButton(fn::ctl::PlayFrom::Keypad, b, false); return; }
+  _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
+}
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
 - (void)insertText:(id)s replacementRange:(NSRange)r {
   NSString* str = [s isKindOfClass:NSAttributedString.class] ? [s string] : s;
@@ -1168,7 +1209,7 @@ void MacWindow::selftestStep(double now) {
   std::ofstream(selftestDir + "/window.json")
       << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
       << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"ownCursors\":" << own << ",\"top\":" << topCheck << "}\n";
+      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"ownCursors\":" << own << ",\"top\":" << topCheck << ",\"reader\":" << [view.reader check] << "}\n";
   [NSApp terminate:nil];
 }
 
@@ -1342,6 +1383,10 @@ bool MacWindow::wallWindow(bool on) {
 
 void MacWindow::wallWake() { [wallView wake]; }
 
+std::string MacWindow::wallScreenName() {
+  NSScreen* s = wallScreen();
+  return s ? std::string(s.localizedName.UTF8String) : std::string();
+}
 void MacWindow::wallPlace() {
   if (!wall) return;
   if (NSScreen* to = wallScreen()) {
@@ -1371,6 +1416,17 @@ static SEL editInSheet(fn::Command c) {
 }
 
 @implementation FNAppDelegate
+- (void)openPlaceEvent:(NSAppleEventDescriptor*)event reply:(NSAppleEventDescriptor*)reply {
+  if (!_main || !_main->core || !_main->installed) return;
+  NSString* url = [event paramDescriptorForKeyword:keyDirectObject].stringValue;
+  const char* text = url.UTF8String;
+  _main->core->openPlaceLink(text ? std::string_view(text, [url lengthOfBytesUsingEncoding:NSUTF8StringEncoding])
+                                 : std::string_view{});
+  [NSApp activateIgnoringOtherApps:YES];
+  if (_main->window.miniaturized) [_main->window deminiaturize:nil];
+  [_main->window makeKeyAndOrderFront:nil];
+}
+
 // While such a window is open, the menus and their keys belong to its name field, not to the song behind it
 // (hands-on test of 1.844: Cmd+A in the save window selected every clip).
 - (BOOL)sheetOpen { return _main && _main->window.attachedSheet != nil; }
@@ -1418,9 +1474,11 @@ static SEL editInSheet(fn::Command c) {
 // settings, session, crash guard; then the app's core goes while everything it uses still exists. Left to exit(), it went
 // after lists its views need, and every quit crashed. _exit: nothing is left that has to run, plug-ins' leftovers included.
 - (void)applicationWillTerminate:(NSNotification*)n {
+  fn::platform::keypadFront(false, true);  // the keypad types again
   if (!_main || !_main->core) return;
   _main->keepPlace();
   _main->core->frame().shutdown();
+  [_main->view.reader gone];
   _main->core.reset();
   [NSUserDefaults.standardUserDefaults synchronize];  // the window's place
   _exit(0);
@@ -1466,6 +1524,7 @@ static SEL editInSheet(fn::Command c) {
 - (void)applicationDidResignActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
   _main->keys.front(false);
+  fn::platform::keypadFront(false);
   _main->core->keysLost();
   const pid_t to = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
   if (to != getpid() && !_main->core->pluginProcess((unsigned long)to)) _main->core->appShown(false);  // (else frontMoved: says what came to the front)
@@ -1480,6 +1539,7 @@ static SEL editInSheet(fn::Command c) {
   if (!_main || !_main->core) return;
   _main->core->appShown(true);
   _main->keys.front(true);  // the permission may have come meanwhile
+  fn::platform::keypadFront(true);
   if (_main->fullLater && !_main->full) _main->toggleFullScreen();  // the preview came back behind another app
   _main->core->capsLock((NSEvent.modifierFlags & NSEventModifierFlagCapsLock) != 0);  // it may have changed in another app
 }
@@ -1707,11 +1767,17 @@ int main(int argc, const char* argv[]) {
     if (selftestWindow.empty() && bench.empty()) fn::crash::begin(mw.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
     gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
+    mw.view.reader = [[FNReader alloc] initWithView:mw.view reader:&mw.core->reader()];
     fn::platform::readQuickKeys();
     mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);
     del.main = &mw;
+#ifndef FN_PREVIEW
+    // Install before AppKit consumes the launch event. Keep Finder's openFiles delegate method for songs.
+    [NSAppleEventManager.sharedAppleEventManager setEventHandler:del andSelector:@selector(openPlaceEvent:reply:)
+                                                  forEventClass:kInternetEventClass andEventID:kAEGetURL];
+#endif
     mw.rebuildMenu = [del] { NSApp.mainMenu = buildMenuBar(del, del.main->core->menusNow()); };
     mw.menusChanged();  // own keys
     // Reduce motion or Dim flashing lights switched in the Mac's settings while the app runs

@@ -8,6 +8,7 @@ Ilja, 30 Dec 2026: one key gives the best loop near the playhead, without a gap 
   song plays on to the loop's end and goes round there. A loop drawn by hand comes back while the playhead is in it. The loop of an open
   clip and Live are left alone.
 - **Alt+Shift+L** (`loop.smartNext`): the next best loop.
+- The tutorial "Loops and their keys" (`lm.loops`, ? > Tutorials) goes through all of this by hand.
 - A click outside a loop that L made turns it off, so the song is not caught when it comes past. A loop drawn by hand stays on.
 - The pointer on the loop button, or on a length in its menu, shows in the ruler what would be looped.
 - Right-click on the button: Loop at playhead on / off, Wait for right moment on / off, length (best fit, 1, 2, 4, 8, 16 bars), next best,

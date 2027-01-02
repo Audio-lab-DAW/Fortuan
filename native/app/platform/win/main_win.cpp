@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <string>
 #include <vector>
@@ -42,6 +43,9 @@
 #include "keyboard/quick_keys.h"
 #include "platform/quick_keys.h"
 #include "core/app_core.h"
+#include "core/ui/reader.h"
+#include "platform/win/reader_win.h"
+#include "core/place_link.h"
 #include "frame/relaunch.h"
 #include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
@@ -71,6 +75,7 @@ constexpr UINT kCmdBase = 1000;
 constexpr UINT kEngineReady = WM_APP + 42;  // posted by the engine's threads (wakeFromThread)
 constexpr UINT kPopMenu = WM_APP + 43;      // the menu button was clicked (popMenuBar)
 constexpr ULONG_PTR kSongHandOver = 0x421;  // WM_COPYDATA: a song path from a second copy that was started with one
+constexpr ULONG_PTR kLinkHandOver = 0x422;  // WM_COPYDATA: a place link, separate from a song path
 
 double nowSec() {
   using namespace std::chrono;
@@ -283,6 +288,8 @@ class WinWindow : public fn::Host {
   float pinchDist = 0;
   std::string selftestDir;
   double selftestStart = -1;
+  std::future<std::string> readerSays;  // the window check's UI Automation client
+  bool readerAsked = false;
   // GPU time: two timestamp queries around Skia's command lists per back buffer (Ganesh D3D has no GPU stats)
   gr_cp<ID3D12QueryHeap> qheap;
   gr_cp<ID3D12Resource> readback;
@@ -800,6 +807,7 @@ class WinWindow : public fn::Host {
       long own = std::max(e.px, e.py);
       if (DisplayConfigGetDeviceInfo(&best.header) == ERROR_SUCCESS) own = std::max(own, (long)std::max(best.width, best.height));
       r.resampled = own > 0 && own != wide;
+      r.high = (int)std::min(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);
       return r;
     }
     return r;
@@ -963,12 +971,19 @@ class WinWindow : public fn::Host {
     if (selftestDir.empty()) return;
     if (selftestStart < 0) selftestStart = now;
     if (now - selftestStart < 2) core->ui().presentNext();
+    if (now - selftestStart > 2 && !readerAsked) {  // a client on another thread asks while this one goes on drawing
+      readerAsked = true;
+      readerSays = std::async(std::launch::async, [h = hwnd] { return fn::win::readerCheck(h); });
+    }
     if (now - selftestStart <= 4) return;
+    if (readerSays.valid() && now - selftestStart < 40 && readerSays.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    const bool said = readerSays.valid() && readerSays.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    const std::string reader = said ? readerSays.get() : "{\"error\":\"no answer\"}";
     const auto& st = core->stats();
     std::ofstream(selftestDir + "/window.json")
         << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
         << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-        << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+        << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"reader\":" << reader << "}\n";
     core->askToSave = false;
     quit();
   }
@@ -1116,11 +1131,17 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
   switch (msg) {
     case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
+    case WM_GETOBJECT: {  // a screen reader (reader_win.cpp)
+      LRESULT r = 0;
+      if (fn::win::readerAsk(h, w->core->reader(), [w] { return w->scale(); }, wp, lp, r)) return r;
+      break;
+    }
+    case fn::win::kReaderPress: w->core->reader().press((int)wp); return 0;
     // log off / shut down: Windows sends no WM_CLOSE, so the song is kept here
     case WM_ENDSESSION: if (wp) { w->keepPlace(); w->core->endNow(); } return 0;
     case kPopMenu: w->popMenuNow(); return 0;
     case kEngineReady: if (w->core) w->core->engineReady(); return 0;
-    case WM_DESTROY: w->hearPower(false); w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
+    case WM_DESTROY: fn::win::readerGone(h); w->hearPower(false); w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);
       if (wp != SIZE_MINIMIZED) {
@@ -1223,6 +1244,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       }
       if (!wp) w->core->keysLost();
       w->core->appShown(wp != 0);
+      if (wp) fn::win::readerLook(h, w->core->reader(), [w] { return w->scale(); });
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
@@ -1346,9 +1368,19 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       break;  // the committed text still arrives as WM_CHAR
     }
     case WM_IME_ENDCOMPOSITION: w->core->text({"", true}); break;
-    case WM_COPYDATA: {  // a second Fortuan was started with a song (a double-click on a .421): it hands the path over and ends
+    case WM_COPYDATA: {
       const COPYDATASTRUCT* c = (const COPYDATASTRUCT*)lp;
-      if (!c || c->dwData != kSongHandOver || !c->lpData || c->cbData < sizeof(wchar_t) || !w || !w->core) return FALSE;
+      if (!c || !c->lpData || c->cbData < sizeof(wchar_t) || c->cbData % sizeof(wchar_t)) return FALSE;
+      if (c->dwData == kLinkHandOver) {
+        const auto count = c->cbData / sizeof(wchar_t);
+        const auto* data = static_cast<const wchar_t*>(c->lpData);
+        if (!w->installed || count > fn::kPlaceLinkMax + 1 || data[count - 1] != L'\0') return FALSE;
+        w->core->openPlaceLink(toUtf8(std::wstring(data, count - 1)));
+        if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+        SetForegroundWindow(h);
+        return TRUE;
+      }
+      if (c->dwData != kSongHandOver) return FALSE;
       const std::wstring path((const wchar_t*)c->lpData, c->cbData / sizeof(wchar_t));
       if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
       SetForegroundWindow(h);
@@ -1406,41 +1438,53 @@ static std::wstring songArgument() {
   return {};
 }
 
+static bool handOver(HWND other, ULONG_PTR kind, const std::wstring& text) {
+  DWORD pid = 0;
+  GetWindowThreadProcessId(other, &pid);
+  AllowSetForegroundWindow(pid);
+  COPYDATASTRUCT c{kind, static_cast<DWORD>((text.size() + 1) * sizeof(wchar_t)), const_cast<wchar_t*>(text.c_str())};
+  DWORD_PTR took = 0;
+  return SendMessageTimeoutW(other, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&c), SMTO_ABORTIFHUNG, 5000, &took) && took;
+}
+
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   al::steadyProcess();  // Windows 11 must not slow the sound down
-  std::vector<std::string> a8;
-  for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
-  std::vector<char*> av;
-  for (auto& s : a8) av.push_back(s.data());
-  av.push_back(nullptr);
-  {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
+  const bool linkLaunch = __argc > 1 && std::wstring_view(__wargv[1]) == L"--open-link";
+  std::wstring link;
+  if (linkLaunch) {
+    // Treat any extra arguments as a broken link. None may reach the ordinary command-line handlers.
+    if (__argc == 3 && std::wstring_view(__wargv[2]).size() <= fn::kPlaceLinkMax) link = __wargv[2];
+    if (const HWND other = FindWindowW(L"FortuanNative", nullptr)) {
+      if (handOver(other, kLinkHandOver, link)) return 0;
+      MessageBoxW(nullptr, L"Fortuan could not receive this link. Try again when it is ready.",
+                  L"Fortuan", MB_ICONINFORMATION);
+      return 1;
+    }
+  } else {
+    std::vector<std::string> a8;
+    for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
+    std::vector<char*> av;
+    for (auto& s : a8) av.push_back(s.data());
+    av.push_back(nullptr);
+    // The new version is this same program: it says its version and swaps files once the old app closes.
     int code = 0;
     if (fn::frame::updateChild(__argc, av.data(), code)) return code;
     if (fn::ai::splitChild(__argc, av.data(), code)) return code;  // a stem split works beside the app, never in it
     if (fn::ai::mcpChild(__argc, av.data(), code)) return code;  // Claude's line to the app (ai/connect.h)
-  }
-  #ifdef FN_ENGINE
-  {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
-    int code = 0;
+#ifdef FN_ENGINE
     if (fn::song::pluginScannerChild(__argc, av.data(), code)) return code;
+#endif
   }
-  #endif
-  const std::wstring song = songArgument();
+  const std::wstring song = linkLaunch ? std::wstring{} : songArgument();
   if (!song.empty()) {  // Fortuan is open already: that one opens the song, so two copies never share the sound card
-    if (const HWND other = FindWindowW(L"FortuanNative", nullptr)) {
-      DWORD pid = 0;
-      GetWindowThreadProcessId(other, &pid);
-      AllowSetForegroundWindow(pid);
-      COPYDATASTRUCT c{kSongHandOver, (DWORD)((song.size() + 1) * sizeof(wchar_t)), (void*)song.c_str()};
-      DWORD_PTR took = 0;
-      if (SendMessageTimeoutW(other, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 5000, &took) && took) return 0;
-    }
+    if (const HWND other = FindWindowW(L"FortuanNative", nullptr))
+      if (handOver(other, kSongHandOver, song)) return 0;
   }
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   std::string selftest, selftestWindow, bench;
   bool benchTrace = false, benchQuit = false;
-  for (int i = 1; i < __argc; ++i) {
+  for (int i = linkLaunch ? __argc : 1; i < __argc; ++i) {
     std::wstring a = __wargv[i];
     if (a == L"--bench-trace") benchTrace = true;  // task NBM: --bench light|normal|heavy|all [--bench-quit]
     if (a == L"--bench-quit") benchQuit = true;
@@ -1519,6 +1563,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   ww.hearPower(true);
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   if (!song.empty() && ww.installed) ww.core->frame().openFromSystem(toUtf8(song));
+  if (linkLaunch) ww.core->openPlaceLink(toUtf8(link));
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));

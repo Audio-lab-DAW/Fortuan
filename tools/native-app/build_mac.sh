@@ -17,6 +17,7 @@ for A in ${FN_ARCHS:-arm64 x64}; do
   cmake -S "$HERE/native/app" -B "build-$A" -DSKIA_DIR="$SK" -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_BUILD_TYPE=Release ${VST[@]+"${VST[@]}"} > "cmake-$A.txt" 2>&1 \
     || { tail -40 "cmake-$A.txt"; exit 1; }
   T=(fortuan_native); [ "$A" = "$HOST" ] && for t in $TESTS; do T+=("fortuan_native_$t"); done
+  [ "$A" = "$HOST" ] && T+=(alengine_null)   # the song speed check
   cmake --build "build-$A" -j "$J" --target "${T[@]}" > "build-$A.txt" 2>&1 || { grep -E 'error|Undefined|ld:' "build-$A.txt" | head -60; tail -20 "build-$A.txt"; exit 1; }
 done
 [ "${FN_ARCHS:-}" = arm64 ] && exit 0   # a check on Apple Silicon only: no app is joined
@@ -31,5 +32,11 @@ lipo -create "build-arm64/Fortuan Native.app/$S" "build-x64/Fortuan Native.app/$
 lipo -info "$OUT/Fortuan Native.app/$S"
 lipo -info "$OUT/Fortuan Native.app/$S" | grep x86_64 | grep -q arm64
 codesign --force --sign - "$OUT/Fortuan Native.app/$S"
+# Fortuan Bridge, the plug-ins for other DAWs inside the app: universal too, signed before the bundle that holds them
+for P in "Contents/Resources/daw-bridge/Fortuan Bridge.clap/Contents/MacOS/Fortuan Bridge" "Contents/Resources/daw-bridge/FortuanBridge.vst3/Contents/MacOS/FortuanBridge"; do
+  [ -f "build-x64/Fortuan Native.app/$P" ] || continue
+  lipo -create "build-arm64/Fortuan Native.app/$P" "build-x64/Fortuan Native.app/$P" -output "$OUT/Fortuan Native.app/$P"
+  codesign --force --sign - "$OUT/Fortuan Native.app/${P%/Contents/MacOS/*}"
+done
 codesign --force --deep --sign - "$OUT/Fortuan Native.app"
 codesign --verify --deep --strict "$OUT/Fortuan Native.app" && echo "signature valid (ad hoc)"

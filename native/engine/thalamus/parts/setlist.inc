@@ -99,7 +99,10 @@ static void tailBegin(BusGraph* old) {   // both audio threads off the graph; BR
     old->played = nullptr; old->playedN = 0; old->lowWay = nullptr; old->lowSlow = nullptr; old->timeCosts = false; old->monIn = nullptr; old->liveOnly = false;
     for (auto& n : old->nodes) {   // it is no track of the song on the screen any more
         n.specR.reset(); n.tapId = 0; n.monOn = false; n.watchK = -1;
-        if (n.inst) for (int k = 0; k < 128; k++) if (n.liveHeld[k]) { n.liveHeld[k] = 0; n.nOff(0, k, old->quantum); }
+        if (n.inst) {
+            for (int k = 0; k < 128; k++) n.releaseKey(k, 0, old->quantum);
+            n.clearKeys();
+        }
     }
     E.liveHeldN = 0;
     t->g = std::move(g); if (E.qRead < E.qFill) SongBridge::put(*t, E.qRead, E.qFill);   // the rest of the quantum it was playing

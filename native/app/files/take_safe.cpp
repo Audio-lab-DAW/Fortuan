@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "files/run_lock.h"
 #include "../../common/wav64.h"
 #include "files/run_lock.h"
 #include "frame/store.h"

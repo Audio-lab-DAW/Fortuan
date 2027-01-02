@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/ui/widgets.h"
@@ -48,6 +49,7 @@ std::vector<std::pair<const SettingTab*, const SettingRow*>> searchSettings(cons
 // `run` executes an Action row's command id.
 ui::View* openSettings(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run = {},
                        const std::string& tab = "", const std::string& search = "");
+bool revealSetting(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run, std::string_view id);
 // One page of a tab in the shape of Mixer channels (settings_visual.cpp): every section a strip of small pictures with its
 // rows beside it, short sections side by side. `sub` = which page of the tab (settingSubPages), addRow puts one compact row
 // into a section and returns it.
@@ -65,6 +67,8 @@ std::map<std::string, int>& inputChannels();
 struct SettingLive { std::function<std::string()> value, button, hint; };
 std::map<std::string, SettingLive>& settingLive();
 std::function<void()>& settingsClosed();
+// the keys that do what a row does, written beside it (Ilja, 31 Dec 2026: "the user should be able to know that we have this"); "" = none
+std::function<std::string(const std::string&)>& settingKeys();
 // More of a page than rows: a part of the app draws its own things under the rows of a tab, by tab id (the chord sets)
 std::map<std::string, std::function<void(ui::View* page)>>& settingsExtra();  // the window went away (a test tone ends with it)
 // a box of the app's own above the rows of one page inside a tab, by "tab/page" ("audio/0")

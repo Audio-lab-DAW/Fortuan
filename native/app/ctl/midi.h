@@ -55,10 +55,12 @@ struct MidiNoteMove {
 // What the MIDI system's own thread already sounded of a message (ctl/direct.h): the app's thread records it and shows it, and does
 // not sound it a second time.
 struct MidiSounded : std::vector<std::pair<std::string, song::LiveEvent>> {
-  bool has(const std::string& track, const song::LiveEvent& e) const {
-    for (auto& [t, x] : *this) if (x.kind == e.kind && x.a == e.a && x.ch == e.ch && t == track) return true;
-    return false;
+  const song::LiveEvent* sounded(const std::string& track, const song::LiveEvent& e) const {
+    for (auto& [t, x] : *this)
+      if (x.kind == e.kind && x.a == e.a && x.ch == e.ch && t == track) return &x;
+    return nullptr;
   }
+  bool has(const std::string& track, const song::LiveEvent& e) const { return sounded(track, e) != nullptr; }
 };
 inline const MidiSounded*& midiSounded() { static const MidiSounded* s = nullptr; return s; }  // app's thread
 struct MidiSoundedBy {  // for one message
@@ -79,6 +81,7 @@ struct MidiPort {
 class MidiSystem {
  public:
   MidiSystem();
+  explicit MidiSystem(std::shared_ptr<DirectNotes> d) : direct(std::move(d)) {}  // for one that holds another: they play through one
   virtual ~MidiSystem() = default;
   const std::shared_ptr<DirectNotes> direct;  // shared: a MIDI thread may outlive this
   void deliver(const std::string& inId, const struct MidiIn& m, int64_t at);  // for the backends, UI thread: to the callback it belongs to (ctl/ump.h)
@@ -99,7 +102,16 @@ class MidiSystem {
   // learn never see them): F8 clock, FA start, FB continue, FC stop (one byte each), F2 song position (3), F1 time code
   // quarter frame (2) and the time code full frame SysEx (F0 7F xx 01 01 hh mm ss ff F7).
   std::function<void(const std::string& inId, const uint8_t* bytes, size_t n)> onSync;
+  // UI thread: MIDI Machine Control's transport (isMmcTransport). True = taken as sync; false = it goes to onMessage, where a
+  // controller's transport buttons live.
+  std::function<bool(const std::string& inId, const uint8_t* bytes, size_t n)> onMmc;
 };
+
+// Machine Control Stop, Play, Deferred Play, Pause or Locate.
+inline bool isMmcTransport(const uint8_t* b, size_t n) {
+  if (n < 6 || b[0] != 0xF0 || b[1] != 0x7F || b[3] != 0x06) return false;
+  return b[4] == 0x01 || b[4] == 0x02 || b[4] == 0x03 || b[4] == 0x09 || b[4] == 0x44;
+}
 
 // The messages that go to onSync instead of onMessage.
 inline bool isSyncMessage(const uint8_t* b, size_t n) {

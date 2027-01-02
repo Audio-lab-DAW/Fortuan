@@ -111,7 +111,7 @@ void PrCanvas::drawCurve(SkCanvas* c, const Ctx& x, bool dark) {
   SkPathBuilder b;
   b.moveTo(r.left(), r.bottom());
   b.quadTo({r.left() + r.width() * float(w.x), r.bottom() - r.height() * float(w.y)}, {r.right(), r.top()});
-  c->drawPath(b.detach(), lineP(withAlpha(ink, 0.9f), 2));
+  c->drawPath(b.detach(), ui::curveP(withAlpha(ink, 0.9f), 2));
   const SkPoint d = curveDot();
   c->drawCircle(d, 7, fillP(ink));
   c->drawCircle(d, 5, fillP(x.th.accent));

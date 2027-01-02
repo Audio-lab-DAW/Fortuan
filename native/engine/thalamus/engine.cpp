@@ -628,6 +628,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <functional>
 #include "thalamus.h"
 #include "../mix/scene_load.h"   // task NB: the engine plays the project (the bridge)
@@ -701,7 +702,9 @@ static std::thread gRoomThread;
 static al::np::Cards NPK;
 namespace outb = al::outb;
 static bool shieldBusy(), shieldWaits(), shieldSounds();   // parts/shield.inc
+static const float* ltcChannel(int ch, int chans, int n);   // parts/ltc.inc
 static const float* leaderChannel(void*, int ch, int chans, int n) {   // speakers: each output of the open device; the pairs that Outboards send to are theirs
+    if (const float* x = ltcChannel(ch, chans, n)) return x;   // audio time code: an output of its own, also while a block is late
     if (shieldBusy()) return nullptr;   // the block is still being made: its other outputs are not ours to read (Outboards and speakers are never shielded, so there is nothing in them)
     if (const float* x = outb::hub().channel(ch, chans, n, al::outFirst(chans))) return x;
     return NPK.channel(ch, chans, n);
@@ -715,7 +718,7 @@ static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this 
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
 struct SyncOutRing {
     struct Ev { int64_t ns; al::sync::Msg m; };
-    std::atomic<bool> on{false}, clock{true}, mtc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
+    std::atomic<bool> on{false}, clock{true}, mtc{false}, mmc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
     Ev ev[256]; std::atomic<uint64_t> w{0}, r{0}; std::atomic<uint64_t> sent{0}, dropped{0};
     al::sync::SyncGen g; int seen = -1;   // device's thread only
     // task W2-F: the playing song's tempo changes. The command thread puts the next map in `slot` (and frees the one that comes
@@ -729,6 +732,8 @@ struct SyncOutRing {
     }
 };
 static SyncOutRing NPS;
+#include "../mix/np_ltc.h"
+#include "parts/ltc.inc"   // audio time code (LTC) out and in
 #include "../plug/plug_keys.h"   // task NB N1: keys from a plug-in window
 #include "../plug/plug_frame.h"  // task NB N1 part 2: the in-app panel's place
 #include "../../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
@@ -773,6 +778,7 @@ using namespace al;
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
 static double framesPerBeat();
+#include "../../common/daw_bridge_dev.h"
 #include "../mix/np_link.h"   // Ableton Link
 #include "../mix/np_link_audio.h"   // and sound with it
 al::link::Sync& linkSync() { static al::link::Sync s; return s; }   // the network's half (thalamus/link.cpp) finds it here
@@ -785,6 +791,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 #include "parts/rest.inc"
 static void renderProject(float* L, float* R, int frames);
 #include "parts/link.inc"
+#include "parts/daw_follow.inc"   // Fortuan Bridge: the song keeps the place of the DAW it is in
 #include "parts/render.inc"
 #include "parts/shield.inc"   // a block that is late is not heard as a hole
 #include "parts/meters.inc"
@@ -806,6 +813,7 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/standin.inc"   // the song keeps its time while the sound card is gone
 #include "parts/device.inc"
 #include "parts/direct.inc"
+#include "parts/pace.inc"   // the song never runs at another speed than its tempo
 #include "parts/commands.inc"
 
 // ---- task NUI1: the library's API (thalamus.h) ------------------------------------------------------------------------
@@ -921,13 +929,30 @@ void pluginsOff(bool off) {
 }
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
-void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at) {
-    static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE);
+void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at, uint32_t player, uint64_t take) {
+    static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE &&
+                  (int)Live::MagnetBypass == LV_MAGNET_BYPASS);
     if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id) || !std::isfinite(v)) return;
-    if (kind >= Live::FingerOn) a = (a & 127) | (channel & 15) << 8;
+    if (kind >= Live::FingerOn && kind <= Live::FingerSlide) a = (a & 127) | (channel & 15) << 8;
     if (kind == Live::FingerBend) v = std::max(-48.f, std::min(48.f, v));
     else if (kind > Live::Panic) v = std::max(0.f, std::min(1.f, v));
-    pushLive(id, (int)kind, a, v, at);
+    pushLive(id, (int)kind, a, v, at, player, channel, take);
+}
+int recordedPitch(uint64_t attack) {
+    if (!attack) return -1;
+    const auto value = E.recordedPitches[attack % E.recordedPitches.size()].load(std::memory_order_acquire);
+    if ((value >> 8) != attack) return -1;
+    return (value & 128) ? -2 : (int)(value & 127);
+}
+void magnetStrength(const std::string& id, uint32_t player, int strength) {
+    if (id.empty() || !player || strength < 0 || strength > (int)magnet::Strength::Strict) return;
+    std::lock_guard<std::mutex> push(E.lvPushM);
+    if (strength > (int)magnet::Strength::Gentle) {
+        E.magnetPreferences[id][player] = (magnet::Strength)strength;
+    } else if (auto track = E.magnetPreferences.find(id); track != E.magnetPreferences.end()) {
+        track->second.erase(player);
+        if (track->second.empty()) E.magnetPreferences.erase(track);
+    }
 }
 bool hasTrack(const std::string& id) {
     std::lock_guard<std::mutex> l(E.mtIdM);
@@ -940,7 +965,12 @@ bool pingLine(const std::string& line) {
     double v = 0; std::string e; if (m.has("req") && numArg(m, "req", -9007199254740991.0, 9007199254740991.0, false, v, e)) rq = ",\"req\":" + jnum(v);
     ::say(pingJson(rq)); return true;
 }
-void shutdown() { shutdownEngine(); if (gLinkEnd) gLinkEnd(); }
+void shutdown() {
+    shutdownEngine();
+    if (gLinkEnd) gLinkEnd();
+    std::lock_guard<std::mutex> push(E.lvPushM);
+    E.magnetPreferences.clear();
+}
 int selftest() { return ::selftest(); }
 std::string devicesLine() {
 #if defined(__APPLE__) && !defined(AL_NULL_CARD)
@@ -1100,6 +1130,7 @@ void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<
     RFT.pv.play(S);
 }
 void referenceLevel(bool on, float gain) { RFT.gain = std::max(0.f, std::min(16.f, gain)); RFT.on = on; }
+void mixTrim(float gain) { RFT.trim = std::max(0.f, std::min(1.f, gain)); }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
 void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) {
     std::lock_guard<std::mutex> l(gPreviewLock);
@@ -1145,9 +1176,41 @@ double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
     gHear.r.store(r, std::memory_order_release); gHear.br.store(k, std::memory_order_release);
     return E.input.rate;
 }
-void syncOut(bool on, bool clock, bool mtc, double fps) {
-    NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
+void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc) {
+    NPS.clock = clock; NPS.mtc = mtc; NPS.mmc = mmc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
     NPS.gen++; NPS.on = on;
+}
+std::string ltcSet(const LtcWant& w) {
+    std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp;
+    LtcPort& L = LTC; const bool was = L.follow.load();
+    L.out = std::max(0, std::min(63, w.out)); L.rate = al::ltc::clampRate(w.rate);
+    L.amp = (float)std::pow(10.0, std::max(-40.0, std::min(0.0, w.levelDb)) / 20);
+    L.startSec = w.startSec; L.sendLate = w.sendLateMs * 1e-3; L.followLate = w.followLateMs * 1e-3;
+    L.freewheel = std::max(0.0, std::min(10000.0, w.freewheelMs)) * 1e-3;
+    const bool other = w.follow && (L.in.load() != w.in || !was);
+    L.in = std::max(0, std::min(63, w.in)); L.send = w.send; L.follow = w.follow;
+    if (other) { L.fresh = true; L.locked = false; }
+    if (!w.follow) { L.locked = false; L.chasing = false; if (was) inputIdle(); return ""; }
+    // the chosen input opens, unless somebody else is using another one
+    const bool busy = E.monWant.load() || E.recRun.load() || gHear.on.load();
+    if (E.inOn.load() && (w.inUid.empty() || inUid() == w.inUid)) return "";
+    if (E.inOn.load() && busy) return "another input is in use: the time code is read from that one";
+    Msg on; on.v["on"] = "true"; if (!w.inUid.empty()) on.v["uid"] = w.inUid;
+    const std::string r = inputCmd(on); L.fresh = true;
+    if (r.compare(0, 9, "\"ok\":true") == 0) return "";
+    const size_t a = r.find("\"error\":\""); return a == std::string::npos ? std::string("the input did not open") : r.substr(a + 9, r.find('"', a + 9) - a - 9);
+}
+LtcNow ltcNow() {
+    LtcPort& L = LTC; LtcNow n; const int64_t now = steadyNs();
+    n.sending = L.send.load(); n.following = L.follow.load(); n.inputOpen = E.inOn.load();
+    n.sendSec = n.sending ? L.sentSec.load() : -1;
+    n.locked = n.inputOpen && ltcLocked(now);
+    if (n.locked) n.heardSec = L.zero.load() + (double)now * 1e-9;
+    n.heardRate = L.heardRate.load(); n.errMs = L.chasing.load() ? L.errSec.load() * 1e3 : 0; n.slips = L.slips.load();
+    n.inPeak = n.following && n.inputOpen ? L.inPeak.load() : 0;
+    n.outChannels = L.outChans.load();
+    if (n.inputOpen && n.following) n.inChannels = L.inChans.load();
+    return n;
 }
 size_t hardwareDrain(std::vector<HardwareNote>& out) {
     static std::vector<outb::Hub::Note> v; v.clear(); outb::Hub& H = outb::hub();   // one thread of the app asks
@@ -1215,7 +1278,22 @@ void playedNotes(std::vector<PlayedNote>& out) {
     for (; gTapRead != w; gTapRead++) {
         const uint64_t e = NOTE_TAP.ev[gTapRead % NoteTap::N].load(std::memory_order_acquire);
         if ((uint32_t)(e >> 32) != gTapRead + 1) { if ((int32_t)((uint32_t)(e >> 32) - gTapRead - 1) < 0) break; continue; }   // not written yet: next time; overwritten: skipped
-        out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
+        if (e & 0x8000) {
+            const auto data = (uint16_t)(e >> 16);
+            PlayedNote note{(int)(e & 127), 0, 0, (int)((e >> 8) & 127), (uint16_t)(data & 0xFFF)};
+            if (data & (NoteTap::correctedFlag | NoteTap::bypassFlag)) note.guide = 0;
+            if (e & 0x80) {
+                const auto slot = gTapRead % NoteTap::N;
+                const auto input = NOTE_TAP.inputs[slot].load(std::memory_order_relaxed);
+                const auto track = NOTE_TAP.tracks[slot].load(std::memory_order_relaxed);
+                if ((uint32_t)(input >> 32) != gTapRead + 1 || (uint32_t)(track >> 32) != gTapRead + 1 ||
+                    (uint32_t)track != NOTE_TAP.want.load(std::memory_order_relaxed)) continue;
+                note.player = (uint32_t)input;
+                note.corrected = (data & NoteTap::correctedFlag) != 0;
+                note.bypassGesture = data & NoteTap::bypassFlag ? data & magnet::bypassGestureMask : 0;
+            }
+            out.push_back(note);
+        } else out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
     }
 }
 Load load() {

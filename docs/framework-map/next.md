@@ -34,7 +34,7 @@ The order that everything follows: what is played goes to the engine first, the 
 3. Lines of text (`thal::command`) are left for sound cards, recording, room correction, frozen tracks, export and reports. Nobody hears
    the difference there; make one a plain call when it is touched anyway.
 4. Fortuan OS: a processor core for sound, then blocks of 64 (1.3 ms, not 2.7).
-5. A test that plays a million notes and finds every lost or stuck one.
+5. A million live notes checked for lost strikes and releases in CI (`almillionnotescheck`).
 6. Key to sound, measured with a cable from the output to the input.
 7. MIDI 2.0 moves of single named notes still go by the app's thread.
 8. Pad lights: done on Mac and Linux (31 Dec 2026, `DirectRoute::hit`, `DirectNotes::lamp`). Open: Windows (WinMM may not send from the thread that brings a message, so the light needs a sender of its own) and the Launchpad.

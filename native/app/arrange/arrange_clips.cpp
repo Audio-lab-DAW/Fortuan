@@ -4,11 +4,13 @@
 // Fortuan Native (task NUI stage 11): the arrange screen's view modes (Arrangement / Clips / Live) and
 // the Latency switch. The views themselves are in clips/clips.cpp; this file only wires them to the screen.
 #include "arrange/arrange.h"
+#include "arrange/clip_dials.h"
 #include "arrange/audio_bar.h"
 #include "arrange/bar_parts.h"
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
 #include "core/live_parts.h"
+#include "mixer/cables.h"
 
 #include <algorithm>
 
@@ -18,8 +20,11 @@ namespace fn::ui {
 
 void ArrangeScreen::layoutMode() {
   const bool grid = fMode == Mode::Clips;
+  fTrackCableButton->parent()->setHidden(grid);
+  if (grid) fTrackCables->cancel();
   fLeftV->setHidden(grid);
   fLineV->setHidden(grid);
+  fClipDials->sync();
   fRightV->setHidden(grid);
   fClipsV->setHidden(!grid);
   fLive->setHidden(fMode != Mode::Live);
@@ -40,6 +45,7 @@ void ArrangeScreen::setMode(Mode m) {
   if (inClip) inClip->close();
   fMode = m;
   layoutMode();
+  if (m != Mode::Clips) fTrackCables->refresh();
   if (live && fSong) edited(true);  // the page's clips take the place of the song's, or the other way round
   if (m == Mode::Clips) fClipsV->refresh();
   if (m != Mode::Clips) viewChanged();
