@@ -80,7 +80,7 @@ struct Entry {
     int vrcRestarts = -1;   // task VRC: restarts seen by the last plugvals (a restart = every value again)
 };
 int gSerial = 0;
-thread_local bool tAhead = false, tClash = false;
+thread_local bool tAhead = false, tClash = false, tOffline = false;
 long long steadyMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 const long long kSettleMs = 30000;   // a big sample library goes on loading that long
 std::mutex vrcOutM; std::function<void(const std::string&)> vrcOut;   // task VRC: where plug-in events go (the engine's writer)
@@ -156,6 +156,24 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     }
     PluginInfo where; where.path = path; where.uid = uid;
     const bool there = !wantAra && apartHelped(where);   // it runs on the helper computer
+    // an export at another rate: a copy of its own with the settings as they are now; the song keeps its plug-in, window and edits
+    // (ARA plug-ins share one document with the song and are left as they were)
+    if (tOffline && !wantAra && it != gCache.end() && !it->second.araWanted && it->second.path == path && it->second.uid == uid && it->second.sr != sr) {
+        std::shared_ptr<PluginInstance> live = it->second.p, p;
+        PluginFormat* F = formatOf(path);
+        PluginInfo info; info.format = F->name(); info.path = path; info.uid = uid; info.name = spec["name"].str();
+        plugUiSync([&] {
+            if (!live->getState(carry)) carry.clear();
+            std::unique_ptr<PluginInstance> made;
+            if (there) { made = apartCreate(info, spec["maker"].str(), err); if (!made) err.clear(); }   // the helper is not there: it runs here
+            if (!made) made = apartOn() ? apartCreate(info, spec["maker"].str(), err) : F->create(info, err);
+            if (made) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
+            if (p && !p->prepare(sr, kMaxBlockPlug, false, err)) p.reset();
+            if (p && !carry.empty()) p->setState(carry);
+        });
+        if (!p && err.empty()) err = "could not load " + plugLabel(spec);
+        return p;
+    }
     if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra || it->second.there != there ||
                               (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
         std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link;
@@ -595,6 +613,7 @@ void vst3BeginLoad() { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache
 // end: one of its plug-ins is in use by the song that plays, so it can't be loaded beside it
 void vst3Ahead(bool on) { tAhead = on; if (on) tClash = false; }
 bool vst3AheadClash() { return tClash; }
+void vst3Offline(bool on) { tOffline = on; }
 // it is the song that plays now (take), or it is not wanted any more; vst3Sweep comes after
 void vst3AheadOver(bool take) { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache) { kv.second.used = take ? kv.second.ahead : !kv.second.ahead; kv.second.ahead = false; } }
 
