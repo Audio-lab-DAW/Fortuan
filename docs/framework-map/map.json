@@ -302,9 +302,9 @@
      "code": [
       "native/app/visuals"
      ],
-     "now": "Light follows the notes you play.",
+     "now": "Your videos follow the tempo and start on your sounds. Not tried on a real second screen.",
      "goal": "One cable to a projector, video synced to the song.",
-     "next": "Video clips in time with your playing.",
+     "next": "Try it on your screen.",
      "step": 1
     }
    ]
