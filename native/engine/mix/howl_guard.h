@@ -16,10 +16,11 @@ namespace al::howl {
 constexpr int inputs = 8, maxWindow = 16384, notchSlots = 4, probeDb = -3;
 constexpr double pi = 3.14159265358979323846;
 constexpr double quickRelease = .02;
+constexpr float minHz = 120.f;  // nothing below is detected
 struct Setting { float hz = 0; int input = -1, db = 0; };
 using Settings = std::array<Setting, notchSlots>;
 struct Memory { std::array<float, 16> hz{}; };
-enum class Action { Warn, Cut, Deepen, Release, Return };
+enum class Action { Warn, Cut, Deepen, Release, Return, Would };  // Would: only watching, a cut was due
 struct Event { Action action; Setting cut; };
 
 // A unity-peak band-pass subtracted from the monitor signal. Centre gain is
@@ -53,6 +54,41 @@ public:
 private:
     double hz = 0, b = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
     double target = 0, mix = 0, glide = 0;
+};
+
+// Stereo sample-peak limiter for the speaker pair. Immediate attack leaves
+// no unprotected first sample, and both channels share one gain.
+class PeakCeiling {
+public:
+    static constexpr float level = .5011872f;  // -6 dBFS
+
+    void process(float* left, float* right, int frames, double rate, bool active) {
+        if (!active && gain == 1) return;
+        if (rate != sr) {
+            sr = rate;
+            if (active) gain = 1;
+            release = 1 - std::exp(-1 / (.06 * rate));
+        }
+        for (int i = 0; i < frames; ++i) {
+            if (!active && gain == 1) break;
+            const float l = std::isfinite(left[i]) ? left[i] : 0.f;
+            const float r = std::isfinite(right[i]) ? right[i] : 0.f;
+            const float peak = active ? std::max(std::abs(l), std::abs(r)) : 0.f;
+            if (peak <= level && gain == 1) {
+                left[i] = l;
+                right[i] = r;
+                continue;
+            }
+            const double needed = peak > level ? double(level) / peak : 1.;
+            gain = std::min(needed, gain + release * (1 - gain));
+            if (needed == 1 && gain > .99999) gain = 1;
+            left[i] = static_cast<float>(l * gain);
+            right[i] = static_cast<float>(r * gain);
+        }
+    }
+
+private:
+    double sr = 0, release = 0, gain = 1;
 };
 
 struct Window {
@@ -138,6 +174,7 @@ class Detector {
     struct Rejected { float hz = 0, power = 0; };
 
 public:
+    bool watchOnly = false;  // true: never dips or cuts the monitor, only says what it would have done
     void forgetEvidence() {
         tones = {};
         rejected = {};
@@ -163,7 +200,7 @@ public:
             for (int i = 0; i < n; ++i) taper[i] = static_cast<float>(.5 - .5 * std::cos(2 * pi * i / n));
         }
         const float binHz = static_cast<float>(f.rate / n), dt = 1.f / binHz;
-        const int low = std::max(5, static_cast<int>(std::ceil(120 / binHz)));
+        const int low = std::max(5, static_cast<int>(minHz / binHz));
         const int high = std::min(n / 2 - 6, static_cast<int>(9000 / binHz));
         for (int side = 0; side < 2; ++side) {
             transform(f.samples[inputs + side].data(), n);
@@ -210,6 +247,8 @@ public:
             const float b = std::log(p);
             const float c = std::log(std::max(1e-20f, power[peak + 1]));
             const float hz = (peak + (a - 2 * b + c < 0 ? std::clamp(.5f * (a - c) / (a - 2 * b + c), -.5f, .5f) : 0)) * binHz;
+            // The bin under the floor is searched so that a tone just above it is found.
+            if (hz < minHz - .5f) { t = {}; continue; }
             if (t.seconds == 0 || std::abs(t.hz - hz) > std::max(2.f, .22f * binHz) || p < .65f * t.power) {
                 t = {};
                 t.start = t.power = p;
@@ -247,6 +286,11 @@ public:
             const float wait = known || returning != held.end() ? .34f : .45f;
             if (!(growing && t.growth >= 4.f && t.seconds >= wait) && !(steady && t.seconds >= wait + .15f))
                 continue;
+            if (watchOnly) {
+                report(Event{Action::Would, {t.hz, ch, -6}});
+                past = {t.hz, 1e30f};  // once for each time it rings
+                continue;
+            }
             auto slot = returning;
             if (slot == held.end()) {
                 slot = std::find_if(held.begin(), held.end(), [](const Held& h) { return h.cut.input < 0; });

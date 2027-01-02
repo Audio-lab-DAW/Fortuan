@@ -118,10 +118,15 @@ class SoundPage {
   void howlLog(size_t offset = 0);
   void logHowl(const std::string& line);
   std::string howlState() const;
+  std::string howlCounts() const;
+  double howlCount(const char* what) const;
+  void howlAdd(const char* what, double by);
+  void howlMark(bool missed);
   std::string fHowlPlace, fHowlKey, fHowlLast;
   std::vector<std::string> fHowlLog;
   unsigned fHowlSession = 0;
   bool fHowlOn = false, fHowlFrozen = false, fHowlStarting = false, fHowlRecording = false;
+  bool fHowlUnmarked = false;  // the last warning can still be marked wrong
 
   struct Now { bool known = false, open = false; std::string device, wire, sent; bool standin = false; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
                int ups = 1; double cardRate = 0, upsMs = 0; long long over = 0; bool outside = false; std::string upsNote;

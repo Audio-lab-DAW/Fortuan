@@ -38,8 +38,9 @@ struct Shield {
     std::atomic<uint64_t> posted{0}, done{0}; struct Ask { int64_t ns = 0; int frames = 0; } ask[LATE];
     std::vector<float> bL, bR; int bGap = -1; al::DueGate go, back; std::thread t; std::atomic<bool> run{false};
     // ---- what renderBlock says at its end (sideband of the block: the thread that has it)
-    struct Side { bool fits = false, band = false; uint64_t runNo = 0; long long end = 0; int n = 0, quantum = 128; struct { int node, late; } in[Eng::TBN]; } side;
+    struct Side { bool fits = false, band = false, monitorCeiling = false; uint64_t runNo = 0; long long end = 0; int n = 0, quantum = 128; struct { int node, late; } in[Eng::TBN]; } side;
     // ---- the card's thread
+    al::howl::PeakCeiling monitorLimiter;
     std::vector<float> hL, hR, xL, xR, pL, pR, cL, cR; uint64_t hN = 0, steady = 0;   // steady: frames since the sound last jumped (then the band is not in line with it)
     al::CarryOn carry; bool carrying = false, bandOn = false; float gL = 0, gR = 0; Side from; long long gone = 0; bool eased = false; int calm = 0; double often = 0;   // eased: the last block that was asked for is still to be heard
     std::atomic<int> peek{0};   // a look at the queue that is rendered ahead: quiesce() waits for it
@@ -64,6 +65,7 @@ static uint64_t shieldLate() { return SHD.holes.load(std::memory_order_relaxed);
 // are rendered ahead stand
 static void shieldSide(int src) {
     Shield::Side& s = SHD.side; const bool plays = E.playing.load(std::memory_order_relaxed);
+    s.monitorCeiling = src == 4 && HG.ceilingBlock;
     s.fits = src == 4 && (plays || E.fade > 0 || E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed)) && !E.hwLive;
     s.band = false; BusGraph* g = E.graph;
     if (!s.fits || !plays || !g || E.fade > 0 || PUL.on() || E.tbPrime || g->liveOnly || E.waitFrames.load(std::memory_order_relaxed) > 0 || E.tbState.load(std::memory_order_acquire) != 2) return;
@@ -178,12 +180,11 @@ static std::string shieldJson() {
            ",\"gaps\":" + std::to_string(H.gaps.load()) + ",\"withBand\":" + std::to_string(H.withBand.load()) + ",\"eased\":" + std::to_string(H.easedN.load()) + ",\"easedNow\":" + tf(H.easedNow.load()) + ",\"missed\":" + std::to_string(H.missed.load()) + ",\"workUs\":" + std::to_string(H.workNs.load() / 1000) + "}";
 }
 
-// what the sound card calls
-static void render(void*, float** out, int, int frames) {
+static bool renderShielded(float** out, int frames) {
     Shield& H = SHD; const int64_t t0 = steadyNs();
     if (!H.run.load(std::memory_order_acquire) || frames > Shield::MOST) {   // no sound thread (the command line, the browser), or a block larger than any
-        if (H.run.load() && H.done.load(std::memory_order_acquire) != H.posted.load(std::memory_order_relaxed)) { for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + frames, 0.f); return; }
-        renderBlock(out, frames); return;
+        if (H.run.load() && H.done.load(std::memory_order_acquire) != H.posted.load(std::memory_order_relaxed)) { for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + frames, 0.f); return false; }
+        renderBlock(out, frames); return H.side.monitorCeiling;
     }
     const uint64_t p = H.posted.load(std::memory_order_relaxed); const bool idle = H.done.load(std::memory_order_acquire) == p;
     const double period = frames / std::max(8000.0, E.rate.load(std::memory_order_relaxed)) * 1e9;
@@ -195,7 +196,7 @@ static void render(void*, float** out, int, int frames) {
         const int want = fits ? (int)E.dev.load(std::memory_order_relaxed) + 1 : 0;
         if (H.want.load(std::memory_order_relaxed) != want) { H.want.store(want, std::memory_order_release); H.go.open(); }
         fits = want && H.ready.load(std::memory_order_acquire) == want;
-        if (!fits && !H.eased) { const Shield::Side was = H.side; shieldStall(); renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, was); shieldTook(); return; }
+        if (!fits && !H.eased) { const Shield::Side was = H.side; shieldStall(); renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, was); shieldTook(); return H.side.monitorCeiling; }
     }
     H.shielded.fetch_add(1, std::memory_order_relaxed);
     if (H.eased && idle) {   // the block asked for last time is there
@@ -203,9 +204,9 @@ static void render(void*, float** out, int, int frames) {
         H.calm = H.tookNs.load(std::memory_order_relaxed) < period * 0.6 ? H.calm + 1 : 0;
         const bool on = fits && same && H.calm * period < 2e9;
         if (same) take(); else H.steady = 0;
-        H.often = 0; if (on) { post(); return; }
-        H.eased = false; H.easedNow = false; if (same) return;
-        if (!fits) { renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, H.from); shieldTook(); return; }
+        H.often = 0; if (on) { post(); return H.from.monitorCeiling; }
+        H.eased = false; H.easedNow = false; if (same) return H.from.monitorCeiling;
+        if (!fits) { renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, H.from); shieldTook(); return H.side.monitorCeiling; }
     }
     {
         // the card's thread needs a moment for its own work after this: a tenth of the block, more while it upsamples, and as long as
@@ -215,7 +216,7 @@ static void render(void*, float** out, int, int frames) {
         H.due = due;
         const uint64_t mine = H.eased ? p : p + 1; if (!H.eased) post();
         for (;;) {
-            if (H.done.load(std::memory_order_acquire) == mine) { if (!shieldPatient() && steadyNs() - t0 > H.share.load(std::memory_order_relaxed) * period - 40000) H.missed.fetch_add(1, std::memory_order_relaxed); H.often *= std::exp(-period / 2e9); if (!H.eased) take(); else if (H.ask[(p - 1) % Shield::LATE].frames == frames) { take(); H.calm = 0; post(); } else break; return; }
+            if (H.done.load(std::memory_order_acquire) == mine) { if (!shieldPatient() && steadyNs() - t0 > H.share.load(std::memory_order_relaxed) * period - 40000) H.missed.fetch_add(1, std::memory_order_relaxed); H.often *= std::exp(-period / 2e9); if (!H.eased) take(); else if (H.ask[(p - 1) % Shield::LATE].frames == frames) { take(); H.calm = 0; post(); } else break; return H.from.monitorCeiling; }
             const int64_t rest = due - steadyNs(); if (rest <= 0) break;
             if (rest > al::DueGate::SLACK) H.back.waitNs(rest - al::DueGate::SLACK); else al::cpuRelax();
         }
@@ -228,4 +229,13 @@ static void render(void*, float** out, int, int frames) {
     if (H.eased) { H.calm = 0; H.steady = 0; H.often = 0; }   // from here the song stands still through a hole
     const uint64_t work = (uint64_t)(steadyNs() - woke); if (work > H.workNs.load(std::memory_order_relaxed)) H.workNs.store(work, std::memory_order_relaxed);
     if (steadyNs() - t0 > period - 20000 && woke - H.due > 100000) H.missed.fetch_add(1, std::memory_order_relaxed);
+    return H.from.monitorCeiling;
+}
+
+// The sound card gets the ceiling after listening, room correction and any
+// dropout repair. Capture, network feeds and offline renders are upstream.
+static void render(void*, float** out, int, int frames) {
+    const bool monitored = renderShielded(out, frames);
+    const bool active = monitored && HG.outputEligible();
+    SHD.monitorLimiter.process(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed), active);
 }

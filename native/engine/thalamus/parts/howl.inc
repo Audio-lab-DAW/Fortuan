@@ -10,6 +10,8 @@ static struct HowlGuard {
     al::howl::Feed feed;
     al::howl::Detector detector;
     std::atomic<int> mode{Off};
+    std::atomic<bool> cutting{false};  // false = only watching: no dip, notch or ceiling
+    double watched = 0;                // seconds looked at and not yet told to the app
     std::atomic<uint32_t> epoch{0};
     std::array<std::atomic<uint64_t>, al::howl::notchSlots> targets{};
     std::atomic<uint32_t> watch{0};
@@ -35,6 +37,7 @@ static struct HowlGuard {
     std::array<Filter, al::howl::notchSlots> filters{};
     int lastProbe = -1;
     bool guardedQuantum = false, guardedBlock = false;
+    bool ceilingQuantum = false, ceilingBlock = false;
     std::array<float, 4096 * al::howl::inputs> filtered;
 
     void disconnect() {
@@ -113,11 +116,24 @@ static struct HowlGuard {
         return result;
     }
 
+    // The peak ceiling belongs to acting: watching changes no sound. Also read after a dropout repair.
+    bool outputEligible() const {
+        return cutting.load(std::memory_order_acquire) && mode.load(std::memory_order_acquire) != Off &&
+            E.source.load(std::memory_order_relaxed) == 4 && E.monWant.load(std::memory_order_relaxed) &&
+            physicalInput.load(std::memory_order_acquire) && E.inOn.load() &&
+            !recording.load(std::memory_order_relaxed) && !E.recArmed.load() && !E.recRun.load() && !E.bouncing.load() &&
+            !(NPR.from.load() == 0 && NPR.cur.load()) && !RFT.on.load() &&
+            !NPT.on.load() && !NPT.live.load() && !NPW.on() && !NPX.working.load() && !SPT.on.load() &&
+            !PUL.on() && !NPK.speaks() && !NPK.lining();
+    }
+
     // Called after the raw input has been gathered, before this quantum uses
     // it. qL/qR hold the preceding master speaker quantum, so the two windows
     // have a fixed displacement across callback sizes.
     void monitor(BusGraph& g, bool continuous) {
         static_assert(Eng::MONS == al::howl::inputs);
+        // Before the tests below: the output can still be fading while they already say no.
+        if (outputEligible() && g.monIn && !(LNK.s && LNK.s->sends()) && routes(g)) ceilingQuantum = ceilingBlock = true;
         const uint32_t watchVersion = watch.load(std::memory_order_acquire);
         const int watching = mode.load(std::memory_order_acquire);
         const unsigned in = inputGen.load(std::memory_order_acquire);
@@ -213,6 +229,10 @@ static struct HowlGuard {
         }
         feed.pop([&](const al::howl::Window& f) {
             if (mode.load() != Watch || f.epoch != now || now == startEpoch || f.watch != watch.load()) return;
+            if ((watched += f.size / f.rate) >= 10) {
+                say("{\"ev\":\"howl\",\"session\":" + std::to_string(session) + ",\"action\":\"time\",\"seconds\":" + jnum(watched) + "}");
+                watched = 0;
+            }
             detector.run(f, memory, [&](al::howl::Event event) {
                 using al::howl::Action;
                 if (epoch.load(std::memory_order_acquire) != now) return;
@@ -228,6 +248,7 @@ static struct HowlGuard {
                     case Action::Deepen: report("cut", event.cut, "Tone kept growing"); break;
                     case Action::Release: report("release", event.cut, "Tone settled"); break;
                     case Action::Return: report("cut", event.cut, "Tone returned. Holding longer"); break;
+                    case Action::Would: report("would", event.cut, "Only watching. Nothing changed"); break;
                 }
             });
             publish(detector.settings(), now);
@@ -266,6 +287,9 @@ static std::string howlCommand(const Msg& m) {
         HG.startEpoch = HG.epoch.load(std::memory_order_acquire);
         HG.publish({}, 0);
         HG.detector.reset();
+        HG.cutting.store(m.flag("cut"), std::memory_order_release);
+        HG.detector.watchOnly = !HG.cutting.load();
+        HG.watched = 0;
         HG.deviceClosed = false;
         ++HG.reset;
         HG.config.fetch_add(1, std::memory_order_release);
@@ -280,6 +304,12 @@ static std::string howlCommand(const Msg& m) {
         HG.needsMeasure.store(true, std::memory_order_release);
     } else if (HG.mode.load() == HowlGuard::Off) {
         return "\"ok\":false,\"error\":\"Howl guard is off\"";
+    } else if (action == "mode") {
+        const bool cut = m.flag("cut");
+        HG.cutting.store(cut, std::memory_order_release);
+        HG.detector.watchOnly = !cut;
+        HG.publish({}, 0);
+        ++HG.reset;  // the meter thread drops what it holds and says so
     } else if (action == "freeze" || action == "resume") {
         HG.detector.forgetEvidence();
         const uint32_t epoch = HG.epoch.load(std::memory_order_acquire);
