@@ -127,6 +127,12 @@ class Test(unittest.TestCase):
         self.assertNotIn('url', m)
         self.assertEqual(m['win']['sha256'], hp.sha(self.win))
 
+    def test_later_system_keeps_earlier_build(self):
+        self.go('--mac-zip', self.mac)
+        self.go('--win-zip', self.win, build=2001)
+        m = json.loads(self.gh.pages[self.gh.latest][hp.MANIFEST])
+        self.assertEqual((m['build'], m['macx64']['sha256'], m['win']['sha256']), (2000, hp.sha(self.mac), hp.sha(self.win)))
+
     def test_verify_previous(self):
         self.go('--mac-zip', self.mac)
         page = self.gh.pages[hp.ps.OLDER]
@@ -220,7 +226,7 @@ class Test(unittest.TestCase):
         self.assertIn(hp.ps.manifest_name('mac'), self.gh.pages[hp.ps.LISTS])
         self.go('--mac-zip', self.mac, build=2001)
         self.assertEqual(self.gh.latest, TAG.replace('2000', '2001'))  # the newer Mac build does not wait
-        self.assertNotIn('win', json.loads(self.gh.pages[self.gh.latest][hp.MANIFEST]))
+        self.assertIn('win', json.loads(self.gh.pages[self.gh.latest][hp.MANIFEST]))  # Windows keeps its 2000 build
         self.assertEqual(json.loads(self.gh.pages[hp.ps.LISTS][hp.ps.manifest_name('mac')])['build'], 2001)
 
 
