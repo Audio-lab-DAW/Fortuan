@@ -9,6 +9,7 @@
 #include "core/live_parts.h"
 #include "core/parts_live.h"
 #include "arrange/live_row.h"
+#include "arrange/clip_dials.h"
 #include "arrange/frame_bars.h"
 #include "arrange/range_box.h"
 #include "arrange/live_icons.h"
@@ -847,6 +848,10 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
 
 // ============================================================================================ read-outs
 
+void LocatorLcd::speak(Spoken& s) const {
+  s.role = Role::Text;
+  if (const song::Song* q = fS->song()) s.value = "bar " + q->sigs.barBeat(beat());
+}
 double LocatorLcd::beat() const {
   song::Song* S = fS->song();
   if (!S) return 0;
@@ -1070,6 +1075,7 @@ class BarBox : public View {
     return true;
   }
   std::string describe() const override { return "BAR box"; }
+  void speak(Spoken& s) const override { s.role = Role::Button; s.name = "Position"; s.value = fC->barText(); }
 
  private:
   ArrClock* fC;
@@ -2532,7 +2538,7 @@ void ArrangeScreen::setFoot(float h) {
   // The row holding the cable rail must also reach there, or a partial redraw can skip its headers.
   for (View* v : {(View*)fHeaders, fHeaders->parent(), fTrackCables->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
   // sideways the arrangement goes on behind the tracks, to the window's edge
-  const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
+  const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width() + (fClipDials->hidden() ? 0 : fClipDials->frame().width()), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);
   for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)filmRow, (View*)fLive}) v->setUnder(0, l, r);
 }

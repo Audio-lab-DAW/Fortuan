@@ -173,6 +173,8 @@ void scrubStop();
 struct LiveSource {
     virtual ~LiveSource() = default;
     virtual bool active() const = 0;
+    // somebody is about to play it: the card then takes its small buffer, as for an armed track (parts/low_buffer.inc)
+    virtual bool wanted() const { return active(); }
     virtual void mix(float* l, float* r, int frames, double rate, int64_t ns) = 0;
 };
 void liveSource(std::shared_ptr<LiveSource> s);

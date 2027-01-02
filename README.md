@@ -89,7 +89,7 @@ It is free. The Windows and Mac downloads on GitHub are not signed yet, so the c
 - **Linux (64-bit PC, 2022 or newer):** get one of these from the [Releases page](https://github.com/Fortuan421/Fortuan/releases/latest).
   - `Fortuan-Linux.AppImage` runs on every distribution: allow it in its Properties to run as a program, then double-click it.
   - `Fortuan-Linux.deb` for Ubuntu, Debian and Mint, `Fortuan-Linux.rpm` for Fedora and openSUSE: open it to install.
-  - Fortuan does not update itself on Linux yet. Download the new file and open it the same way.
+  - The AppImage updates itself. A .deb or .rpm says when a new version is out: download it and open it the same way.
 
 **To remove it,** uninstall it like any other app (Windows), or delete the app (Mac).
 Settings stay in

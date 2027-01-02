@@ -19,7 +19,7 @@
      "kind": "notes",
      "icon": "keys",
      "name": "MIDI controllers",
-     "sub": "keyboards, Push, MPE, ready layouts",
+     "sub": "keyboards, Push, MPE, keypads, game pads, finger pads",
      "now": "Straight to the engine, then to the screen. Notes in 1.871, 0.03 ms typical on the Mac mini. Bend, wheels, pressure and pads in 1.872. Every note then sounds the same short moment after you play it, so your timing stays as played. Two keyboards play a track each. Other programs link through MIDI clock, time code, Machine Control and, on the Mac, a port of its own called Fortuan. A song's own loop can be played from Push: it learns which pad is which sound, then follows your speed. While you play it adapts to your timing, to variations you repeat and to new shapes, each with a switch. The dials turn sixteen effects on it, and the lights show what each does. A window shows the Push in 3D with the shapes you play.",
      "goal": "Under 0.1 ms, also with a busy screen.",
      "next": "Time it with your own keyboard. Windows MIDI Services is built in and starts by itself once Windows has it (2027).",
@@ -86,8 +86,10 @@
      "list": [
       "Knows its screen, fits size and lines to it",
       "HDR light on HDR screens (Mac, Windows)",
+      "Screen readers: VoiceOver, Narrator, NVDA",
       "Arrangement with cable bends per tab",
       "Clip launcher (Live)",
+      "Clip dials beside Hold (Live)",
       "Piano roll",
       "Vocal window: words to singing, rap flow grid",
       "Devices",
@@ -101,6 +103,7 @@
       "Most seen words in Dutch, Spanish, German, French"
      ],
      "code": [
+      "native/app/core/ui",
       "native/app/core/screen_find.cpp",
       "native/app/core/place_link.h",
       "native/app/core/song_tabs.cpp",
@@ -301,9 +304,9 @@
      "code": [
       "native/app/visuals"
      ],
-     "now": "Light follows the notes you play.",
+     "now": "Your videos follow the tempo and start on your sounds. Not tried on a real second screen.",
      "goal": "One cable to a projector, video synced to the song.",
-     "next": "Video clips in time with your playing.",
+     "next": "Try it on your screen.",
      "step": 1
     }
    ]
@@ -470,7 +473,7 @@
       "tools/native-app/keep_older.py",
       "tools/native-app/hand_publish.py"
      ],
-     "note": "Updates and older versions come from downloads.fortuan421.com first, with GitHub as a fallback. The app checks file size and SHA-256 before unpacking."
+     "note": "Updates and older versions come from downloads.fortuan421.com first, with GitHub as a fallback. Mac and Windows each get their update as soon as their own build passes. The app checks file size and SHA-256 before unpacking."
     },
     {
      "id": "splice",
@@ -532,13 +535,17 @@
      "sub": "sound and design picks",
      "about": false,
      "list": [
+      "Picks page: every open pick",
+      "Picks send themselves to Claude",
       "Sound Lab, straight to the DAC: key layouts, melodies that learn your taste",
       "Desktop SDK",
       "The same picks on phone and here",
       "Notes by voice"
      ],
      "code": [
-      "native/app/labs"
+      "native/app/labs",
+      "native/app/rest/picks_page.cpp",
+      "native/app/rest/pick_send.cpp"
      ]
     },
     {

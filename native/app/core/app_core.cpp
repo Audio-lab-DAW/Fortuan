@@ -9,6 +9,7 @@
 #include "core/ui/anim.h"
 #include "core/ui/glass_windows.h"
 #include "core/ui/notice_heard.h"
+#include "core/ui/reader.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
@@ -114,6 +115,7 @@
 #include "video/frames.h"
 #include "video/scorer.h"
 #include "vocal/window.h"
+#include "tidy/window.h"
 
 namespace fn {
 
@@ -250,11 +252,13 @@ bool bodyInKey(std::string_view type, const fm::Value& p) {
   if (type != "fila" && type != "rmat" && type != "latt") return false;
   return p.get("kv").isNum() && p.get("kv").num() == 1 && (p.get("ksrc").str() == "Song key" || (type == "fila" && p.get("syset").str() == "Song key"));
 }
-// a MIDI Toolkit, Sing Synth or Keystone that follows the song's key ("Project key") is in the song
-bool usesProjectKey(const song::Song& s, bool magnet = false) {
+}  // namespace
+
+bool AppCore::usesProjectKey(const song::Song& s, bool keyEdit) {
+  if (keyEdit && fm::scene::songEffectsFollowHarmony(s.value())) return true;
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
-    if (magnet && T.at(i).get("kmag").get("on").boolean()) return true;
+    if (keyEdit && T.at(i).get("kmag").get("on").boolean()) return true;
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     if (fm::Value I = T.at(i).get("inst"); fm::scene::songNotesFx(I.get("preset").str()) && songNotesInKey(I)) return true;
     if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
@@ -270,6 +274,8 @@ bool usesProjectKey(const song::Song& s, bool magnet = false) {
   for (size_t k = 0; k < M.size(); ++k) if (keystoneInKey(M.at(k)) || bodyInKey(M.at(k).get("type").str(), M.at(k).get("p"))) return true;
   return false;
 }
+
+namespace {
 void putKey(song::Song& s, int root, const std::string& scale) {
   fm::ObjBuilder o;
   o.set(fm::key("root"), fm::Value::num(root));
@@ -1041,6 +1047,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtl->hub().appPaint[cableRail] = [cableRail] { if (ui::View::alive(cableRail)) cableRail->refresh(); };
   fCtl->livePage = [this] { return makeLiveSetup(*this); };
   fCtl->addConnected = [this](ui::View* into) { into->add<ctl::Connected>(*this); };
+  playable().apply();
   fKeys->setHub(&fCtl->hub());
   fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
@@ -1332,6 +1339,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   share::install(*this);             // what is learned from playing, and sharing it (help.learned)
   wireCloud();                       // the user's own cloud (cloud.open)
   wireTogether();                    // several people on one song (together.open)
+  tidy::install(*this);              // Clean Up Project (project.tidy)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
@@ -1407,6 +1415,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fFrame->cmds.add(std::move(d));
   }
   wireUpdates();
+  wireReader();
   {
     frame::CommandDef d;
     d.id = "view.spectrum"; d.title = "Analyser"; d.group = "View"; d.keywords = "spectrum overlay analyzer spectrogram stereo field waveform correlation eq master";
@@ -2053,6 +2062,7 @@ void AppCore::screenMaybeChanged() {
   if (!fFrame) return;
   fFrame->screens.look();
   hdrLook();  // also when it is the same screen: HDR may have been switched in the system
+  if (fWall) fWall->screensChanged();
 }
 
 void AppCore::systemLookChanged() {
@@ -2500,7 +2510,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fB1) fB1->frameBegins();
   fScale = scale;
   fDrawnAt = now;
-  if (fWall && fWall->on() && fArr && fArr->playing()) fHost.wallWake();  // the transport started: the second screen moves too
+  if (fWall && fWall->on() && fArr && fArr->playing()) fWall->poke();  // the transport started: the second screen moves too
   // The frame-rate read-out asks for no frame of its own (until 24 Dec 2026 it had every display frame presented: on a
   // still screen that was 240 pictures a second for its number alone, and benchmark B1 counted them). It is drawn with
   // every frame that is presented anyway, and a frame nothing changed in is a frame kept up with.
@@ -2513,7 +2523,9 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fDesktops) fDesktops->frame(now);
   const bool hold = !fStartup && !(fDesktops && fDesktops->sliding()) && !wholeDue(now);  // Energy saver: only the playhead and other lines go on in this one
   if (!hold) fWholeAt = now;
-  if (fUi.prepare(widthPx, heightPx, scale, now, hold)) return true;
+  const bool draws = fUi.prepare(widthPx, heightPx, scale, now, hold);
+  if (fReader) fReader->frame(now);
+  if (draws) return true;
   plugCovered();
   feedDock();
   if (fVersionDue >= 0 && now >= fVersionDue) versionTick();
@@ -2700,7 +2712,9 @@ void AppCore::key(const KeyEvent& ev) {
   if (phoneKey && phoneKey(ev)) return;
   if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
+  if (e.down && e.key == Key::Escape && fPlayable && fPlayable->fingers()) { fPlayable->setLayout(ctl::PlayFrom::Fingers, "off"); return; }
   touched();
+  if (fReader && fReader->listening && fReader->key(e)) return;  // a screen reader's hand is on a part of the picture
   if (fFillKey && !e.down && partKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
@@ -2747,7 +2761,21 @@ void AppCore::key(const KeyEvent& ev) {
 
 void AppCore::pickerMods(uint32_t mods) { if (fPicker) fPicker->mods(mods); }
 
+ctl::Playable& AppCore::playable() {
+  if (!fPlayable) fPlayable = std::make_unique<ctl::Playable>(*this);
+  return *fPlayable;
+}
+void AppCore::playButton(ctl::PlayFrom from, int code, bool down, float vel) {
+  if (down) touched();
+  playable().button(from, code, down, vel);
+}
+void AppCore::playFinger(int finger, float x, float y, bool down) {
+  if (down) touched();
+  playable().finger(finger, x, y, down);
+}
+
 void AppCore::keysLost() {
+  if (fPlayable) fPlayable->release();
   if (fKeys) fKeys->sayKeys(false);
   if (fPicker) fPicker->lost();
   fUi.keysLost();  // the press in the hand first: it ends with the tool it began with
@@ -2764,6 +2792,7 @@ void AppCore::text(const TextEvent& e) {
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
   const bool none = fNoSong;
+  if (fWall && fWall->takesDrop(paths, x / fUi.zoom(), y / fUi.zoom())) return;  // videos onto the Visuals Setup
   if (fDevices && fAi && fDevices->trainAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // Cortex's Train page: recordings
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;

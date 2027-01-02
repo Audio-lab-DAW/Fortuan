@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One system's update goes out by itself (Ilja, 1 Jan 2027: a slow Linux or Windows build holds up nobody else).
 
-  publish_system.py --repo Fortuan421/Fortuan --link-repo Audio-lab-DAW/Fortuan421 --system mac|win \\
+  publish_system.py --repo Fortuan421/Fortuan --link-repo Audio-lab-DAW/Fortuan421 --system mac|win|linux \\
       --zip Fortuan-Native-mac-universal.zip --version 1.872 --build 2000 --sha <commit> --notes update-notes.txt
 
 Puts the zip on "Older versions", checks that the address installed copies get gives exactly that file, and only then
@@ -11,7 +11,7 @@ import argparse, json, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OLDER, LISTS = 'older-versions', 'update-lists'
-ZIP = {'mac': 'mac-universal.zip', 'win': 'windows-x64.zip'}
+ZIP = {'mac': 'mac-universal.zip', 'win': 'windows-x64.zip', 'linux': 'linux-x64.AppImage'}  # the file each system's app updates from
 ABOUT = {OLDER: ('Older versions', 'Files for the app itself: its updates, and earlier builds for Help > Revert to Older Version. To install Fortuan, take the release marked Latest.'),
          LISTS: ('Update lists', 'Read by the app itself: the newest build of each system. To install Fortuan, take the release marked Latest.')}
 
@@ -68,7 +68,7 @@ def publish(gh, a, folder):
                     '--notes', a.notes, '--out', out], check=True)
     with open(out, encoding='utf-8') as f:
         m = json.load(f)
-    block = m if a.system == 'mac' else m['win']
+    block = m if a.system == 'mac' else m[a.system]
     # the address must give exactly this file, as an installed copy fetches it, before a copy hears of the build
     got = os.path.join(folder, 'fetched')
     gh.fetch(block['url'], got)

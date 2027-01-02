@@ -30,6 +30,7 @@
 #include "jsmath.h"
 #include "params.h"
 #include "apprandom.h"
+#include "effect_harmony.h"
 #if defined(__x86_64__) || defined(_M_X64)
 #include <xmmintrin.h>
 #endif
@@ -205,6 +206,10 @@ struct Processor {
     // graph before every block for a device that asks for it; -1: it stands where the graph does not say (inside a Rack)
     virtual bool wantsPlace() const { return false; }
     int songBehind = -1;
+    virtual bool followsHarmony() const { return false; }
+    virtual bool splitsHarmony() const { return false; }   // a resonator takes a new pitch before rendering the next span
+    int harmonyOffset(int frame = 0) const { return keyPos + frame - std::max(0, songBehind); }
+    magnet::Chord effectChord(int frame = 0) const { return magnet::EffectHarmony::now(harmonyOffset(frame)); }
     // A key (sidechain) input for this block (task NB: the Ducker), set by the bus graph: the trigger track's output,
     // keyPos the frame of keyL/keyR that goes with this call's first frame. Devices that read it run on silence.
     const float* keyL = nullptr; const float* keyR = nullptr; int keyPos = 0;
@@ -233,7 +238,8 @@ struct Processor {
 //   - the tiny-value guard runs after every 16th window that ran, at its last frame;
 //   - the processor is told where in its window each call starts (Processor::winStart, winOff), for the devices
 //     that read currentTime.
-// So a call size that is not 128 adds no latency and changes no bits.
+// So a call size that is not 128 adds no latency and changes no bits on the
+// normal path. A harmony resonator can also take a new target inside a window.
 class WorkletShell {
 public:
     // jumps: the settings with which the sound jumps, with spaces around each (Chain::jumps)
@@ -336,14 +342,17 @@ private:
                 tL.resize(kMaxWin); tR.resize(kMaxWin);
                 p_->winStart = winStart; p_->winOff = off - pend_;
                 float* const aL = p_->auxL; float* const aR = p_->auxR; p_->auxL = p_->auxR = nullptr;   // task NB 0.84: discarded, as the output
-                p_->process(pL_.data(), pR_.data(), tL.data(), tR.data(), pend_);
+                const int at = p_->keyPos;
+                if (p_->followsHarmony()) p_->keyPos = at - pend_;
+                renderPiece(pL_.data(), pR_.data(), tL.data(), tR.data(), pend_, off - pend_, at - pend_);
+                p_->keyPos = p_->auxPos = at;
                 p_->auxL = aL; p_->auxR = aR;
                 catchUp_ += pend_;
                 for (int i = 0; i < pend_; i++) if (tL[i] != 0 || tR[i] != 0) catchUpNZ_++;
                 pend_ = 0;
             }
             p_->winStart = winStart; p_->winOff = off;
-            p_->process(L, R, oL, oR, m);
+            renderPiece(L, R, oL, oR, m, off, p_->keyPos);
             winRan_ = true;
             if (winQuiet_ && !quiet(oL, oR, m)) winQuiet_ = false;
         }
@@ -353,6 +362,18 @@ private:
             if (!winRan_) slept_ += W;
             if (winRan_ && ++c_ >= 16) { c_ = 0; p_->flushTiny(); }
         }
+    }
+    void renderPiece(const float* L, const float* R, float* oL, float* oR, int n, int off, int at) {
+        if (!p_->splitsHarmony()) { p_->process(L, R, oL, oR, n); return; }
+        for (int i = 0; i < n;) {
+            const int count = magnet::EffectHarmony::length(at + i - std::max(0, p_->songBehind), n - i);
+            p_->winOff = off + i;
+            p_->keyPos = p_->auxPos = at + i;
+            p_->process(L + i, R + i, oL + i, oR + i, count);
+            i += count;
+        }
+        p_->winOff = off;
+        p_->keyPos = p_->auxPos = at;
     }
     static bool quiet(const float* a, const float* b, int n) {   // under -120 dB: a tape's own noise must not keep it awake
         for (int i = 0; i < n; i++) if (std::fabs(a[i]) > 1e-6f || std::fabs(b[i]) > 1e-6f) return false;

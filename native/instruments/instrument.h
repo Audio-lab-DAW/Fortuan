@@ -80,6 +80,8 @@ public:
 
     // ---- control side (not the audio thread unless said) ----
     virtual void prepare(double sampleRate) { sr_ = sampleRate; for (auto& c : centre_) { c.reset(); c.setCutoff(5, sr_); } reset(); }
+    // Called after the initial settings of a song-following effect, on the loading thread.
+    virtual void prepareHarmonyEffect() {}
     virtual const std::vector<ParamInfo>& params() const = 0;
     // a number in the app's units; clamped to the knob's range
     void set(const std::string& key, double v) {

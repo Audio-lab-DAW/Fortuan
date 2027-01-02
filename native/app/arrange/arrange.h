@@ -113,6 +113,7 @@ class ClipBar : public Box {
 class LiveRow;
 class LiveCell;
 class HoldCol;
+class ClipDials;
 class ArrTimeline;
 class LaneHand;
 class RangeBox;
@@ -224,6 +225,7 @@ class ArrangeScreen : public View, public ClipsHost {
  public:
   explicit ArrangeScreen(std::unique_ptr<song::Engine> engine);
   ~ArrangeScreen() override;
+  std::string spokenNow() const override;  // spoken_song.cpp
 
   // opens a song file; false + err when it cannot be read (the screen keeps what it had)
   // before: runs on the read song before it is shown (a kept song gets its own name and file back)
@@ -1476,6 +1478,9 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveRow* liveRow() const { return fLiveRow; }
   LiveCell* liveCell() const { return fLiveCell; }
   HoldCol* holdCol() const { return fHoldCol; }
+  ClipDials* clipDials() const { return fClipDials; }  // Live: the dials of the clips that play, beside Hold (clip_dials.h)
+  void setLiveDials(bool on);
+  bool liveDials() const { return fLiveDials; }
   Button* liveButton() const { return fLiveBtn; }
   void livePartsChanged();                            // what the row, the tracks and the ruler show of Live changed
   bool liveShown() const { return fLiveH > 0; }       // also while it slides in or out
@@ -1728,6 +1733,8 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveRow* fLiveRow = nullptr;
   LiveCell* fLiveCell = nullptr;
   HoldCol* fHoldCol = nullptr;
+  ClipDials* fClipDials = nullptr;
+  bool fLiveDials = true;
   Button* fLiveBtn = nullptr;
   float fLiveH = 0;
   Glide fLiveSlide;
@@ -2124,6 +2131,7 @@ class ArrTimeline : public View {
   static constexpr float kStrip = 7;      // along the top: a drag there is a marquee over all tracks
   LaneHand& hand() const { return *fHand; }  // the automation lanes: drawing, gestures, their selection
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
+  void spokenParts(std::vector<SpokenPart>& out) const override;  // spoken_song.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void rowGround(SkCanvas* c, const Theme& th, int track, float y, float h, const SkRect& clip);         // a row under its clips
@@ -2546,6 +2554,7 @@ class ArrHeaders : public View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
   void actionSpots(std::vector<ActionSpot>& out) const override;
+  void spokenParts(std::vector<SpokenPart>& out) const override;  // spoken_song.cpp
   void metersChanged();
   // the highest level of every track since Play, and the red mark of those that went over 0 dB
   void peaksIn();          // from the screen's levels
