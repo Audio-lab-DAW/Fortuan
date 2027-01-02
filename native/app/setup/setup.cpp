@@ -903,13 +903,13 @@ void Setup::stand() {
       const SkRect all[4] = {SkRect::MakeXYWH(p.right() + gap, r.top(), w, h), SkRect::MakeXYWH(p.left() - gap - w, r.top(), w, h),
                              SkRect::MakeXYWH(r.left(), p.bottom() + gap, w, h), SkRect::MakeXYWH(r.left(), p.top() - gap - h, w, h)};
       const SkRect screen = SkRect::MakeLTRB(8, 4, W.width() - 8, W.height() - 8);
-      float near = 1e12f, least = o.width() * o.height();
+      float closest = 1e12f, least = o.width() * o.height();
       SkRect to = r;
       bool clear = false;
       for (auto& k : all) {
         if (!screen.contains(k)) continue;
         const float d = std::fabs(k.left() - r.left()) + std::fabs(k.top() - r.top());
-        if (d < near) { near = d; to = k; clear = true; }
+        if (d < closest) { closest = d; to = k; clear = true; }
       }
       if (!clear)  // no side is free: the corner that hides least of it
         for (const SkPoint c : {SkPoint{W.width() - w - 12, lo}, SkPoint{12, lo}, SkPoint{W.width() - w - 12, W.height() - h - 12}, SkPoint{12, W.height() - h - 12}}) {
