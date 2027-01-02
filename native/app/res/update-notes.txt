@@ -1,3 +1,4 @@
+v1.874 [new Browser] Same name, two folders. Search results say each folder, and mark the same sample kept twice.
 v1.874 [fixed Tracks] Cables stay when let go. Drop one on a track or beside it in the cable strip.
 v1.874 [fixed Controllers] Play cables play. A keyboard or the computer keys now play the track they are cabled to.
 v1.874 [better Tracks] Clearer cable strip. It has a key for both colours, full keyboard names and a close button.
