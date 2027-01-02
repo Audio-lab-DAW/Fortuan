@@ -246,6 +246,12 @@ KeysPart::KeysPart() : WebGroup(false) {
   win = add<ArrowButton>();
   win->width(kArrow);
   win->outset = 1;
+  for (WebButton* b : {(WebButton*)play, win}) b->partOn = [this] { return play->onFn && play->onFn(); };
+}
+
+void KeysPart::paint(SkCanvas* c, const Ctx& x) {
+  WebGroup::paint(c, x);
+  if (x.th.flat && play->onFn && play->onFn()) openFace(c, x.th, face(), true, false, false);
 }
 
 ArrowButton::ArrowButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) {
