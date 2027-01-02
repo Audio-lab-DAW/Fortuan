@@ -694,6 +694,10 @@ void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
   SkRect b = bounds();
   if (style == Lcd) { drawLcd(c, b, 6); return; }
   const bool hot = hovered() && enabled(), down = fPressed && hovered(), alone = style == Plain && ground == Own;
+  if (partOn && partOn()) {  // the part's blue stands behind: only the pointer shows here
+    if (hot || down) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(SkColorSetA(th.light ? SK_ColorBLACK : SK_ColorWHITE, down ? 40 : 18)));
+    return;
+  }
   if (captioned) {
     if (on || hot || down) openFace(c, th, b.makeOutset(1, 1), on, hot, down);
     return;
@@ -794,7 +798,7 @@ void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
       const SkFont tf = x.text.inter(600, kWordSize);
       SkColor tc = captioned ? wordInk(x) : on && (onInk || solid) ? onCol : flat ? x.th.lab : calmC(pageC(tinyInk));
       if (!enabled()) tc = withAlpha(tc, 0.4f);
-      utf8::draw(c, name, wordLeft ? 3 : std::round(cx - utf8::width(tf, name) / 2), base, tf, fillP(tc));
+      utf8::draw(c, name, std::round(cx - utf8::width(tf, name) / 2), base, tf, fillP(tc));
     }
     return;
   }
@@ -1934,7 +1938,7 @@ void ArrangeScreen::buildBottom() {
   runs(kb->play, "keyboard.play", "Keys play notes: on / off");
   runs(kb->win, "view.keyboard", "Keyboard piano window");
   kb->play->setText("Qwerty");
-  kb->play->stacked = kb->play->captioned = kb->play->wordLeft = true;
+  kb->play->stacked = kb->play->captioned = true;
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
   fLocL->tip = "Loop start, and its song part. Drag up or down: whole bars. Right-click: loop a part of the song";
