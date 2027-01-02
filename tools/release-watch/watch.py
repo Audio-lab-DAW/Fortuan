@@ -10,6 +10,8 @@ import argparse, json, os, re, subprocess, sys, urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import nothing_waits
+
 TITLE = 'Update watch'
 MANIFEST = 'fortuan-native-manifest.json'
 INSTALLERS = ('Fortuan-macOS.pkg', 'Fortuan-Windows-Setup.exe', 'install.sh', 'install.ps1')
@@ -290,6 +292,8 @@ def main():
     a = p.parse_args()
     world = GitHub(a.repo)
     res = look(world)
+    # what is ready and still waiting (nothing_waits.py)
+    res.problems += nothing_waits.look()
     if a.act:
         act(world, res)
         tell(world, res, any(p.startswith('No update today') for p in res.problems))
