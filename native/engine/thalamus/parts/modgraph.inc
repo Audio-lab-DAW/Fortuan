@@ -532,7 +532,7 @@ static void mgInstall(Eng::AutoSet* S, uint64_t upto) {   // upto: the values fr
     if (O && O->g == S->g) S->carryFrom(*O);   // task SLF: a modulator goes on where it was; only this thread frees a set
     mgFlags(O, S);
     { std::lock_guard<std::mutex> l(valM); valBases(S, upto); E.mgLast = S; }
-    if (E.source.load() != 4) { delete E.autoCur; E.autoCur = S; delete E.autoNext.exchange(nullptr); E.autoLanes = (int)S->lanes.size(); E.autoSets++; }   // the device's thread is not on the project
+    if (E.source.load() != 4) { E.autoW.store(S, std::memory_order_release); delete E.autoCur; E.autoCur = S; delete E.autoNext.exchange(nullptr); E.autoLanes = (int)S->lanes.size(); E.autoSets++; }   // the device's thread is not on the project
     else publishAuto(S);
 }
 // {"cmd":"autobase","n":..,"k":..,"i":..,"key":..,"from":..,"b":0..1}: the hand moves a knob that modulators move ("auto" lane with
