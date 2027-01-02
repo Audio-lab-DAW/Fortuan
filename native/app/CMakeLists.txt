@@ -438,7 +438,7 @@ target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/metronome.cpp cmds/tr
 target_sources(fn_core PRIVATE song/tuning.cpp rest/tuning_window.cpp rest/tuning_menu.cpp)  # the song's own tuning
 target_sources(fn_core PRIVATE picker/model.cpp picker/layout.cpp picker/control_at.cpp picker/actions.cpp picker/layer.cpp picker/edit.cpp picker/picker.cpp)  # the Tool Picker at the pointer
 target_sources(fn_core PRIVATE ease/keys.cpp ease/holds.cpp ease/daw_keys.cpp ease/key_sets.cpp ease/set_commands.cpp ease/cursors.cpp ease/hints.cpp ease/again.cpp ease/screens.cpp)  # task EASE
-target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/bounce_box.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/double_bar.cpp rest/clip_lanes.cpp rest/warp_kinds.cpp rest/warp_menu.cpp rest/groove_window.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/device_maker.cpp rest/sound_picker.cpp rest/picks_page.cpp rest/pick_send.cpp rest/name_bank.cpp rest/name_lab.cpp rest/song_views.cpp rest/dawproject.cpp rest/live_set.cpp rest/osc_window.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp rest/ltc_sync.cpp rest/catch_out.cpp)
+target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/bounce_box.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/double_bar.cpp rest/clip_lanes.cpp rest/warp_kinds.cpp rest/warp_menu.cpp rest/groove_window.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/device_maker.cpp rest/device_workshop.cpp rest/sound_picker.cpp rest/picks_page.cpp rest/pick_send.cpp rest/name_bank.cpp rest/name_lab.cpp rest/song_views.cpp rest/dawproject.cpp rest/live_set.cpp rest/osc_window.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp rest/ltc_sync.cpp rest/catch_out.cpp)
 target_sources(fn_core PRIVATE labs/lab_mixer.cpp labs/lab_folder.cpp labs/lab_desk.cpp labs/labs.cpp)  # Settings > Developer > Labs: the web's Labs inside Fortuan, in step with them
 # projects of other programs (Ableton Live first): read into one neutral model, translated device by device, built as a song
 target_sources(fn_core PRIVATE imports/als_read.cpp imports/daw_read.cpp imports/bitwig_read.cpp imports/rpp_read.cpp imports/cpr_read.cpp imports/logic_read.cpp imports/flp_read.cpp imports/s1_read.cpp imports/ptx_read.cpp ../third_party/ptformat/ptformat.cc imports/plug_state.cpp imports/translate.cpp imports/build.cpp imports/als_write.cpp imports/unbuild.cpp)
@@ -537,6 +537,9 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_phone_test PRIVATE fn_core)
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)
+  # the front page's numbers are the program's
+  add_executable(fortuan_native_page_numbers_test tests/page_numbers_test.cpp)
+  target_link_libraries(fortuan_native_page_numbers_test PRIVATE fn_core)
   # stage 13: plug-ins (scan list, device panel, Remote Controls, editor frame) on a fake engine
   add_executable(fortuan_native_plugins_test tests/plugins_test.cpp)
   target_link_libraries(fortuan_native_plugins_test PRIVATE fn_core)
@@ -1093,6 +1096,14 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_files_test PRIVATE fn_core)
   endif()
 endif()
+# the manual's pictures (docs/manual/img), taken by the app itself; built only when asked for
+if(FN_ENGINE AND NOT EMSCRIPTEN AND TARGET fn_engine_check)
+  add_executable(fortuan_native_manual_pics EXCLUDE_FROM_ALL tests/manual_pics.cpp)
+  target_link_libraries(fortuan_native_manual_pics PRIVATE fn_engine_check)
+  # a song file and its sound from a plain description (tools/demo): the listening page's music
+  add_executable(fortuan_native_make_demo EXCLUDE_FROM_ALL tests/make_demo.cpp)
+  target_link_libraries(fortuan_native_make_demo PRIVATE fn_engine_check)
+endif()
 # the toolkit test screens (widget gallery, shapes test, materials demo): only in the test programs, the headless check
 # and the browser check build, never in the app (Ilja 21 Dec 2026). An object library, so its installer always links in.
 add_library(fn_testscreens OBJECT core/ui/gallery.cpp core/ui/materials_demo.cpp core/ui/test_screens.cpp)
@@ -1124,6 +1135,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME namelab COMMAND fortuan_native_namelab_test --out ${CMAKE_BINARY_DIR}/namelab-out)
   add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)
   add_test(NAME ctl COMMAND fortuan_native_ctl_test --out ${CMAKE_BINARY_DIR}/ctl-out)
+  add_test(NAME page_numbers COMMAND fortuan_native_page_numbers_test --repo ${CMAKE_CURRENT_SOURCE_DIR}/../..)
   add_test(NAME phone COMMAND fortuan_native_phone_test --out ${CMAKE_BINARY_DIR}/phone-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
   add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
