@@ -1,3 +1,5 @@
+v1.874 [better Tracks] Group lanes use their height. In a tall group, each track's bar grows to fill the lane.
+v1.874 [better Export] Stems carry the song's name. Each file is named by song, number and track, like Fractals 1 Kick.
 v1.874 [better Sound] Edits never hold up the sound. While a song plays, the new version takes over between two blocks, so nothing waits.
 v1.874 [better Speed] What you use often comes first. In the command list, and on a new page in Settings, Often used.
 v1.874 [better Playing] Metronome and count-in go straight to the sound. No text in between, also for clips, the test tone and what you listen to.
