@@ -368,6 +368,7 @@ DevicesDock::DevicesDock() {
   fHost.groupMenu = [this](const std::string& g, SkPoint at) { if (window()) openMenu(*window(), groupMenu(g), at); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
+  fHost.blind = [this](const std::string& id) { flush(); if (blind && fTrack >= 0) blind(fTrack, id); };
   fHost.ear = [this](const std::string& id, ListenKeys::Press k) { pressEar(id, k); };
   fHost.earOf = [this](const std::string& id) { return cur() < 0 ? EarState() : earOf(trackId(), id); };
   fHost.fairHere = [this](const std::string&) { return !onMaster(); };
@@ -3241,6 +3242,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->modPull = within(tid, fHost.modPull);
   h->modMenu = within(tid, fHost.modMenu);
   h->fairHere = within(tid, fHost.fairHere);
+  h->blind = within(tid, fHost.blind);
   h->difference = within(tid, fHost.difference);
   h->ear = [this, tid](const std::string& id, ListenKeys::Press k) { const Scope in(this, trackIndex(tid)); pressEar(id, k); };
   h->earOf = [this, tid](const std::string& id) { return earOf(tid, id); };

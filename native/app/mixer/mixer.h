@@ -125,6 +125,7 @@ struct MixerOpts {
   bool cableSel = false, cableCurved = false;
   int fall = 0;                              // how fast the levels fall: 0 at once, 1 normal, 2 slow
   bool peakHold = true;                      // a line at the highest level of the last moment
+  bool calm = false;                         // Calm meters: a level is grey until it needs a look
   bool nameLow = false;                      // the name keys at the foot of the channels instead of on top (mixer.names)
   bool impact = false;                       // how much of the processor each channel needs, at its foot (mixer/impact.h, mixer.impact)
   int tileLook = 0;                          // how the effect tiles look (strip::TileLook, mixer.tileLook)
