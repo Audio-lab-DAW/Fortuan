@@ -1,4 +1,6 @@
 v1.874 [new Files] Clean up a messy project. Names, colours, order and groups before you share it, under File. Your own layout comes back with one click.
+v1.874 [better Devices] Cortex as an effect. It plays on audio tracks too.
+v1.874 [better Fortuan OS] Touch Bar button lights at once. It answers your finger before the app does, and Performance report times the glass.
 v1.874 [new! Help] Screen readers read Fortuan. VoiceOver on the Mac, Narrator and NVDA on Windows say every button, dial, track and clip, with its value.
 v1.874 [better Updates] Linux updates itself. The AppImage fetches a new version and puts it in place. A .deb or .rpm says when one is out.
 v1.874 [new Live] Video on a second screen. Mac: add your videos in Visuals Setup. They follow the tempo and play on your sounds.
@@ -8,6 +10,8 @@ v1.874 [better Clips] Clip names only when they add something. Low tracks too: K
 v1.874 [fixed Mixer] Readable dB numbers. The scale beside every fader was nearly invisible.
 v1.874 [better Mixer] Stage moves sounds apart. Without Space too, sounds on one spot stand beside each other. Loudness now says LUFS-S, the standard name.
 v1.874 [fixed Clips] Groove shows whole rows from the start. The last row was cut when the window opened.
+v1.874 [new! Files] Open Cubase and Logic songs. File, Import: tracks, clips, notes and mixer come along; plug-ins of those programs do not.
+v1.874 [new Plug-ins] Modulators per note in CLAP. Each note gets its own envelope or LFO, and the plug-in's knob stays where you left it.
 v1.873 [new Help] Picks in one place. Settings > Developer shows every open pick, and with a key they send themselves.
 v1.873 [better Controllers] Fix a wrong speed in Shapeshift. Half, Double and 4 or 8 Bars stand beside the song's waveform.
 v1.873 [fixed Plug-ins] A plug-in that refuses its settings stays off. After a crash it comes back only with your settings, and says so when it cannot.
@@ -72,7 +76,6 @@ v1.873 [new Live] Clip dials. Four dials beside Hold for the clip that plays, ow
 v1.873 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
 v1.873 [better Instruments] 79 more sounds. Mouth Kit, Cortex, Sing Synth, Piano and Carousel now have at least 24 each, and Mouth Kit plays the drum designers.
 v1.873 [better Effects] Melodyne crashes stay outside. ARA plug-ins run apart too, and come back with your edits.
-v1.873 [new! Files] Open Cubase and Logic songs. File, Import: tracks, clips, notes and mixer come along; plug-ins of those programs do not.
 v1.872 [fixed Sound] Song keeps its tempo. A speaker that changes its rate no longer makes the song race.
 v1.872 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
 v1.872 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.

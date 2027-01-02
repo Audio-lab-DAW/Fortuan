@@ -147,6 +147,9 @@ struct Processor {
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     virtual void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
+    // Modulation beside a number's value (a CLAP plug-in), as Instrument::modKind and modulate: 0 no such thing for this key
+    virtual int modKind(const std::string& key) const { (void)key; return 0; }
+    virtual void modulate(const std::string& key, double all) { (void)key; (void)all; }
     // the notes it plays on another track's instrument (Catch); null: none
     virtual NoteSend* noteSend() { return nullptr; }
     // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device

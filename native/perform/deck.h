@@ -75,6 +75,8 @@ class Deck {
   std::vector<Heard> heard();                // since the last call
 
   // ---- any thread
+  void shown(bool on) { fShown.store(on, std::memory_order_relaxed); }  // its pads are out: somebody may play
+  bool shown() const { return fShown.load(std::memory_order_relaxed) || active(); }
   void hit(int pad, float vel, int64_t ns);  // ns: steady clock, when the finger came down
   // the pads of one column (pad % 8) choose an effect while its dial is held: they are not played. -1: all play, kAll: none does
   static constexpr int kAll = -2;
@@ -110,6 +112,7 @@ class Deck {
     bool put(const T& x) { const uint32_t a = w.load(std::memory_order_relaxed); if (a - r.load(std::memory_order_acquire) >= N) return false; v[a % N] = x; w.store(a + 1, std::memory_order_release); return true; }
     bool take(T& x) { const uint32_t a = r.load(std::memory_order_relaxed); if (a == w.load(std::memory_order_acquire)) return false; x = v[a % N]; r.store(a + 1, std::memory_order_release); return true; }
   };
+  std::atomic<bool> fShown{false};
   struct Finger { int pad = 0; float vel = 0; int64_t ns = 0; };
 
   // app's thread
