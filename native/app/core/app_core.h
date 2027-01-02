@@ -64,6 +64,7 @@ class SoundPage;
 class Desktops;
 class DeskSystem;
 class RoomFix;
+class HeadFix;
 class SoundCards;
 namespace clipfx { class ClipFx; class ClipDock; }
 
@@ -170,6 +171,8 @@ class AppCore {
   SoundCards& cards() { return *fCards; }      // several sound cards at once
   SoundCards* cardsIf() { return fCards.get(); }
   RoomFix* roomIf() { return fRoom.get(); }    // null while the app closes
+  HeadFix& head() { return *fHead; }           // headphone correction
+  HeadFix* headIf() { return fHead.get(); }
 
   // Test and HUD state.
   bool animating() const { return fG.shapes && fG.shapes->playing; }
@@ -630,6 +633,7 @@ class AppCore {
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
   std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
   std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)
+  std::unique_ptr<HeadFix> fHead;
   std::unique_ptr<SoundPage> fSound;  // Settings > Audio (core/sound_page.cpp); last: destroyed first
   std::unique_ptr<video::Scorer> fVideo;  // music and sound to picture (video/scorer.h)
 };

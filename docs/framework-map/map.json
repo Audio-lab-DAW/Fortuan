@@ -261,7 +261,8 @@
       "Linux: ALSA",
       "First start picks and ranks by itself",
       "Straight to DAC, nothing mixed in",
-      "Upsampling to DAC, off at start"
+      "Upsampling to DAC, off at start",
+       "Headphone correction, by ear or lavalier mic"
      ],
      "code": [
       "native/common"

@@ -3106,7 +3106,7 @@ int main(int argc, char** argv) {
           ok = ok && n >= 4;  // a robot alone: no scale to pull it to and no choir
           seen = std::max(seen, n);
         }
-        check(ok && seen == 8, "Voice: every grab point works in every preset, the whole choir has eight");
+        check(ok && seen == 9, "Voice: every grab point works in every preset, the whole choir has nine with the voice pad");
         DeviceState g = DeviceState::fresh(vo, "t");
         ks2.clear();
         check(vox->tap(vo, g, box, {20, 9}, ks2) && vox->tap(vo, g, box, {120, 9}, ks2) && ks2 == std::vector<std::string>({"menu:ch", "menu:scaleN"}), "Voice: a click on the character or the scale opens its list");

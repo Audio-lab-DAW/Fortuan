@@ -692,6 +692,11 @@ static std::thread gTripThread;
 static al::np::KeyDelay KEYD;
 #include "../mix/np_room.h"   // room correction: the sweep and the bells, past every meter
 static al::np::RoomEq NPQ;
+#include "../mix/np_head.h"   // headphone correction: the sound matched by ear; its curve is a second RoomEq
+static al::np::RoomEq NPH;
+static al::np::HeadTone NPHT;
+static double eqLead() { return NPQ.leadFrames() + NPH.leadFrames(); }
+static void eqPrepare(double rate) { NPQ.prepare(rate); NPH.prepare(rate); }
 static al::np::RoomSweep NPW;
 static std::thread gRoomThread;
 #include "../mix/np_cards.h"   // several sound cards in step
@@ -1307,6 +1312,6 @@ double heardBeat(long long ns) {
 double upsampleMs() { return gUp.ms.load(); }
 void latencyRefresh() {
     const DeviceInfo d = outInfo();
-    E.outLat = (double)d.way() + NPK.leadFrames() + NPQ.leadFrames();
+    E.outLat = (double)d.way() + NPK.leadFrames() + eqLead();
 }
 }  // namespace thal
