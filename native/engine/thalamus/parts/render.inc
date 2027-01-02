@@ -109,12 +109,22 @@ static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPat
     };
     if (!playbackPath) levels(g->masterChain.get(), Eng::DR_MASTER);
     for (int i = 0; i < n; i++) if (playbackPath ? live[i] == 0 : cbOwns(i)) levels(g->nodes[i].chain.get(), (uint16_t)i);
-    for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.chain) continue;
-        if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;
-        for (size_t k = 0; k < nd.chain->size() && k < 65535 && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = nd.chain->slot(k); if (!s.on) continue;
+    auto devices = [&](Chain* chain, uint16_t node, bool frozen) {
+        if (!chain) return;
+        for (size_t k = 0; k < chain->size() && k < Eng::DR_SOURCE && dn < (uint32_t)Eng::DRN; k++) {
+            ChainSlot& s = chain->slot(k); if (!s.on) continue;
+            if (node == Eng::DR_MASTER && s.type != "comb") continue;
             uint32_t sq = 0; float dv[Processor::DR_MAX]; int m = s.dev->proc().drRead(dv, sq);
+            if (frozen && s.type == "comb") std::fill_n(dv, m, 0.f);
             if (s.wetTap) { dv[0] = s.wetLast; dv[1] = s.inLast; sq = s.wetSeq; m = std::max(m, 2); }   // what a delay or reverb adds now, and what goes in (ChainSlot::wetTap); its own numbers begin at the third
-            if (m <= 0) continue; drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, (uint16_t)i, (uint16_t)k); dn++; } }
+            if (m <= 0) continue;
+            drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, node, (uint16_t)k); dn++;
+        }
+    };
+    if (!playbackPath) devices(g->masterChain.get(), Eng::DR_MASTER, false);
+    for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++)
+        if (playbackPath ? live[i] == 0 : cbOwns(i))
+            devices(g->nodes[i].chain.get(), (uint16_t)i, g->nodes[i].frzM == BusNode::FRZ_ON);
     for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.inst || nd.instByp) continue;   // task NB 0.79: instruments' reports
         if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;
         uint32_t sq = 0; float dv[Processor::DR_MAX]; const int m = nd.inst->drRead(dv, sq);

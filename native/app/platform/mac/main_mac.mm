@@ -45,6 +45,7 @@
 #include "crash/crash.h"
 #include "fn_preview.h"
 #include "platform/quick_keys.h"
+#include "platform/mac/play_mac.h"
 #include "core/app_core.h"
 #include "visuals/wall.h"
 #include "core/safe_text.h"
@@ -655,6 +656,17 @@ class MacWindow : public fn::Host {
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
   std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
   std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
+  bool canOwnKeypad(const fn::MouseDevice& d) override { return fn::platform::canOwnKeypad(d); }
+  void ownKeypad(const fn::MouseDevice& d, bool own) override { fn::platform::ownKeypad(d, own); }
+  bool canPlayPads() override { return true; }
+  void watchPads(bool on) override {
+    fn::platform::watchPads(on, [this](int b, bool down, float v) {
+      if (core) core->playButton(fn::ctl::PlayFrom::GamePad, b, down, v);
+    });
+  }
+  bool canPlayFingers() override { return true; }
+  void watchFingers(bool on) override { fingers = on; }
+  bool fingers = false;
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
@@ -855,6 +867,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 - (instancetype)initWithFrame:(NSRect)r {
   if ((self = [super initWithFrame:r])) {
+    self.allowedTouchTypes = NSTouchTypeMaskIndirect;  // the trackpad's own surface (finger pads)
     self.wantsLayer = YES;
     self.layerContentsRedrawPolicy = NSViewLayerContentsRedrawDuringViewResize;
     _marked = [[NSMutableAttributedString alloc] init];
@@ -1044,6 +1057,10 @@ static int buttonOf(NSEvent* e) { return (int)std::clamp<NSInteger>(e.buttonNumb
 
 // ---- keyboard and text input ----
 - (void)keyDown:(NSEvent*)e {
+  if (const int b = fn::platform::keypadButton(e.keyCode); b >= 0) {  // a keypad's own button, not a key
+    if (!e.isARepeat) _host->core->playButton(fn::ctl::PlayFrom::Keypad, b, true);
+    return;
+  }
   _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
   if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
@@ -1053,7 +1070,19 @@ static int buttonOf(NSEvent* e) { return (int)std::clamp<NSInteger>(e.buttonNumb
   _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
 }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
-- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)}); }
+// fingers on the trackpad itself, while the finger pads are on
+- (void)touches:(NSEvent*)e phase:(NSTouchPhase)phase down:(bool)down {
+  if (!_host->fingers || !_host->core) return;
+  for (NSTouch* t in [e touchesMatchingPhase:phase inView:self])
+    _host->core->playFinger((int)(t.identity.hash % 100000), (float)t.normalizedPosition.x, (float)t.normalizedPosition.y, down);
+}
+- (void)touchesBeganWithEvent:(NSEvent*)e { [self touches:e phase:NSTouchPhaseBegan down:true]; }
+- (void)touchesEndedWithEvent:(NSEvent*)e { [self touches:e phase:NSTouchPhaseEnded down:false]; }
+- (void)touchesCancelledWithEvent:(NSEvent*)e { [self touches:e phase:NSTouchPhaseCancelled down:false]; }
+- (void)keyUp:(NSEvent*)e {
+  if (const int b = fn::platform::keypadButton(e.keyCode); b >= 0) { _host->core->playButton(fn::ctl::PlayFrom::Keypad, b, false); return; }
+  _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
+}
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
 - (void)insertText:(id)s replacementRange:(NSRange)r {
   NSString* str = [s isKindOfClass:NSAttributedString.class] ? [s string] : s;
@@ -1431,6 +1460,7 @@ static SEL editInSheet(fn::Command c) {
 // settings, session, crash guard; then the app's core goes while everything it uses still exists. Left to exit(), it went
 // after lists its views need, and every quit crashed. _exit: nothing is left that has to run, plug-ins' leftovers included.
 - (void)applicationWillTerminate:(NSNotification*)n {
+  fn::platform::keypadFront(false, true);  // the keypad types again
   if (!_main || !_main->core) return;
   _main->keepPlace();
   _main->core->frame().shutdown();
@@ -1479,6 +1509,7 @@ static SEL editInSheet(fn::Command c) {
 - (void)applicationDidResignActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
   _main->keys.front(false);
+  fn::platform::keypadFront(false);
   _main->core->keysLost();
   const pid_t to = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
   if (to != getpid() && !_main->core->pluginProcess((unsigned long)to)) _main->core->appShown(false);  // (else frontMoved: says what came to the front)
@@ -1493,6 +1524,7 @@ static SEL editInSheet(fn::Command c) {
   if (!_main || !_main->core) return;
   _main->core->appShown(true);
   _main->keys.front(true);  // the permission may have come meanwhile
+  fn::platform::keypadFront(true);
   if (_main->fullLater && !_main->full) _main->toggleFullScreen();  // the preview came back behind another app
   _main->core->capsLock((NSEvent.modifierFlags & NSEventModifierFlagCapsLock) != 0);  // it may have changed in another app
 }
