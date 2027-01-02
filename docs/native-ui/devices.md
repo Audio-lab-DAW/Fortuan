@@ -33,8 +33,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Glide in steps of the key: a check in the right-click menu of the Glide dial (instrument setting `gkey`), for every
   instrument that has one (`glideDial`). The engine's one place is `inst::KeyGlide` (native/instruments/instrument.h); the notes
   come from `core/song_notes.h`. Starlings are left out: their glide is the flight of the birds.
-- The dice (`dice.*`, `dice_window.*`): right-click an instrument, Dice…. How far, a lock for each group of dials (the
-  sections of the panel), Roll. `rolls()` holds back levels, tuning, mixes, and what decides whether it sounds at all. The locks are
+- The dice (`dice.*`, `dice_window.*`): right-click an instrument, Randomize…. Amount in percent, a lock for each group of dials (the
+  sections of the panel), Randomize. `rolls()` holds back levels, tuning, mixes, and what decides whether it sounds at all. The locks are
   kept per kind of instrument while the app runs. One roll is one undo step.
 - Checks: `tests/sound_dials_checks.h`, `tools/native-lab/np_padslide_check.py`.
 
