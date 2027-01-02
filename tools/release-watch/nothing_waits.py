@@ -14,7 +14,7 @@ import build_times
 from datetime import datetime, timedelta, timezone
 
 REPO = 'Fortuan421/Fortuan'
-GITLAB = 'https://gitlab.com/api/v4/projects/fortuan%2Ffortuan-app'
+GITLAB = 'https://gitlab.com/api/v4/projects/90964595'   # the number: the name with %2F answers 404
 SYSTEMS = {'mac': 'mac', 'windows': 'win', 'windows-fast': 'win', 'linux': 'linux'}
 BUILT_FOR = timedelta(minutes=30)
 READY_FOR, DRAFT_FOR = timedelta(hours=3), timedelta(hours=12)
@@ -100,8 +100,11 @@ def builds(now):
 
 def gitlab_jobs():
     for p in get(f'{GITLAB}/pipelines?per_page=10'):
-        for j in get(f'{GITLAB}/pipelines/{p["id"]}/jobs?per_page=100'):
-            if j['name'] in SYSTEMS and j['status'] == 'success':
+        jobs = get(f'{GITLAB}/pipelines/{p["id"]}/jobs?per_page=100')
+        publishes = [j['name'] for j in jobs if j['name'].startswith('publish-')]
+        for j in jobs:
+            # a run that cannot publish a system (a test app) leaves nothing of it waiting
+            if j['name'] in SYSTEMS and j['status'] == 'success' and any(x.startswith('publish-' + j['name'].split('-')[0]) for x in publishes):
                 yield SYSTEMS[j['name']], 2000 + p['iid'], j['finished_at'], p['ref']
 
 
