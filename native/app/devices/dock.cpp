@@ -31,6 +31,7 @@
 
 #include "devices/dev_mods.h"
 #include "devices/mods.h"
+#include "devices/vol_shape.h"
 #include "song/mod_dials.h"
 #include "devices/song_link.h"
 #include "scene.h"
@@ -3530,6 +3531,7 @@ void DevicesDock::eachTelling(const std::function<void(const std::string&, const
     if (!p.state().on || (!p.visualShown() && !p.echoLamps())) return;
     if (p.def().type == "duck") f(p.state().id, [&p](int n, const std::vector<float>& v) { if (v.size() > 1) p.picture()->setDuck(n, v[0], v[1]); });
     else if (p.def().type == "ech") f(p.state().id, [&p](int, const std::vector<float>& v) { p.echoTold(v); });
+    else if (p.def().type == "comb" && vshape::combSongPitch(p.state())) f(p.state().id, [&p](int, const std::vector<float>& v) { p.combTold(v); });
     else if (p.picture()->inst() && p.picture()->inst()->told) f(p.state().id, [&p](int, const std::vector<float>& v) { p.picture()->told(v); if (p.listenKeys()) p.listenKeys()->told(v); });
   };
   if (!hidden()) for (DevicePanel* p : fChain->panels()) panel(*p);

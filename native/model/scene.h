@@ -12,7 +12,7 @@
 #include "song_tuning.h"
 #include "vocals.h"
 #include "../common/note_devices.h"
-#include "../engine/core/key_magnet.h"
+#include "../engine/core/effect_harmony.h"
 #include "../dsp/al_stage_room.h"   // the Stage's rooms and walls by name (numbers only, no sound code)
 #include <algorithm>
 #include <cmath>
@@ -46,6 +46,24 @@ inline double numOr0(const Value& v) {
     if (v.isBool()) return v.boolean() ? 1 : 0;
     if (v.isStr()) { std::string s(v.str()); char* e = nullptr; double d = std::strtod(s.c_str(), &e); return (e && *e == 0 && !s.empty()) ? d : 0; }
     return 0;
+}
+inline bool effectsFollowHarmony(const Value& list) {
+    for (size_t i = 0; i < list.size(); ++i) {
+        const Value fx = list.at(i), p = fx.get("p"), branches = p.get("ch");
+        if (al::magnet::effectFollowsHarmony(fx.get("type").str(), p.get("psrc").str(),
+                                           p.get("ksrc").str(), numOr0(p.get("chordEcho")) == 1)) return true;
+        for (size_t k = 0; k < branches.size(); ++k)
+            if (effectsFollowHarmony(branches.at(k).get("fx"))) return true;
+    }
+    return false;
+}
+
+inline bool songEffectsFollowHarmony(const Value& song) {
+    if (effectsFollowHarmony(song.get("mfx"))) return true;
+    const Value tracks = song.get("tracks");
+    for (size_t i = 0; i < tracks.size(); ++i)
+        if (effectsFollowHarmony(tracks.at(i).get("fx"))) return true;
+    return false;
 }
 inline std::string idText(const Value& v) {
     if (v.isStr()) return std::string(v.str());
@@ -1167,7 +1185,11 @@ private:
     // Note (and its strings at a major chord on the played note), and still does. A Resonant Matter from before let the sound of its
     // track through as an effect: it does that at Mix 0 with the dry sound in stereo ("sd").
     Value bodyKey(Value p, std::string_view type, bool fx) const {
-        if (!(p.get("kv").isNum() && p.get("kv").num() == 1)) return fx && type == "rmat" ? objWith(objWith(p, key("mix"), Value::num(0)), key("sd"), Value::num(1)) : p;
+        if (!(p.get("kv").isNum() && p.get("kv").num() == 1)) {
+            if (!fx || type != "rmat") return p;
+            if (p.get("ksrc").str() != "Song harmony") p = objWith(p, key("mix"), Value::num(0));
+            return objWith(p, key("sd"), Value::num(1));
+        }
         Value K = S_.get("prKey");
         const int bits = K.isObj() ? scaleBits(K.get("scale").str()) : 0;
         const bool strings = type == "fila" && p.get("syset").str() == "Song key";

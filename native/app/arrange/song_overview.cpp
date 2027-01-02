@@ -4,6 +4,7 @@
 
 #include "core/ui/label_text.h"// Fortuan Native (task SOV): the song overview (see song_overview.h).
 #include "arrange/song_overview.h"
+#include "arrange/clip_dials.h"
 
 #include <algorithm>
 #include <cmath>
@@ -370,7 +371,7 @@ void SongOverview::end() {
 
 void SongOverview::show(bool under) {
   if (under) fS->wake();  // the track levels it covered catch up
-  for (View* v : {fS->fLeftV, fS->fLineV, fS->fRightV, fS->fModeTools}) {
+  for (View* v : {fS->fLeftV, fS->fLineV, (View*)fS->fClipDials, fS->fRightV, fS->fModeTools}) {
     v->alpha = under ? 1 : 0;
     v->stand = under ? nullptr : this;
     if (under) v->invalidate();

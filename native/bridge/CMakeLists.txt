@@ -22,6 +22,11 @@ if(VST3_SDK_ROOT)
   set(SMTG_RUN_VST_VALIDATOR OFF)
   smtg_add_vst3plugin(FortuanBridge vst3.cpp ${public_sdk_SOURCE_DIR}/source/vst/vstsinglecomponenteffect.cpp)
   target_link_libraries(FortuanBridge PRIVATE sdk $<$<PLATFORM_ID:Linux>:rt>)
+  # vstsinglecomponenteffect.cpp compiles vsteditcontroller.cpp again and the sdk library has it too. The Windows linker
+  # stops on that; keep the first copy (ours), which is what the Mac and Linux linkers do.
+  if(WIN32)
+    target_link_options(FortuanBridge PRIVATE /FORCE:MULTIPLE)
+  endif()
   if(SMTG_MAC)
     smtg_target_set_bundle(FortuanBridge BUNDLE_IDENTIFIER "com.fortuan.bridge" COMPANY_NAME "Fortuan")
   endif()

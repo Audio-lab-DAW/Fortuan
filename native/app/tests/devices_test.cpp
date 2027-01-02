@@ -18,6 +18,7 @@
 #include <string>
 
 #include "cast_sample.h"
+#include "core/app_core.h"
 #include "core/text.h"
 #include "core/ui/type_value.h"
 #include "core/ui/view.h"
@@ -2585,6 +2586,98 @@ int main(int argc, char** argv) {
       };
       auto steps = [](const fm::Value& tl) { std::string o; for (size_t i = 0; i < tl.size(); ++i) o += (i ? "," : "") + std::to_string((int)tl.at(i).num()); return o; };
       const char* kE = R"({"root":4,"scale":"major"})";
+      for (const char* type : {"delay", "tdelay", "bdelay", "etape", "vdelay"}) {
+        const auto* def = Catalog::get().fx(type);
+        const auto* control = def ? def->choice("chordEcho") : nullptr;
+        check(control && control->tick(), std::string(type) + ": chord-shaped repeats has a checkbox");
+        if (!control) continue;
+        const auto original = newFx(*def, "harmony-delay");
+        auto state = first(original);
+        check(state.s["chordEcho"] == "0", std::string(type) + ": chord-shaped repeats starts off");
+        state.s["chordEcho"] = "1";
+        const auto saved = fxValue(original, state);
+        check(first(saved).s["chordEcho"] == "1" && sceneP(saved, kE).get("chordEcho").boolean() &&
+              sceneP(saved, kE, true).get("chordEcho").boolean(), std::string(type) + ": the switch reopens and reaches the song and master chains");
+      }
+      for (const char* type : {"comb", "fila", "rmat", "latt"}) {
+        const bool comb = std::string_view(type) == "comb";
+        const char* key = comb ? "psrc" : "ksrc", *from = comb ? "harmony" : "Song harmony";
+        const auto* def = Catalog::get().fx(type);
+        const auto* control = def ? def->choice(key) : nullptr;
+        const bool offered = control && std::any_of(control->opts.begin(), control->opts.end(), [&](const auto& opt) { return opt.first == from; });
+        check(offered, std::string(type) + ": Song harmony is a pitch source");
+        if (!offered) continue;
+        const auto original = newFx(*def, "harmony-resonator");
+        auto state = first(original);
+        check(state.s[key] != from, std::string(type) + ": Song harmony starts off");
+        state.s[key] = from;
+        const auto saved = fxValue(original, state);
+        check(first(saved).s[key] == from && sceneP(saved, kE).get(key).str() == from,
+              std::string(type) + ": Song harmony reopens and reaches the engine");
+      }
+      for (const char* type : {"delay", "tdelay", "bdelay", "etape", "vdelay", "comb", "fila", "rmat", "latt"}) {
+        const auto* def = Catalog::get().fx(type);
+        if (!def) { check(false, std::string(type) + ": available for project-key edits"); continue; }
+        const fm::Value off = newFx(*def, "key-edit");
+        const std::string_view kind(type);
+        const fm::Value on = kind == "comb" ? withP(off, "psrc", fm::Value::str("harmony")) :
+            (kind == "fila" || kind == "rmat" || kind == "latt") ? withP(off, "ksrc", fm::Value::str("Song harmony")) :
+            withP(off, "chordEcho", fm::Value::boolean(true));
+        auto needsReload = [&](const fm::Value& fx, int route) {
+          std::string err;
+          fm::Value value;
+          fm::json::read(R"({"bpm":120,"prKey":{"root":2,"scale":"major"},"tracks":[{"id":"a","kind":"audio","clips":[]}]})", value, err);
+          if (route == 2) {
+            fm::Value branch;
+            fm::json::read(R"({"id":"rack","type":"ftrack","on":true,"p":{"ch":[]}})", branch, err);
+            fm::ObjBuilder inside;
+            inside.set(fm::key("fx"), fm::makeArr({fx}));
+            value = fm::objWith(value, fm::key("mfx"), fm::makeArr({withP(branch, "ch", fm::makeArr({inside.build()}))}));
+          } else if (route == 1) value = fm::objWith(value, fm::key("mfx"), fm::makeArr({fx}));
+          else {
+            const auto track = fm::objWith(value.get("tracks").at(0), fm::key("fx"), fm::makeArr({fx}));
+            value = fm::objWith(value, fm::key("tracks"), fm::makeArr({track}));
+          }
+          fn::song::Song project;
+          const bool opened = project.openValue(value, "Key edit");
+          check(opened, "Open project key edit fixture");
+          return opened && fn::AppCore::usesProjectKey(project, true);
+        };
+        check(!needsReload(off, 0) && needsReload(on, 0) && needsReload(on, 1) && needsReload(on, 2),
+              std::string(type) + ": a project-key edit reloads harmony effects on tracks, Master and inside a Rack");
+      }
+      if (const auto* def = Catalog::get().fx("comb")) {
+        auto state = DeviceState::fresh(*def, "comb-picture");
+        state.s["psrc"] = "harmony";
+        state.v["freq"] = 220;
+        Rig r(1600, 360);
+        DeviceHost host;
+        auto* panel = r.root->add<DevicePanel>(*def, state, &host);
+        r.settle();
+        View* chord = nullptr;
+        std::function<void(View*)> find = [&](View* v) {
+          const auto name = v->describe();
+          if (name == "Chord" || name.rfind("Chord:", 0) == 0 || name == "choice Chord") chord = v;
+          for (auto& child : v->children()) find(child.get());
+        };
+        find(panel);
+        panel->combTold({1, 261.6256f, 329.6276f, 391.9954f, 0});
+        const auto& pitch = panel->picture()->ui().comb;
+        const auto handles = panel->picture()->handles();
+        check(chord && !chord->enabled() && std::abs(pitch[1] - 261.6256f) < .001f && pitch[3] > 391 &&
+              !handles.empty() && handles[0].tag.rfind("Reference 220 Hz", 0) == 0,
+              "Comb picture uses the reported C major targets and disables manual Chord");
+        panel->combTold({0, 220, 0, 0, 0});
+        check(chord && chord->enabled(), "Comb restores manual Chord when the processor uses its fallback");
+      }
+      {
+        fm::Value old;
+        std::string err;
+        const bool ok = fm::json::read(R"({"id":"body","type":"rmat","on":true,"p":{"mix":75}})", old, err);
+        const auto followed = withP(old, "ksrc", fm::Value::str("Song harmony"));
+        check(ok && sceneP(old, kE).get("mix").num() == 0 && sceneP(followed, kE).get("mix").num() == 75,
+              "Resonant Matter: an older device keeps its dry sound until Song harmony is selected");
+      }
       check(kd && sceneP(k0, kE).get("kp").num() == 2906 && !sceneP(k0, kE).find("tl"), "Keystone: a new one keeps the song's key (E major)");
       check(sceneP(k0, kE, true).get("kp").num() == 2906, "Keystone: on the Master too");
       check(sceneP(k0, "none").get("kp").num() == 4095 && sceneP(k0, R"({"root":4,"scale":"chromatic"})").get("kp").num() == 4095, "Keystone: every note while the song has no key");

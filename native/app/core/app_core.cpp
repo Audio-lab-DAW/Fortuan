@@ -250,11 +250,13 @@ bool bodyInKey(std::string_view type, const fm::Value& p) {
   if (type != "fila" && type != "rmat" && type != "latt") return false;
   return p.get("kv").isNum() && p.get("kv").num() == 1 && (p.get("ksrc").str() == "Song key" || (type == "fila" && p.get("syset").str() == "Song key"));
 }
-// a MIDI Toolkit, Sing Synth or Keystone that follows the song's key ("Project key") is in the song
-bool usesProjectKey(const song::Song& s, bool magnet = false) {
+}  // namespace
+
+bool AppCore::usesProjectKey(const song::Song& s, bool keyEdit) {
+  if (keyEdit && fm::scene::songEffectsFollowHarmony(s.value())) return true;
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
-    if (magnet && T.at(i).get("kmag").get("on").boolean()) return true;
+    if (keyEdit && T.at(i).get("kmag").get("on").boolean()) return true;
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     if (fm::Value I = T.at(i).get("inst"); fm::scene::songNotesFx(I.get("preset").str()) && songNotesInKey(I)) return true;
     if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
@@ -270,6 +272,8 @@ bool usesProjectKey(const song::Song& s, bool magnet = false) {
   for (size_t k = 0; k < M.size(); ++k) if (keystoneInKey(M.at(k)) || bodyInKey(M.at(k).get("type").str(), M.at(k).get("p"))) return true;
   return false;
 }
+
+namespace {
 void putKey(song::Song& s, int root, const std::string& scale) {
   fm::ObjBuilder o;
   o.set(fm::key("root"), fm::Value::num(root));
@@ -1041,6 +1045,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtl->hub().appPaint[cableRail] = [cableRail] { if (ui::View::alive(cableRail)) cableRail->refresh(); };
   fCtl->livePage = [this] { return makeLiveSetup(*this); };
   fCtl->addConnected = [this](ui::View* into) { into->add<ctl::Connected>(*this); };
+  playable().apply();
   fKeys->setHub(&fCtl->hub());
   fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
@@ -2700,6 +2705,7 @@ void AppCore::key(const KeyEvent& ev) {
   if (phoneKey && phoneKey(ev)) return;
   if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
+  if (e.down && e.key == Key::Escape && fPlayable && fPlayable->fingers()) { fPlayable->setLayout(ctl::PlayFrom::Fingers, "off"); return; }
   touched();
   if (fFillKey && !e.down && partKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
@@ -2747,7 +2753,21 @@ void AppCore::key(const KeyEvent& ev) {
 
 void AppCore::pickerMods(uint32_t mods) { if (fPicker) fPicker->mods(mods); }
 
+ctl::Playable& AppCore::playable() {
+  if (!fPlayable) fPlayable = std::make_unique<ctl::Playable>(*this);
+  return *fPlayable;
+}
+void AppCore::playButton(ctl::PlayFrom from, int code, bool down, float vel) {
+  if (down) touched();
+  playable().button(from, code, down, vel);
+}
+void AppCore::playFinger(int finger, float x, float y, bool down) {
+  if (down) touched();
+  playable().finger(finger, x, y, down);
+}
+
 void AppCore::keysLost() {
+  if (fPlayable) fPlayable->release();
   if (fKeys) fKeys->sayKeys(false);
   if (fPicker) fPicker->lost();
   fUi.keysLost();  // the press in the hand first: it ends with the tool it began with

@@ -34,7 +34,7 @@ struct SongNotes {
         for (size_t i = first * 2; i + 1 < t.a.size() && n < kMax; i += 2) { b[n] = num(t.a[i], 0); const int v = (int)num(t.a[i + 1], 0); m[n] = (uint16_t)(v & 0xFFF); ch[n] = (uint16_t)(v >> 12 & 0xFFF); low[n] = (int8_t)(v >> 24 & 0xF); n++; }
     }
     // the step that holds at a beat, -1 before the first
-    int stepAt(double beat) const { return (int)(std::upper_bound(b, b + n, beat + 1e-6) - b) - 1; }
+    int stepAt(double beat, double tolerance = 1e-6) const { return (int)(std::upper_bound(b, b + n, beat + tolerance) - b) - 1; }
     uint16_t at(double beat) const { const int i = stepAt(beat); return i >= 0 && m[i] ? m[i] : base; }
     // the notes a melody may land on: on a beat the chord's own, where the source hands one over; between the beats at()
     uint16_t landing(double beat) const {

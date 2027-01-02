@@ -6,6 +6,7 @@
 // all of them: a handle lights up under the mouse with its number, a drag moves the same values as the dials. Both are pure
 // functions of the device's values: no timers, nothing is drawn while nothing changes.
 #pragma once
+#include <array>
 #include <functional>
 #include <map>
 #include <string>
@@ -51,6 +52,7 @@ struct PicHandle {
 
 // what the picture's own buttons and the pen keep between two paints (not in the song)
 struct PicUi {
+  std::array<float, 5> comb = {};       // song harmony in use, then up to four target frequencies
   bool amp = false;                    // Kick designer: the level curve instead of the pitch curve
   bool draw = false;                   // the Draw button is on
   float tools = 0;                     // how wide the picture's own buttons stand at its top left (Draw, Reset; rule MT2), 0 = none

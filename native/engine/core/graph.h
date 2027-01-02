@@ -320,9 +320,15 @@ public:
             JValue n; n.t = JValue::Number; n.n = d; v.o.emplace_back(key, n);
         };
         for (const FxDefault* d = kFxDefaults; d->type; d++) if (type == d->type) need(d->key, d->v);
+        harmonyDefaults(type, v);
         need("og", 0); if (blends(type)) need("omx", 100);
         if (parts(type)) { need("olc", 20); need("ohc", 20000); need("oms", 0); }
         return v;
+    }
+    static void harmonyDefaults(const std::string& type, JValue& p) {
+        if (!magnet::chordEchoDevice(type) || p.get("chordEcho")) return;
+        JValue off; off.t = JValue::Bool; off.b = false;
+        p.o.emplace_back("chordEcho", off);
     }
     // task NB, N4: a device made elsewhere (a VST3 plug-in through plugHooks)
     void addMade(const std::string& type, const JValue& params, std::unique_ptr<Processor> proc) {
@@ -514,10 +520,11 @@ private:
         Processor& pr = s.dev->proc();
         const int K = n >= 32 && !pr.wholeBlocks() ? 4 : 1;   // a device that works in whole blocks takes the last numbers at once
         const double f0 = ctx_.currentFrame;
+        const int offset = pr.followsHarmony() ? s.dev->callOff : 0;
         for (int j = 0, o = 0; j < K; j++) {
             const int len = j == K - 1 ? n - o : n / K;
             for (int r = 0; r < s.rampN; r++) { const auto& q = s.ramp[r]; pr.setNum(q.idx, j == K - 1 ? q.to : q.from + (q.to - q.from) * ((double)(j + 1) / K)); }
-            ctx_.currentFrame = f0 + o; s.dev->callOff = o;
+            ctx_.currentFrame = f0 + o; s.dev->callOff = offset + o;
             s.dev->process(L + o, R + o, oL + o, oR + o, len);
             o += len; rampPieces++;
         }
