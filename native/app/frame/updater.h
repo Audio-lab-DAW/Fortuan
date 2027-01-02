@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14, connected in task IAU): the native app's updater.
-// Feed = fortuan-native-manifest.json of the newest release (tools/native-app/make_manifest.py): version, build, notes, and
-// url, size, sha256 per platform (top level = Apple Silicon, blocks `macx64`, `win` and `linux`, the AppImage). The network, the worker thread and
+// Feed (tools/native-app/make_manifest.py): version, build, notes, and url, size, sha256 per platform (top level = Apple
+// Silicon, blocks `macx64`, `win` and `linux`, the AppImage). Mac, Windows and Linux each read a list of their own, written as soon as that system's build
+// is out (tools/native-app/publish_system.py, release "update-lists"); after it the combined list of the newest release,
+// which holds Mac and Windows only. The network, the worker thread and
 // the file work are injected (core/app_update.cpp connects them), so everything here runs headless:
 // check -> available -> download -> checked (size, sha256), unpacked, tried out -> ready -> install.
 // One click does it all (Ilja, 26 Dec 2026): "Update and restart" downloads, and the app closes as soon as it may
@@ -22,6 +24,8 @@
 namespace fn::frame {
 
 int compareVersions(const std::string& a, const std::string& b);  // -1, 0, 1 ("1.12" > "1.9")
+// where a copy of this platform looks for a new version, tried in order
+std::vector<std::string> updateFeeds(const std::string& platform);
 std::string sha256Hex(const std::string& bytes);
 bool sha256File(const std::string& path, std::string* hex);
 

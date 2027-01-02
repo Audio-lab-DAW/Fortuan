@@ -16,6 +16,7 @@ import argparse, hashlib, json, os, re, subprocess, sys, tempfile
 TAG, INDEX, MANIFEST = 'older-versions', 'older-versions.json', 'fortuan-native-manifest.json'
 MAC, WIN = 'Fortuan-Native-mac-universal.zip', 'Fortuan-Native-windows-x64.zip'
 LINUX = 'Fortuan-Native-linux-x64.AppImage'  # on "Older versions" from the start, as the zips are
+LISTS = 'update-lists'  # each system's own list (publish_system.py)
 FIRST = (1, 811)  # versions before this one cannot take part in an update
 
 
@@ -128,8 +129,10 @@ def keep_older(gh, repo, new_tag, target, keep):  # repo: the name the download 
                         else:
                             entry['win'] = e
                     there = named(LINUX, version, build)
-                    if 'linux' in m and there in names:  # the app on Linux updates itself from 1.873 on
-                        entry['linux'] = {'url': f'{base}/{there}', 'size': m['linux']['size'], 'sha256': m['linux']['sha256']}
+                    if there in names:  # publish_system.py put it there: the app on Linux updates itself
+                        path = gh.download(TAG, there, tmp)
+                        entry['linux'] = {'url': f'{base}/{there}', 'size': os.path.getsize(path), 'sha256': sha(path)}
+                        os.remove(path)
                     lower = [e['version'] for e in kept + added if num(e['version']) < num(version)]
                     entry['notes'] = own_notes(m['notes'], version, max(lower, key=num) if lower else None)
                     added.append(entry)
@@ -149,9 +152,15 @@ def keep_older(gh, repo, new_tag, target, keep):  # repo: the name the download 
                     if r['tag'] not in moved and re.fullmatch(r'fortuan-\d+(\.\d+)+-build\d+', r['tag']) and MANIFEST in gh.assets(r['tag']):
                         with open(gh.download(r['tag'], MANIFEST, tmp), encoding='utf-8') as f:
                             m = json.load(f)
-                        used |= {b['url'].rsplit('/', 1)[1] for b in (m, m['win'], m.get('linux')) if b}
+                        used |= {m['url'].rsplit('/', 1)[1], m['win']['url'].rsplit('/', 1)[1]}
+                if any(r['tag'] == LISTS for r in rel):  # a system may be a build ahead of the newest release
+                    for name in gh.assets(LISTS):
+                        with open(gh.download(LISTS, name, tmp), encoding='utf-8') as f:
+                            m = json.load(f)
+                        used |= {b['url'].rsplit('/', 1)[1] for b in (m, m.get('win', {}), m.get('linux', {})) if 'url' in b}
                 for name in gh.assets(TAG):
-                    if name != INDEX and name not in used:
+                    ahead = re.search(r'-build(\d+)-', name)  # a newer run may be publishing its system right now
+                    if name != INDEX and name not in used and not (ahead and int(ahead[1]) > int(new_tag.rsplit('build', 1)[1])):
                         gh.drop_asset(TAG, name)
             except Exception as e:  # not sure what is still needed: nothing is deleted this time
                 print(f'::warning title=Older versions::old files stay for now: {getattr(e, "stderr", None) or e}')

@@ -652,8 +652,8 @@ int pushAppChecks(const std::string& out) {
     check(!A->masterSelected(), "again: back to the track");
     const auto ar = A->autoRec;
     std::set<std::string> modes;
-    for (int i = 0; i < 4; ++i) { shifted(p1::Automation); modes.insert(p->lcd()[3].substr(0, 18)); }
-    check(modes.size() == 4 && A->autoRec == ar, "Shift + Automation steps through four modes and round again");
+    for (int i = 0; i < 5; ++i) { shifted(p1::Automation); modes.insert(p->lcd()[3].substr(0, 18)); }
+    check(modes.size() == 5 && A->autoRec == ar, "Shift + Automation steps through five modes and round again");
 
     // MIDI learn
     press(p1::User);

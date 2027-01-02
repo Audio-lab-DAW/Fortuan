@@ -4,7 +4,7 @@
   make_manifest.py --version 1.803 --build 290 --base https://github.com/<repo>/releases/download/<tag> \
       --mac Fortuan-Native-mac-universal.zip --win Fortuan-Native-windows-x64.zip [--linux Fortuan-Native-linux-x64.AppImage] --notes update-notes.txt --out fortuan-native-manifest.json
 
-With only --mac or only --win it writes that system's own list (publish_system.py); with both, the combined one.
+With only one of --mac, --win or --linux it writes that system's own list (publish_system.py); with --mac and --win, the combined one.
 
 Size and SHA-256 are those of the files given here. The Mac zip is universal, so Apple Silicon (top level) and Intel
 (block macx64) name the same file. Block `linux` is the AppImage; without it Linux copies hear of nothing. An app only offers what is newer than itself, and refuses a file that differs."""
@@ -28,12 +28,12 @@ def main():
     a = argparse.ArgumentParser()
     for k in ('version', 'build', 'base', 'notes', 'out'):
         a.add_argument('--' + k, required=True)
-    a.add_argument('--linux', default='')  # none when the Linux packages failed
+    a.add_argument('--linux')
     a.add_argument('--mac')
     a.add_argument('--win')
     a = a.parse_args()
-    if not a.mac and not a.win:
-        sys.exit('give --mac, --win or both')
+    if not a.mac and not a.win and not a.linux:
+        sys.exit('give --mac, --win or --linux')
     if not re.fullmatch(r'\d+(\.\d+)+', a.version):
         sys.exit(f'not a version: {a.version!r}')
     if not a.base.startswith('https://github.com/'):

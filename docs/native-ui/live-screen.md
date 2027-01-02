@@ -17,6 +17,7 @@ the song's side and the commands are in [live-engine.md](live-engine.md). `fn::p
 - **Left of the row** (`LiveCell`) the word "Live" and when a part takes over; a click opens `liveMenu`.
 - **Hold** (`HoldCol`): one button a track in a column between the headers and the arrangement. It is the gap of 4 points while Live is
   off and 52 wide in Live, so nothing is covered. Returns have none. A held track shows its own thin playhead (`ArrTimeline::paintHeld`).
+- **The clip dials** (`ClipDials`) stand in a column right of Hold: [live-clip-dials.md](live-clip-dials.md).
 - **In the tracks** two hairlines in the loop's colour stand at the ends of the playing part, behind the clips; a held track has them at its
   own part (`ArrTimeline::paintRound`). No shade over the rest, as for the loop (Ilja, 25 December 2026). **In the ruler** the
   loop's band is the playing part; it can't be dragged there, a click still moves the playhead. The song's own loop rests.
