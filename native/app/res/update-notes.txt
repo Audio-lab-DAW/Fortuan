@@ -1,3 +1,4 @@
+v1.874 [better Help] Dial tips, more effects. Delays, filters, reverbs, note effects and more now say what each dial does.
 v1.874 [better Help] Dial tips, first batch. Point at a dial to read what turning it up does: the common effects and synths.
 v1.874 [better Sound] Edits never hold up the sound. While a song plays, the new version takes over between two blocks, so nothing waits.
 v1.874 [better Speed] What you use often comes first. In the command list, and on a new page in Settings, Often used.
