@@ -521,6 +521,27 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
   return fm::pf::save(p, v, fFile.view, old, info, fPieces, err, 0);
 }
 
+Song::CopyJob Song::copyJob() const {
+  CopyJob j;
+  j.song = value();
+  j.file = fFile;
+  j.hasFile = !fFile.bytes.empty() && !fFile.isAudiolab;
+  if (undoInFile) j.history = history4File(), j.withHistory = true;  // (the Time Machine's versions: those of the old file stay in it, the others are in the settings folder)
+  else j.info.noHistory = true;
+  j.info.name = name;
+  j.info.version = "native";
+  j.info.parts = fNewParts;
+  j.info.drop = standbyDropped();
+  sealForSave(j.info);
+  addCover(j.info.parts);
+  return j;
+}
+
+bool Song::CopyJob::pack(std::string& bytes, fm::pf::PieceCache& pieces, std::string& err) {
+  if (withHistory) info.history = &history;
+  return fm::pf::pack(song, file.view, hasFile ? &file : nullptr, info, pieces, bytes, err);
+}
+
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
