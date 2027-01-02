@@ -1107,6 +1107,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSounds();
   browserFiles();
   browserSplice();
+  wireAccount();
   browserStash();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
@@ -2036,6 +2037,7 @@ AppCore::~AppCore() {
   dropTogether();
   dropCloud();
   dropBrowserSplice();
+  dropAccount();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
@@ -2457,6 +2459,7 @@ void AppCore::engineReady() {
   if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
+  accountPump();  // the sign-in server answered
   if (fRoom) fRoom->pump();  // a phone as microphone
   cloudPump();   // a song was sent, or one came
   togetherPump();  // what the others sent, or a drag that was refused
@@ -2813,6 +2816,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   if (fDevices && !paths.empty() && (sound(paths[0]) || dev::canvasPhotoFile(paths[0])) && fDevices->canvasDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;
   if (fDevices && !paths.empty() && sound(paths[0]) && fDevices->castDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;  // Ballistic's picture: a cast
   if (paths.size() == 1 && std::filesystem::path(paths[0]).extension() == ".scl") { rest::openTuning(*this, paths[0]); return; }  // a Scala scale
+  if (paths.size() == 1 && std::filesystem::u8path(paths[0]).extension() == ".421d") { rest::openDeviceFile(*this, paths[0]); return; }  // an own device
   if (!paths.empty() && loops::isSampled(paths[0]) && fArr && fArr->song()) {  // SoundFont, SFZ: a Sampler on a new track
     midiwin::Hub::DropSpot d;
     if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));

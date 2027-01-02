@@ -76,6 +76,7 @@ const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
 const Icon kWeb{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.4f}, {"M1.8 8h12.4M8 1.8c2.2 1.8 3.1 3.9 3.1 6.2s-.9 4.4-3.1 6.2c-2.2-1.8-3.1-3.9-3.1-6.2s.9-4.4 3.1-6.2z", 1.2f}}};
 const Icon kHelp{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.5f}, {"M6.1 6.3a1.9 1.9 0 1 1 2.7 1.7c-.5.3-.8.6-.8 1.2v.3M8 11.6v.1", 1.6f}}};
+const Icon kPerson{16, {{"M5.3 5.5a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0", 1.5f}, {"M3 13.5c.5-2.8 2.4-4 5-4s4.5 1.2 5 4", 1.5f}}};
 const Icon kFeedback{16, {{"M3.6 2.4h8.8a1.6 1.6 0 0 1 1.6 1.6v5.4a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.8V11H3.6A1.6 1.6 0 0 1 2 9.4V4a1.6 1.6 0 0 1 1.6-1.6z", 1.5f}, {"M5.2 5.4h5.6M5.2 8h3.4", 1.4f}}};  // a speech bubble with two lines
 // an automation line and an arrow back to it
 const Icon kBackAuto{16, {{"M2 13l3.5-4 3 2L14 5", 1.7f}, {"M9.5 2.5H4.5a2 2 0 0 0 0 4H6", 1.5f}, {"M7.8 .8 9.8 2.5 7.8 4.2", 1.5f}}};
@@ -773,6 +774,14 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(pageC(SkColorSetARGB(down ? 28 : 16, 255, 255, 255))));
   light(c, x, on, rad);
   content(c, x, on);
+}
+
+void AccountButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const {
+  if (initial.empty()) return WebButton::picture(c, x, r, ink);
+  const float rad = r.height() / 2 + 1;
+  c->drawCircle(r.centerX(), r.centerY(), rad, fillP(ink));
+  const SkFont f = x.text.inter(600, rad * 1.15f);
+  utf8::draw(c, initial, r.centerX() - utf8::width(f, initial) / 2, r.centerY() + rad * 0.41f, f, fillP(x.th.strip));
 }
 
 // its icon and words
@@ -1585,6 +1594,16 @@ void ArrangeScreen::buildTopBar() {
     v->onChange = v->onDrag = [this](float x) { if (onWebVolume) onWebVolume(x); };
     barControl("top.web", "Web button", wb, 30, false, wb, true);
   }
+  // signing in (account/): who is in. There only while somebody is, or a sign-in is on its way (accountShows)
+  WebGroup* ga = group(32);
+  auto* ab = fAccountBtn = ga->add<AccountButton>("", &kPerson, [this] { if (onAccount) onAccount(); });
+  ab->first = true;
+  ab->grow();
+  ab->ground = WebButton::Ghost;
+  barControl("top.account", "Account sign", ab, 30, false, ab, true);
+  fBarControls.back().gone = true;
+  ab->setHidden(true);
+  ga->setHidden(true);
   // help and notices
   WebGroup* gh = group(36);
   auto* hp = gh->add<WebButton>("", &kHelp);
