@@ -158,6 +158,30 @@ int setValues(const std::vector<al::JValue>& list, uint64_t stamp, uint32_t song
 void setBase(const al::JValue& e, uint64_t stamp, uint32_t song, bool places = true);   // the 'autobase' command: the hand on a knob that modulators move
 std::string setAuto(const std::string& list, uint64_t upto);   // the 'auto' command's list; upto: the newest value from the hand that is in it
 
+// What sounds while the song plays, as plain calls (Ilja, 31 Dec 2026: no text between the app and its own engine for anything that makes
+// sound). The lines "clips", "click", "cin", "difference", "twobuf" (live) and "played" run the same code; the lines are for the checks.
+// A track's new clips while it plays (parts/clips_live.inc): node has "clips" and "aclips" as in a scene; atBeat: from there on, < 0 = at
+// once. The body of the answer: "reload":true = it cannot be swapped, send the whole scene.
+std::string launch(const std::string& track, const al::JValue& node, double atBeat);
+// The metronome (mix/pw_click.h). sound: mono at the output's rate, for the levels 2 (accent), 1, 3 and 4; at: the beats, rising, and the
+// level of each. None in at = no click. countIn: at is seconds before the song begins, in any order; for the next play() with inMs.
+struct Clicks { std::vector<float> sound[4]; std::vector<double> at; std::vector<uint8_t> level; double gain = 0.5; };
+bool click(Clicks c);
+bool countIn(Clicks c);
+// Hear only what an effect changes (parts/difference.inc): track or "@master", the effect by its place and its id. false: no such effect
+bool difference(const std::string& track, int at, const std::string& fx, bool on);
+// Tracks that may be played and those about to be (armed): rendered as late as possible (parts/twobuf.inc). lowWay: reduced latency;
+// slowMs: their effects with a longer delay are skipped, 0 = none
+void liveTracks(const std::vector<std::string>& ids, const std::vector<std::string>& armed, bool lowWay, double slowMs = 0);
+// These wait for nothing, from any thread, also while a song is loading: the metronome's level; the listening stage (np_listen.h; mode
+// stereo, mono, side, sub or small; trim in dB, 0 = none; ceil in dB when hasCeil); the output's own level, 0..1, gliding there in sec from
+// `from` (< 0: from where it is); the test tone (sine, sweep, pink, white, lr). false: a value out of range, nothing changed.
+bool clickGain(double gain);
+struct Listening { std::string mode = "stereo"; bool mono = false, swap = false, dim = false, dc = false; int balance = 0; double ceil = 0, trim = 0; bool hasCeil = false; };
+bool listen(const Listening& l);
+bool outLevel(double level, double sec, double from = -1);
+bool testTone(bool on, const std::string& type, double hz, double db);
+
 // task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
 // Returns the sound's id (0 = refused). Any thread; never waits on the command lock (the hand-over is lock-free).

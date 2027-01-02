@@ -463,6 +463,8 @@ void AppFrame::shutdown() {
   Json last = Json::array();
   for (auto& id : cmds.recent()) last.push(Json(id));
   session.extra.set("recentCommands", last);
+  session.extra.set("oftenCommands", cmds.often.toJson());
+  session.extra.set("oftenSettings", oftenSettings().toJson());
   fn::frame::saveSession(fHost.settingsDir(), session);
   crash::end();
   guard.finish();

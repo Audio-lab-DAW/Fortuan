@@ -10,6 +10,7 @@
 #include "../dsp/al_peaks.h"
 #include "../dsp/al_loudness.h"
 #include "../dsp/al_resample.h"
+#include "../dsp/al_sincread.h"
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -42,6 +43,34 @@ template <class F> static double usPerSecond(F&& f) {
 }
 
 int main() {
+    // ---- variable-speed reads, including the last pair of phases in the bank ----
+    {
+        const auto& bank = sincBank();
+        constexpr int band = SincBank::BANDS - 1;
+        const float* first = bank.t.data() + band * (SincBank::PH + 1) * SincBank::TAPS;
+        const float* last = first + SincBank::PH * SincBank::TAPS;
+        const bool nearest = bank.taps(band, 0) == first && bank.taps(band, 1) == last
+                          && bank.taps(band, .25 / SincBank::PH) == first
+                          && bank.taps(band, .75 / SincBank::PH) == first + SincBank::TAPS;
+        check("sinc: two-argument lookup rounds to the nearest phase", nearest, nearest);
+
+        constexpr long centre = 32;
+        constexpr int tap = SincBank::ZC - 1;
+        float row[64]{};
+        row[centre] = 1.f;
+        auto at = [&](long k) { return k == centre ? 1.f : 0.f; };
+        double error = 0;
+        for (double phase : {256.25, SincBank::PH - .25}) {
+            const int p = (int)phase;
+            const double w = phase - p;
+            const double expected = (1 - w) * first[p * SincBank::TAPS + tap]
+                                  + w * first[(p + 1) * SincBank::TAPS + tap];
+            const double x = centre + phase / SincBank::PH;
+            error += std::fabs(sincRead(bank, at, x, -4) - expected);
+            error += std::fabs(sincRead(bank, at, x, 4, row, 64) - expected);
+        }
+        check("sinc: callback and contiguous reads blend adjacent phases", error < 1e-7, error);
+    }
     // ---- state-variable filter ----
     {
         Svf f; f.set(1000, 0.707, SR, Svf::LP);
