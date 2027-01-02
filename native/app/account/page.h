@@ -15,10 +15,11 @@ class Page : public ui::View {
 
  private:
   void build();
+  void coming();  // what the account will bring (Ilja's picks, 1 Jan 2027)
   std::shared_ptr<Client> fHold;
   Client& fC;
-  ui::TextField *fMail = nullptr, *fCode = nullptr;
-  std::string fTyped, fSentCode;
+  ui::TextField *fMail = nullptr, *fCode = nullptr, *fName = nullptr;
+  std::string fTyped, fSentCode, fNameTyped, fNameShown;
   int fId = 0;
 };
 

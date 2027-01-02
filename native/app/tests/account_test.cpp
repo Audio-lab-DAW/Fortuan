@@ -54,6 +54,7 @@ struct Server {
   bool away = false, approved = false, revoked = false;
   int mails = 0, signouts = 0, presences = 0;
   std::string about;  // version, system and country as last told
+  std::string artist;
   std::string to, computer, auth;
   int port = 0;
 } gS;
@@ -69,6 +70,11 @@ struct FakeHttp : ai::Http {
     auto ok = [](const std::string& body, int status = 200) { return ai::HttpResponse{status, body, "", {}}; };
     if (path == "/api/health") return ok(R"({"ok":true,"mail":true})");
     if (path == "/api/start" || path == "/api/presence") gS.about = b.get("version") + " " + b.get("system") + " " + b.get("country");
+    if (path == "/api/artist") {
+      if (b.get("name") == "Taken") return ok(R"({"error":"Name is taken"})", 409);
+      gS.artist = b.get("name");
+      return ok("{\"artist\":\"" + gS.artist + "\"}");
+    }
     if (path == "/api/presence") { ++gS.presences; return ok(R"({"ok":true})"); }
     if (path == "/api/start") {
       gS.computer = b.get("computer");
@@ -99,7 +105,7 @@ struct FakeHttp : ai::Http {
     if (path == "/api/me") {
       gS.auth = key;
       if (gS.revoked || key != "Bearer " + kSession) return ok(R"({"error":"Not signed in"})", 401);
-      return ok("{\"email\":\"" + gS.to + "\"}");
+      return ok("{\"email\":\"" + gS.to + "\",\"artist\":\"" + gS.artist + "\"}");
     }
     if (path == "/api/signout") { ++gS.signouts; return ok(R"({"ok":true})"); }
     return ok(R"({"error":"Not found"})", 404);
@@ -174,6 +180,10 @@ void clients() {
     c.look();
     check(until(c, [&] { return c.server() == Client::Away; }) && c.state() == Client::In, "a server that is away signs nobody out");
     gS.away = false;
+    c.reserve("Night Owl");
+    check(until(c, [&] { return c.artist() == "Night Owl"; }) && c.note().empty(), "an artist name is reserved");
+    c.reserve("Taken");
+    check(until(c, [&] { return c.note() == "Name is taken"; }) && c.artist() == "Night Owl", "a taken name says so and changes nothing");
     c.signOut();
     check(c.state() == Client::Out && until(c, [&] { return gS.signouts == 1; }) && SharedKeys::all().get("fortuan.session").empty(), "Sign Out forgets the key and tells the server");
   }
