@@ -651,9 +651,9 @@ struct Reader {
       if (std::all_of(pts.begin(), pts.end(), [&](const FPt& v) { return std::fabs(v.v - pts[0].v) < 1e-6; })) continue;  // it moves nothing
       FAuto au;
       au.pts = std::move(pts);
-      if (device.empty() && id == 0x04010000) { au.target = "vol"; au.conv = [](double v) { return faderGain(v * 32768); }; }
-      else if (device.empty() && id == 0x04030000) { au.target = "mute"; for (auto& v : au.pts) v.hold = true; }
-      else if (device == "Panner" && id == 0x10690000) { au.target = "pan"; au.conv = [](double v) { return std::clamp(v * 2 - 1, -1.0, 1.0); }; }
+      if (device.empty() && id == 0x04010000) { au.target = "vol"; au.conv = [](double v) { return faderGain(v * 32768); }; }   // colour: none, the number Cubase gives this setting
+      else if (device.empty() && id == 0x04030000) { au.target = "mute"; for (auto& v : au.pts) v.hold = true; }   // colour: none, the number Cubase gives this setting
+      else if (device == "Panner" && id == 0x10690000) { au.target = "pan"; au.conv = [](double v) { return std::clamp(v * 2 - 1, -1.0, 1.0); }; }   // colour: none, the number Cubase gives this setting
       else { ++sendAuto; continue; }
       tr.autos.push_back(std::move(au));
     }
