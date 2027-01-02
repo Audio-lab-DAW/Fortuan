@@ -24,6 +24,12 @@ the issue "Update watch", which closes itself. It names the owner only when the 
 
 `python3 tools/release-watch/watch.py` looks without changing anything.
 
+## Nothing waits (Ilja, 2 Jan 2027)
+
+What is ready is released at once. `nothing_waits.py` (run by the watch) names each system that is built and not out,
+and pull requests left untouched. A line from it is work to do now: publish that system alone, or merge that part.
+The hours above are the latest time for a release, never a reason to hold one.
+
 ## Traps already met
 
 - A merge that changes `.github/workflows` while a publishing run goes makes `gh release create` fail with 403.
