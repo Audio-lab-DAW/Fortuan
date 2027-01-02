@@ -337,10 +337,10 @@ void Toggle::paint(SkCanvas* c, const Ctx& x) {
   if (grey) {
     Theme t = x.th;
     t.accentFill = t.mut;
-    drawTick(c, t, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
+    drawTick(c, t, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered() && enabled(), enabled());
     return;
   }
-  drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
+  drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered() && enabled(), enabled());
 }
 
 void drawChoiceCell(SkCanvas* c, const Theme& t, const SkRect& r, SkColor col, bool on, bool hot) {
@@ -351,10 +351,10 @@ void drawChoiceCell(SkCanvas* c, const Theme& t, const SkRect& r, SkColor col, b
   c->drawRect(SkRect::MakeLTRB(r.left() + in, r.bottom() - 1 - h, r.right() - in, r.bottom() - 1), fill(on ? col : withAlpha(t.ink, hot ? 0.42f : 0.26f)));
 }
 
-void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot, bool live) {
   const float rad = std::min(t.radius, 3.f);  // the corner of marks
-  const SkColor off = fieldBg(t), offEdge = mix(t.lab, t.line, hot ? 0.75f : 0.4f);
-  const SkColor on = hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  const SkColor off = live ? fieldBg(t) : SK_ColorTRANSPARENT, offEdge = live ? mix(t.lab, t.line, hot ? 0.75f : 0.4f) : t.line;
+  const SkColor on = !live ? t.dis : hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
   c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(mix(on, off, k)));
   if (k < 1) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(withAlpha(offEdge, 1 - k), 1));
   if (k <= 0) return;
@@ -366,19 +366,19 @@ void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
   pb.moveTo(a);
   if (go <= l1) pb.lineTo(a + (b - a) * (go / l1));
   else { pb.lineTo(b); pb.lineTo(b + (e - b) * ((go - l1) / l2)); }
-  SkPaint tick = stroke(t.onAccent, 1.8f);
+  SkPaint tick = stroke(live ? t.onAccent : fieldBg(t), 1.8f);
   tick.setStrokeCap(SkPaint::kRound_Cap);
   tick.setStrokeJoin(SkPaint::kRound_Join);
   c->drawPath(pb.detach(), tick);
 }
 
-void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot) {
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, bool live) {
   const float rad = std::min(t.radius, 2.f);
-  const SkColor lit = hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
-  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(on ? lit : fieldBg(t)));
-  if (!on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(mix(t.lab, t.line, hot ? 0.85f : 0.6f), 1));
+  const SkColor lit = !live ? t.dis : hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(on ? lit : live ? fieldBg(t) : SK_ColorTRANSPARENT));
+  if (!on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(live ? mix(t.lab, t.line, hot ? 0.85f : 0.6f) : t.line, 1));
   const float s = r.height() - 4, x = on ? r.right() - 2 - s : r.left() + 2;
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, r.top() + 2, s, s), 1, 1), fill(on ? t.onAccent : hot ? t.ink : t.lab));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, r.top() + 2, s, s), 1, 1), fill(!live ? (on ? fieldBg(t) : t.dis) : on ? t.onAccent : hot ? t.ink : t.lab));
 }
 
 bool Toggle::pointer(const PointerEvent& e, SkPoint p) {
@@ -1545,6 +1545,17 @@ void NumberField::commit() {
   invalidate();
 }
 
+void Dial::speak(Spoken& s) const {
+  s.role = Role::Slider;
+  s.name = fName->text();
+  s.value = read();
+}
+void Slider::speak(Spoken& s) const {
+  s.role = Role::Slider;
+  s.name = fName;
+  s.value = numberText();
+  if (s.value.empty()) s.value = std::to_string((int)std::lround(fV * 100)) + " %";
+}
 bool NumberField::key(const KeyEvent& e) {
   if (fEditing) {
     if (e.key == Key::Enter) { commit(); return true; }
@@ -1814,6 +1825,23 @@ class MenuRow : public View {
   int cell = -1;  // the one under the pointer or picked with the arrows
   const MenuItem& item() const { return fIt; }
   std::string describe() const override { return fIt.label; }
+  void speak(Spoken& s) const override {
+    s.role = fIt.head || cells() ? Role::Text : sep() || fIt.icons ? Role::None : Role::MenuItem;
+    s.name = sep() || fIt.icons ? std::string() : fIt.label;
+    s.value = fIt.soon ? "Soon" : list() ? "submenu" : fIt.value;
+    if (fIt.check || fIt.onOff) s.on = fIt.checked;
+    s.enabled = !fIt.disabled && !fIt.soon;
+    s.chosen = active;
+  }
+  void spokenParts(std::vector<SpokenPart>& out) const override {
+    for (int i = 0; i < cellCount(); ++i) {
+      SpokenPart p{"cell" + std::to_string(i), {}, cellRect(i)};
+      p.say.role = Role::MenuItem;
+      p.say.name = fIt.chips ? fIt.kids[(size_t)i].label : "Colour " + std::to_string(i + 1);
+      p.say.on = fIt.chips ? fIt.kids[(size_t)i].checked : fIt.swatches[(size_t)i] == fIt.swatch;
+      out.push_back(std::move(p));
+    }
+  }
   int index;
   bool active = false;
   void setActive(bool on) {
@@ -1855,6 +1883,7 @@ class MenuIcon : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   std::string describe() const override { return fIt.label; }
+  void speak(Spoken& s) const override { s.role = Role::MenuItem; s.enabled = !fIt.disabled; if (fIt.check) s.on = fIt.checked; }
 
  private:
   MenuView* fMenu;
@@ -1901,6 +1930,7 @@ class MenuView : public View {
   // Ilja's picks of 26 Dec 2026: a grey line never makes a menu wider than kWidest. The menu is as wide as its longest
   // name (with its key, value and tick box); below kWidest the grey lines may widen it, past that they wrap.
   static constexpr float kWidest = 220;
+  void speak(Spoken& s) const override { s.role = Role::Menu; s.name = "Menu"; }
   void fitWidth() {
     std::vector<MenuRow*> subs;
     for (MenuRow* r : rows) if (r->subLabel) subs.push_back(r);
@@ -2370,7 +2400,7 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
   // on or off, and the one in use of a list of choices: a tick box at the right end, in every menu (Ilja's pick, 26 Dec 2026)
   if (fIt.onOff || fIt.check) {
     const float right = bounds().right() - (list() ? 26.f : 12.f);
-    drawTick(c, t, SkRect::MakeXYWH(right - Toggle::kSide, cy - Toggle::kSide / 2, Toggle::kSide, Toggle::kSide), fIt.checked ? 1.f : 0.f, active);
+    drawTick(c, t, SkRect::MakeXYWH(right - Toggle::kSide, cy - Toggle::kSide / 2, Toggle::kSide, Toggle::kSide), fIt.checked ? 1.f : 0.f, active && !fIt.disabled, !fIt.disabled);
   }
 }
 
@@ -2502,6 +2532,12 @@ ScrollView::ScrollView() {
   fContent->shrink(0);
 }
 
+void ScrollView::reveal(const SkRect& win) {
+  const SkRect me = winRect();
+  const float k = std::max(0.01f, winScale());
+  if (win.top() < me.top()) scrollTo(offset() + (win.top() - me.top()) / k - 8);
+  else if (win.bottom() > me.bottom()) scrollTo(offset() + std::min((win.bottom() - me.bottom()) / k + 8, (win.top() - me.top()) / k));
+}
 void ScrollView::scrollTo(float y) {
   float max = std::max(0.f, fContent->frame().height() - bounds().height());
   y = std::clamp(y, 0.f, max);

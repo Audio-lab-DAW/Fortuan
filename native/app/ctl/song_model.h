@@ -153,7 +153,7 @@ class SongModel : public Model {
  private:
   void run(const char* id) { if (app.run) app.run(id); }
   void addPressure(int track, const std::string& id);
-  std::map<std::string, std::set<int>> fPedal;  // the tracks whose sustain pedal is down -> the keys let go meanwhile
+  std::map<std::string, std::set<std::pair<int, uint64_t>>> fPedal; // sustained original pitch and owner
   std::map<std::string, std::map<int, float>> fPress;  // each track's pressed pads and keys (-1: the whole channel)
   std::set<std::string> fPressAsked;           // tracks that were offered a Pressure modulator in this run
   void syncKey();                              // the piano roll's key, when it has one
@@ -165,6 +165,9 @@ class SongModel : public Model {
   void padSong(std::shared_ptr<perform::Deck> d) override;
   bool canAhead() const override { return true; }
   void noteIn(double in, int track, bool on, int pitch, float vel) override;
+  void key(int track, bool on, int pitch, float vel, int ch) override;
+  void noteInChannel(double in, int track, bool on, int pitch, float vel, int ch);
+  void recordKey(const std::string& id, int pitch, float vel, bool on, double age, uint64_t take, uint64_t owner);
  private:
   std::string workClip(int track);             // the clip Double and the clip page work on ("" none)
   std::string fTurned;                         // the clip whose start, length or repeats a knob is turning

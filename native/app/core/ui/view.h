@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "core/text.h"
+#include "core/ui/spoken.h"
 #include "core/ui/theme.h"
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkMatrix.h"
@@ -113,6 +114,8 @@ class View {
   // 1 = a row wider than its room, 2 = a part under the main view that leaves it too little height. Windows (layers) always.
   View& fit(int how) { fFit = how; return *this; }
   float fitScale() const { return fScale; }
+  // a view that sizes itself to the screen: drawn, laid out around and pressed at s times its own size (the setup's card)
+  void drawAt(float s) { if (s != fScale) { fScale = s; relayout(); } }
   float winScale() const { float s = fScale; for (const View* p = fParent; p; p = p->fParent) s *= p->fScale; return s; }
   SkRect winRect() const;                  // in window points
   // The arrangement goes on under the bars that float over its foot (Ilja, 22 Dec 2026): `under` = how far a view is drawn
@@ -263,7 +266,13 @@ class View {
   // (picker/control_at.h). id: "track:<solo mute arm>:@<track id>", or a name of the view's own, which is pressed where it stands
   struct ActionSpot { std::string id, name; SkRect r; };
   virtual void actionSpots(std::vector<ActionSpot>& out) const {}
-  virtual std::string describe() const { return {}; }  // for tests and accessibility later
+  virtual std::string describe() const { return {}; }  // for tests and screen readers
+  // ---- screen readers (core/ui/reader.h): asked only while one listens
+  virtual void speak(Spoken& s) const {}                         // role, name, value; what is left empty is found from describe() and the tip
+  virtual void spokenParts(std::vector<SpokenPart>& out) const {}  // what it paints itself (actionSpots and knobSpots are read too)
+  virtual std::string spokenNow() const { return {}; }           // it has the keys: what they work on now ("Clip Lead, bars 5 to 9"); read out when it changes
+  virtual bool spokenLast() const { return false; }              // read out after its neighbours (the clips after the tracks)
+  virtual void reveal(const SkRect& win) {}                      // scroll this part of the window into sight
   virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
   virtual WinTab* asWinTab() { return nullptr; }           // the window tab (core/ui/win_tab.h)
   virtual float cornerRadius() const { return 8; }
@@ -426,6 +435,7 @@ class Window {
   bool hasLayer(const View* v) const;
   bool isNotice(const View* v) const;  // one of the messages in the corner
   View* topLayer() const;
+  bool modalLayer(const View* v) const { for (auto& l : fLayers) if (l.v.get() == v) return l.modal; return false; }
   void watchPointer(View* v);        // v->pointerAt() on every pointer move until it leaves the window's tree
   bool menuOpen(const View* over) const;  // a menu or pop-up is open above the layer that holds this view
   SkPoint pointerPos() const { return fPtr; }
@@ -452,7 +462,7 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
-  void raise(View* v);  // to the front, under open menus and dialogs
+  void raise(View* v, bool unfold = false);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
   // Every button of every open window that can be neither seen whole nor scrolled to: none, always (Ilja, 31 Dec 2026:
@@ -491,6 +501,7 @@ class Window {
   void raiseOver();                      // `over` in front of the floating windows
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
+  std::function<void(const std::string& text, int kind)> onNotice;  // every notice that is shown, for the screen reader
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
   bool bigNotes = false;  // on stage: a warning or an error shows large, in the middle, until it is pressed (Live, WA2)
   // Notices stack up from the bottom right, and never lie on this band of the window (top and bottom, window points; both 0 =

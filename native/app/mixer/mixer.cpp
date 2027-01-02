@@ -883,6 +883,11 @@ void MixerStrip::knobSpots(std::vector<KnobSpot>& out) const {
   for (int k = 0; k < VocalQuick::kDials; ++k) if (!fVoice.dials[k].isEmpty()) out.push_back({VocalQuick::pid(*S, fTrack, k), fVoice.dials[k]});
 }
 
+void MixerStrip::speak(Spoken& s) const {
+  s.role = Role::Group;
+  s.name = master() ? "Master" : trk() ? trk()->name : "";
+}
+
 void MixerStrip::actionSpots(std::vector<ActionSpot>& out) const {
   if (master() || !trk()) return;
   const std::string at = ":@" + trk()->id, of = ", " + trk()->name;

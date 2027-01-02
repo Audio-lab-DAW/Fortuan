@@ -72,6 +72,7 @@ Sound material(int kind) {
 Sound through(const std::string& type, const JValue& p, const Sound& in) {
     RenderContext c;
     c.sampleRate = kRate;
+    RenderContext::rolling() = type == "gaia";   // Ceremony sounds while the song plays
     auto d = deviceRegistry()[type](c);
     d->init(p);
     d->ready();

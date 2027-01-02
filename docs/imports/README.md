@@ -92,6 +92,30 @@ items with their takes, fades and speed, notes, volume, pan, send and plug-in li
 Audio Unit plug-ins and a VST2 whose VST3 is installed, with their settings. ReaEQ becomes Pro EQ. Not carried: the pan of one item, JS
 effects, its other own effects.
 
+## Cubase (31 Dec 2026, `imports/cpr_read.cpp`)
+
+File > Import > Cubase Project reads `.cpr` (Cubase and Nuendo 5 and later).
+
+Carried: tempo and tempo changes, signatures, markers and the cycle, audio, instrument, MIDI, group, effect and folder
+tracks, parts and events, notes, controllers, recordings (also in musical mode), event gain and fades, faders, pans,
+mutes, solos, group routing, sends, VST3 inserts and instruments with their settings, automation of volume, pan and mute.
+
+Not carried: Cubase's own effects and instruments, automation of sends and plug-in knobs, event volume curves, inserts
+on a send's way, VariAudio and other edits inside a recording, tempo ramps (they play as steps).
+
+Checked against Cubase 15's own exports of two test songs: pans, faders, mono and stereo sounds, sends and groups null at
+-129 dB, fades and automation ramps at -50 to -86 dB. A mono recording gets 3 dB less on its clip, as Cubase plays it.
+
+## Logic Pro (31 Dec 2026, `imports/logic_read.cpp`)
+
+File > Import > Logic Pro Project reads the `.logicx` folder (the alternative saved last). The object layout is the one
+published by Evilander/logic2ableton (MIT).
+
+Carried: tempo, signatures, markers, tracks in the arrangement's order, MIDI and audio regions, loops, take folders (the
+chosen take), notes, recordings, faders, pans, mutes, solos and buses.
+
+Not carried yet: plug-ins, instruments and their settings, sends, automation, fades, flex, tracks with no region.
+A panned mono recording sits a little differently (Logic's mono pan law is not applied).
 ## FL Studio, Studio One, Pro Tools (31 Dec 2026)
 
 File > Import > FL Studio Project…, Studio One Song… and Pro Tools Session…; a drop on the window and the Files tab too.
@@ -113,8 +137,8 @@ and copied, so an imported song keeps the sound of its own mixer (song key `panL
 | Ableton Live | sine, 3 dB up at a side | 40 dB along the dial, below -18 dB a curve; Bezier curves | cubic S with skew and slope | 4 ms in and out, crossed where two clips touch |
 | Bitwig Studio | balance, 1.64 at a side | straight on the cube root of the level | S (sine) | none |
 | REAPER | balance, straight | straight, or straight on its fader; bent lines are Bezier curves | seven shapes, each with a curve | none |
-| Logic Pro (measured, no reader yet) | stereo: the other side squared, whole steps of 64; mono: 3 dB up at a side | (v / 90) squared, v 0 to 127 | t / (t + (1 - t) k), k = 1 + curve / 10 | |
-| Cubase (measured, no reader yet) | balance, straight; a mono sound 3 dB down | dial d: 0.5 (d / 0.570306) squared up to 0.5, straight to 1 at 0.789087, straight to 2 at 1 | straight from the handles | |
+| Logic Pro | stereo: the other side squared, whole steps of 64; mono: 3 dB up at a side | (v / 90) squared, v 0 to 127 | t / (t + (1 - t) k), k = 1 + curve / 10 | |
+| Cubase | balance, straight; a mono sound 3 dB down | dial d: 0.5 (d / 0.570306) squared up to 0.5, straight to 1 at 0.789087, straight to 2 at 1 | straight from the handles | |
 
 The song is as loud as there: the room Settings leaves above (6 dB) comes back at the Master.
 Left over against the program's own export: pan, level and sends below -60 dB, fades below -110 dB (Live). REAPER: pan, level and
