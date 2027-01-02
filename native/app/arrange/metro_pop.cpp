@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the metronome's menu (Ilja, 24 Dec 2026). A right-click on the metronome opens it over the button:
 // first only what is used every day (on, volume, sound, count-in, tap tempo). "Advanced" opens two more columns beside
 // it with everything else, in small groups: when it clicks, the count-in, the beat with its accents, tap tempo; the
@@ -189,7 +192,7 @@ class BeatRow : public View {
         const SkRect in = SkRect::MakeLTRB(r.left() + 1, r.bottom() - 1 - (r.height() - 2) * k, r.right() - 1, r.bottom() - 1);
         c->drawRRect(SkRRect::MakeRectXY(in, rad, rad), fillP(l == '2' ? t.accentFill : l == '1' ? t.lab : t.mut));
       }
-      if (i == fHot) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), lineP(t.ink));
+      if (i == fHot) ui::frameRR(c, SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), t.ink);
     }
     char tag[16];
     std::snprintf(tag, sizeof tag, "%d/%d", fN, fD);

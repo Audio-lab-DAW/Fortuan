@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Live page in the arrangement's own timeline (the old app's task LVB). While Live is shown the song's
 // tracks hold the page's clips (Song::showLive), so clips are placed, moved and edited exactly as in the song; this file
 // adds what makes it Live: the page fills the width, 8 pads per track lie under the clips, the pad under the playhead
@@ -104,7 +107,7 @@ void ArrTimeline::paintPads(SkCanvas* c, const Ctx& x, const std::function<float
       const SkRect r = SkRect::MakeLTRB(at(k * P.beats) + 2, y + 3, at((k + 1) * P.beats) - 2, y + h - 4);
       if (r.width() < 2 || !SkRect::Intersects(r, clip)) continue;
       c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(withAlpha(x.th.ink, 0.03f)));
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q, q), lineP(withAlpha(x.th.ink, 0.07f)));
+      ui::frameRR(c, SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q, q), withAlpha(x.th.ink, 0.07f));
     }
   }
 }
@@ -151,7 +154,7 @@ void ArrTimeline::paintLivePlaying(SkCanvas* c, const Ctx& x) {
       const float l = std::max(x0, xOf(s) + 1), r = std::min(x1, xOf(e) - 1);
       if (r - l < 3) continue;
       const float t = beat < s ? 0 : (float)std::clamp((beat - s) / (e - s), 0.0, 1.0), dim = kBase * 0.45f;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l + 1, y + 1, r - 1, y + h - 1), cr, cr), lineP(withAlpha(pageC(0xffffffff), dim + (1 - dim) * t * (2 - t)), 2));
+      ui::frameRR(c, SkRRect::MakeRectXY(SkRect::MakeLTRB(l + 1, y + 1, r - 1, y + h - 1), cr, cr), withAlpha(pageC(0xffffffff), dim + (1 - dim) * t * (2 - t)), 2);
     }
     if (!any) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y, x1, y + h), cr, cr), fillP(withAlpha(x.th.ink, 0.07f)));
   }

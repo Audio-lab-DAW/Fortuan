@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Stage view's side of the song (stage_song.h).
 #include "mixer/stage_song.h"
 
@@ -264,7 +267,9 @@ double nearFar(double metres, double gainFrom, double gainTo) {
   return std::max(al::stage::kMinDist, metres) * std::clamp(std::max(1e-3, gainFrom) / std::max(1e-3, gainTo), 0.05, 20.0);
 }
 double louder(double gain, double from, double to) {
-  return std::clamp(gain * std::max(al::stage::kMinDist, from) / std::max(al::stage::kMinDist, to), 0.0, 2.0);
+  // Never above 0 dB, or above where the fader already stood: brought close to the head a sound was pushed to +6 dB
+  // however low it had been set, and clipped the output.
+  return std::clamp(gain * std::max(al::stage::kMinDist, from) / std::max(al::stage::kMinDist, to), 0.0, std::clamp(gain, 1.0, 2.0));
 }
 
 // ============================================================================================ a move through the song

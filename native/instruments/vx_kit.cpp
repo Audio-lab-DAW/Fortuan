@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Mouth Kit (preset "vxkit"), native (task VX-5, lane V): the drum kit of the app's Mouth Kit (task VX-3) in 421Brain.
 // The app's Mouth Kit plays seven pads with the Drum kit's pad voices: kick, snare, closed hat, open hat, clap, rim and
 // tom on the General MIDI notes 36, 38, 42, 46, 39, 37 and 45. Here the same: the native Drum kit ("drums") plays them,
@@ -13,6 +16,8 @@
 // hit, ring-out and the input level go back to the page as {"ev":"vxk"} lines (read-out, recording, teaching).
 // Without the page's examples nothing plays (the page sends them before it lists the track). Older pages: as before
 // (the page's own detector sends each hit as a live note on the track, the engine's 'live' command).
+// A pad can play a drum designer's sound instead of the plain pad voice: "own" names the instrument (kick, zsnare, zclap, zhat,
+// ztom, perc) and "op" holds its settings, as that instrument's preset has them. The pad's dials move the designer's own.
 // Knobs: Level ("gain") and per pad (v0 .. v6 in the pad order above) Tune, Decay, Tone, Level, Pan.
 // Written for Fortuan 4:2:1; no third-party code.
 #include <array>
@@ -22,6 +27,7 @@
 #include <cstring>
 #include <mutex>
 #include "../dsp/al_fft.h"
+#include "inst_dsp.h"
 #include "instrument.h"
 #include "vx_hits.h"
 #include "vx_kit_io.h"
@@ -143,7 +149,12 @@ public:
         }();
         return P;
     }
-    void prepare(double sampleRate) override { Instrument::prepare(sampleRate); if (in_) in_->prepare(sampleRate); ear_.make(sr_); }
+    void prepare(double sampleRate) override {
+        Instrument::prepare(sampleRate); if (in_) in_->prepare(sampleRate); ear_.make(sr_);
+        for (Own& w : own_) { w.ready(sr_); if (w.in) w.in->prepare(sr_); }
+        kit_.init(5, sr_); kit_.snap(get("gain"));
+    }
+    void setLive(bool on) override { live_ = on; for (Own& w : own_) if (w.in) w.in->setLive(on); }
     // ---- task NP 13b: the microphone (audio thread) ----
     bool wantsInput() const override { return !ear_.name().empty(); }
     void input(const float* x, int n) override { ear_.input(x, n, [this](int off, int pitch, double vel) { noteOn(off, pitch, vel); }); }
@@ -153,28 +164,89 @@ public:
         if (o["og"].t == JValue::Number) set("og", o["og"].n);   // the Gain fader
         if (!in_) return;
         const JValue& vp = o["vp"];
-        if (vp.t == JValue::Array) in_->setJson(padsJson(&vp, false));
-        if (o["gain"].t == JValue::Number) { vals_["gain"] = o["gain"].n; in_->set("gain", o["gain"].n); }
+        if (vp.t == JValue::Array) { owns(vp); in_->setJson(padsJson(&vp, false)); for (int i = 0; i < 7; i++) aim(i, true); }
+        if (o["gain"].t == JValue::Number) { vals_["gain"] = o["gain"].n; in_->set("gain", o["gain"].n); kit_.snap(get("gain")); }
     }
     void songPos(long frame, double beat0) override { if (in_) in_->songPos(frame, beat0); }
 
 protected:
     void changed(const std::string& key) override {
         if (!in_) return;
-        if (key == "gain") { in_->set("gain", get(key)); return; }
+        if (key == "gain") { in_->set("gain", get(key)); kit_.t = get(key); return; }
         int i; char f[16];
-        if (std::sscanf(key.c_str(), "v%d.%15s", &i, f) == 2 && i >= 0 && i < 7) in_->set("p" + std::to_string(kNote[i] - 36) + "." + f, get(key));
+        if (std::sscanf(key.c_str(), "v%d.%15s", &i, f) != 2 || i < 0 || i >= 7) return;
+        if (own_[i].in) aim(i, false); else in_->set("p" + std::to_string(kNote[i] - 36) + "." + f, get(key));
     }
-    void onNoteOn(int pitch, double vel) override { if (in_) in_->noteOn(0, pitch, vel); }
+    void onNoteOn(int pitch, double vel) override {
+        for (int i = 0; i < 7; i++) if (kNote[i] == pitch) {
+            if ((i == 2 || i == 3) && own_[3].in) own_[3].in->allNotesOff(0);   // a hat stops the open hat that still rings
+            Own& w = own_[i]; if (!w.in) break;
+            if (w.mute) return;
+            const int k = std::max(0, std::min(127, w.key));
+            w.in->noteOn(0, k, vel); w.in->noteOff(0, k); w.rings = true;       // a drum plays to its end
+            return;
+        }
+        if (in_) in_->noteOn(0, pitch, vel);
+    }
     void onNoteOff(int pitch) override { if (in_) in_->noteOff(0, pitch); }
-    void onAllOff() override { if (in_) in_->allNotesOff(0); }
+    void onAllOff() override { if (in_) in_->allNotesOff(0); for (Own& w : own_) if (w.in) w.in->allNotesOff(0); }
     void renderSpan(float* L, float* R, int n) override {
         if (!in_) { for (int i = 0; i < n; i++) L[i] = R[i] = 0; return; }
         in_->setTempo(bpm_);
         in_->process(L, R, n);
+        for (int at = 0; at < n; at += kSpan) {
+            const int m = std::min(kSpan, n - at); bool any = false;
+            for (Own& w : own_) {
+                if (!w.in || !w.rings) { w.gl.snap(w.gl.t); w.gr.snap(w.gr.t); continue; }
+                if (!any) { any = true; std::fill(sum_[0], sum_[0] + m, 0.f); std::fill(sum_[1], sum_[1] + m, 0.f); }
+                w.in->process(one_[0], one_[1], m);
+                for (int k = 0; k < m; k++) { sum_[0][k] += (float)(one_[0][k] * w.gl.tick()); sum_[1][k] += (float)(one_[1][k] * w.gr.tick()); }
+                if (w.in->asleep()) w.rings = false;
+            }
+            if (!any) { kit_.snap(kit_.t); continue; }
+            for (int k = 0; k < m; k++) { const double g = kit_.tick(); L[at + k] += (float)(sum_[0][k] * g); R[at + k] += (float)(sum_[1][k] * g); }
+        }
     }
 
 private:
+    // ---- a pad that plays a drum designer's sound ----
+    static constexpr int kSpan = 256;
+    struct Own {
+        std::unique_ptr<Instrument> in; std::string type; std::map<std::string, double> base;   // base: the numbers of the designer's preset
+        int key = 60; bool mute = false, rings = false; dsp::Smooth gl, gr;
+        void ready(double sr) { gl.init(5, sr); gr.init(5, sr); gl.snap(gl.t); gr.snap(gr.t); }
+    };
+    static bool designer(const std::string& t) { return t == "kick" || t == "zsnare" || t == "zclap" || t == "zhat" || t == "ztom" || t == "perc"; }
+    void owns(const JValue& vp) {   // control side
+        for (int i = 0; i < 7; i++) {
+            Own& w = own_[i]; const JValue* q = i < (int)vp.a.size() && vp.a[i].t == JValue::Object ? &vp.a[i] : nullptr;
+            const std::string t = q ? (*q)["own"].str() : "";
+            if (!q || !designer(t) || (*q)["op"].t != JValue::Object) { w.in.reset(); w.type.clear(); w.rings = false; continue; }
+            if (w.type != t || !w.in) { w.in = makeInstrument(t); w.type = t; w.rings = false; if (!w.in) continue; w.in->setLive(live_); w.in->prepare(sr_); w.ready(sr_); }
+            const JValue& op = (*q)["op"]; w.base.clear();
+            for (auto& kv : op.o) if (kv.second.t == JValue::Number) w.base[kv.first] = kv.second.n;
+            w.in->setTempo(bpm_); w.in->setJson(op);
+            const JValue& m = (*q)["mute"]; w.mute = m.t == JValue::Bool ? m.b : m.num(0) != 0;
+        }
+    }
+    // the pad's five dials on the designer's own settings; Tone at half and Decay at 1 leave the preset as it is
+    void aim(int i, bool now) {
+        Own& w = own_[i]; if (!w.in) return;
+        const std::string b = "v" + std::to_string(i) + ".";
+        const double tune = get(b + "tune"), dec = get(b + "dec"), tone = get(b + "tone"), up = al::smath::exp2(tune / 12), lit = al::smath::exp2((tone - .5) * 2);
+        auto to = [&](const char* k, double times, double plus = 0) { auto it = w.base.find(k); if (it != w.base.end()) { const double v = it->second * times + plus; if (v != w.in->get(k)) w.in->set(k, v); } };
+        w.key = w.type == "perc" ? 60 + (int)std::lround(tune) : w.type == "kick" ? 36 : 60;   // where each designer plays its set pitch
+        if (w.type == "kick") { to("tune", 1, tune); to("len", dec); to("click", .3 + tone * 1.4); }
+        else if (w.type == "zsnare") { to("tune", up); to("dec", dec); to("nd", dec); to("nhp", lit); }
+        else if (w.type == "zclap") { to("freq", up * lit); to("tail", dec); }
+        else if (w.type == "zhat") { to("pitch", up); to("dec", dec); to("tone", lit); }
+        else if (w.type == "ztom") { to("tune", up); to("dec", dec); to("click", .3 + tone * 1.4); }
+        else { to("decay", dec); to("bright", lit); }
+        double gl, gr; dsp::panGains(get(b + "pan"), gl, gr); const double lv = get(b + "lvl");
+        w.gl.t = gl * lv; w.gr.t = gr * lv; if (now) { w.gl.snap(w.gl.t); w.gr.snap(w.gr.t); }
+    }
+    Own own_[7]; bool live_ = false; dsp::Smooth kit_; float sum_[2][kSpan], one_[2][kSpan];
+
     // the 16 pads of the Drum kit: the seven of the Mouth Kit on their notes, the rest off
     JValue padsJson(const JValue* vp, bool defaults) {
         JValue o; o.t = JValue::Object;
@@ -184,7 +256,7 @@ private:
             JValue& q = pads.a[kNote[i] - 36];
             const JValue* src = vp && i < (int)vp->a.size() && vp->a[i].t == JValue::Object ? &vp->a[i] : nullptr;
             q.o.clear();
-            q.o.push_back({"type", str(src ? (*src)["type"].str(kCls[i]) : kCls[i])});
+            q.o.push_back({"type", str(own_[i].in ? "off" : src ? (*src)["type"].str(kCls[i]) : kCls[i])});
             q.o.push_back({"kp", str(src ? (*src)["kp"].str("psyzap") : "psyzap")});
             const std::string b = "v" + std::to_string(i) + ".";
             for (const char* k : kPk) {

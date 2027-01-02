@@ -1,15 +1,23 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The one offline sample rate converter (task ONE, 22 Dec 2026): whole buffers, off the audio thread. Play-time reads use
 // al_sincread.h. A Kaiser-windowed sinc (48 zero crossings a side, beta 9), cut just under the lower of the two rates' top
 // frequencies: flat to about 0.9 of it (19.8 kHz at 44.1 kHz), everything that would fold back about 90 dB down. The usual
 // rates are whole-number ratios (44.1 to 48 kHz = 160 : 147), so each phase that occurs has its own exact row of taps; an
 // odd ratio reads between the rows of a 1024-phase table.
+// Two grades: `quick` as above (analysis, short made sounds) and `fine` (31 Dec 2026, the recordings and samples a song plays):
+// 184 zero crossings, flat to 0.95 of the lower top frequency (20.9 kHz at 44.1 kHz), everything that would fold back about 140 dB
+// down, about four times the work, so runSplit() shares one file between a few threads. The filters to choose are al_hqsrc.h.
 //   resample(in, n, stride, from, to, out, m)   m samples; output i is the input at i * from / to; silence outside the input
 #pragma once
+#include "al_same.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
+#include <thread>
 #include <vector>
 
 namespace al {
@@ -17,9 +25,10 @@ namespace dsp {
 
 class Resampler {
 public:
-    static constexpr int ZC = 48;
-    Resampler(double from, double to) : step_(from / to) {
-        const double cut = std::min(1.0, to / from) * 0.95;
+    enum Grade { quick, fine };
+    Resampler(double from, double to, Grade grade = quick) : step_(from / to) {
+        const int ZC = grade == fine ? 184 : 48; const double BETA = grade == fine ? 14.5 : 9;
+        const double cut = std::min(1.0, to / from) * (grade == fine ? 0.975 : 0.95);
         half_ = (int)std::ceil(ZC / std::min(1.0, to / from)); taps_ = 2 * half_;
         taps_ = (taps_ + 7) & ~7;                            // the sum below runs in eights
         const double f = std::round(from), t = std::round(to);
@@ -37,17 +46,28 @@ public:
             double sum = 0;
             for (int k = 0; k < taps_; k++) {
                 const double d = (k - (half_ - 1)) - fr, u = d / half_, a = PI * cut * d;
-                h[k] = std::fabs(u) >= 1 ? 0 : (std::fabs(a) < 1e-12 ? 1 : std::sin(a) / a) * bessel0(BETA * std::sqrt(1 - u * u)) * ib;
+                h[k] = std::fabs(u) >= 1 ? 0 : (std::fabs(a) < 1e-12 ? 1 : al::smath::sin(a) / a) * bessel0(BETA * std::sqrt(1 - u * u)) * ib;
                 sum += h[k];
             }
             for (int k = 0; k < taps_; k++) tab_[(size_t)p * taps_ + k] = (float)(h[k] / sum);   // no level change
         }
     }
-    void run(const float* in, size_t n, size_t stride, float* out, size_t m) const {
+    void run(const float* in, size_t n, size_t stride, float* out, size_t m) const { runSplit(in, n, stride, out, m, 1); }
+    // the same numbers, the work shared by up to `threads` threads (short sounds stay on this one)
+    void runSplit(const float* in, size_t n, size_t stride, float* out, size_t m, int threads) const {
         std::vector<float> x(n + 2 * (size_t)taps_, 0.f);    // silence on both sides: no edge tests in the loop
         for (size_t i = 0; i < n; i++) x[i + taps_] = in[i * stride];
         const float* b = x.data() + taps_ - (half_ - 1);
-        for (size_t i = 0; i < m; i++) {
+        const size_t parts = std::clamp<size_t>(m / 200000, 1, (size_t)std::max(1, threads));
+        std::vector<std::thread> t;
+        for (size_t p = 1; p < parts; p++) t.emplace_back([self = this, b, n, out, m, p, parts] { self->part(b, n, out, m * p / parts, m * (p + 1) / parts); });
+        part(b, n, out, 0, m / parts);
+        for (auto& w : t) w.join();
+    }
+
+private:
+    void part(const float* b, size_t n, float* out, size_t from, size_t to) const {
+        for (size_t i = from; i < to; i++) {
             int64_t at; float y;
             if (den_) {
                 const int64_t q = (int64_t)i * num_; at = q / den_;
@@ -61,10 +81,8 @@ public:
             out[i] = y;
         }
     }
-
-private:
     static constexpr int PH = 1024, MAXROWS = 2048;
-    static constexpr double BETA = 9, PI = 3.14159265358979323846;
+    static constexpr double PI = 3.14159265358979323846;
     static double bessel0(double x) { double s = 1, d = 1; for (int k = 1; k < 50; k++) { d *= (x / 2) / k; s += d * d; } return s; }
     float dot(const float* x, const float* h) const {        // eight running sums: the compiler can use SIMD without fast-math
         float a[8] = {};

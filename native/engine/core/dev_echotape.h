@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Echo Tape ('etape'), task NB H30 (the user, 2 Dec 02:10 and his picks 05:20): an echo in the family of the tape and
 // analogue echo machines, built straight in the native engine (no web version). Research: docs/research-echo-tape.md
 // (lane L). Our own names everywhere; no maker's, machine's or artist's names in the app.
@@ -41,6 +44,7 @@
 // latency (the oversampler's 31 frames are taken out of the read time, so echoes land on time).
 #pragma once
 #include "device.h"
+#include "chord_echo.h"
 #include "../../dsp/al_dsp.h"
 #include "../../dsp/al_fracdelay.h"
 #include <array>
@@ -221,6 +225,8 @@ struct Out {
 };
 
 struct EchoTape : Processor {
+    ChordEcho chordEcho;
+    bool followsHarmony() const override { return chordEcho.enabledAt(*this); }
     RenderContext& c;
     static constexpr int kOs = Oversample2x<16>::latency();   // 31 frames in the loop, taken out of the read time
     Line ln[2]; Voice v[3];   // v[2]: the right side of Pattern's taps
@@ -239,7 +245,7 @@ struct EchoTape : Processor {
     double tgt[2] = {0, 0}; Mode mode = One; bool xfadeMode = false;
     struct Tap { double beats, lev; }; std::vector<Tap> taps; double patBeats = 2;
 
-    explicit EchoTape(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
+    explicit EchoTape(RenderContext& cx) : c(cx), sr(cx.sampleRate) { taps.reserve(16); tapCur.reserve(16); tapPan.reserve(16);
         for (auto& l : ln) l.d.allocate((size_t)(sr * 8.6) + 64);   // Pattern: 8 beats at 60 BPM, plus Lean and wobble
         for (auto& l : lnE) l.d.allocate((size_t)(sr * 5.5) + 64);   // the even lines: 4 s + a third (Swing 100 %)
         for (int k = 0; k < 2; k++) { preIn[k].allocate((size_t)(sr * 2.2) + 8); preFb[k].allocate((size_t)(sr * 2.2) + 8); out[k].twin.allocate((size_t)(sr * .04) + 8); dfLoopE[k].alloc(sr); vE[k].dc.setCutoff(5, sr); }
@@ -369,7 +375,7 @@ struct EchoTape : Processor {
                 if (e.t == JValue::Array && e.a.size() >= 2) taps.push_back({Params::toNumber(e.a[0]) / 16.0, clampd(Params::toNumber(e.a[1]), 0, 100) / 100});
             }
         }
-        if (taps.empty()) taps = {{0.5, 1.0}, {1.0, 0.7}, {1.5, 0.5}, {1.75, 0.35}};
+        if (taps.empty()) taps.assign({{0.5, 1.0}, {1.0, 0.7}, {1.5, 0.5}, {1.75, 0.35}});
         const std::string sh = str("patshape", "Flat"); const size_t n = taps.size();
         for (size_t i = 0; i < n; i++) {
             const double x = n > 1 ? (double)i / (n - 1) : 0;
@@ -541,6 +547,7 @@ struct EchoTape : Processor {
     }
     void process(const float* IL, const float* IR, float* oL, float* oR, int n) override {
         readSettings();
+        const bool colour = chordEcho.prepare(*this, sr, n);
         const Machine& M = kMach[machI];
         if (machI != lastMach) { lastMach = machI; coefTick = 0; }
         const Kind kd = kind();
@@ -723,7 +730,9 @@ struct EchoTape : Processor {
             if (blend != blendAt) { blendAt = blend; bS = std::sin(blend * kPi * 0.5); bC = std::cos(blend * kPi * 0.5); }
             if (gapping || gap < 1) gap = clampd(gap + (gapping ? -1.0 : 1.0) / killLen, 0, 1);
             const double ga = bS * level * (killLeft > 0 ? killOut() : 1.0) * gap, gd = bC;
-            double ol = gd * xl + ga * wl, orr = gd * xr + ga * wr;
+            double left = wl, right = wr;
+            if (colour) chordEcho.colourAt(*this, sr, i, left, right);
+            double ol = gd * xl + ga * left, orr = gd * xr + ga * right;
             if (!std::isfinite(ol) || !std::isfinite(orr)) { emergency(); ol = gd * xl; orr = gd * xr; }
             outPeak = std::max(outPeak, std::max(std::fabs(wl), std::fabs(wr)));
             oL[i] = (float)ol; oR[i] = (float)orr;
@@ -749,6 +758,7 @@ struct EchoTape : Processor {
     double killStep(int) const { return killOut(); }
     double killOut() const { if (killLeft <= 0) return 1; const int k = killLeft - killLen; return k > 0 ? (double)k / killLen : 1.0 - (double)killLeft / killLen; }
     void emergency() {
+        chordEcho.clear();
         for (auto& l : ln) l.d.reset();
         for (int k = 0; k < 2; k++) { v[k].reset(); dfLoop[k].reset(); dfOut[k].reset(); lnE[k].d.reset(); vE[k].reset(); dfLoopE[k].reset(); preIn[k].reset(); preFb[k].reset(); }
         v[2].reset(); for (Out& o : out) o.reset(); for (DcBlock& d : outDc) d.reset();

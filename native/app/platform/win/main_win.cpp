@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): the Windows platform layer. Win32 window, ONE DXGI flip-model swap chain per window
 // that Skia (Ganesh, Direct3D 12) draws into, frame clock = the swap chain's frame-latency waitable object (one frame in
 // flight, display rate, no frames while the app core has nothing to draw). Input: mouse, wheel and precision touchpad
@@ -25,6 +28,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <string>
 #include <vector>
@@ -32,10 +36,16 @@
 #ifdef small  // rpcndr.h: #define small char (a field name in the device pictures)
 #undef small
 #endif
+#include "../../../common/win_steady.h"
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "bench/b1.h"
+#include "keyboard/quick_keys.h"
+#include "platform/quick_keys.h"
 #include "core/app_core.h"
+#include "core/ui/reader.h"
+#include "platform/win/reader_win.h"
+#include "core/place_link.h"
 #include "frame/relaunch.h"
 #include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
@@ -48,6 +58,7 @@
 #include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
 #include "include/gpu/ganesh/d3d/GrD3DTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/connect.h"
 #include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
@@ -64,6 +75,7 @@ constexpr UINT kCmdBase = 1000;
 constexpr UINT kEngineReady = WM_APP + 42;  // posted by the engine's threads (wakeFromThread)
 constexpr UINT kPopMenu = WM_APP + 43;      // the menu button was clicked (popMenuBar)
 constexpr ULONG_PTR kSongHandOver = 0x421;  // WM_COPYDATA: a song path from a second copy that was started with one
+constexpr ULONG_PTR kLinkHandOver = 0x422;  // WM_COPYDATA: a place link, separate from a song path
 
 double nowSec() {
   using namespace std::chrono;
@@ -98,14 +110,7 @@ uint32_t mods() {
 static uint8_t posOf(LPARAM lp) {
   const int sc = (int)((lp >> 16) & 0xff);
   if (lp & (1 << 24)) return 0;  // the extended keys (arrows, the number pad's /)
-  if (sc == 0x29) return 1;
-  if (sc >= 0x02 && sc <= 0x0D) return (uint8_t)sc;                // 1 .. =
-  if (sc >= 0x10 && sc <= 0x1B) return (uint8_t)(14 + sc - 0x10);  // Q row
-  if (sc >= 0x1E && sc <= 0x28) return (uint8_t)(26 + sc - 0x1E);  // A row
-  if (sc >= 0x2C && sc <= 0x35) return (uint8_t)(37 + sc - 0x2C);  // Z row
-  if (sc == 0x2B) return 47;                                       // the \ key
-  if (sc == 0x56) return 48;                                       // between Shift and Z
-  return 0;
+  return (uint8_t)fn::ui::QuickKeys::placeOfScan(sc);
 }
 fn::Key keyOf(WPARAM vk) {
   switch (vk) {
@@ -274,6 +279,8 @@ class WinWindow : public fn::Host {
   uint64_t fenceVal = 0, bufferFence[kBuffers] = {};
   int width = 0, height = 0;
   double lastFrame = -1, gpuMs = -1;
+  bool swapHdr = false;    // the swap chain holds 16-bit float (scRGB)
+  float hdrWhite = 1;      // the white its Skia surfaces were made for
   bool haveSlot = false, skipped = false;  // task SPB: a frame slot not used yet; the last turn presented nothing
   bool wantFrame = true, inSizeMove = false, fullScreen = false;
   WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
@@ -281,6 +288,8 @@ class WinWindow : public fn::Host {
   float pinchDist = 0;
   std::string selftestDir;
   double selftestStart = -1;
+  std::future<std::string> readerSays;  // the window check's UI Automation client
+  bool readerAsked = false;
   // GPU time: two timestamp queries around Skia's command lists per back buffer (Ganesh D3D has no GPU stats)
   gr_cp<ID3D12QueryHeap> qheap;
   gr_cp<ID3D12Resource> readback;
@@ -436,6 +445,9 @@ class WinWindow : public fn::Host {
   bool openUrl(const std::string& url) override {
     if (url.rfind("https://", 0) != 0) return false;
     return (INT_PTR)ShellExecuteW(hwnd, L"open", std::wstring(url.begin(), url.end()).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+  }
+  bool openFile(const std::string& path) override {
+    return (INT_PTR)ShellExecuteW(hwnd, L"open", toWide(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
   }
   void setClipboardText(const std::string& s) override {
     if (!OpenClipboard(hwnd)) return;
@@ -601,6 +613,7 @@ class WinWindow : public fn::Host {
     return MAKELPARAM(p.x, p.y);
   }
   WPARAM ncDown = 0;       // the window button being pressed (HTMINBUTTON...)
+  HWINEVENTHOOK front = nullptr;  // while one of its plug-ins' windows is in front (frontMoved)
   bool altUsed = false;    // Alt was held for something else: letting go does not open the menu
 
   // ---- the window opens where it was left
@@ -694,6 +707,8 @@ class WinWindow : public fn::Host {
   std::string backendName() override { return gGpu.name; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
+  std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
+  std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
   int systemDark() override {
     DWORD v = 1, n = sizeof(v);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
@@ -745,6 +760,58 @@ class WinWindow : public fn::Host {
     return 60;
   }
 
+  // what the screen under the window is (core/screen_find.h): Windows names its device, the registry keeps its EDID
+  fn::ScreenInfo screenInfo() override {
+    fn::ScreenInfo r;
+    if (!hwnd) return r;
+    MONITORINFOEXW mi = {};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) return r;
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return r;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) != ERROR_SUCCESS) return r;
+    for (UINT32 i = 0; i < np; ++i) {
+      DISPLAYCONFIG_SOURCE_DEVICE_NAME src = {};
+      src.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(src), paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id};
+      if (DisplayConfigGetDeviceInfo(&src.header) != ERROR_SUCCESS || wcscmp(src.viewGdiDeviceName, mi.szDevice) != 0) continue;
+      DISPLAYCONFIG_TARGET_DEVICE_NAME dst = {};
+      dst.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, sizeof(dst), paths[i].targetInfo.adapterId, paths[i].targetInfo.id};
+      if (DisplayConfigGetDeviceInfo(&dst.header) != ERROR_SUCCESS) return r;
+      auto narrow = [](const wchar_t* w) {
+        char b[512] = {};
+        WideCharToMultiByte(CP_UTF8, 0, w, -1, b, sizeof(b) - 1, nullptr, nullptr);
+        return std::string(b);
+      };
+      r.name = narrow(dst.monitorFriendlyDeviceName);
+      r.scale = scale();
+      r.laptop = dst.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL || dst.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED ||
+                 dst.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS || dst.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED;
+      // \\?\DISPLAY#SAM7346#5&2c1e...#{class}: the middle two parts are its place in the registry
+      std::wstring p = dst.monitorDevicePath;
+      const size_t a = p.find(L'#'), b = a == p.npos ? a : p.find(L'#', a + 1), c = b == p.npos ? b : p.find(L'#', b + 1);
+      if (c != p.npos) {
+        const std::wstring key = L"SYSTEM\\CurrentControlSet\\Enum\\DISPLAY\\" + p.substr(a + 1, b - a - 1) + L"\\" + p.substr(b + 1, c - b - 1) + L"\\Device Parameters";
+        std::vector<uint8_t> e(4096);
+        DWORD n = (DWORD)e.size();
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), L"EDID", RRF_RT_REG_BINARY, nullptr, e.data(), &n) == ERROR_SUCCESS) { e.resize(n); r.edid = std::move(e); }
+      }
+      const fn::Readout e = fn::readEdid(r.edid);
+      r.code = e.code;
+      r.id = !r.code.empty() ? r.code + " " + r.name : !r.name.empty() ? r.name : narrow(dst.monitorDevicePath);
+      const long wide = std::max(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);  // also when it stands upright
+      if (e.mmW > 0) r.pxPerMm = wide / std::max(e.mmW, e.mmH);
+      DISPLAYCONFIG_TARGET_PREFERRED_MODE best = {};
+      best.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE, sizeof(best), paths[i].targetInfo.adapterId, paths[i].targetInfo.id};
+      long own = std::max(e.px, e.py);
+      if (DisplayConfigGetDeviceInfo(&best.header) == ERROR_SUCCESS) own = std::max(own, (long)std::max(best.width, best.height));
+      r.resampled = own > 0 && own != wide;
+      r.high = (int)std::min(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);
+      return r;
+    }
+    return r;
+  }
   bool screenPoint(float x, float y, double& sx, double& sy) override {  // task NUI13: where a plug-in panel goes
     if (!hwnd) return false;
     const float k = scale();
@@ -793,13 +860,14 @@ class WinWindow : public fn::Host {
       GrD3DTextureResourceInfo info;
       info.fResource.retain(buffers[i].get());  // shares, never adopts (the info's constructor would adopt)
       info.fResourceState = D3D12_RESOURCE_STATE_PRESENT;
-      info.fFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+      info.fFormat = swapHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM;
       info.fSampleCount = 1;
       info.fLevelCount = 1;
       info.fSampleQualityPattern = 0;
       GrBackendRenderTarget rt(width, height, info);
       surfaces[i] = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
-                                                        kRGBA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
+                                                        swapHdr ? kRGBA_F16_SkColorType : kRGBA_8888_SkColorType,
+                                                        swapHdr ? fn::ui::linearScaled(hdrWhite) : SkColorSpace::MakeSRGB(), &props);
       if (!surfaces[i]) return false;
     }
     return true;
@@ -830,6 +898,60 @@ class WinWindow : public fn::Host {
     makeTimers();
     return makeBuffers();
   }
+  // scRGB (16-bit float) while HDR is drawn, 8-bit otherwise
+  bool swapFor(const fn::ui::HdrOut& h) {
+    if (h.on == swapHdr && (!h.on || h.white == hdrWhite)) return true;
+    releaseBuffers();
+    swapHdr = h.on;
+    hdrWhite = h.white;
+    if (FAILED(swap->ResizeBuffers(0, width, height, swapHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM, kSwapFlags))) return false;
+    swap->SetColorSpace1(swapHdr ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
+    return makeBuffers();
+  }
+  // HDR is on in Windows for the screen most of the window is on: how far above its white it goes
+  fn::ui::ScreenLight screenLight() override {
+    fn::ui::ScreenLight light;
+    RECT win;
+    gr_cp<IDXGIFactory1> factory;  // a new one each time: an old one keeps reporting the old state
+    if (!hwnd || !GetWindowRect(hwnd, &win) || FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return light;
+    DXGI_OUTPUT_DESC1 best = {};
+    long long most = 0;
+    gr_cp<IDXGIAdapter1> a;
+    for (UINT i = 0; factory->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; ++i, a.reset()) {
+      gr_cp<IDXGIOutput> o;
+      for (UINT j = 0; a->EnumOutputs(j, &o) != DXGI_ERROR_NOT_FOUND; ++j, o.reset()) {
+        gr_cp<IDXGIOutput6> o6;
+        DXGI_OUTPUT_DESC1 d;
+        RECT in;
+        if (FAILED(o->QueryInterface(IID_PPV_ARGS(&o6))) || FAILED(o6->GetDesc1(&d)) || !IntersectRect(&in, &win, &d.DesktopCoordinates)) continue;
+        const long long area = (long long)(in.right - in.left) * (in.bottom - in.top);
+        if (area > most) { most = area; best = d; }
+      }
+    }
+    if (!most || best.ColorSpace != DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) return light;
+    const float white = sdrWhiteNits(best.DeviceName);
+    light.headroom = best.MaxLuminance / white;
+    light.white = white / 80;
+    return light;
+  }
+  // the "SDR content brightness" slider of Windows, in nits (200 where Windows does not say)
+  static float sdrWhiteNits(const wchar_t* device) {
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return 200;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) != ERROR_SUCCESS) return 200;
+    for (UINT32 i = 0; i < np; ++i) {
+      DISPLAYCONFIG_SOURCE_DEVICE_NAME n = {};
+      n.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof n, paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id};
+      if (DisplayConfigGetDeviceInfo(&n.header) != ERROR_SUCCESS || wcscmp(n.viewGdiDeviceName, device)) continue;
+      DISPLAYCONFIG_SDR_WHITE_LEVEL w = {};
+      w.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, sizeof w, paths[i].targetInfo.adapterId, paths[i].targetInfo.id};
+      if (DisplayConfigGetDeviceInfo(&w.header) != ERROR_SUCCESS || !w.SDRWhiteLevel) return 200;
+      return w.SDRWhiteLevel * 80.f / 1000;
+    }
+    return 200;
+  }
   void resize() {
     if (!swap) return;
     RECT r;
@@ -849,12 +971,19 @@ class WinWindow : public fn::Host {
     if (selftestDir.empty()) return;
     if (selftestStart < 0) selftestStart = now;
     if (now - selftestStart < 2) core->ui().presentNext();
+    if (now - selftestStart > 2 && !readerAsked) {  // a client on another thread asks while this one goes on drawing
+      readerAsked = true;
+      readerSays = std::async(std::launch::async, [h = hwnd] { return fn::win::readerCheck(h); });
+    }
     if (now - selftestStart <= 4) return;
+    if (readerSays.valid() && now - selftestStart < 40 && readerSays.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    const bool said = readerSays.valid() && readerSays.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    const std::string reader = said ? readerSays.get() : "{\"error\":\"no answer\"}";
     const auto& st = core->stats();
     std::ofstream(selftestDir + "/window.json")
         << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
         << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-        << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+        << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"reader\":" << reader << "}\n";
     core->askToSave = false;
     quit();
   }
@@ -872,6 +1001,7 @@ class WinWindow : public fn::Host {
       return;
     }
     haveSlot = skipped = false;
+    if (!swapFor(fn::ui::hdr)) return;
     const UINT idx = swap->GetCurrentBackBufferIndex();
     if (fence->GetCompletedValue() < bufferFence[idx]) {  // this buffer's last frame is still on the GPU
       fence->SetEventOnCompletion(bufferFence[idx], fenceEvent);
@@ -978,16 +1108,40 @@ static int heldOf(WPARAM wp) {  // PointerEvent::held
   return (wp & MK_LBUTTON ? 1 : 0) | (wp & MK_RBUTTON ? 2 : 0) | (wp & MK_MBUTTON ? 4 : 0) | (wp & MK_XBUTTON1 ? 8 : 0) | (wp & MK_XBUTTON2 ? 16 : 0);
 }
 
+static DWORD processOfThread(DWORD thread) {
+  DWORD pid = 0;
+  if (HANDLE t = thread ? OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, thread) : nullptr) { pid = GetProcessIdOfThread(t); CloseHandle(t); }
+  return pid;
+}
+// The window of a plug-in belongs to a process of its own (engine/plug/apart.h). While that one is in front the app is still
+// shown; what comes to the front next is told here (on the app's own thread)
+static void CALLBACK frontMoved(HWINEVENTHOOK, DWORD, HWND h, LONG, LONG, DWORD, DWORD) {
+  WinWindow* w = gMain;
+  if (!w || !w->core || !w->front) return;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(h, &pid);
+  if (w->core->pluginProcess(pid)) return;
+  UnhookWinEvent(w->front);
+  w->front = nullptr;
+  if (pid != GetCurrentProcessId()) w->core->appShown(false);
+}
+
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   WinWindow* w = gMain;
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
   switch (msg) {
     case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
+    case WM_GETOBJECT: {  // a screen reader (reader_win.cpp)
+      LRESULT r = 0;
+      if (fn::win::readerAsk(h, w->core->reader(), [w] { return w->scale(); }, wp, lp, r)) return r;
+      break;
+    }
+    case fn::win::kReaderPress: w->core->reader().press((int)wp); return 0;
     // log off / shut down: Windows sends no WM_CLOSE, so the song is kept here
     case WM_ENDSESSION: if (wp) { w->keepPlace(); w->core->endNow(); } return 0;
     case kPopMenu: w->popMenuNow(); return 0;
     case kEngineReady: if (w->core) w->core->engineReady(); return 0;
-    case WM_DESTROY: w->hearPower(false); w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
+    case WM_DESTROY: fn::win::readerGone(h); w->hearPower(false); w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);
       if (wp != SIZE_MINIMIZED) {
@@ -1081,12 +1235,20 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (w->core) w->core->keysLost();
       break;
     case WM_ACTIVATEAPP:
+      if (w->front) { UnhookWinEvent(w->front); w->front = nullptr; }
+      if (!wp && w->core->pluginProcess(processOfThread((DWORD)lp))) {  // a click into the window of one of its own plug-ins: it stays shown
+        w->core->keysLost();
+        w->front =  // and it hears what comes to the front after that
+            SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, frontMoved, 0, 0, WINEVENT_OUTOFCONTEXT);
+        return 0;
+      }
       if (!wp) w->core->keysLost();
       w->core->appShown(wp != 0);
+      if (wp) fn::win::readerLook(h, w->core->reader(), [w] { return w->scale(); });
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
-    case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); w->keepPlace(); return 0;
+    case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); w->keepPlace(); if (w->core) w->core->screenMaybeChanged(); return 0;
     case WM_TIMER:
       if (wp > 100) { KillTimer(h, wp); if (w->core) w->core->timeUp(); return 0; }
       if (w->inSizeMove && w->core->needsFrame(nowSec())) w->render();
@@ -1095,8 +1257,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       const RECT* r = reinterpret_cast<const RECT*>(lp);
       SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
       w->core->resized();
+      w->core->screenMaybeChanged();
       return 0;
     }
+    case WM_DISPLAYCHANGE: if (w->core) w->core->screenMaybeChanged(); break;  // another resolution, a screen plugged in or out
     case WM_GETMINMAXINFO: {
       auto* mm = reinterpret_cast<MINMAXINFO*>(lp);
       mm->ptMinTrackSize = {(LONG)(640 * w->scale()), (LONG)(400 * w->scale())};
@@ -1204,9 +1368,19 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       break;  // the committed text still arrives as WM_CHAR
     }
     case WM_IME_ENDCOMPOSITION: w->core->text({"", true}); break;
-    case WM_COPYDATA: {  // a second Fortuan was started with a song (a double-click on a .421): it hands the path over and ends
+    case WM_COPYDATA: {
       const COPYDATASTRUCT* c = (const COPYDATASTRUCT*)lp;
-      if (!c || c->dwData != kSongHandOver || !c->lpData || c->cbData < sizeof(wchar_t) || !w || !w->core) return FALSE;
+      if (!c || !c->lpData || c->cbData < sizeof(wchar_t) || c->cbData % sizeof(wchar_t)) return FALSE;
+      if (c->dwData == kLinkHandOver) {
+        const auto count = c->cbData / sizeof(wchar_t);
+        const auto* data = static_cast<const wchar_t*>(c->lpData);
+        if (!w->installed || count > fn::kPlaceLinkMax + 1 || data[count - 1] != L'\0') return FALSE;
+        w->core->openPlaceLink(toUtf8(std::wstring(data, count - 1)));
+        if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+        SetForegroundWindow(h);
+        return TRUE;
+      }
+      if (c->dwData != kSongHandOver) return FALSE;
       const std::wstring path((const wchar_t*)c->lpData, c->cbData / sizeof(wchar_t));
       if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
       SetForegroundWindow(h);
@@ -1264,39 +1438,53 @@ static std::wstring songArgument() {
   return {};
 }
 
+static bool handOver(HWND other, ULONG_PTR kind, const std::wstring& text) {
+  DWORD pid = 0;
+  GetWindowThreadProcessId(other, &pid);
+  AllowSetForegroundWindow(pid);
+  COPYDATASTRUCT c{kind, static_cast<DWORD>((text.size() + 1) * sizeof(wchar_t)), const_cast<wchar_t*>(text.c_str())};
+  DWORD_PTR took = 0;
+  return SendMessageTimeoutW(other, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&c), SMTO_ABORTIFHUNG, 5000, &took) && took;
+}
+
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
-  std::vector<std::string> a8;
-  for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
-  std::vector<char*> av;
-  for (auto& s : a8) av.push_back(s.data());
-  av.push_back(nullptr);
-  {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
+  al::steadyProcess();  // Windows 11 must not slow the sound down
+  const bool linkLaunch = __argc > 1 && std::wstring_view(__wargv[1]) == L"--open-link";
+  std::wstring link;
+  if (linkLaunch) {
+    // Treat any extra arguments as a broken link. None may reach the ordinary command-line handlers.
+    if (__argc == 3 && std::wstring_view(__wargv[2]).size() <= fn::kPlaceLinkMax) link = __wargv[2];
+    if (const HWND other = FindWindowW(L"FortuanNative", nullptr)) {
+      if (handOver(other, kLinkHandOver, link)) return 0;
+      MessageBoxW(nullptr, L"Fortuan could not receive this link. Try again when it is ready.",
+                  L"Fortuan", MB_ICONINFORMATION);
+      return 1;
+    }
+  } else {
+    std::vector<std::string> a8;
+    for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
+    std::vector<char*> av;
+    for (auto& s : a8) av.push_back(s.data());
+    av.push_back(nullptr);
+    // The new version is this same program: it says its version and swaps files once the old app closes.
     int code = 0;
     if (fn::frame::updateChild(__argc, av.data(), code)) return code;
     if (fn::ai::splitChild(__argc, av.data(), code)) return code;  // a stem split works beside the app, never in it
-  }
-  #ifdef FN_ENGINE
-  {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
-    int code = 0;
+    if (fn::ai::mcpChild(__argc, av.data(), code)) return code;  // Claude's line to the app (ai/connect.h)
+#ifdef FN_ENGINE
     if (fn::song::pluginScannerChild(__argc, av.data(), code)) return code;
+#endif
   }
-  #endif
-  const std::wstring song = songArgument();
+  const std::wstring song = linkLaunch ? std::wstring{} : songArgument();
   if (!song.empty()) {  // Fortuan is open already: that one opens the song, so two copies never share the sound card
-    if (const HWND other = FindWindowW(L"FortuanNative", nullptr)) {
-      DWORD pid = 0;
-      GetWindowThreadProcessId(other, &pid);
-      AllowSetForegroundWindow(pid);
-      COPYDATASTRUCT c{kSongHandOver, (DWORD)((song.size() + 1) * sizeof(wchar_t)), (void*)song.c_str()};
-      DWORD_PTR took = 0;
-      if (SendMessageTimeoutW(other, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 5000, &took) && took) return 0;
-    }
+    if (const HWND other = FindWindowW(L"FortuanNative", nullptr))
+      if (handOver(other, kSongHandOver, song)) return 0;
   }
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   std::string selftest, selftestWindow, bench;
   bool benchTrace = false, benchQuit = false;
-  for (int i = 1; i < __argc; ++i) {
+  for (int i = linkLaunch ? __argc : 1; i < __argc; ++i) {
     std::wstring a = __wargv[i];
     if (a == L"--bench-trace") benchTrace = true;  // task NBM: --bench light|normal|heavy|all [--bench-quit]
     if (a == L"--bench-quit") benchQuit = true;
@@ -1368,12 +1556,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.installed) fn::crash::begin(ww.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
   gGpu.openShaders(ww.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
+  fn::platform::readQuickKeys();
   ww.core->frame().relaunch = fn::frame::relaunchApp;
   ww.menusChanged();  // own keys
   ww.settingsDir();
   ww.hearPower(true);
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   if (!song.empty() && ww.installed) ww.core->frame().openFromSystem(toUtf8(song));
+  if (linkLaunch) ww.core->openPlaceLink(toUtf8(link));
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));
@@ -1384,6 +1574,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   // Ilja, 23 Dec 2026: full screen (F11 leaves it) only when the app was left in it, or always with the setting; not when opened minimized
   if (wantFull && !IsIconic(ww.hwnd)) ww.toggleFullScreen();
   UpdateWindow(ww.hwnd);
+  ww.core->hdrLook();  // it stands on its screen now
 
   // The frame clock: wait for the swap chain to accept a frame (display rate) only while the core has something to
   // draw; otherwise sleep until a message arrives. No timers, no busy loop.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the user's own cloud in the app (cloud.h): when it looks, and what happens to the open songs.
 #include "cloud/cloud.h"
 
@@ -298,7 +301,8 @@ void Cloud::connect(const Setup& s, const std::string& key) {
     if (a && s.kind != "folder") if (auto k = keys(); !k || !k->set(kKey, key)) a = {Answer::Failed, "Key can't be kept on this computer"};
     return [this, s, p, a] {
       fTrying = false;
-      fSaid = a ? "" : words(a, "It does not answer");
+      // at the first sign-in "Sign in again" would not say what is wrong
+      fSaid = a ? "" : a.kind == Answer::Refused && s.kind == "dav" ? "Wrong name or password" : words(a, "It does not answer");
       if (a) {
         fLast = {};
         fCode.clear();

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): the retained view tree every screen is built from.
 // - View: one node of the tree, laid out by Yoga (flexbox, the page's own layout model), paints itself in local points.
 // - Window: owns the tree, the overlay layers (menus, tooltips, notifications, dialogs), the theme, input routing
@@ -17,6 +20,7 @@
 #include <vector>
 
 #include "core/text.h"
+#include "core/ui/spoken.h"
 #include "core/ui/theme.h"
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkMatrix.h"
@@ -110,6 +114,8 @@ class View {
   // 1 = a row wider than its room, 2 = a part under the main view that leaves it too little height. Windows (layers) always.
   View& fit(int how) { fFit = how; return *this; }
   float fitScale() const { return fScale; }
+  // a view that sizes itself to the screen: drawn, laid out around and pressed at s times its own size (the setup's card)
+  void drawAt(float s) { if (s != fScale) { fScale = s; relayout(); } }
   float winScale() const { float s = fScale; for (const View* p = fParent; p; p = p->fParent) s *= p->fScale; return s; }
   SkRect winRect() const;                  // in window points
   // The arrangement goes on under the bars that float over its foot (Ilja, 22 Dec 2026): `under` = how far a view is drawn
@@ -260,7 +266,13 @@ class View {
   // (picker/control_at.h). id: "track:<solo mute arm>:@<track id>", or a name of the view's own, which is pressed where it stands
   struct ActionSpot { std::string id, name; SkRect r; };
   virtual void actionSpots(std::vector<ActionSpot>& out) const {}
-  virtual std::string describe() const { return {}; }  // for tests and accessibility later
+  virtual std::string describe() const { return {}; }  // for tests and screen readers
+  // ---- screen readers (core/ui/reader.h): asked only while one listens
+  virtual void speak(Spoken& s) const {}                         // role, name, value; what is left empty is found from describe() and the tip
+  virtual void spokenParts(std::vector<SpokenPart>& out) const {}  // what it paints itself (actionSpots and knobSpots are read too)
+  virtual std::string spokenNow() const { return {}; }           // it has the keys: what they work on now ("Clip Lead, bars 5 to 9"); read out when it changes
+  virtual bool spokenLast() const { return false; }              // read out after its neighbours (the clips after the tracks)
+  virtual void reveal(const SkRect& win) {}                      // scroll this part of the window into sight
   virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
   virtual WinTab* asWinTab() { return nullptr; }           // the window tab (core/ui/win_tab.h)
   virtual float cornerRadius() const { return 8; }
@@ -283,6 +295,7 @@ class View {
   float fUnder = 0, fUnderL = 0, fUnderR = 0, fOver = 0;
   SkRect widened(SkRect r, float s) const { r.fLeft -= fUnderL * s; r.fRight += fUnderR * s; r.fBottom += fUnder * s; r.fTop -= fOver * s; return r; }
   float fScale = 1;  // see fit(): my units to my parent's
+  float fHeldZoom = 0, fZoomSeen = 0;  // Window::holdSize: the zoom my layer keeps (0 = none), and the one its frame is in now
   float fShift = 0;  // see setShift()
   uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
@@ -331,9 +344,12 @@ class Window {
   // ---- theme and interface size
   const Theme& theme() const { return fTheme; }
   void setTheme(const std::string& id);
+  void wordsChanged();  // another language (core/lang.h): every text is set and measured again
   // interface size; layout happens in points / zoom. A small window takes less than asked: Settings must stay reachable
-  static constexpr float kZoomMin = 0.5f, kZoomMax = 2.f;
+  static constexpr float kZoomMin = 0.5f, kZoomMax = 3.f;
   void setZoom(float z);
+  // `v`'s window stays as big, and where it is, on the screen while the size of everything changes (the Size slider in it)
+  void holdSize(View* v, bool on);
   float zoom() const { return fTheme.zoom; }
   float devicePixels() const { return fScale; }  // of the screen, for a point at 100 %
   const TextKit& text() const { return fText; }
@@ -419,6 +435,7 @@ class Window {
   bool hasLayer(const View* v) const;
   bool isNotice(const View* v) const;  // one of the messages in the corner
   View* topLayer() const;
+  bool modalLayer(const View* v) const { for (auto& l : fLayers) if (l.v.get() == v) return l.modal; return false; }
   void watchPointer(View* v);        // v->pointerAt() on every pointer move until it leaves the window's tree
   bool menuOpen(const View* over) const;  // a menu or pop-up is open above the layer that holds this view
   SkPoint pointerPos() const { return fPtr; }
@@ -445,9 +462,12 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
-  void raise(View* v);  // to the front, under open menus and dialogs
+  void raise(View* v, bool unfold = false);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
+  // Every button of every open window that can be neither seen whole nor scrolled to: none, always (Ilja, 31 Dec 2026:
+  // "any important button should always be accessible"). tests/reach_test.cpp opens every window and asks this
+  std::vector<std::string> outOfReach() const;
   void foldLayer(View* v, float to);    // a window folds to its top, `to` points high; 0 = as it was
   void fillLayer(View* v, bool on);     // a window takes all the room of fillRoom, or its own size and place again
   std::function<SkRect()> fillRoom;     // that room, window points; without it the whole window
@@ -455,7 +475,9 @@ class Window {
   void placeLayer(View* v, SkPoint at, bool byHand = false);  // move (keeps it inside the window; byHand: a piece of it)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
+  std::map<std::string, SkPoint> hangs;  // beside places: how far the user left that window over the right and bottom edge
   std::function<void()> onPlaced;
+  std::function<void(const View& layer, const View& hit)> onLayerPress;  // a press inside a window, before it is handled
   std::function<void(View* layer, SkPoint at, bool done)> onLayerMove;  // a window follows the hand; done: it was let go there (it may be closed now)
   bool movingLayer() const { return fMove != nullptr; }
   // A part of the main view that takes part in the order of the windows (the Mixer; Ilja, 24 Dec 2026: "the mixer goes over
@@ -479,7 +501,9 @@ class Window {
   void raiseOver();                      // `over` in front of the floating windows
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
+  std::function<void(const std::string& text, int kind)> onNotice;  // every notice that is shown, for the screen reader
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
+  bool bigNotes = false;  // on stage: a warning or an error shows large, in the middle, until it is pressed (Live, WA2)
   // Notices stack up from the bottom right, and never lie on this band of the window (top and bottom, window points; both 0 =
   // none): the transport bar, whose right end is there. A notice that would touch it stands above it.
   float noteAvoidTop = 0, noteAvoidBottom = 0;
@@ -572,6 +596,7 @@ class Window {
     bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
+    SkPoint hang{0, 0};  // how far past the right and the bottom edge the user left it; it never goes further by itself
     View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
     std::string by;        // the command that opened it
     View* opener = nullptr;  // a dialog: the small button that was pressed for it

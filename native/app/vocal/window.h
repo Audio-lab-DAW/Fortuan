@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Vocal window (28 Dec 2026, wave 2 of the vocals): four steps in one window. Who sings, what they sing,
 // which tune, how it sounds. It works on a clip of a Vocal track (the picked one, else the track's first), and makes the track
 // and the clip with the first words where there is none. docs/native-ui/vocals.md.

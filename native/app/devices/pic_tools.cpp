@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: PicTools (pic_tools.h).
 #include "devices/pic_tools.h"
 #include "core/ui/flat.h"
@@ -59,6 +62,9 @@ void drawToolSign(SkCanvas* c, const std::string& id, SkPoint m, SkColor ink) {
   } else if (id == "sound") {
     static const float kBars[5] = {2, 5, 3.2f, 6, 2.4f};
     for (int i = 0; i < 5; ++i) { const float k = kBars[i]; b.moveTo(x - 6 + 3 * (float)i, y - k).lineTo(x - 6 + 3 * (float)i, y + k); }
+  } else if (id == "now") {  // a clock
+    c->drawCircle(x, y, 6.5f, p);
+    b.moveTo(x, y - 4).lineTo(x, y).lineTo(x + 3, y + 1.5f);
   } else if (id == "clr") {
     b.moveTo(x - 4.5f, y - 4.5f).lineTo(x + 4.5f, y + 4.5f).moveTo(x + 4.5f, y - 4.5f).lineTo(x - 4.5f, y + 4.5f);
   } else if (id == "copy" || id == "paste") {  // two sheets; an arrow onto a sheet

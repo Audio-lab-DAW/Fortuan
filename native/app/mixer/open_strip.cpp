@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: an opened channel in the Mixer (Ilja's design of 23 Dec 2026; docs/native-ui/mixer.md, "An opened
 // channel"). A click on a section of a channel opens that channel: it stands 134 points wide and the section shows its
 // larger controls, at normal size.
@@ -294,7 +297,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x, Lit& lit) {
     if (!fOpenInst.isEmpty()) {
       c->drawRRect(SkRRect::MakeRectXY(fOpenInst, corner(4, kCtlR), corner(4, kCtlR)), fillP(shownCol(t->color)));
       const float l = (0.299f * SkColorGetR(shownCol(t->color)) + 0.587f * SkColorGetG(shownCol(t->color)) + 0.114f * SkColorGetB(shownCol(t->color))) / 255;
-      drawTxt(c, x, instShortName(fInst), fOpenInst.left() + 6, fOpenInst.centerY() + 3.6f, 10, l < 0.28f ? 0xffeceef2 : kKeyInk, fOpenInst.width() - 9, false, false, true);
+      drawTxt(c, x, fInstName, fOpenInst.left() + 6, fOpenInst.centerY() + 3.6f, 10, l < 0.28f ? 0xffeceef2 : kKeyInk, fOpenInst.width() - 9, false, false, true);
     }
     for (int i = 0; i < (int)fOpenFx.size() && i < (int)t->fx.size(); ++i) {
       const song::Fx& f = t->fx[i];

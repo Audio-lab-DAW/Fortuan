@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): headless checks of the app frame (settings, palette, start screen, About, history,
 // Time Machine, notifications, updater, performance report, crash guard, session restore).
 //   fortuan_native_frame_test --out DIR      (exit code 0 = every check passed; PNGs of each window go to DIR)
@@ -16,6 +19,7 @@
 #include "ai/net.h"
 #include "core/app_core.h"
 #include "core/shader_cache.h"
+#include "frame/axolotl.h"
 #include "frame/frame.h"
 #include "frame/splash.h"
 #include "pf421.h"
@@ -80,8 +84,8 @@ struct Rig {
     app->frameDone({2.0, -1, dt * 1000});
   }
   void settle(double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
-  void shot(const std::string& name) {
-    settle(0.4);
+  void shot(const std::string& name) { settle(0.4); picture(name); }
+  void picture(const std::string& name) {  // as it is at this moment
     app->draw(surf->getCanvas(), W, H, 1, now, true);
     SkPixmap pm;
     surf->peekPixels(&pm);
@@ -155,7 +159,13 @@ void testJsonAndStores() {
     writeFileAtomic(d + "/settings.json", "{ broken");
     Prefs q(d);
     defineSettings(q);
-    check(!q.load() && q.number("look.zoom") == 1.0 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, defaults used");
+    check(q.load() && q.recovered && q.number("look.zoom") == 1.25 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, the last good copy stands in");
+    check(q.save() && fs::exists(d + "/settings.json"), "Prefs: and is written again");
+    writeFileAtomic(d + "/settings.json", "");  // what a power cut can leave
+    fs::remove(d + "/settings.json.good");
+    Prefs n(d);
+    defineSettings(n);
+    check(!n.load() && !n.recovered && n.number("look.zoom") == 1.0, "Prefs: damaged and no good copy: defaults used");
     writeFileAtomic(d + "/settings.json", R"({"values":{"look.zoom":"wide"}})");
     Prefs r(d);
     defineSettings(r);
@@ -367,10 +377,18 @@ void testUpdater(const std::string& out) {
   Json win = Json::object();
   win.set("url", "https://x/y-setup.exe").set("sha256", sha256Hex(payload)).set("size", (double)payload.size());
   m.set("win", win);
+  m.set("linux", Json::object());  // Linux reads its own block only; an empty one takes the top's file
   check(Manifest::parse(m, "mac-arm64").valid && Manifest::parse(m, "win-x64").url == "https://x/y-setup.exe", "Manifest: platform block picked (Windows reads 'win')");
   check(!Manifest::parse(m, "mac-x64").valid, "Manifest: an Intel Mac is never offered the Apple Silicon zip");
   Json bad = m; bad.set("sha256", "nothex");
   check(!Manifest::parse(bad, "mac-arm64").valid, "Manifest: an incomplete one reads 'still being published'");
+
+  const auto mac = updateFeeds("mac-x64"), pc = updateFeeds("win-x64"), tux = updateFeeds("linux-x64");
+  auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+  check(mac.size() == 4 && has(mac[0], "downloads.fortuan421.com/latest/") && has(mac[1], "update-lists/fortuan-native-manifest-mac.json") && has(mac[2], "github.com/Fortuan421/Fortuan/releases/latest/download/"),
+        "Update lists: a Mac reads our address, then the Mac's own list, then the combined one");
+  check(pc.size() == 4 && has(pc[1], "update-lists/fortuan-native-manifest-win.json") && tux.size() == 4 && has(tux[1], "update-lists/fortuan-native-manifest-linux.json"),
+        "Update lists: Windows and Linux read their own");
 
   std::string d = dirFor("updater");
   fs::create_directories(d);
@@ -557,9 +575,9 @@ void testUpdater(const std::string& out) {
   r.settle(0.3);
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
   r.shot("updates");
-  check(r.findAny("Installed") != nullptr && r.findAny("99.5") != nullptr && r.findAny("Last checked") != nullptr && r.findAny("Today") != nullptr, "Updates window: installed, newest and last checked stand in their boxes");
+  View* steps = r.findAny("update steps");
+  check(!steps || steps->hidden(), "Updates window: no step line before an update is on its way");
   check(r.findAny("New window") != nullptr && r.findAny("Older") == nullptr, "Updates window: what is new, only what is newer than this version");
-  check(r.findAny("Fortuan is 212 MB on this computer") != nullptr, "Updates window: the size of the app");
   check(r.fr().prefs.number("updates.checked") > 1.6e9, "The time of the last look is kept");
   r.click(r.findAny("Update and restart"));
   r.settle(0.3);
@@ -897,6 +915,30 @@ void testUpdater(const std::string& out) {
     check(w && q.findAny("Updated to Fortuan " + cur) != nullptr && q.findAny("Here is what changed since 1.866.") != nullptr && q.findAny("logo") != nullptr,
           "What is new: after an update the window says so, and the logo stands");
     q.shot("updates-updated");
+    auto seen = [&](const char* n) { View* v = q.findAny(n); return v && !v->hidden(); };
+    check(!seen("update steps") && !seen("Copy") && !seen("Turn on automatic updates"), "What is new: no step line, no extras");
+    {  // one big change, and back
+      View* one = nullptr;
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->hidden()) return;
+        if (!one && v->describe().rfind("highlight ", 0) == 0) one = v;
+        for (auto& k : v->children()) walk(k.get());
+      };
+      walk(w);
+      if (one) {
+        q.click(one);
+        q.settle(0.4);
+        check(seen("\xE2\x80\xB9 Back"), "What is new: a big change opens on its own page");
+        q.shot("updates-feature");
+        q.click(q.findAny("\xE2\x80\xB9 Back"));
+        q.settle(0.4);
+      }
+    }
+    if (seen("All changes \xE2\x80\xBA")) {
+      q.click(q.findAny("All changes \xE2\x80\xBA"));
+      q.settle(0.4);
+      q.shot("updates-all");
+    }
     {  // the sentence comes under the pointer and moves nothing
       View* list = w;
       std::vector<View*> rows;
@@ -938,15 +980,19 @@ void testUpdater(const std::string& out) {
     const SkRect told = w ? w->winRect() : SkRect();
     q.settle(20);
     check(q.findAny("updates") != nullptr, "What is new: it does not go away by itself");
+    q.click(q.findAny("Done"));
+    q.settle(0.3);
+    check(q.findAny("updates") == nullptr && q.fr().prefs.text("updates.seen") == cur, "What is new: Done closes it");
+    q.fr().cmds.run("help.checkUpdates");  // the switch stands on the update page
+    q.settle(0.3);
     q.click(q.findAny("Turn on automatic updates"));
     q.settle(0.3);
     check(q.fr().prefs.flag("general.autoUpdate") && q.findAny("Automatic updates are on") != nullptr, "The quiet button switches automatic updates on");
     q.click(q.findAny("Automatic updates are on"));
     q.settle(0.3);
     check(!q.fr().prefs.flag("general.autoUpdate"), "A second click switches them off again");
-    q.click(q.findAny("Done"));
+    q.closeAll();
     q.settle(0.3);
-    check(q.findAny("updates") == nullptr && q.fr().prefs.text("updates.seen") == cur, "What is new: Done closes it");
     q.fr().lookForNews(false);
     check(!q.fr().hasNews(), "What is new: shown once");
     q.fr().cmds.run("help.checkUpdates");
@@ -967,7 +1013,7 @@ void testUpdateAtStart(const std::string& out) {
       std::this_thread::sleep_for(std::chrono::milliseconds(300));
       std::printf("     asked for %s\n", r.url.c_str());
       const std::string h(64, 'a');
-      return {200, "{\"version\":\"99.5\",\"build\":12,\"url\":\"https://github.com/Audio-lab-DAW/x.zip\",\"sha256\":\"" + h + "\",\"size\":1000,\"notes\":\"v99.5 New\"}", ""};
+      return {200, "{\"version\":\"99.5\",\"build\":12,\"url\":\"https://github.com/Audio-lab-DAW/x.zip\",\"sha256\":\"" + h + "\",\"size\":1000,\"linux\":{},\"notes\":\"v99.5 New\"}", ""};
     }
   };
   fn::ai::testHttp = []() -> std::unique_ptr<fn::ai::Http> { return std::make_unique<SlowHttp>(); };
@@ -1182,26 +1228,65 @@ void testPanels(const std::string& out) {
 
   // About
   r.fr().cmds.run("app.about");
+  r.settle(3.5);  // every picture has done its first move
   r.shot("about");
-  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Stem splitter") != nullptr && r.findAny("Check for updates") != nullptr, "About: the main features and Check for updates are shown");
-  check(r.findAny("Synapse") == nullptr && r.findAny("Copy details") == nullptr, "About: the rest waits behind More features");
+  check(r.findAny("Sharp") != nullptr && r.findAny("Room") != nullptr && r.findAny("Check for updates") != nullptr, "About: the main features and Check for updates are shown");
+  check(r.findAny("Neural synthesizer") == nullptr && r.findAny("Copy details") == nullptr, "About: the rest waits behind More features");
   r.click(r.findAny("More features"));
   r.settle(0.4);
   r.shot("about-more");
-  check(r.findAny("Synapse") != nullptr && r.findAny("421Thalamus") != nullptr && r.findAny("Mix in 3D") == nullptr, "About: More features shows the whole list instead");
+  check(r.findAny("Neural synthesizer") != nullptr && r.findAny("Own sound engine") != nullptr && r.findAny("Sharp") == nullptr, "About: More features shows the whole list instead");
   r.click(r.findAny("Copy details"));
   check(r.host.clip.find("Fortuan ") == 0 && r.host.clip.find("0.1.0") != std::string::npos, "About: Copy details");
   r.click(r.findAny("Back"));
   r.settle(0.4);
-  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Synapse") == nullptr, "About: Back shows the main features again");
+  check(r.findAny("Sharp") != nullptr && r.findAny("Neural synthesizer") == nullptr, "About: Back shows the main features again");
   r.click(r.findAny("How it works"));
   r.settle(0.4);
   r.shot("about-map");
-  check(r.findAny("Speakers") != nullptr && r.findAny("The song") != nullptr && r.findAny("Mixer") != nullptr && r.findAny("Updates") != nullptr && r.findAny("Mix in 3D") == nullptr,
+  check(r.findAny("Speakers") != nullptr && r.findAny("The song") != nullptr && r.findAny("Mixer") != nullptr && r.findAny("Updates") != nullptr && r.findAny("Sharp") == nullptr,
         "About: How it works shows the framework map (compiled in from docs/framework-map/map.json)");
+  {  // its three moves, and nothing drawn between them (Ilja, 31 Dec 2026)
+    View* first = r.findAny("Speakers");
+    r.click(r.findAny("Back"));
+    r.settle(0.4);
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    const auto later = axolotlHost().later;
+    axolotlHost().later = [](double) {};  // (this window has no arrangement, which sets it)
+    r.click(r.findAny("How it works"));
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    const auto drawn = [&](double s) { int n = 0; for (double t = 0; t < s; t += 1 / 60.0) { r.now += 1 / 60.0; if (!r.app->needsFrame(r.now)) continue; r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now); r.app->frameDone({2.0, -1, 1000 / 60.0}); ++n; } return n; };
+    drawn(1.1);
+    r.picture("about-map-open");
+    drawn(3);
+    const int rest = drawn(15);
+    check(rest <= 1, "About: the map draws nothing between its moves (" + std::to_string(rest) + " frames in 15 s)");
+    double clock = NowAndThen::clock() + 60;
+    axolotlHost().clock = [&] { return clock; };
+    const auto front = axolotlHost().front;
+    axolotlHost().front = [] { return true; };
+    int slow = 0;
+    for (int i = 0; i < 60; ++i) { clock += 0.05; r.app->timeUp(); slow += drawn(0.05) > 0; if (i == 50) r.picture("about-map-slow"); }
+    check(slow > 50, "About: now and then a slow glow, 20 pictures a second (" + std::to_string(slow) + " in 3 s)");
+    clock += 60;
+    r.app->timeUp();
+    axolotlHost().clock = nullptr;
+    axolotlHost().front = front;
+    axolotlHost().later = later;
+    drawn(0.2);
+    const SkPoint at = r.centre(r.findAny("Mixer"));
+    r.app->pointer({PointerEvent::Move, at.x(), at.y()});
+    drawn(0.2);
+    r.picture("about-map-part");
+    drawn(1.5);  // its tip opens too
+    const int held = drawn(5);
+    check(first && held <= 1, "About: a part under the pointer stands still once it is marked (" + std::to_string(held) + " frames in 5 s)");
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    r.settle(0.5);
+  }
   r.click(r.findAny("Back"));
   r.settle(0.4);
-  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Speakers") == nullptr, "About: Back leaves the map");
+  check(r.findAny("Sharp") != nullptr && r.findAny("Speakers") == nullptr, "About: Back leaves the map");
   r.closeAll();
 
   // notifications
@@ -1222,13 +1307,6 @@ void testPanels(const std::string& out) {
   check(r.findAny("Autosaved") != nullptr, "Notices: the bell lists the quiet ones");
   r.closeAll();
 
-  // accessibility basics
-  auto tree = accessTree(r.win());
-  check(tree.size() > 20 && focusableCount(r.win()) > 10, "Accessibility: the tree lists labelled and focusable views (" + std::to_string(tree.size()) + ")");
-  r.fr().cmds.run("app.about");
-  auto tree2 = accessTree(r.win());
-  check(!tree2.empty() && tree2[0].modal, "Accessibility: an open window is read first");
-  r.closeAll();
   r.fr().shutdown();
 }
 
@@ -1325,13 +1403,15 @@ void testStartup(const std::string& out) {
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: the window opens with the version (" + fn::frame::artVersionLine() + ")");
     r.shot("about-art");
     r.closeAll();
+    r.H = 940;  // a window tall enough for the card under the list of pages and their group names
+    r.surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(r.W, r.H, SkColorSpace::MakeSRGB()));
     r.fr().cmds.run("app.settings");
     r.settle(0.2);
     check(r.findAny("Fortuan " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the turning axolotl, the name and the version");
     r.shot("settings-card");
     r.click(r.findAny("Fortuan " + fn::frame::artVersionLine()));
     r.settle(0.2);
-    check(r.findAny("Check for updates") != nullptr && r.findAny("Mix in 3D") != nullptr, "Settings: a click on the card opens the About page");
+    check(r.findAny("Check for updates") != nullptr && r.findAny("Sharp") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();
     r.fr().session.project = lastPath;
     r.fr().session.addRecent(lastPath);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: effects with pictures of their own that you can take hold of (Ilja, 22 Dec 2026: change things on the
 // visual part). They use the instruments' touch engine (inst_pics.h): a picture says how it is drawn and where its grab
 // points are, PictureView does the rest. Pure functions of the device's values: nothing is drawn while nothing changes.
@@ -811,6 +814,7 @@ void punchCardPics(std::map<std::string, InstPic>& o);  // fx_pics_pcard.cpp
 void moverPics(std::map<std::string, InstPic>& o);  // fx_pics_move.cpp
 void heatPics(std::map<std::string, InstPic>& o);   // fx_pics_heat.cpp: Distort
 void widenPics(std::map<std::string, InstPic>& o);  // fx_pics_widen.cpp
+void detailPics(std::map<std::string, InstPic>& o);  // fx_pics_detail.cpp
 void wearPics(std::map<std::string, InstPic>& o);   // fx_pics_wear.cpp: Tape & Vinyl
 void matrPics(std::map<std::string, InstPic>& o);  // fx_pics_matr.cpp: Material
 void chopPics(std::map<std::string, InstPic>& o);   // fx_pics_chop.cpp
@@ -824,6 +828,7 @@ void serpPics(std::map<std::string, InstPic>& o);  // fx_pics_serp.cpp
 void limiterPics(std::map<std::string, InstPic>& o);  // fx_pics_limiter.cpp: the Limiter's mode Master
 // group G5
 void throatFxPic(std::map<std::string, InstPic>& o);  // inst_pics7.cpp
+void gaiaFxPic(std::map<std::string, InstPic>& o);    // inst_pics_gaia.cpp
 void bodyFxPics(std::map<std::string, InstPic>& o);   // inst_pics4.cpp: Resonant Matter, Filament, Lattice
 void moreFxPics(std::map<std::string, InstPic>& o);  // fx_pics2.cpp: the filters, Limiter, Gate, Glue, Drive, Chorus, Phaser
 
@@ -878,6 +883,7 @@ const InstPic* fxPic(const std::string& type) {
     heatPics(o);
     widenPics(o);
     wearPics(o);
+    detailPics(o);
     chopPics(o);
     matrPics(o);
     // group Ringing and feedback
@@ -887,6 +893,7 @@ const InstPic* fxPic(const std::string& type) {
     limiterPics(o);
     // group G5
     throatFxPic(o);
+    gaiaFxPic(o);
     return o;
   }();
   auto it = m.find(type);

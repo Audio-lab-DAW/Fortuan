@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live on the arrange screen (docs/native-ui/live-screen.md): the row of parts slides in, the view may go to the
 // playing part, the menus. song::LivePlay plays; ArrangeScreen::livePartsChanged() is the one place that hears of every change.
 #include <algorithm>
@@ -5,6 +8,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/live_row.h"
+#include "arrange/clip_dials.h"
 #include "arrange/live_stage.h"
 #include "arrange/sections.h"
 #include "arrange/settings_mark.h"
@@ -63,6 +67,8 @@ void ArrangeScreen::livePartsChanged() {
   fLiveRow->sync();
   fLiveCell->invalidate();
   fHoldCol->invalidate();
+  fClipDials->sync();
+  fClipDials->follow(true);
   fTimeline->invalidate();
   fRuler->invalidate();
   if (sectionRow && !sectionRow->hidden()) sectionRow->invalidate();
@@ -95,6 +101,15 @@ void ArrangeScreen::setLiveOptions(bool zoom, bool low) {
   livePartsChanged();
 }
 
+void ArrangeScreen::setLiveDials(bool on) {
+  if (on == fLiveDials) return;
+  fLiveDials = on;
+  fClipDials->width(fLiveH > 0 ? fClipDials->wide() : 0);
+  relayout();
+  livePartsChanged();
+  fClipDials->sync();
+}
+
 void ArrangeScreen::playPart(int i) {
   if (!fSong || i < 0 || i >= (int)fSong->sections.size()) return;
   fSong->nameParts();
@@ -115,6 +130,8 @@ bool ArrangeScreen::stepLiveScreen(double now) {
         if (v->hidden() != (h <= 0)) v->setHidden(h <= 0);
       }
       fHoldCol->width(kHeadGap + std::round(HoldCol::kW * k));
+      fClipDials->width(std::round(fClipDials->wide() * k));
+      fClipDials->sync();
       relayout();
       invalidate();
       if (!moving) fLiveRow->sync();  // its width is right now
@@ -182,21 +199,29 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
     v.push_back(choice(label, now == id, [this, w = std::string(id)] { fPartPlay.setWhen(w); livePartsChanged(); }));
   v.push_back({"-"});
   if (prefItem) {
-    MenuItem z = prefItem("live.zoom", "Zoom to playing part"), l = prefItem("live.lowLatency", "Low latency while Live is on");
+    MenuItem z = prefItem("live.zoom", "Zoom to playing part"), l = prefItem("live.lowLatency", "Low latency while Live is on"), d = prefItem("live.clipDials", "Clip dials");
     z.sub = "Off: song stays as is";
-    z.onOff = z.keep = l.onOff = l.keep = true;
+    z.onOff = z.keep = l.onOff = l.keep = d.onOff = d.keep = true;
+    d.sub = "Four per track, for playing clip";
     v.push_back(std::move(z));
     v.push_back(std::move(l));
+    v.push_back(std::move(d));
   }
   if (prefItem) {
     v.push_back(headRow("Window edge"));
     MenuItem e = entry("Window edge", {});
     e.chips = true;
-    for (auto& [id, label] : {std::pair<const char*, const char*>{"runs", "Runs with part"}, {"line", "Line"}, {"corners", "Corners"}, {"top", "Top"}, {"none", "None"}})
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"bar", "Bar on Top"}, {"low", "Bar Below"}, {"runs", "Runs with Part"}, {"line", "Line"}, {"corners", "Corners"}, {"top", "Top"}, {"none", "None"}})
       e.kids.push_back(choice(label, fLiveLook.edge == id, [this, w = std::string(id)] { if (onPref) onPref("live.edge", w); }));
     v.push_back(std::move(e));
     v.push_back(headRow("Look while Live is on"));
-    for (auto& [id, label] : {std::pair<const char*, const char*>{"live.edgeThick", "Thick edge"}, {"live.black", "Black"}, {"live.bigParts", "Larger parts"}, {"live.stepBack", "Building tools step back"}}) {
+    MenuItem mode = entry("Dark or light", {});
+    mode.chips = true;
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"dark", "Dark"}, {"light", "Light"}, {"amber", "Amber"}})
+      mode.kids.push_back(choice(label, fLiveLook.mode == id, [this, w = std::string(id)] { if (onPref) onPref("live.light", w); }));
+    v.push_back(std::move(mode));
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"live.edgeThick", "Thick edge"}, {"live.beat", "Beat lamps"}, {"live.black", "Stage colours"}, {"live.countdown", "Large countdown"}, {"live.partSigns", "Part signs"},
+                              {"live.clips", "Clear song"}, {"live.tracks", "Stage tracks"}, {"live.lines", "Clear automation"}, {"live.dials", "Bold dials"}, {"live.warn", "Large warnings"}, {"live.bigParts", "Larger parts"}, {"live.stepBack", "Building tools step back"}}) {
       MenuItem k = prefItem(id, label);
       k.onOff = k.keep = true;
       v.push_back(std::move(k));

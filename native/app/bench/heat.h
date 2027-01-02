@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS: the two words between Fortuan and fortuan-pace (tools/own-system/programs/fortuan-pace.c), which decides how
 // fast the computer runs. Two small files in memory; on any other computer there is nobody to talk to and nothing happens.
 #pragma once

@@ -1,8 +1,15 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's cables, as in the web app. A lane under the channels shows every send, output to a group
 // and sidechain as a cable; a dot under each channel starts a new one, a click on a cable changes or removes it.
 // The cables only show and edit what is in the song (t.sends, t.out / t.grp, the sources of sidechain effects and
 // followers). The lane paints only when the song, the strips or the hover change: no timer, no loop.
 #pragma once
+#include <compare>
+#include <future>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,9 +17,10 @@
 
 namespace fn::ui {
 class MixerPanel;
+class ArrangeScreen;
 
 struct Cable {
-  enum Kind { Send, Out, Side };
+  enum Kind { Send, Out, Side, Magnet, Play };
   Kind kind = Send;
   int from = -1, to = -1;  // tracks
   double level = 0;        // of a send
@@ -71,6 +79,107 @@ class CableLane : public View {
   SkPoint fDown{0, 0};
   float fBody0 = 0, fLane0 = 0, fPanelH0 = 0;  // as the handle was taken: the channels, the lane, the Mixer
   View* fLegend = nullptr;
+};
+
+// The arrangement's note and harmony cables. Endpoints use song track ids or a keyboard's box id.
+// An empty Magnet source means Song. A Push pin can supply the automatic leader.
+// Settings live on the destination: kmag.{source,leader,on} and playCables[].{source,name,on,push}.
+// Controllers can resolve Play cables once on a routing change. No entry means automatic routing.
+struct TrackCable {
+  Cable::Kind kind = Cable::Magnet;
+  std::string source, target;
+  auto operator<=>(const TrackCable&) const = default;
+};
+
+struct CableKeyboard {
+  std::string id, name;
+  std::vector<std::string> automatic;
+  bool push = false;
+  bool operator==(const CableKeyboard&) const = default;
+};
+
+class TrackCableRail : public View {
+ public:
+  explicit TrackCableRail(ArrangeScreen* screen);
+  static constexpr float kWidth = 146;
+  std::function<std::vector<CableKeyboard>()> keyboards;
+  void refresh();
+  void moved();
+  void newSong();
+  using Paths = std::map<TrackCable, std::vector<SkPoint>>;
+  struct Bends { Paths assigned, automaticPlay; };
+  Bends takeBends();
+  void restoreBends(Bends bends);
+  bool cancel();
+  bool connect(const TrackCable& cable);
+  bool setOn(const TrackCable& cable, bool on);
+  bool remove(const TrackCable& cable);
+  SkPoint plug(Cable::Kind kind, const std::string& id) const;
+  void tidy();
+
+  // An empty list means all pins are off; null means none is saved.
+  static std::optional<std::vector<std::string>> playTargets(const ArrangeScreen& screen, const std::string& source);
+  static std::vector<SkPoint> cleanStroke(SkPoint from, SkPoint to, const std::vector<SkPoint>& stroke);
+
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  Cursor cursorAt(SkPoint p, uint32_t) const override;
+  std::string hintAt(SkPoint p) const override;
+  void wake(double now) override;
+  void laidOut() override { moved(); }
+  void stilled() override;
+
+ private:
+  friend struct TrackCableRailTest;
+
+  struct Link {
+    TrackCable cable;
+    bool off = false, automatic = false, missing = false;
+    int playIndex = 0, playCount = 1;
+    bool operator==(const Link&) const = default;
+  };
+  struct Drawn { Link link; std::vector<SkPoint> path; };
+  struct CablePress { Drawn cable; SkPoint at; size_t segment = 0; bool moved = false; };
+  struct Source {
+    Cable::Kind kind;
+    std::string id, name;
+    SkPoint at;
+  };
+  using Trunk = std::pair<Cable::Kind, std::string>;
+  using Lanes = std::map<Trunk, int>;
+  enum class Look { Square, Curved, Tags };
+  std::vector<Link> links() const;
+  std::vector<Source> plugs() const;
+  std::string sourceName(const TrackCable& cable) const;
+  float trackY(const std::string& id, Cable::Kind kind, bool output = false, int playIndex = 0, int playCount = 1) const;
+  float targetY(const Link& link) const;
+  Paths& bendsFor(const Link& link);
+  int sourceAt(SkPoint p) const;
+  int cableAt(SkPoint p) const;
+  void inspect(const Link& link, SkPoint win);
+  void options(SkPoint win);
+  bool change(const TrackCable& cable, std::optional<bool> on, bool create = false, const char* source = nullptr);
+  bool followsInLoop(const TrackCable& cable) const;
+
+  ArrangeScreen* fScreen;
+  std::vector<CableKeyboard> fKeyboards;
+  std::vector<Link> fLinks;
+  std::vector<Source> fSources;
+  std::vector<Drawn> fDrawn;
+  std::optional<TrackCable> fSelected;
+  std::optional<CablePress> fCablePress;
+  std::optional<Source> fPencil;
+  std::vector<SkPoint> fStroke;
+  Bends fManual;
+  Lanes fLanes;
+  std::future<Lanes> fTidy;
+  Button* fTidyButton = nullptr;
+  size_t fRevision = 0, fTidyRevision = 0;
+  size_t fSongSerial = 0;
+  int fFirstKeyboard = 0, fHide = 0;
+  Look fLook = Look::Square;
+  bool fBright = false;
 };
 
 }  // namespace fn::ui

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See live_stage.h. Everything stands still but the line of the playing part, which is an overlay. The countdown is painted
 // again only when it says something else; the dials when a part takes over or a hand moves them.
 #include "arrange/live_stage.h"
@@ -10,6 +13,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
+#include "arrange/live_signs.h"
 #include "arrange/loop_hand.h"
 #include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
@@ -473,6 +477,7 @@ void LiveStage::sync() {
 void LiveStage::hands() {
   const song::Song* S = fS->song();
   if (!S) return;
+  for (Dial* d : fDials) d->setHeavy(stageLook.dials);
   const int p = part();
   const bool any = p >= 0;
   const std::string name = any ? S->sections[(size_t)p].name : "no part";

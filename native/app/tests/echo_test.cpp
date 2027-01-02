@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Echo in the whole app: which notes echo, its picture, its buttons, the lamps that repair.
 //   fortuan_native_echo_test --out DIR      (exit 0 = every check passed)
 #include <cmath>
@@ -223,7 +226,7 @@ int main(int argc, char** argv) {
       shot("lamps");
       check(L->lit(0) && L->lit(1) && L->lit(2), "all three warn");
       fix(0);
-      check(P("lowc").num() > low && P("lowc").num() <= 400, "Mud: a higher Cut lows (" + std::to_string(P("lowc").num()) + ")");
+      check(P("lowc").num() > low && P("lowc").num() <= 400, "Mud: a higher Low cut (" + std::to_string(P("lowc").num()) + ")");
       const double room = panel()->state().get(panel()->def(), "room"), width = panel()->state().get(panel()->def(), "width");
       L = panel()->echoLamps();
       fix(1);

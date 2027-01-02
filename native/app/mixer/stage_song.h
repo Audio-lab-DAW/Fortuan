@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the Mixer's Stage view asks of the song and writes into it (docs/native-ui/mixer.md, "The Stage
 // view"): the ready-made placements, another room with everybody in it, the first time Space goes on, and a sound's move
 // through the room as three lanes. No drawing here. Places are metres from the listener's ears (docs/stage-space.md).
@@ -53,7 +56,7 @@ bool spaceSwitch(song::Song& S, bool on);                      // the first time
 // "Fader moves it": a sound's volume and its distance go together (6 dB for twice as far). On until it is switched off.
 bool follows(const song::Song& S, int track);
 double nearFar(double metres, double gainFrom, double gainTo);  // where a sound at this distance goes when its volume changes
-double louder(double gain, double from, double to);             // and its volume when it is taken nearer or further
+double louder(double gain, double from, double to);             // and its volume when it is taken nearer or further (never raised past 0 dB)
 
 // ---- a move through the song
 struct Move { double beat = 0, x = 0, y = 0, z = 0; };

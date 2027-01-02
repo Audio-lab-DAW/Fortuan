@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Cortex's Train page behind the scenes (devices/train_box.h shows it). Recordings become a model with the
 // helper cortex-train (tools/cortex-lab/cortex_train.py, made by .github/workflows/cortex-train.yml), downloaded on first use.
 // Rule: training never disturbs playback. It waits while hold() is on (the song plays, records or someone sings through an instrument),

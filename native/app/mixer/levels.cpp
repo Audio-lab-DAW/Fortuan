@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Mixer's Level meters view (Ilja, 22 Dec 2026): every channel in view at once, its name, a big meter with a dB scale,
 // the highest peak over it, the average level and the volume under it; the Master adds the loudness of the mix.
 // The bars are the strip's own MeterView, drawn in the window's one meter pass. The numbers change at most four times a
@@ -170,7 +173,7 @@ void MixerStrip::paintLevels(SkCanvas* c, const Ctx& x, Lit& lit) {
   const LoudTarget& T = targetOf(fP->opts);
   const float px = fReads.left() + 6, rx = fReads.right() - 6, bw = rx - px;
   drawTxt(c, x, loudNumber(fLufsS), px, fReads.top() + 26, 22, th.ink, bw, false, false, true);
-  drawTxt(c, x, "LUFS now", px, fReads.top() + 40, 9.5f, th.lab, bw);
+  drawTxt(c, x, "LUFS-S", px, fReads.top() + 40, 9.5f, th.lab, bw);
   auto line = [&](Read i, const std::string& name, const std::string& v, SkColor col) {
     const SkRect r = readRow(i);
     if (r.isEmpty()) return;

@@ -1,19 +1,76 @@
 # Changeable copies: Freeze that keeps dials
 
 Ilja, 28 and 30 Dec 2026. A track's instrument (one of ours, or a plug-in) is recorded with its dials in several places. The track then
-plays the recording: clips stay open, up to four dials still turn, and the plug-in is no longer needed. For heavy tracks, for Fortuan OS,
+plays the recording: clips stay open, up to eight dials still turn, and the plug-in is no longer needed. For heavy tracks, for Fortuan OS,
 and for a producer who does not have the plug-in.
 
 ## In the app
 
 - Freeze track asks as before and has a third answer, **Keep dials…**. Also in the track menu, in the Mixer's list of heavy tracks, and
   as the command `track.keepDials`.
-- The window (`copies/window.cpp`): up to four dials, each with its steps as dots (drag for more or fewer, 2 to 9, five at first), up to
+- Whole keyboard (30 Dec): instead of the notes of this song, a recording every few keys from C1 to C7 (wider where the track
+  plays further), in several touches: the copy is then an instrument to play. Light (every 6 keys, 2 touches), **Standard**
+  (every 4, 4; recommended and preselected), Fine (every 3, 6), Every key (8). Each choice shows its size. A track without notes
+  starts here. A row "For" sets it: This song (only its notes), Instrument (★ Standard), Live (★ Fine), Sending (★ Light),
+  with a line saying what the choice does (Ilja, 31 Dec: purpose and descriptions). Not for drum kits: a key without its own recording is moved up to two half steps.
+- The window (`copies/window.cpp`): a "Kind" row, Snapshot (samples only) or Dynamic Multisample; up to eight dials (four chosen at first), each with its steps as dots (drag for more or fewer, 2 to 9, five at first), up to
   four more versions of the sound, Small or Full, and the size before anything is recorded.
+- "Every plug-in track": records each plug-in track, one after the other, with the same kind, purpose and closeness.
+- The library (Ilja, 31 Dec): a whole-keyboard freeze is kept in <library>/Snapshots. Browser: a Snapshots tab after a line (by plug-in),
+  a Snapshots section in Library and among Instruments; each row carries the camera sign and its kind.
 - Settings > Plug-ins > Copies: Small or Full, for new copies.
 - The copy is a device: its dials keep their keys, so lanes, modulators and controllers go on working. Added: Filter, Attack, Release,
   Drive, Space, One voice, and a blend dial for each version.
+- With versions the copy's picture is a pad: a dot between the versions moves all their blend dials.
 - Unfreeze brings the real instrument back with the dials as they were turned.
+
+### Where the plug-in is missing
+
+- "Only where … is missing" in the window, or File > Copies for missing plug-ins… (`plugins.copies`) for every plug-in of the song: the
+  copy rests beside the plug-in, which plays on. A plug-in that was turned at another dial since makes the copy old, and it says so.
+- Opened on a computer without the plug-in, the copy plays by itself (`copies::stepIn`, called by `rest/standby.cpp`). Its dials stand
+  as the plug-in's did. Back where the plug-in is, it takes over with the dials as they were turned on the copy.
+- An old copy does not step in where the song holds a recording of the track (plugins.md, "Recordings that stand in").
+
+### To somebody else
+
+`copies/leave.cpp`: before a song goes out (Work Together, offers) with copies of plug-ins in it, Fortuan asks once for each plug-in:
+Send copies, Without copies, Cancel. It says so when the maker forbids passing on recordings (Native Instruments, Spectrasonics).
+
+## Effects
+
+An effect's menu has **Freeze and Keep Dials…** (`copies/window_fx.cpp`), with two kinds:
+
+- **Learned copy** works on new sounds too. `copies/effects.cpp` plays test sounds through the effect alone, once for every step of a
+  dial, and `instruments/effect_learn.h` finds what turns the one into the other:
+  - *rings* (rooms, plates, echoes): one response from each side to each side, up to 6 s, from noise on one side at a time;
+  - *bent* (drives, amps, EQs): the sound itself and seven fixed curves of it behind up to three filters, each
+    with a response of up to 4096 frames (`common/effect_shapes.h`). An effect that bends nothing gets no curves.
+  It is judged by the track's own sound, which it did not learn from. Closer than 11 dB under the sound it is refused, "Make it anyway"
+  stays possible. Effects that move (chorus) or answer slowly (compressors) end up there. The number is taken from test sound and the track together, so it can be a little lower than the one in the song.
+- **Versions of track** records the track through the effect at each step and freezes it. Exact, but only for what the track plays now;
+  the dial blends between the recordings. Needs one tempo for the whole song. Unfreeze brings the effect back.
+
+`engine/core/dev_fcopy.h` plays both: convolution in blocks of 256, tails behind 8192 frames in blocks of 4096 spread over time, dials
+blended in a side thread. 320 frames late, which the engine makes up for. The effect in the song: `type` is `fcopy~name~colour~dials`,
+`p.fc` what was learned, `orig` the effect, and it keeps its id, so lanes and modulators go on. A plug-in effect can have a resting copy
+too (`spare`), as an instrument.
+
+How far the copy's error lies under the real effect in a song (`fortuan_native_fx_copies_test --only TYPE --any`), dB, more is better:
+
+| Effect | As it stands | | Effect | As it stands |
+| --- | --- | --- | --- | --- |
+| Low-pass filter | 86 | | Echo delay | 53 |
+| Space reverb | 62 | | Drive | 43 |
+| Convolution | 59 | | Bitcrusher | 27 |
+| Hall (moves) | 14 | | Compressor | 10, refused |
+| OTT | 9, refused | | Chorus | 7, refused |
+
+At 44.1 and 96 kHz the numbers are lower (Drive 38 and 24, Space reverb 27 and 26): copies are learned at 48 kHz, and the effects
+themselves sound a little different at another rate. `--rate` in the test.
+
+Dial between two steps: Drive 35, Space reverb 57. Versions of the track: 137, that is the same sound. A drive with five steps takes 40 s
+to make, a reverb 16 s. In the song: 0.1 to 5 MB, for versions the track's length times the steps.
 
 ## How it works
 
@@ -58,10 +115,10 @@ Ten held notes cost 1 % of a core untouched and 3.4 % with dials moved.
 
 ## Not in it
 
-Copies of effects, a pad between versions, a copy that steps in by itself where a plug-in is missing, and the question before a copy
-leaves this computer. Instruments that listen or sing (Vocoder, Vocal) can't be copied.
+Instruments that listen or sing (Vocoder, Vocal) and effects that listen to another track can't be copied.
 
 ## Checks
 
 `pcopy_check` (the instrument alone) and `fortuan_native_copies_test --engine` (question, window, recording, saving, undo, Unfreeze).
-`--plug NAME` measures an installed plug-in.
+`--plug NAME` measures an installed plug-in. `COPY_CARRY=1` with it: the resting copy, the computer without the plug-in, the way back.
+`fortuan_native_fx_copies_test`: the same for effects (`--plug`, `COPY_CARRY`, `--only TYPE`).

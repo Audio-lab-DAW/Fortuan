@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/auto_trim.h"
 #include "song/arrange_time.h"
@@ -26,9 +29,11 @@
 #include <filesystem>
 #include <fstream>
 
+#include "../../common/wav64.h"
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
 #include "devices/note_lengths.h"
+#include "edits.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
@@ -66,6 +71,8 @@ SkColor parseColor(std::string_view s, SkColor fb) {
 }
 
 namespace {
+// one sound in a song file: a recording of hours is over 2 GB. The browser preview cannot hold more than that
+constexpr size_t kMostSound = sizeof(size_t) > 4 ? (size_t)(64ull << 30) : (size_t)1 << 31;
 double num(const Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
 std::string text(const Value& v) {
   if (v.isStr()) return std::string(v.str());
@@ -141,14 +148,16 @@ bool readPk(const std::string& raw, Peaks& p) {
 bool writeWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr) {
   std::ofstream f(path, std::ios::binary);
   if (!f) return false;
-  const uint32_t ch = R.empty() ? 1 : 2, n = (uint32_t)L.size(), data = n * ch * 4;
-  auto u32 = [&](uint32_t v) { f.write((const char*)&v, 4); };
-  auto u16 = [&](uint16_t v) { f.write((const char*)&v, 2); };
-  f.write("RIFF", 4); u32(36 + data); f.write("WAVEfmt ", 8); u32(16); u16(3); u16((uint16_t)ch); u32((uint32_t)sr);
-  u32((uint32_t)sr * ch * 4); u16((uint16_t)(ch * 4)); u16(32); f.write("data", 4); u32(data);
-  std::vector<float> il((size_t)n * ch);
-  for (uint32_t i = 0; i < n; ++i) { il[i * ch] = L[i]; if (ch == 2) il[i * ch + 1] = R[i]; }
-  f.write((const char*)il.data(), (std::streamsize)il.size() * 4);
+  const size_t ch = R.empty() ? 1 : 2, n = L.size();
+  uint8_t h[al::wav64::kRoom];
+  f.write((const char*)h, (std::streamsize)al::wav64::head(h, (uint32_t)sr, (uint32_t)ch, n, false));
+  std::vector<float> il(std::min<size_t>(n, 65536) * ch);
+  for (size_t at = 0; at < n && f;) {  // a piece at a time: a recording of hours is several GB
+    const size_t k = std::min<size_t>(n - at, 65536);
+    for (size_t i = 0; i < k; ++i) { il[i * ch] = L[at + i]; if (ch == 2) il[i * ch + 1] = R[at + i]; }
+    f.write((const char*)il.data(), (std::streamsize)(k * ch * 4));
+    at += k;
+  }
   return bool(f);
 }
 
@@ -261,9 +270,15 @@ class Edges {
 }  // namespace
 std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
-Song::Song() {
+Song::Song() : magnetSession(fm::pf::uuid()) {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
   fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); settleKinds(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
+}
+
+std::string Song::magnetProject() const {
+  if (path.empty()) return "unsaved:" + magnetSession;
+  const auto file = std::filesystem::u8path(path).lexically_normal().generic_u8string();
+  return "file:" + std::string(fFile.manifest.get("fileId").str()) + ":" + std::string(file.begin(), file.end());
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -322,13 +337,16 @@ bool Song::open(const std::string& p, std::string& err) {
   if (!openValue(song, n)) { err = "has no tracks"; return false; }
   putHistory(hist);
   openPlugs(true);
+  fSealMark = keepMark();
   return true;
 }
 
 // Undo and Redo as they were when the file was written
 void Song::putHistory(const fm::pf::History& h) {
   std::vector<fm::Step> undo, redo;
-  auto step = [](const fm::pf::History::State& s, const Value& before, const Value& after) {
+  // (an older song's silent clips stay silent on the way back too, as openValue() keeps them)
+  auto step = [](const fm::pf::History::State& s, const Value& b, const Value& a) {
+    const Value before = silentAudio(b), after = silentAudio(a);
     fm::Step o;
     o.label = s.label;
     o.origin = "file";
@@ -403,8 +421,9 @@ void Song::settleKinds(fm::Tx& tx) const {
   if (T.sameNode(was)) return;
   for (size_t i = 0; i < T.size(); ++i) {
     const Value t = T.at(i);
-    if ((i < was.size() && t.sameNode(was.at(i))) || !t.get("inst").isObj() || t.get("kind").str() != "audio") continue;
-    tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
+    if (i < was.size() && t.sameNode(was.at(i))) continue;
+    if (t.get("kind").str() == "audio" && t.get("inst").isObj())
+      tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
   }
 }
 
@@ -416,11 +435,13 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   fSavedRoot = fStore.root();
   fViewDirty = false;
   openPlugs(false);
+  fSealMark = keepMark();
   return true;
 }
 
 bool Song::undoInFile = true;
 int Song::undoKeep = 40;
+std::function<void(Song&)> Song::atSave;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
 std::function<void(const Song&)> Song::beforeWrite;
@@ -477,6 +498,8 @@ void Song::setViewValue(const char* key, Value v, bool unsaved) {
   if (unsaved) fViewDirty = true, ++otherEdits;
 }
 
+bool Song::nothing() const { return tracks.empty() && path.empty() && !(value().get("arch").isArr() && value().get("arch").size()); }
+
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }
 bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history) const {
   if (beforeWrite) beforeWrite(*this);
@@ -492,6 +515,7 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
   info.version = "native";
   info.parts = fNewParts;
   info.drop = standbyDropped();
+  sealForSave(info);
   addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   return fm::pf::save(p, v, fFile.view, old, info, fPieces, err, 0);
@@ -500,6 +524,10 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
+  if (fFile.isAudiolab)  // never a new file without the sounds of the old one
+    for (size_t i = 0; i < fFile.manifest.get("audio").size(); ++i)
+      if (!audio.count(text(fFile.manifest.get("audio").at(i).get("id")))) { err = "a recording in the old file could not be read, so the song is not saved without it"; return false; }
+  if (atSave && beforeSave) atSave(*this);  // (without beforeSave: a save the app makes by itself)
   if (beforeWrite) beforeWrite(*this);
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;
@@ -516,6 +544,7 @@ bool Song::save(const std::string& to, std::string& err) {
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   info.parts = fNewParts;
   info.drop = standbyDropped();
+  sealForSave(info);
   addCover(info.parts);
   if (previews)  // the song's pictures (stage 16), renewed at every save
     for (auto& [n, png] : previews(*this)) {
@@ -549,6 +578,7 @@ std::vector<Fx> fxOf(const Value& L) {
     x.type = text(f.get("type"));
     Value on = f.get("on");
     x.on = !(on.isBool() && !on.boolean());
+    if (x.type == "vst3") x.name = text(f.get("p").get("name"));
     o.push_back(x);
   }
   return o;
@@ -774,6 +804,7 @@ void Song::rebuild() {
     k.bus = k.kind == "group" || k.kind == "return";
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
+    k.editAll = k.group && truthy(t.get("editAll"));
     k.frozen = t.get("frz").isObj();
     k.copied = dev::isCopy(t.get("inst").get("preset").str());
     k.inst = !k.bus && t.get("inst").isObj();
@@ -957,6 +988,7 @@ bool Song::clearSolos() {
 }
 void Song::setBpm(double b, bool live) {
   fm::Tx t = live && fLive ? fStore.amend() : fStore.begin("Tempo");
+  holdOffsets(t, std::clamp(b, 20.0, 999.0) / num(t.root().get("bpm"), 120));
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
   holdToFilm(t, tempo, tempoOf(t.root(), std::clamp(b, 20.0, 999.0)));
   t.commit();
@@ -1352,6 +1384,28 @@ int Song::writeAudio(const std::string& dir, std::string& err, const std::functi
   // call with another folder (an analysis) decodes what is missing there and keeps whole paths
   const bool own = fAudioDir.empty() || fAudioDir == dir;
   if (own) fAudioDir = dir;
+  if (fFile.isAudiolab && own) {  // an old .audiolab: {id, sr, ch, len, off} and the samples behind the text. From here on they are the song's own
+    const Value A = fFile.manifest.get("audio");
+    const std::string& b = fFile.bytes;
+    const size_t base = b.size() < 16 ? b.size() : 16 + (size_t)fm::zip::rd32(b.data() + 12);
+    int got = 0;
+    for (size_t i = 0; i < A.size(); ++i) {
+      const Value r = A.at(i);
+      const std::string id = text(r.get("id"));
+      if (id.empty() || audio.count(id)) continue;
+      const double len = num(r.get("len"), 0), off = num(r.get("off"), 0), sr = num(r.get("sr"), 48000);
+      const int ch = (int)num(r.get("ch"), 1);
+      if (!(len >= 1 && len < 4e9) || !(off >= 0 && off < 1e12) || ch < 1 || ch > 64 || !(sr >= 1000 && sr < 2e6) || base + off + len * 4 * std::min(ch, 2) > (double)b.size()) { err = "a sound of this song is cut off"; continue; }
+      const size_t n = (size_t)len, at = base + (size_t)off;
+      std::vector<float> L(n), R(ch > 1 ? n : 0);
+      std::memcpy(L.data(), b.data() + at, n * 4);
+      if (ch > 1) std::memcpy(R.data(), b.data() + at + n * 4, n * 4);
+      std::string e;
+      if (addAudioAs(id, L, R, sr, e, floatBytes(L, R)).empty()) err = e;
+      else ++got;
+    }
+    return got;
+  }
   if (audio.empty() || fFile.bytes.empty()) return 0;
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
@@ -1362,7 +1416,7 @@ int Song::writeAudio(const std::string& dir, std::string& err, const std::functi
     if (fWav.count(id)) { ++n; continue; }
     if (want && !want(id)) continue;
     std::string bytes, e;
-    if (!z.get(a.part, (size_t)2 << 30, bytes, e)) { err = e; continue; }
+    if (!z.get(a.part, kMostSound, bytes, e)) { err = e; continue; }
     std::vector<float> L, R;
     double rate = a.sr;
     if (!decodePart(bytes, a, L, R, rate, e)) { err = e; continue; }
@@ -1549,7 +1603,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     }
     out.push_back(t);
   }
-  S = fm::objWith(fm::objWithout(S, fm::key("mfx")), fm::key("tracks"), fm::makeArr(std::move(out)));
+  S = fm::objWith(fm::objWithout(fm::objWithout(S, fm::key("mfx")), fm::key("bmono")), fm::key("tracks"), fm::makeArr(std::move(out)));
   S = fm::objWithout(S, fm::key("space"));  // without the Stage's room: the part is placed in it when it plays in the song again
   if (!P.fx || !P.level) S = fm::objWithout(S, fm::key("sections"));  // a raw part has no sends for a section's mix to open
   if (const fm::ObjRep* o = S.get("pauto").obj()) {  // volume, pan and send lanes of a raw part do not play
@@ -1564,6 +1618,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     S = fm::objWith(S, fm::key("pauto"), A);
   }
   Value sc = sceneFrom(S, sr, audioDir, nullptr, &P);
+  if (P.back) sc = fm::scene::withoutTiming(sc);
   if (!P.sends) {  // no return is heard by anything
     std::set<std::string> ret;
     for (size_t i = 0; i < sc.get("nodes").size(); ++i) if (text(sc.get("nodes").at(i).get("kind")) == "return") ret.insert(text(sc.get("nodes").at(i).get("id")));
@@ -1644,7 +1699,7 @@ std::string Song::soundBytes(const std::string& id) const {
   for (auto& p : fNewParts) if (p.name == a->second.part) return p.bytes;
   fm::zip::Reader z;
   std::string err, out;
-  if (fFile.bytes.empty() || fFile.isAudiolab || !z.open(fFile.bytes, err) || !z.find(a->second.part) || !z.get(a->second.part, (size_t)4 << 30, out, err)) return "";
+  if (fFile.bytes.empty() || fFile.isAudiolab || !z.open(fFile.bytes, err) || !z.find(a->second.part) || !z.get(a->second.part, kMostSound, out, err)) return "";
   return out;
 }
 
@@ -1827,6 +1882,18 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       }
       return any ? fm::objWith(inst, fm::key(list), fm::makeArr(std::move(o))) : inst;
     };
+    auto gridFiles = [&](Value at) {  // the Grid's Sample modules, in an instrument's "g" or an effect's
+      const Value M = at.get("g").get("mods");
+      std::vector<Value> o;
+      bool any = false;
+      for (size_t i = 0; i < M.size(); ++i) {
+        Value m = M.at(i);
+        if (text(m.get("type")) == "samp")
+          if (const std::string f = fileOf(text(m.get("p").get("buf"))); !f.empty()) { m = fm::objWith(m, fm::key("p"), fm::objWith(m.get("p"), fm::key("file"), Value::str(f))); any = true; }
+        o.push_back(m);
+      }
+      return any ? fm::objWith(at, fm::key("g"), fm::objWith(at.get("g"), fm::key("mods"), fm::makeArr(std::move(o)))) : at;
+    };
     auto ownSounds = [&](Value at, const char* list) {  // Talavera's My sounds: ids with commas between (engine: p.sfiles, scene_load.h)
       const Value L = at.get(list);
       std::vector<Value> o;
@@ -1843,14 +1910,23 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           }
           if (!files.empty()) { f = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("sfiles"), fm::makeArr(std::move(files)))); any = true; }
         }
+        if (text(f.get("type")) == "grfx") if (const Value q = gridFiles(p); !q.sameNode(p)) { f = fm::objWith(f, fm::key("p"), q); any = true; }
+        if (dev::isFxCopy(text(f.get("type")))) {  // a copy of an effect (song/copy_fx.cpp): what it learned or recorded
+          f = fm::objWith(fm::objWith(f, fm::key("type"), Value::str("fcopy")), fm::key("p"), fm::objWith(p, fm::key("fc"), withFiles(p.get("fc"), "runs", "buf")));
+          f = fm::objWithout(f, fm::key("orig"));
+          any = true;
+        }
+        if (f.get("spare").isObj()) { f = fm::objWithout(f, fm::key("spare")); any = true; }
         o.push_back(f);
       }
       return any ? fm::objWith(at, fm::key(list), fm::makeArr(std::move(o))) : at;
     };
     auto instFiles = [&](Value inst) {
+        if (inst.get("spare").isObj()) inst = fm::objWithout(inst, fm::key("spare"));  // a copy that waits until the plug-in is missing
         const std::string kind = text(inst.get("preset"));
         if (kind == "sampler" || kind == "emit" || kind == "vgrain" || kind == "canvs")
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));
+        if (kind == "grid") inst = gridFiles(inst);
         if (kind == "sampler") inst = withFiles(inst, "npz", "f");
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");
         if (dev::isCopy(kind)) {  // a changeable copy (song/copy_track.cpp): its recorded runs and its map; the engine needs nothing of the original

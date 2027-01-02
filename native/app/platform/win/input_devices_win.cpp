@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include <windows.h>
 
 #include <algorithm>
@@ -55,7 +58,25 @@ bool within(HANDLE h, OVERLAPPED& o, BOOL now, DWORD ms, DWORD* n) {
   if (WaitForSingleObject(o.hEvent, ms) != WAIT_OBJECT_0) CancelIoEx(h, &o);
   return GetOverlappedResult(h, &o, n, TRUE) != 0;  // TRUE: nothing is still using the buffer
 }
+// game controllers: HID devices of the generic desktop page, usage joystick (4) or game pad (5)
+std::vector<MouseDevice> pads() {
+  std::vector<MouseDevice> out;
+  for (const RAWINPUTDEVICELIST& d : devices()) {
+    if (d.dwType != RIM_TYPEHID) continue;
+    RID_DEVICE_INFO info{};
+    info.cbSize = sizeof info;
+    UINT n = sizeof info;
+    if (GetRawInputDeviceInfoW(d.hDevice, RIDI_DEVICEINFO, &info, &n) == (UINT)-1) continue;
+    if (info.hid.usUsagePage != 1 || (info.hid.usUsage != 4 && info.hid.usUsage != 5)) continue;
+    MouseDevice m{(uint16_t)info.hid.dwVendorId, (uint16_t)info.hid.dwProductId, productName(pathOf(d.hDevice))};
+    if (std::find(out.begin(), out.end(), m) == out.end()) out.push_back(m);
+  }
+  return out;
+}
 }  // namespace
+
+std::vector<MouseDevice> connectedKeyboards() { return connected(RIM_TYPEKEYBOARD); }
+std::vector<MouseDevice> connectedGamepads() { return pads(); }
 
 std::vector<MouseDevice> connectedMice() {
   std::vector<MouseDevice> out;
@@ -67,6 +88,17 @@ std::vector<MouseDevice> connectedMice() {
       if (!own.empty()) { out.insert(out.end(), own.begin(), own.end()); continue; }
     }
     out.push_back(std::move(m));
+  }
+  // a laptop's touchpad is a mouse to Windows too: its digitizer side (usage page 0d, touch pad) tells it apart
+  for (const RAWINPUTDEVICELIST& d : devices()) {
+    if (d.dwType != RIM_TYPEHID) continue;
+    RID_DEVICE_INFO info{};
+    info.cbSize = sizeof info;
+    UINT n = sizeof info;
+    if (GetRawInputDeviceInfoW(d.hDevice, RIDI_DEVICEINFO, &info, &n) == (UINT)-1) continue;
+    if (info.hid.usUsagePage != 0x0D || info.hid.usUsage != 0x05) continue;
+    for (MouseDevice& m : out)
+      if (m.vendor == info.hid.dwVendorId && m.product == info.hid.dwProductId && m.name.find("Touchpad") == std::string::npos) m.name += " Touchpad";
   }
   return out;
 }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a mix of its own for a section (song/section_mix.h), headless.
 //   fortuan_native_section_mix_test --out DIR   (exit code 0 = every check passed; PNGs in DIR)
 // The song's side (what a section's mix changes, undo, saving), what 421Thalamus renders of it (with the engine built), and the
@@ -544,10 +547,39 @@ void screenSide(const std::string& out) {
   settle();
   shot("5-mark");
   app.ui().closeLayersAbove(nullptr);
+  const std::string mix = A->song()->sectionMix(1);
   check(app.frame().cmds.run("arr.secMixOff"), "the command runs");
   settle();
   check(A->song()->sectionMix(1).empty() && eq(A->song()->tracks[0].vol, 0.5) && A->sectionRow->mixMark(1).isEmpty(), "without its mix the section plays the song's own again");
   check(A->song()->value().get("snaps").size() == 1, "and the snapshot is kept");
+
+  // A section-mix hold must give way when automation starts recording the same fader.
+  S = A->song();
+  const std::string vol = "t:t1:vol";
+  S->setSectionMix({1}, mix);
+  std::vector<song::Pt> curve(2);
+  curve[0].v = 0.4;
+  curve[1].b = 16;
+  curve[1].v = 0.6;
+  S->setPoints(0, "p:" + vol, "", curve, false);
+  S->setLaneOff(0, "p:" + vol, true);
+  A->edited(false);
+  auto listed = [&] { return A->engine().lastAuto.find("\"n\":\"t1\",\"k\":\"vol\",\"pts\":[") != std::string::npos; };
+  check(S->sectionRuled(vol) && listed(), "Trim: the section mix drives the bypassed fader");
+  A->touchKnob(vol, 0.4, 0);
+  check(!listed(), "Trim: picking up the fader suspends the section's curve");
+  using Mode = ui::ArrangeScreen::AutoRec;
+  using Touch = ui::ArrangeScreen::Touched;
+  A->setAutoRec(Mode::Trim);
+  A->play(10);
+  settle(0.1);
+  check(A->touchKnob(vol, 0.5, 1) == Touch::Written, "Trim: recording takes over the held fader");
+  A->autoChanged();
+  check(!S->laneOff(vol) && listed(), "Trim: the held fader's automation reaches the engine");
+  A->stop();
+  check(A->touchKnob(vol, 0.5, 2) == Touch::Written, "Trim: release after Stop belongs to the recorder");
+  settle();
+  check(listed(), "Trim: the engine still plays the fader's curve after release");
 }
 }  // namespace
 

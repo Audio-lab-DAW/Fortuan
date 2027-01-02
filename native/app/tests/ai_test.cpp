@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): headless checks of analysis and AI.
 //   fortuan_native_ai_test --out DIR [--song F.421]
 // Stems (STFT, HTDemucs and RoFormer chunking with stand-in models, Quick), archives, SHA-256, sample listening
@@ -14,16 +17,17 @@
 #include <set>
 #include <thread>
 
+#include "samples/sound_model.h"
 #include "ai/ai.h"
 #include "ai/gen_maker.h"
 #include "ai/studio.h"
+#include "ai/team.h"
 #include "ai/unmix.h"
 #include "ai/limits.h"
 #include "ai/child.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/live_sign.h"
-#include "frame/axolotl.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -32,6 +36,7 @@
 #include "miniz/miniz.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "rest/seal.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -282,7 +287,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
     for (auto& m : k.menu) {
       if (m.section == "Check") continue;  // measures; tested above
       ++lines;
-      if (k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
+      if (k.id == "hear" || k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
         const std::string was = text(root());
         const size_t before = s->store().undoSteps().size();
         r.app->arrangement()->selectTrack(0);
@@ -309,8 +314,14 @@ void skillsTest(const std::string& dir, const std::string& out) {
           });
         s->restore(e.build(), "Longer");
       }
-      const std::string was = text(root());
       r.app->arrangement()->selectTrack(0);
+      if (m.section == "Marked part") {  // the first four bars of the first track are marked
+        std::string row;
+        for (size_t t = 0; t < s->tracks.size() && row.empty(); ++t)
+          if (!s->tracks[t].clips.empty()) row = s->tracks[t].id + "|";
+        r.app->arrangement()->setRange({0, 16, row, row});
+      }
+      const std::string was = text(root());
       if (m.section == "Variations") for (auto& t : s->tracks) if (t.name == "Lead") r.app->arrangement()->select({t.clips[0].id}, false);
       const size_t before = s->store().undoSteps().size();
       a.send(m.phrase);
@@ -326,6 +337,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
       if (steps) { a.undoLast(); if (text(root()) != was) why += " undo leaves something"; }
       check(why.empty(), "\"" + m.phrase + "\"" + why + " -> " + said.substr(0, 160));
       if (std::getenv("FN_VERBOSE")) std::printf("  [%s / %s] %s\n    %s\n", m.tab.c_str(), m.section.c_str(), m.phrase.c_str(), said.c_str());
+      r.app->arrangement()->setRange({});
       reset();
     }
   check(lines > 70, "the lists hold " + std::to_string(lines) + " sentences");
@@ -339,7 +351,23 @@ void skillsTest(const std::string& dir, const std::string& out) {
   }
 
   // versions: switching keeps what was changed by hand in between; keep and off
+  // versions play equally loud while compared: stand-in renders, off at 0.1, A 0.2, B 0.4, C 0.1
+  const auto realListen = ai->bridge.listen;
+  auto renders = std::make_shared<int>(0);
+  ai->bridge.listen = [renders, dir = std::filesystem::temp_directory_path().string()](const fm::Value&, const std::vector<std::string>&, double, double, double, std::function<void(const std::string&)> done) {
+    static const float level[4] = {0.1f, 0.2f, 0.4f, 0.1f};
+    const float g = level[(*renders)++ % 4];
+    Audio t;
+    t.sr = 48000;
+    t.ch.assign(2, std::vector<float>(96000));
+    for (auto& c : t.ch) for (size_t i = 0; i < c.size(); ++i) c[i] = g * std::sin(float(i) * 0.13f);
+    std::string err;
+    const std::string wav = dir + "/version.wav";
+    done(writeWav(wav, t, err) ? wav : "");
+  };
   ask("Sidechain the bass to the kick, 3 ways");
+  auto heard = [&] { return r.app->arrangement()->engine().trimNow; };
+  check(*renders == 4 && std::fabs(heard() - 0.5f) < 0.01f, "A is twice as loud as the song without it, so it plays at half: " + std::to_string(heard()));
   VariantSet* vs = ai->studio->set();
   check(vs && vs->v.size() == 3 && vs->cur == 0, "three versions, A is on");
   const std::string withA = text(root());
@@ -355,12 +383,22 @@ void skillsTest(const std::string& dir, const std::string& out) {
   s->setTrackNum(1, "vol", .5);
   ask("Switch to B");
   vs = ai->studio->set();
+  check(std::fabs(heard() - 0.25f) < 0.01f, "B plays at a quarter");
   check(vs && vs->cur == 1 && text(root()) != withA && std::fabs(s->tracks[1].vol - .5) < 1e-6, "B is on and the fader moved by hand stays");
   ask("Compare off");
   check(ai->studio->set() && ai->studio->set()->cur == -1 && s->tracks.size() == count, "off: the song without them");
+  check(std::fabs(heard() - 1.f) < 0.01f, "off is the quietest: as it is");
+  ask("Switch to B");
+  r.app->arrangement()->edited(false);
+  check(std::fabs(heard() - 0.25f) < 0.01f, "nothing changed: still matched");
+  s->setTrackNum(3, "vol", .6);
+  r.app->arrangement()->edited(false);
+  check(std::fabs(heard() - 1.f) < 0.01f, "another change ends the level match");
   ask("Switch to C");
   ask("Keep C");
   check(!ai->studio->set() && text(root()) != startText, "kept: the set is gone, the change stays");
+  check(heard() == 1.f, "kept: the listening level is the song's own");
+  ai->bridge.listen = realListen;
   s->setTrackNum(2, "vol", .4);
   check(!a.undoLast() && std::fabs(s->tracks[2].vol - .4) < 1e-6, "the undo button leaves a later change by hand alone");
   r.closeAll();
@@ -380,6 +418,31 @@ void skillsTest(const std::string& dir, const std::string& out) {
   ask("Another one");
   check(text(root()) != one, "another one: a new melody (" + a.messages().back().text.substr(0, 90) + ")");
   reset();
+  // what do you hear: measured always; with the sound model (a stand-in here) also what it sounds like, and the song stays
+  {
+    const std::string was = text(root());
+    std::string said = ask("What do you hear?");
+    check(said.find("LUFS") != std::string::npos && said.find("Search by sound") != std::string::npos && text(root()) == was, "hearing without the model: numbers only -> " + said.substr(0, 120));
+    struct StandIn : fn::smp::SoundModel {
+      StandIn() : SoundModel("", "linux-x64", nullptr) {}
+      bool installed() const override { return true; }
+      bool ready(const fn::ai::Progress&, const std::atomic<bool>&, std::string&) override { return true; }
+      bool hearMono(const std::vector<float>&, const std::function<bool()>&, std::vector<float>& v, std::string&) override { v.assign(fn::smp::kSoundDim, 0.f); v[0] = 1; return true; }
+      bool readQuery(const std::string& w, std::vector<float>& v, std::string&) override {
+        v.assign(fn::smp::kSoundDim, 0.f);
+        v[0] = w == "drum beat" || w == "techno" || w == "dark" ? .9f : .1f;
+        return true;
+      }
+    };
+    fn::smp::testSoundModel = []() -> std::shared_ptr<fn::smp::SoundModel> { return std::make_shared<StandIn>(); };
+    said = ask("What do you hear?");
+    fn::smp::testSoundModel = nullptr;
+    check(said.find("drum beat") != std::string::npos && said.find("techno") != std::string::npos && said.find("dark") != std::string::npos && text(root()) == was, "hearing with the model -> " + said.substr(0, 200));
+    std::string name;
+    for (auto& t : s->tracks) if (name.empty() && !t.clips.empty()) name = t.name;
+    said = ask("What does the " + name + " sound like?");
+    check(!name.empty() && said.find("I listened to " + name + ",") == 0, "hearing one named track -> " + said.substr(0, 120));
+  }
   ask("Lock bass to kick");
   check(ai->studio->set() && text(root()) != startText, "bass lock gives versions");
   reset();
@@ -726,6 +789,7 @@ static void generateTests(const fs::path& root, const std::string& out) {
     clickAt(named(g, "Busy and loose"), .5f, .05f);
     int late = 0;
     for (auto& n : notes()) late += std::fabs(n.s * 4 - std::round(n.s * 4)) > 1e-3;
+    r.shot("generate-loose");
     check(late > 5 && steps() == s0 + 1, "at the top the notes are off the grid (" + std::to_string(late) + ")");
     clickAt(named(g, "Busy and loose"), .5f, .5f, 2);
     press(g, "▸ More");
@@ -940,8 +1004,74 @@ void unmixTest(const std::string&, const fs::path& root) {
 #endif
 }
 
+// Connect Claude: the whole line, as Claude walks it: MCP messages, the port with its token, a tool in the app, one undo step.
+void connectTest(const std::string& dir, const std::string& out) {
+  Rig r(dir, out);
+  AiServices* ai = r.app->ai();
+  check(r.app->newSong("empty"), "a new song for Claude");
+  r.settle();
+  const std::string folder = ai->connectClaude();
+  check(ai->claude && ai->claude->isOpen(), "connect: the app listens");
+  auto call = [&](const std::string& n, const Json& in, std::string& text) { bool ok = false; return linkAsk(folder, n, in, text, ok) && ok; };
+  // as Claude's side does it, from its own thread; the app answers on this one
+  auto send = [&](const std::string& line) {
+    std::string reply;
+    std::atomic<bool> done{false};
+    std::thread t([&] { reply = mcpReply(line, folder, call); done = true; });
+    while (!done) { r.waitJobs(5); ai->jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+    t.join();
+    return Json::parse(reply);
+  };
+  const Json init = send(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}})");
+  check(init.find("result") && init.find("result")->get("protocolVersion") == "2025-06-18", "connect: initialize");
+  const Json list = send(R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})");
+  const Json* tools = list.find("result") ? list.find("result")->find("tools") : nullptr;
+  check(tools && tools->a.size() > 5, "connect: Claude sees the tools");
+  const size_t before = r.app->arrangement()->song()->history().undoSteps().size();
+  const Json got = send(R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_song","arguments":{}}})");
+  const Json* res = got.find("result");
+  check(res && !res->find("isError")->boolean() && res->find("content")->a[0].get("text").find("bpm") != std::string::npos, "connect: Claude reads the song");
+  check(!ai->assistant.busy() && r.app->arrangement()->song()->history().undoSteps().size() == before, "connect: reading changes nothing");
+  check(mcpReply(R"({"jsonrpc":"2.0","method":"notifications/initialized"})", folder, call).empty(), "connect: a notification gets no answer");
+  // a wrong token gets nothing
+  { std::ifstream in(folder + "/link.json"); Json j = Json::parse(std::string((std::istreambuf_iterator<char>(in)), {}));
+    fs::create_directories(folder + "/wrong");
+    j.set("token", "no");
+    std::ofstream(folder + "/wrong/link.json") << j.dump();
+    std::string text; bool ok = false;
+    check(!linkAsk(folder + "/wrong", "get_song", Json::object(), text, ok), "connect: a wrong token gets no answer"); }
+  check(writeExtension(out + "/Fortuan.mcpb", folder, "/x/Fortuan", "1.871"), "connect: the extension is written");
+  ai->openConnect();
+  r.settle();
+  check(ai->connectView && r.find(ai->connectView, "Add to Claude"), "connect: the window offers Add to Claude");
+  r.shot("connect-claude");
+  // chat here: a stand-in for Claude Code, the lines it prints, one answer in the chat
+  {
+    const PlanLine a = planLine(R"({"type":"assistant","session_id":"s1","message":{"content":[{"type":"text","text":"Hello"},{"type":"tool_use","name":"x"}]}})");
+    check(a.session == "s1" && a.texts.size() == 1 && a.texts[0] == "Hello" && !a.done, "chat: what Claude says");
+    const PlanLine e = planLine(R"({"type":"result","subtype":"success","is_error":true,"result":"Please run /login"})");
+    check(e.done && e.error == "Please run /login", "chat: an error is said");
+    check(planSignedIn(R"({"loggedIn": true})") && !planSignedIn("{}"), "chat: signed in or not");
+    const auto args = planArgs("claude", "c.json", "sys", "s1", "");
+    check(std::find(args.begin(), args.end(), "--strict-mcp-config") != args.end() && args.back() == "s1", "chat: only Fortuan's tools, same conversation");
+#ifndef _WIN32
+    const std::string fake = fs::absolute(out + "/claude").string();
+    std::ofstream(fake) << "#!/bin/sh\ncat > /dev/null\necho '{\"type\":\"assistant\",\"session_id\":\"s2\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"On it\"}]}}'\necho '{\"type\":\"result\",\"subtype\":\"success\"}'\n";
+    fs::permissions(fake, fs::perms::owner_all);
+    ai->plan->program = fake;
+    ai->assistant.settings.provider = "claude-plan";
+    ai->assistant.send("Tell me about this song, please, in one line");
+    for (int i = 0; i < 1000 && ai->assistant.busy(); ++i) { ai->jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    const auto& m = ai->assistant.messages();
+    check(!ai->assistant.busy() && !m.empty() && m.back().text == "On it", "chat: the answer stands in the chat");
+#endif
+  }
+  ai->disconnectClaude();
+  check(!ai->claude && !fs::exists(folder + "/link.json"), "connect: disconnect closes the line");
+}
 int main(int argc, char** argv) {
   if (int code = 0; splitChild(argc, argv, code)) return code;
+  if (int code = 0; mcpChild(argc, argv, code)) return code;
   std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash on CI still shows how far it got
   std::string out = "ai-out", songPath;
   for (int i = 1; i + 1 < argc; ++i) {
@@ -951,12 +1081,19 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   const fs::path root = fs::absolute(out);
   std::atomic<bool> no{false};
+  if (argc > 1 && !std::strcmp(argv[argc - 1], "--connect")) {
+    connectTest((root / "connect").string(), out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   if (argc > 1 && !std::strcmp(argv[argc - 1], "--skills")) {  // only the assistant's skills (a few seconds)
     talkTest();
     skillsTest((root / "skills").string(), out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
+
+  connectTest((root / "connect-all").string(), out);
 
   // ---- SHA-256 and archives
   check(sha256("abc", 3) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of 'abc'");
@@ -1272,6 +1409,41 @@ int main(int argc, char** argv) {
     check(redact("key sk-ant-api03-abcdefghijklmnop here").find("abcdefgh") == std::string::npos, "keys are redacted from errors");
   }
 
+  {  // the team: the question picks who answers, a press holds one, the AI is told only when it changes
+    Jobs jobs(1);
+    Skills sk;
+    FakeHttp http;
+    MemoryKeyStore keys;
+    Assistant as(&http, &keys, jobs, sk);
+    check(helperFor("Check my mix", 0) == 1 && helperFor("Is it loud enough? LUFS?", 0) == 2 && helperFor("Make a longer breakdown", 0) == 3 &&
+              helperFor("Write a techno beat", 0) == 4 && helperFor("A darker synth preset", 0) == 5,
+          "team: each job's question finds its animal");
+    check(helperFor("yes, do it", 3) == 3 && helperFor("What is the frequency?", 0) == 0, "team: a follow-up stays, a word inside a word does not count");
+    check(helperFor("check the live latency", 0) != 6, "team: a planned helper never answers");
+    int moves = 0;
+    as.moved = [&] { ++moves; };
+    as.setKey("sk-ant-api03-" + std::string(40, 'a'));
+    const std::string said = R"({"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}})";
+    http.answers = {said, said, said};
+    auto ask = [&](const char* q) {
+      as.send(q);
+      for (int i = 0; i < 500 && as.busy(); ++i) { jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+    };
+    ask("The kick and bass clash");
+    check(as.helper() == 1 && moves == 2, "team: Nox takes the mix question, thinking begins and ends");
+    ask("still too much mud");
+    as.hold(4);
+    ask("The kick and bass clash");
+    check(as.helper() == 4 && as.held() == 4, "team: the held one answers whatever is asked");
+    auto told = [&](size_t i, const char* name) { return i < http.seen.size() && std::string(http.seen[i].body).find(std::string("Answer as ") + name) != std::string::npos; };
+    auto count = [](const std::string& s, const std::string& w) { int n = 0; for (size_t at = s.find(w); at != std::string::npos; at = s.find(w, at + 1)) ++n; return n; };
+    check(told(0, "Nox") && told(2, "Djehu") && http.seen.size() == 3 && count(http.seen[1].body, "Answer as ") == 1, "team: the AI is told who answers when that changes");
+    as.hold(4);
+    check(as.held() == 0 && as.helper() == 0, "team: a second press lets go");
+    as.hold(6);
+    check(as.held() == 0, "team: a planned helper cannot be held");
+  }
+
   // ---- the app's screens
   {
     Rig r((root / "state").string(), out);
@@ -1287,15 +1459,19 @@ int main(int argc, char** argv) {
     // assistant: greeting, a local answer, a key-less answer
     r.app->frame().cmds.run("help.assistant");
     r.settle();
-    check(ai->assistantView && r.find(ai->assistantView, "Hi, I'm axolotl."), "assistant opens with the greeting");
+    check(ai->assistantView && r.find(ai->assistantView, "Hi, I'm Fen."), "assistant opens with the greeting");
     r.shot("assistant-welcome");
-    // the axolotl turning behind the chat (Ilja, 24 Dec 2026)
-    auto* axo = static_cast<frame::AxolotlCard*>(r.find(ai->assistantView, "axolotl behind the chat"));
-    check(axo != nullptr, "assistant: the turning axolotl is behind the chat");
-    if (!axo) return 1;
+    // the animal behind the chat and the row of the team (Ilja's picks, 31 Dec 2026)
+    ui::View* pic = r.find(ai->assistantView, "animal behind the chat");
+    check(pic != nullptr, "assistant: the main animal is behind the chat");
+    if (!pic) return 1;
+    for (const char* job : {"Ask", "Mix", "Master", "Arrange", "Write", "Sound"})
+      check(r.find(ai->assistantView, std::string("helper ") + job) != nullptr, std::string("assistant: the team has ") + job);
+    ui::View* live = r.find(ai->assistantView, "helper Live (soon)");
+    check(live && !live->canFocus(), "assistant: Live shows as Soon and cannot be chosen");
     const SkRect chat = ai->assistantView->winRect();
     auto spot = [&] {  // where it shows: the area its overlay may draw in, window points
-      return axo->overlayArea().makeOffset(chat.left(), chat.top());
+      return pic->overlayArea().makeOffset(chat.left(), chat.top());
     };
     auto pixels = [&](const SkRect& in) {
       SkBitmap b;
@@ -1306,24 +1482,13 @@ int main(int argc, char** argv) {
       return v;
     };
     const SkRect home = spot();
+    r.settle(rest::Sealer::quietSec + 2);  // the Sound seal looks once, some seconds after the last change
     {
-      ui::View* hi = r.find(ai->assistantView, "Hi, I'm axolotl.");
-      check(hi && home.height() > 200 && home.top() > hi->winRect().bottom(), "assistant: it swims under the greeting");
-      double clock = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() + 1;  // on from the real one: it turned by that so far
-      frame::axolotlHost().clock = [&] { return clock; };
-      frame::axolotlTurn();
-      for (int i = 0; i < 2; ++i) { clock += 0.05; r.app->timeUp(); r.settle(0.05); }
-      check(axo->moves() && axo->waiting(), "assistant: it asks for its next picture");
-      const float a0 = axo->turn();
+      ui::View* hi = r.find(ai->assistantView, "Hi, I'm Fen.");
+      check(hi && home.height() > 150 && home.top() >= hi->winRect().bottom(), "assistant: it stands under the greeting");
       const auto before = pixels(home);
-      const uint64_t drawn = r.win().stats().framesDrawn;
-      const auto t0 = std::chrono::steady_clock::now();
-      for (int i = 0; i < 20; ++i) { clock += 0.05; r.app->timeUp(); r.settle(0.02); }
-      std::printf("     one step of the assistant's axolotl, the window's copy included: %.2f ms (CPU raster)\n", ms(t0) / 20);
-      check(std::fabs(axo->turn() - a0 - 30) < 0.5, "assistant: a twelfth of a turn in a second");
-      check(pixels(home) != before && r.win().stats().framesDrawn == drawn, "assistant: while it turns nothing under it is painted again");
-      check(!r.app->needsFrame(r.now + 5), "assistant: the frame clock sleeps while it turns");
-      frame::axolotlHost().clock = nullptr;
+      r.settle(1);
+      check(pixels(home) == before && !r.app->needsFrame(r.now + 5), "assistant: at rest it stands still and asks for no frame");
     }
     auto clipCount = [&] {
       size_t n = 0;
@@ -1349,14 +1514,14 @@ int main(int argc, char** argv) {
     std::printf("mix answer: %s\n", ai->assistant.messages()[3].text.c_str());
     r.settle(2);
     r.shot("assistant-chat");
-    check(spot().top() > home.top() + 90 && spot().height() > 60 && spot().height() < home.height() * 0.7f, "assistant: once the chat talks the axolotl is out of the way, its head looks out from behind the buttons");
+    check(spot().top() > home.top() + 60 && spot().height() > 40 && spot().height() < home.height(), "assistant: once the chat talks the animal is out of the way, its ears look out from behind the buttons");
     if (ui::View* b = r.find(ai->assistantView, "Mix")) {  // a button in front of it hides it
       const SkRect at = b->winRect().makeInset(3, 3);
       const auto with = pixels(at);
-      axo->alpha = 0;
+      pic->alpha = 0;
       r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
       const bool same = pixels(at) == with;
-      axo->alpha = 1;
+      pic->alpha = 1;
       check(same, "assistant: it never shows over a button");
     }
     {
@@ -1366,7 +1531,7 @@ int main(int argc, char** argv) {
       const float mid = spot().top();
       check(mid > home.top() + 2 && mid < chat.bottom() - 60, "assistant: Clear, and it glides back, not in one jump");
       r.settle(2);
-      check(std::fabs(spot().top() - home.top()) < 2, "assistant: after Clear it swims where it was");
+      check(std::fabs(spot().top() - home.top()) < 2, "assistant: after Clear it stands where it was");
       r.shot("assistant-cleared");
     }
     r.closeAll();

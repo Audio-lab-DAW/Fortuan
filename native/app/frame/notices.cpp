@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "frame/notices.h"
 
 #include <algorithm>
@@ -33,7 +36,6 @@ bool Notices::post(const std::string& text, int kind, Mode m) {
   if (fHist.size() > 100) fHist.pop_back();
   if (show) {
     fWin.notify(text, kind);
-    if (announce) announce(text);
   } else {
     ++fUnread;
   }
@@ -57,6 +59,10 @@ class BellView : public Box {
     c->gap(4);
     if (n.history().empty()) c->add<Label>("Nothing yet", 2, Label::Mut);
     for (auto& e : n.history()) {
+      if (e.go) {
+        c->add<Button>(e.text, [this, go = e.go] { window()->closeLayer(this); go(); });
+        continue;
+      }
       auto* l = c->add<Label>((e.kind >= 3 ? "⚠ " : e.kind == 2 ? "• " : "") + e.text, 2, e.shown ? Label::Ink : Label::Lab);
       l->lines(3);
     }
@@ -76,46 +82,18 @@ void Notices::heard(const std::string& text, int kind) {
   if (fHist.size() > 100) fHist.pop_back();
 }
 
+void Notices::offer(const std::string& text, std::function<void()> go) {
+  fHist.erase(std::remove_if(fHist.begin(), fHist.end(), [&](const Entry& e) { return e.text == text; }), fHist.end());
+  fHist.insert(fHist.begin(), {text, 0, false, fWin.now(), std::move(go)});
+  if (fHist.size() > 100) fHist.pop_back();
+  ++fUnread;
+}
+
 View* Notices::openList(SkPoint at) {
   fUnread = 0;
   fUrgent = false;
   if (at.isZero()) at = {fWin.size().width(), 28};  // under the bell, at the right end of the top bar
   return fWin.openLayer(std::make_unique<BellView>(*this), at, false, true);
-}
-
-// ---- accessibility
-
-static void walk(View* v, std::vector<AccessNode>& out, bool modal) {
-  if (v->hidden()) return;
-  std::string d = v->describe();
-  if (!d.empty() || v->canFocus()) {
-    AccessNode n;
-    n.label = d;
-    n.focusable = v->canFocus() && v->enabled();
-    n.focused = v->focused();
-    n.modal = modal;
-    n.rect = v->winRect();
-    out.push_back(std::move(n));
-  }
-  for (auto& k : v->children()) walk(k.get(), out, modal);
-}
-
-std::vector<AccessNode> accessTree(Window& w) {
-  std::vector<AccessNode> out;
-  auto layers = w.layers();
-  bool modalOpen = false;
-  for (View* l : layers) if (l != w.topLayer()) {}
-  // what is under an open layer is reported after it (a screen reader reads the top layer first)
-  for (size_t i = layers.size(); i-- > 0;) walk(layers[i], out, true);
-  if (w.root()) walk(w.root(), out, false);
-  (void)modalOpen;
-  return out;
-}
-
-int focusableCount(Window& w) {
-  int n = 0;
-  for (auto& a : accessTree(w)) n += a.focusable;
-  return n;
 }
 
 }  // namespace fn::frame

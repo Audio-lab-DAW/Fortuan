@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The engine core's device interface (task NB-N3a).
 //
 // A device takes a stereo block and writes a stereo block. The ported worklet devices are wrapped in
@@ -23,9 +26,11 @@
 #include <string_view>
 #include <vector>
 #include "bars.h"
+#include "note_send.h"
 #include "jsmath.h"
 #include "params.h"
 #include "apprandom.h"
+#include "effect_harmony.h"
 #if defined(__x86_64__) || defined(_M_X64)
 #include <xmmintrin.h>
 #endif
@@ -124,11 +129,14 @@ struct Processor {
     Params p;  // this.p
     int pv = 0;  // this.pv: counts settings that arrived as messages after the device was made
     // processorOptions.p: the settings the worklet is made with (no message, pv stays)
-    void init(const JValue& np) { p.assign(np); }
+    void init(const JValue& np) { p.assign(np); p.room(); }
     // task NB FX run 47: called once on the loading thread after init (Chain::add), before the first block
     virtual void ready() {}
     // port.onmessage {p}: Object.assign(this.p, d.p); this.pv++
     virtual void set(const JValue& np) { p.assign(np); pv++; }
+    // np is on its way to set(), and this is the thread that sends it: what the device has to make for it (memory, tables) is made
+    // here and left where set() finds it. The device plays meanwhile: hand over with an atomic, touch nothing else.
+    virtual void bring(const JValue& np) { (void)np; }
     // ---- task VE3 (alengine 1.42): one number by its place in the settings, for the parameter table (param_table.h). The audio
     // thread that owns the device finds the place once (numIdx) and then writes the number where it is: no text, no merge, no
     // allocation. A device with its own set() (a dirty flag, new coefficients) is told through that same set() with an empty
@@ -139,6 +147,11 @@ struct Processor {
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     virtual void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
+    // Modulation beside a number's value (a CLAP plug-in), as Instrument::modKind and modulate: 0 no such thing for this key
+    virtual int modKind(const std::string& key) const { (void)key; return 0; }
+    virtual void modulate(const std::string& key, double all) { (void)key; (void)all; }
+    // the notes it plays on another track's instrument (Catch); null: none
+    virtual NoteSend* noteSend() { return nullptr; }
     // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device
     virtual bool ownGain() const { return false; }
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
@@ -182,10 +195,21 @@ struct Processor {
     // A sound of the user's that the device works with (Talavera's own tiles): the scene names the files (p.sfiles), scene_load.h
     // hands them over joined, at the engine's rate, on the loading thread after ready() and before the first block
     virtual void giveSound(const std::vector<float>& l, const std::vector<float>& r) { (void)l; (void)r; }
+    // The recordings of a copy (dev_fcopy.h), as they lie in their files, each at its own rate; the scene names them (p.fc.runs)
+    struct Run { std::shared_ptr<const std::vector<float>> l, r; double sr = 48000; };
+    virtual void giveRuns(const std::vector<Run>& runs) { (void)runs; }
     // Where the current call sits on the web engine's 128-frame grid (set by WorkletShell before each call):
     // currentTime in the worklet is winStart / sampleRate, and the call's first frame is frame winOff of it.
     double winStart = 0;
     int winOff = 0;
+    // The song's place at this device (dev_detail.h): how many frames of the node's own clock what arrives here is late, set by the bus
+    // graph before every block for a device that asks for it; -1: it stands where the graph does not say (inside a Rack)
+    virtual bool wantsPlace() const { return false; }
+    int songBehind = -1;
+    virtual bool followsHarmony() const { return false; }
+    virtual bool splitsHarmony() const { return false; }   // a resonator takes a new pitch before rendering the next span
+    int harmonyOffset(int frame = 0) const { return keyPos + frame - std::max(0, songBehind); }
+    magnet::Chord effectChord(int frame = 0) const { return magnet::EffectHarmony::now(harmonyOffset(frame)); }
     // A key (sidechain) input for this block (task NB: the Ducker), set by the bus graph: the trigger track's output,
     // keyPos the frame of keyL/keyR that goes with this call's first frame. Devices that read it run on silence.
     const float* keyL = nullptr; const float* keyR = nullptr; int keyPos = 0;
@@ -214,17 +238,20 @@ struct Processor {
 //   - the tiny-value guard runs after every 16th window that ran, at its last frame;
 //   - the processor is told where in its window each call starts (Processor::winStart, winOff), for the devices
 //     that read currentTime.
-// So a call size that is not 128 adds no latency and changes no bits.
+// So a call size that is not 128 adds no latency and changes no bits on the
+// normal path. A harmony resonator can also take a new target inside a window.
 class WorkletShell {
 public:
     // jumps: the settings with which the sound jumps, with spaces around each (Chain::jumps)
-    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), jumps_(jumps), sr_(ctx.sampleRate) { if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
+    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), jumps_(jumps), sr_(ctx.sampleRate) { (void)never(); if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
     Processor& proc() { return *p_; }
     // Settings on the thread that owns the device. While it sounds, a change with which the sound jumps waits: the device fades out
     // over 2.5 ms, the change goes in, it fades in again over 8 ms. What comes in the meantime joins it, the last value wins.
     void set(const JValue& np) {
         if (!waits_ && !(ran_ && !skipping() && !tailAsleep() && jump(np))) { p_->set(np); return; }
-        waits_ = true; held_.assign(np);
+        waits_ = true;
+        if (Params::giving()) for (auto& kv : np.o) for (auto& h : held_.v.o) if (h.first.empty()) { h.first = kv.first; break; } else if (h.first == kv.first) break;   // a free place first
+        held_.assign(np);
     }
     // ctx.currentFrame must be the frame of L[0].
     void process(const float* L, const float* R, float* oL, float* oR, int n) {
@@ -266,7 +293,9 @@ private:
     }
     void change() {
         const int late = p_->lookAhead(), added = p_->maxAddedLatency();
-        waits_ = false; out_ = 1; in_ = 0; p_->set(held_.v); held_.v.o.clear();
+        waits_ = false; out_ = 1; in_ = 0; 
+        { Params::Give give; p_->set(held_.v); }
+        for (auto& kv : held_.v.o) kv.first.clear();   // what was there before stays in the free places until the next change: nothing is let go here
         if (p_->lookAhead() != late || p_->maxAddedLatency() != added) latMoved.fetch_add(1, std::memory_order_relaxed);
     }
     const char* jumps_;
@@ -313,14 +342,17 @@ private:
                 tL.resize(kMaxWin); tR.resize(kMaxWin);
                 p_->winStart = winStart; p_->winOff = off - pend_;
                 float* const aL = p_->auxL; float* const aR = p_->auxR; p_->auxL = p_->auxR = nullptr;   // task NB 0.84: discarded, as the output
-                p_->process(pL_.data(), pR_.data(), tL.data(), tR.data(), pend_);
+                const int at = p_->keyPos;
+                if (p_->followsHarmony()) p_->keyPos = at - pend_;
+                renderPiece(pL_.data(), pR_.data(), tL.data(), tR.data(), pend_, off - pend_, at - pend_);
+                p_->keyPos = p_->auxPos = at;
                 p_->auxL = aL; p_->auxR = aR;
                 catchUp_ += pend_;
                 for (int i = 0; i < pend_; i++) if (tL[i] != 0 || tR[i] != 0) catchUpNZ_++;
                 pend_ = 0;
             }
             p_->winStart = winStart; p_->winOff = off;
-            p_->process(L, R, oL, oR, m);
+            renderPiece(L, R, oL, oR, m, off, p_->keyPos);
             winRan_ = true;
             if (winQuiet_ && !quiet(oL, oR, m)) winQuiet_ = false;
         }
@@ -330,6 +362,18 @@ private:
             if (!winRan_) slept_ += W;
             if (winRan_ && ++c_ >= 16) { c_ = 0; p_->flushTiny(); }
         }
+    }
+    void renderPiece(const float* L, const float* R, float* oL, float* oR, int n, int off, int at) {
+        if (!p_->splitsHarmony()) { p_->process(L, R, oL, oR, n); return; }
+        for (int i = 0; i < n;) {
+            const int count = magnet::EffectHarmony::length(at + i - std::max(0, p_->songBehind), n - i);
+            p_->winOff = off + i;
+            p_->keyPos = p_->auxPos = at + i;
+            p_->process(L + i, R + i, oL + i, oR + i, count);
+            i += count;
+        }
+        p_->winOff = off;
+        p_->keyPos = p_->auxPos = at;
     }
     static bool quiet(const float* a, const float* b, int n) {   // under -120 dB: a tape's own noise must not keep it awake
         for (int i = 0; i < n; i++) if (std::fabs(a[i]) > 1e-6f || std::fabs(b[i]) > 1e-6f) return false;

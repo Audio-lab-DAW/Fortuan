@@ -1,4 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "picker/picker.h"
+
+#include "mice/hands.h"
 
 #include <algorithm>
 #include <chrono>
@@ -31,6 +36,14 @@ float gap(const SkRect& r, SkPoint p) {
   const float x = std::max({r.left() - p.x(), 0.f, p.x() - r.right()}), y = std::max({r.top() - p.y(), 0.f, p.y() - r.bottom()});
   return std::hypot(x, y);
 }
+// The pickers of a new app. A trackpad has no wheel button: there the Q key holds them
+Sets usual() {
+  Sets s = defaults();
+  if (hands::current().padOnly())
+    for (Picker& p : s.all)
+      if (p.on == ui::MouseTrigger{0, 2}) p.on = ui::holdOf(Key::Q);
+  return s;
+}
 }  // namespace
 
 System::System(AppCore& app, Actions::App a) : fApp(app), W(app.ui()), fAct([&] {
@@ -38,7 +51,8 @@ System::System(AppCore& app, Actions::App a) : fApp(app), W(app.ui()), fAct([&] 
   return std::move(a);
 }()) {
   frame::Prefs& p = app.frame().prefs;
-  p.define(kPref, toJson(defaults()));
+  hands::refresh(app.host(), p);
+  p.define(kPref, toJson(usual()));
   p.define(kWheel, frame::Json("picker"));
   read();
   systemOf() = this;
@@ -51,6 +65,12 @@ System::~System() {
   drop();
   fState = State::Closed;
   fApp.frame().prefs.unobserve(fToken);
+}
+
+void System::handsChanged() {
+  if (!hands::refresh(fApp.host(), fApp.frame().prefs)) return;
+  fApp.frame().prefs.define(kPref, toJson(usual()));
+  read();
 }
 
 void System::read() {
@@ -401,7 +421,8 @@ void System::act(int slot, SkPoint p, bool other) {
 void System::letGo(SkPoint p) {
   move(p, true);
   if (fState != State::Held) return;
-  if (std::exchange(fByKey, false)) fSpent = {};
+  const bool byKey = std::exchange(fByKey, false);
+  if (byKey) fSpent = {};
   Layer* l = *fCell;
   const float far_ = SkPoint::Distance(p, fAt);
   auto stay = [&] {
@@ -418,6 +439,8 @@ void System::letGo(SkPoint p) {
     return;
   }
   const bool tap = clock() < fT + style().twitch && far_ <= style().place.flick;  // a hand that jerks while it taps picks nothing
+  // a tap of a key that is also a command's (Q quantizes) is that command: holding it is what brings the picker
+  if (tap && byKey && fHand == Hand::None && fApp.keyUsed(fKey.key, fMods)) { close(-1, p); pressAsUsual(fKey.key, fKey.pos); return; }
   if (tap) fOut = false;
   if (tap && fHand == Hand::None) { middle(); return; }
   if (!l || !l->drawn()) {  // nobody has seen it yet: only a clear move counts
@@ -586,7 +609,17 @@ bool System::scroll(const ScrollEvent& e) {
   return true;
 }
 
+void System::pressAsUsual(Key k, uint8_t pos) {
+  fPassing = true;
+  KeyEvent e{true, false, k, fMods, pos};
+  fApp.key(e);
+  e.down = false;
+  fApp.key(e);
+  fPassing = false;
+}
+
 bool System::key(const KeyEvent& e) {
+  if (fPassing) return false;
   if (e.down) fAte = false;
   if (Layer* l = *fCell; l && fState == State::Closed && e.down) drop();  // its last motion: the key is for what is under it
   if (!e.down || e.repeat) {

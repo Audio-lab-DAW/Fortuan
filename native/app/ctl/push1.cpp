@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): Ableton Push 1 (see push1.h).
 #include "ctl/push1.h"
+#include "ctl/song_pads.h"
 #include "ctl/push_help.h"
 
 #include <algorithm>
@@ -73,22 +77,6 @@ uint8_t shade(uint8_t full, int s) {
   }
   const int g = full - ((full - 4) % 4);
   return (uint8_t)(g + std::clamp(s + 1, 0, 3));
-}
-
-std::vector<std::pair<int, int>> selSpans(const std::string& line, bool wide) {
-  std::vector<std::pair<int, int>> r;
-  const int w = wide ? 16 : 8;
-  for (int i = 0; i < (int)line.size(); i++)
-    if (line[i] == kSelGlyph) { r.push_back({i, std::min(w, (int)line.size() - i)}); i += w - 1; }
-  return r;
-}
-std::string selBar(std::string line, bool wide) {
-  for (auto [at, w] : selSpans(line, wide)) {
-    line[at] = kFullGlyph;
-    for (int k = at + 1; k < at + w; k++)
-      if (line[k] == ' ' || k == at + w - 1) line[k] = kFullGlyph;  // a name that fills its cell gives its last letter: the bar shows at both ends
-  }
-  return line;
 }
 
 std::string bar(double n, bool bi) {
@@ -178,16 +166,26 @@ constexpr double kHit = .1;             // how long a pressed pad flashes
 constexpr double kViewHold = .25, kRunStep = .12;  // as in push1_second.cpp
 constexpr double kSaySec = 1.8;  // how long a line about what just happened stays on the screen
 
-Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(send)), fArp(hub.model()) { loadOpts(); }
+Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(send)), fArp(hub.model()) {
+  if (fM.canAhead()) fArp.ahead = .04;
+  loadOpts();
+}
 // Chord Match tells the Push when its pads change (a preset picked in the window, a pad played there)
 struct Push1::CmSink : midiwin::PadSink {
   Push1& p;
+  int held = 0;
   explicit CmSink(Push1& push) : p(push) {}
   void pads(const std::array<midiwin::PadLook, 64>&) override { p.paint(); }
   void note(int, int, float, bool) override {}
+  void voicing(int packed, bool down) override {
+    if (held && (down || held == packed)) { p.lead(held, false); held = 0; }
+    if (down) p.lead(held = packed, true);
+  }
+  void release() { if (held) voicing(held, false); }
 };
 
 Push1::~Push1() {
+  if (fCmSink) fCmSink->release();
   if (auto* cm = fM.chordMatch()) {
     if (fCmSink && cm->push == fCmSink.get()) cm->push = nullptr;
     if (fAttached) cm->presetsOnPads = nullptr, cm->showPresetsOnPads = nullptr;
@@ -203,6 +201,7 @@ void Push1::setChordMatch(bool on) {
     cm->push = fCmSink.get();
     fMode = Mode::Chord;
   } else {
+    if (fCmSink) fCmSink->release();
     if (cm && cm->push == fCmSink.get()) cm->push = nullptr;
     if (fMode == Mode::Chord) fMode = Mode::Note;
   }
@@ -305,6 +304,8 @@ void Push1::sayAgain() {
 }
 
 void Push1::detach() {
+  const song::PlayingFrom player(fHub.inputPlayer(*this));
+  if (fCmSink) fCmSink->release();
   fArp.setOn(false, fHub.now());
   if (auto* cm = fM.chordMatch(); cm && fAttached) {
     if (setsOpen()) setsEnd();
@@ -340,6 +341,11 @@ void Push1::detach() {
 std::vector<int> Push1::playTracks() const {
   auto ts = fM.tracks();
   std::vector<int> r;
+  if (const auto pins = fHub.pushTargets(*this)) {
+    for (int i = 0; i < (int)ts.size(); ++i)
+      if (ts[i].inst && std::find(pins->begin(), pins->end(), ts[i].id) != pins->end()) r.push_back(i);
+    return r;
+  }
   for (int i = 0; i < (int)ts.size(); i++)
     if (ts[i].arm && ts[i].inst) r.push_back(i);
   if (r.empty()) {
@@ -356,10 +362,19 @@ std::vector<int> Push1::bankTracks() const {
   return r;
 }
 
-bool Push1::drumTrack() const {
+int Push1::drumTarget() const {
   auto ts = fM.tracks();
+  if (const auto pins = fHub.pushTargets(*this)) {
+    int first = -1;
+    for (int i = 0; i < (int)ts.size(); ++i) {
+      if (!ts[i].inst || std::find(pins->begin(), pins->end(), ts[i].id) == pins->end()) continue;
+      if (!ts[i].drum) return -1;
+      if (first < 0) first = i;
+    }
+    return first;
+  }
   const int s = fM.selectedTrack();
-  return s >= 0 && s < (int)ts.size() && ts[s].drum;
+  return s >= 0 && s < (int)ts.size() && ts[s].drum ? s : -1;
 }
 
 Push1::Mode Push1::mode() const {
@@ -623,7 +638,7 @@ void Push1::switchTab(Tab t) {
 void Push1::padMsg(int note, int vel, bool on) {
   const int i = note - 36, x = i % 8, y = i / 8;
   const Mode md = mode();
-  if (on) { fHeld.insert(note); fHitT[(size_t)i] = fHub.now(); fHitEnd = fHub.now() + kHit; } else fHeld.erase(note);
+  if (on) { fHeld.insert(note); fHitT[(size_t)i] = fHub.now(); fHitEnd = fHub.now() + kHit; fSentDrive[(size_t)i] = -1; } else fHeld.erase(note);
   if (fCheck.on()) {
     if (on && !fCheck.done() && x != 3 && x != 4) fCheck.answer(x > 3);
     if (fCheck.done()) {  // the app knows your eyes and your Push now
@@ -635,6 +650,8 @@ void Push1::padMsg(int note, int vel, bool on) {
     return;
   }
   if (onPad) onPad(i, on);
+  if (!on) releasePad(note);  // what it plays ends with it, whatever the pads have become since
+  if (songOn()) { songPad(i, on, vel); return; }
   if (on ? fView != View::None : fViewPads.count(i) > 0) {  // over what the pads play lies a view
     if (on) fViewPads.insert(i); else fViewPads.erase(i);
     viewPad(i, on, vel);
@@ -679,7 +696,7 @@ void Push1::padMsg(int note, int vel, bool on) {
   if (md == Mode::Drum && y < 4 && x > 3) { drumExtra(x, y, on); return; }
   if (md == Mode::Drum && y >= 4) {  // the step lane: 32 steps of 1/16 of the selected pad, top row first
     // a new step is there at once; one that was there goes when the pad is let go, unless it was held to change its shape
-    const int sel = fM.selectedTrack(), pitch = 36 + fDrumSel;
+    const int sel = drumTarget(), pitch = 36 + fDrumSel;
     stepPages();
     const int step = fStepPage * kSteps + (7 - y) * 8 + x;
     if (!on) {
@@ -704,13 +721,8 @@ void Push1::padMsg(int note, int vel, bool on) {
     pitch = padPitch(x, y);
     if (pitch < 0) return;
   }
-  float v = vel / 127.f;
-  if (fAccent) v = 1;
-  else if (fO.vel == 1) v = std::pow(v, .6f);
-  else if (fO.vel == 2) v = std::pow(v, 1.6f);
-  else if (fO.vel == 3) v = 100 / 127.f;
   auto ts = playTracks();
-  if (!ts.empty()) pressPad(note, pitch, v, ts, md == Mode::Note);
+  if (!ts.empty() || md == Mode::Note) pressPad(note, pitch, hitVel(vel), ts, md == Mode::Note);
 }
 
 void Push1::touch(int note, bool on) {
@@ -718,6 +730,7 @@ void Push1::touch(int note, bool on) {
     if (on) fStripDown = true, fStripAt = -1; else stripLeft();
     return;
   }
+  if (songOn()) { if (note <= 7) songTouch(note, on); return; }
   if (fView == View::Help) {
     if (on) fHelpId = note < 8 ? "enc" + std::to_string(note) : note == 8 ? "encM" : note == 9 ? "encS" : "encT";
     return;
@@ -744,6 +757,7 @@ void Push1::encoder(int cc, int raw) {
   const int dl = raw < 64 ? raw : raw - 128;
   if (fView == View::Help) { fHelpId = cc == Tempo ? "encT" : cc == Swing ? "encS" : cc == MasterEnc ? "encM" : "enc" + std::to_string(cc - Enc0); return; }
   if (onTurn) onTurn(cc);
+  if (songOn()) { if (cc >= Enc0 && cc < Enc0 + 8) songDial(cc - Enc0, dl); return; }
   if (cc == Tempo && !setsOpen()) { leftDial(dl); return; }
   const Page pg = page();
   auto stepOf = [&](int k, int need) {  // menu knobs: a step per `need` clicks
@@ -1040,9 +1054,11 @@ void Push1::button(int cc, bool down) {
   }
   if (onButton) onButton(cc, down);
   if (down) fTurned.t = fDialT = -1;  // a dial's curve makes room for what the button shows
+  if (down && cc == User && fShift && !songOn()) { showSong(true); fHeldMod.clear(); return; }
   if (cc == Shift || !c) { press(cc, down); return; }  // Shift always is Shift
   if (cc == Select || cc == Delete) fHeldMod = down ? c->id : fHeldMod == c->id ? "" : fHeldMod;
   if (fCheck.on()) { if (down) stopLightCheck(); return; }
+  if (songOn()) { songButton(cc, down); return; }
   const Now was = now();
   if (!down) {
     auto it = fPressed.find(cc);
@@ -1413,7 +1429,7 @@ void Push1::sayLine(const std::string& t) {
 
 // the step lane shows 32 steps of the clip: another track or a shorter clip brings it back into the clip
 int Push1::stepPages() {
-  const int sel = fM.selectedTrack();
+  const int sel = drumTarget();
   if (sel != fStepTrack) { fStepTrack = sel; fStepPage = 0; }
   const int n = std::max(1, (int)std::ceil(fM.stepBeats(sel) / (kSteps * .25) - 1e-6));
   fStepPage = std::clamp(fStepPage, 0, n - 1);
@@ -1546,6 +1562,7 @@ void Push1::stepChords(double now) {
 double Push1::period() const {
   double p = 0;
   auto take = [&](double v) { if (p == 0 || v < p) p = v; };
+  if (songOn()) { take((fSongTouch >= 0 && fSongPick < 0) || (fHub.songPads().deck().playing() && fSongPick >= 0) || (fHub.songPads().deck().playing() && fSongMacro >= 0) ? 0.02 : fHub.songPads().deck().playing() || fHub.songPads().loading() ? 0.04 : 0.2); return p; }
   if (fMode == Mode::Mixer) take(0.04);
   if (fFlashT >= 0) take(0.05);
   if (buttonsMove()) take(0.02);
@@ -1582,7 +1599,7 @@ double Push1::nextDue() const {
   if (fSelectT >= 0) take(fSelectT + kViewHold);
   if (fHitEnd >= 0) take(fHitEnd);
   if (fNoteFlashEnd >= 0) take(fNoteFlashEnd);
-  for (auto& s : fStrum) take(s.at);
+  for (auto& s : fStrum) take(s.at - fArp.ahead);
   if (fSayT >= 0) take(fSayT + kSaySec);
   return best;
 }
@@ -1669,14 +1686,10 @@ void Push1::paint() {
   }
   if (!fArp.active() || !fArp.set.hold)  // the arpeggiator let its kept notes go
     fLamps.erase(std::remove_if(fLamps.begin(), fLamps.end(), [](const Lamp& l) { return !l.down; }), fLamps.end());
+  sayPads();
   Want w;
   want(w);
   bool changed = false;
-  if (w.wide != fWide) {  // the same letters may be a bar of another width now
-    fWide = w.wide;
-    for (int i = 0; i < 4; i++)
-      if (w.line[i].find(kSelGlyph) != std::string::npos) fSentLine[i] = std::string(68, '\x01');
-  }
   for (int i = 0; i < 4; i++)
     if (w.line[i] != fSentLine[i]) { sendLine(i, w.line[i]); changed = true; }
   for (int i = 0; i < 64; i++) {
@@ -1728,7 +1741,7 @@ void Push1::sendLine(int i, const std::string& s) {
   for (char c : s) blank &= c == ' ';
   if (blank) { send({SX[0], SX[1], SX[2], SX[3], (uint8_t)(kClear + i), 0, 0, 0xF7}); return; }
   std::vector<uint8_t> m = {SX[0], SX[1], SX[2], SX[3], (uint8_t)(kLine + i), 0, 69, 0};
-  for (char c : selBar(s, fWide)) m.push_back((uint8_t)c & 127);
+  for (char c : s) m.push_back((uint8_t)c & 127);
   m.push_back(0xF7);
   fSend(m.data(), m.size());
 }
@@ -1755,6 +1768,7 @@ void Push1::want(Want& w) {
     for (auto& l2 : w.line) l2.resize(68, ' ');
     return;
   }
+  if (songOn()) { fHub.songPads().tick(); wantSongPads(w); return; }
   wantPads(w);
   const bool lists = setsOpen() || (fBrKind >= 0 && fBrKind != 2);
   if (fView != View::None) {
@@ -1790,6 +1804,14 @@ void Push1::want(Want& w) {
   if (!fTeach.empty()) w.line[3] = fTeach;
   if (fSayT >= 0) w.line[3] = fSay;
   for (auto& l : w.line) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }
+}
+
+// a pad that plays flashes in this colour as it is hit (wantPads)
+uint32_t Push1::hitRgb() const {
+  if (mode() == Mode::Drum) return 0xffffff;
+  const auto ts = fM.tracks();
+  const int sel = fM.selectedTrack();
+  return sel >= 0 && sel < (int)ts.size() && colorOf(ts[(size_t)sel].rgb) == kPadGreen ? 0xffffff : pic::hue::Green;
 }
 
 void Push1::wantPads(Want& w) {
@@ -1841,7 +1863,8 @@ void Push1::wantPads(Want& w) {
     return;
   }
   if (md == Mode::Drum) {
-    auto pads = fM.drumPads(sel);
+    const int drum = drumTarget();
+    auto pads = fM.drumPads(drum);
     for (int d = 0; d < 16; d++) {
       const int i = (d / 4) * 8 + d % 4;
       if (d >= (int)pads.size() || pads[d].empty) { w.pad[i] = 0; continue; }
@@ -1854,7 +1877,7 @@ void Push1::wantPads(Want& w) {
     const uint8_t sc = fDrumSel < (int)pads.size() && !pads[fDrumSel].empty ? colorOf(pads[fDrumSel].rgb) : kPadGreen;
     int ps = -1;
     stepPages();
-    auto st = fM.steps(sel, 36 + fDrumSel, kSteps, 0.25, &ps, fStepPage * kSteps);
+    auto st = fM.steps(drum, 36 + fDrumSel, kSteps, 0.25, &ps, fStepPage * kSteps);
     for (int k = 0; k < kSteps; k++) {
       const int i = (7 - k / 8) * 8 + k % 8;
       const bool on = k < (int)st.size() && st[k];
@@ -2145,7 +2168,6 @@ void Push1::wantScreen(Want& w) {
     r2.push_back("");
     r3.push_back("Same button: back");
     L = {cells4(title), cells4(r1), cells4(r2), cells4(r3)};
-    w.wide = true;
     return;
   }
   if (pg == Page::Scales || (pg == Page::Hold && fHoldBtn == Scales)) {

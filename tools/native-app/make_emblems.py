@@ -249,6 +249,15 @@ emblem("canvs", "Canvas", "#c8761c", "#ffe9b0", glow(.4),   # a stroke of the br
        ("S1.7", "M46 6V38"), ("F", "M54 11a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0Z"))
 
 # ------------------------------------------------------------------------------------------------- Physical (golds)
+emblem("gaia", "Gaia", "#1f62c4", "#8fe0a0", glow(.4),   # the Earth: its disc, land on it, the night on its right side, a ring about it
+       ("F@.9", circ(34, 20, 14)),
+       ("Fa", "M27 11C31 9 36 10 35 13C34 16 29 15 29 18C29 21 34 21 33 25C32 29 28 31 26 28C24 25 22 22 22 19C22 15 24 13 27 11Z"),
+       ("Fk@.55", "M34 6C42 6 48 12 48 20C48 28 42 34 34 34C39 30 42 25 42 20C42 15 39 10 34 6Z"),
+       ("S1.6@.6", "M14 27C18 35 50 33 56 15"))
+emblem("cicad", "Cicadas", "#5f8a35", "#ffd98a", glow(.4),   # a cicada from above: two long wings, its body, its eyes
+       ("Fa", "M31 11C20 12 10 22 7 35C17 35 27 27 32 17ZM37 11C48 12 58 22 61 35C51 35 41 27 36 17Z"),
+       ("F", "M34 6C38 6 40 9 40 13C40 21 37 30 34 36C31 30 28 21 28 13C28 9 30 6 34 6Z"),
+       ("F", "M26 8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0ZM36.8 8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0Z"))
 emblem("keybd", "Keys", "#a85a18", "#ffd08a",   # three drawbars over three keys
        ("F", rrect(16, 23, 11, 13, 2) + rrect(28.5, 23, 11, 13, 2) + rrect(41, 23, 11, 13, 2)),
        ("S2.6", "M21.5 4V11M34 4V15M46.5 4V8"),
@@ -337,6 +346,20 @@ emblem("grid", "Grid", "#a070ff", "#ffd166", glow(.45),
        ("S2.2a", "M13.75 8.5C13.75 27 40.75 2 40.75 20"),
        ("S2.2a", "M40.75 20C40.75 36 54.25 20 54.25 31.5"),
        ("Fk", circ(13.75, 8.5, 1.7) + circ(40.75, 20, 1.7) + circ(54.25, 31.5, 1.7)))
+emblem("grfx", "Grid FX", "#a070ff", "#4cc9f0", glow(.45),
+       ("S1.3h", "".join(cell(i, j) for j in range(3) for i in range(4))),
+       ("F", cell(0, 1) + cell(3, 1)),
+       ("Fh@.8", cell(1, 0) + cell(2, 2)),
+       ("Fa", cell(2, 0)),
+       ("S2.4a", "M2 19C16 19 14 8 27 8C42 8 40 31 54 31C60 31 60 19 66 19"),
+       ("Fk", circ(2, 19, 1.7) + circ(27, 8, 1.7) + circ(66, 19, 1.7)))
+emblem("grnt", "Grid Notes", "#a070ff", "#c4e04a", glow(.45),
+       ("S1.3h", "".join(cell(i, j) for j in range(3) for i in range(4))),
+       ("F", cell(0, 2) + cell(1, 1)),
+       ("Fh@.8", cell(2, 1)),
+       ("Fa", cell(3, 0) + cell(2, 0)),
+       ("S2.2a", "M13.75 31.5C27 31.5 14 20 27.25 20C40 20 41 8.5 54.25 8.5"),
+       ("Fk", circ(13.75, 31.5, 1.7) + circ(27.25, 20, 1.7) + circ(54.25, 8.5, 1.7)))
 emblem("vst3", "VST3 plug-in", "#8a96ae", "#dbe4f5", glow(.3),
        ("S2.8", "M28 5V13M40 5V13M34 30V37"),
        ("F", "M22 12H46V19A12 12 0 0 1 22 19Z"))

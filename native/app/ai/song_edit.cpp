@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song change put together from many small ones (song_edit.h).
 #include "ai/song_edit.h"
 
@@ -72,7 +75,9 @@ int Edit::addInstrument(const std::string& type, const std::string& name, const 
   char c[16];
   std::snprintf(c, sizeof c, "#%06x", (unsigned)(d->color & 0xffffff));
   const int t = addTrack("inst", name, c, id);
-  set(t, "inst", dev::newInst(*d));
+  const Value inst = dev::newInst(*d);
+  set(t, "inst", inst);
+  if (fm::scene::magnetPitched(inst)) set(t, "kmag", fm::scene::magnetDefaults());
   return t;
 }
 

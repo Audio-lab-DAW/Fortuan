@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Grid's patch you can touch, as in the old web app: modules, cables, knobs, "+ Add", the big editor in
 // its own window, Fit, zoom and the help card. GridView is used twice: small in the device (a map of the patch while the
 // big editor is open) and big in the window. It draws only when something changed, and up to 30 times a second while its
@@ -21,10 +24,36 @@ struct GridHost {
   std::function<void(int pitch, bool on)> hear;                          // a click on empty space, a new cable
   std::function<void()> bigEditor;                                       // the Editor button (small view only)
   std::function<bool()> bigOpen;
+  grid::Make make = grid::Make::Instrument;
+  std::function<void(const std::string& name, const std::string& text)> saveFile;  // a device file; empty: no dialogs here
+  std::function<void(std::function<void(const std::string& text)>)> openFile;
+  // a Sample module: the song's sounds (id, name), a file for it (done gets the new sound's id)
+  std::function<std::vector<std::pair<std::string, std::string>>()> samples;
+  std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  std::function<std::string(const std::string& id)> soundOut;            // a sound as text for a device file; "": there is no such sound
+  std::function<std::string(const std::string& text)> soundIn;           // back into this song: its id; "": it cannot be read
 };
 
 // the part of the patch a view shows: its left top corner (points of the patch) and the zoom
 struct GridLook { float x = 0, y = 0, z = 0; };  // z 0: not looked at yet, fits by itself
+
+// a module's small picture, as the patch draws it
+void modulePicture(SkCanvas* c, const grid::Mod& m, const grid::Kind& k, const SkRect& r);
+// a line of maths is asked for until it can be read; done gets it
+void askFormula(ui::Window& w, const std::string& now, std::function<void(const std::string&)> done);
+
+// a Sample's sound: its name, and the menu that chooses another
+std::string soundName(const GridHost& h, const std::string& id);
+void askSound(ui::Window& w, const GridHost& h, const std::string& now, SkPoint at, std::function<void(const std::string& id)> done);
+
+// a whole device in the patch: every dial and word it has, in a card; its presets as a menu
+// (owner: the view that opened it. Once that is gone the card changes nothing any more)
+void openAllDials(ui::Window& w, const GridHost& h, const std::string& id, SkPoint at, std::weak_ptr<int> owner, std::function<void()> onEdited);
+ui::MenuItem devicePresets(const DeviceDef& d, std::function<void(const fm::Value& settings)> done);
+
+class FrontView;
+class HelpBar;
+class StepsView;
 
 class GridView : public ui::View {
  public:
@@ -52,11 +81,14 @@ class GridView : public ui::View {
   const GridLook& look() const { return fLook; }
   void setLook(const GridLook& l) { fLook = l; invalidate(); }
   std::function<void()> onLook;     // it was moved or zoomed
+  std::function<void()> onEdited;   // this view changed the patch (the front above it reads it again)
   const grid::Patch& patch() const;
   SkPoint toView(SkPoint world) const { return {(world.x() - fLook.x) * fLook.z, (world.y() - fLook.y) * fLook.z}; }
   SkPoint toWorld(SkPoint local) const { return {local.x() / fLook.z + fLook.x, local.y() / fLook.z + fLook.y}; }
   std::function<bool(SkRect&)> frameOf;  // small view: the part the big editor shows (points of the patch)
   void bigChanged();                     // the big editor opened or closed
+  std::function<bool(SkPoint win)> toFront;  // big: a dial let go there goes onto the front
+  std::function<void()> onSteps;         // small view: show it as steps
 
  private:
   struct Hit { int mod = -1, ctl = -1, in = -1, out = -1; };
@@ -72,6 +104,7 @@ class GridView : public ui::View {
   void paintGround(SkCanvas* c);
   void paintModules(SkCanvas* c, const ui::Ctx& x, const std::vector<grid::Layout>& L);
   float loud() const;  // how lit the modules are, 0..1
+  std::shared_ptr<int> fAlive = std::make_shared<int>(0);  // a question may outlive the view
   Moving fMove;
   StillCopy fStill;
   GridHost fHost;
@@ -85,7 +118,7 @@ class GridView : public ui::View {
   Hit fHot, fHeld;
   std::string fHeldId;
   SkPoint fFrom{0, 0}, fTo{0, 0}, fGrab{0, 0};
-  double fNorm = 0;
+  double fNorm = 0, fTurnFrom = 0;
   bool fMoved = false;
   ui::Button* fEditor = nullptr;
 };
@@ -99,6 +132,10 @@ class GridWindow : public ui::View {
   std::function<bool(SkRect& device)> device;  // where the device's small view is on the screen (window points)
   std::function<void()> onLook;            // another part of the patch shows
   GridView* view() const { return fView; }
+  StepsView* steps() const { return fSteps; }
+  HelpBar* help() const { return fHelp; }
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped);
+  void showSteps(bool on);                 // the same device, seen as steps or as cables
   void refresh();                          // the song changed
   void close();
   void setTitle(const std::string& t);
@@ -122,6 +159,12 @@ class GridWindow : public ui::View {
   bool corner(SkPoint p) const { return p.x() > bounds().width() - 16 && p.y() > bounds().height() - 16; }
   GridHost fHost;
   GridView* fView;
+  FrontView* fFront = nullptr;
+  StepsView* fSteps = nullptr;
+  HelpBar* fHelp = nullptr;
+  ui::Button *fAsSteps = nullptr, *fAsCables = nullptr;
+  std::vector<ui::View*> fCableTools;      // what only the cables need: Fit, zoom, help
+  void sync();                             // which of the two shows
   ui::WinTab* fTab;
   Link fDrawn;
   SkSize fSize, fSpace{0, 0};

@@ -27,6 +27,9 @@ struct ChainSlot {
     std::shared_ptr<void> hold;             // task W2-C: a device kept from an earlier graph reads that graph's RenderContext: kept alive as long as the device (declared first, let go last)
     std::string type;
     bool on = true;
+    // "Skip slow effects while you play" (BusGraph::slowSkip): skip = this slot adds more delay than a played track may have. The
+    // device goes on running (its tails and buffers stay current), but what went in goes past it, at once. skipNow glides 0..1.
+    bool skip = false; float skipNow = 0.f;
     std::unique_ptr<WorkletShell> dev;
     JValue params;                           // the settings it was made with (the scene loader reads the Ducker's src)
     // task VE3 (alengine 1.42): numbers on their way to a new value. The audio thread that owns the chain adds them before the
@@ -195,6 +198,40 @@ struct ChainSlot {
         }
         void start() { const uint32_t s = seq; *this = Level(); seq = s; }
     } level;
+    // The device's sound picture (30 Dec 2026), measured with its level: the lowest and highest point of what goes in and of what
+    // comes out, every kPer frames. A device that hands its sound on late is set against what went in that much earlier. The last
+    // kSend points go with every report, `count` says how many there have been.
+    struct Scope {
+        static constexpr int kPer = 256, kSend = 15, kKeep = 64;
+        float inLo = 0.f, inHi = 0.f, outLo = 0.f, outHi = 0.f; int inN = 0, outN = 0; uint32_t inCount = 0, count = 0;
+        float in[kKeep][2] = {}, sent[kSend][4] = {};
+        static void reach(float& lo, float& hi, float a, float b) { lo = std::min(lo, std::min(a, b)); hi = std::max(hi, std::max(a, b)); }
+        void before(const float* L, const float* R, int n) {
+            for (int i = 0; i < n; i++) {
+                reach(inLo, inHi, L[i], R[i]);
+                if (++inN == kPer) { float* p = in[inCount++ % kKeep]; p[0] = inLo; p[1] = inHi; inLo = inHi = 0.f; inN = 0; }
+            }
+        }
+        void after(const float* L, const float* R, int n, int late) {   // after before() of the same block
+            const uint32_t back = (uint32_t)std::min(kKeep - 1 - kMaxBlock / kPer, std::max(0, (late + kPer / 2) / kPer));
+            for (int i = 0; i < n; i++) {
+                reach(outLo, outHi, L[i], R[i]);
+                if (++outN != kPer) continue;
+                float* p = sent[count % kSend];
+                const bool had = count >= back && count - back < inCount;
+                const float* q = in[(count - back) % kKeep];
+                p[0] = had ? q[0] : 0.f; p[1] = had ? q[1] : 0.f; p[2] = outLo; p[3] = outHi;
+                count++; outLo = outHi = 0.f; outN = 0;
+            }
+        }
+        // count, then the last kSend points, the oldest first
+        int read(float* o) const {
+            o[0] = (float)(count % (1u << 22));
+            for (int k = 0; k < kSend; k++) { const float* p = sent[(count + (uint32_t)k) % kSend]; for (int j = 0; j < 4; j++) o[1 + 4 * k + j] = std::isfinite(p[j]) ? p[j] : 0.f; }
+            return 1 + 4 * kSend;
+        }
+        void start() { *this = Scope(); }
+    } scope;
     // values for the device, on the thread that owns it; "@on" is the gate's
     void take(const JValue& p) {
         if (gate.used) for (auto& kv : p.o) if (kv.first == "@on" && kv.second.t == JValue::Number) gate.goal = (float)std::max(0.0, std::min(1.0, kv.second.n));
@@ -283,9 +320,15 @@ public:
             JValue n; n.t = JValue::Number; n.n = d; v.o.emplace_back(key, n);
         };
         for (const FxDefault* d = kFxDefaults; d->type; d++) if (type == d->type) need(d->key, d->v);
+        harmonyDefaults(type, v);
         need("og", 0); if (blends(type)) need("omx", 100);
         if (parts(type)) { need("olc", 20); need("ohc", 20000); need("oms", 0); }
         return v;
+    }
+    static void harmonyDefaults(const std::string& type, JValue& p) {
+        if (!magnet::chordEchoDevice(type) || p.get("chordEcho")) return;
+        JValue off; off.t = JValue::Bool; off.b = false;
+        p.o.emplace_back("chordEcho", off);
     }
     // task NB, N4: a device made elsewhere (a VST3 plug-in through plugHooks)
     void addMade(const std::string& type, const JValue& params, std::unique_ptr<Processor> proc) {
@@ -312,7 +355,7 @@ public:
     // the choices and switches with which an effect's sound jumps (measured: a click above -40 dB), so that it fades over them (WorkletShell::set)
     static const char* jumps(const std::string& type) {
         static const char* const k[][2] = {
-            {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch one keep "},
+            {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch one keep live "},
             {"clip", " ph os tp delta "}, {"limit", " style tp "}, {"slim", " tp "}, {"mlim", " alg live sub tp lvl tips pks "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp job "},
             {"duck", " ls fo "}, {"util", " bmf "}, {"imager", " solo "}, {"crush", " shape "}, {"fshift", " mode dir "}, {"chorus", " mode shape "}, {"snps", " m "}, {"bsig", " edge kind "},
             {"shaper", " tgt "}, {"ftvs", " bs bnd "}, {"ftms", " on_flt "}, {"crk", " md "}, {"serp", " lap "}, {"bhole", " q pol "}, {"etape", " mach wtype "}, {"ech", " mach side "}, {"vdelay", " ft ty "},
@@ -380,10 +423,12 @@ public:
             if (!s.on) { if (s.rampN) rampEnd(s); continue; }   // task VE3: a device that is off takes its waiting numbers at once
             Processor& pr = s.dev->proc();
             pr.monoIn = m;
+            const bool past = s.skip || s.skipNow > 0.f, monoWas = m; float sL[kMaxBlock], sR[kMaxBlock];
+            if (past) { std::copy(L, L + n, sL); std::copy(m ? L : R, (m ? L : R) + n, sR); }
             float jL[kMaxBlock], jR[kMaxBlock]; if (s.join.on) { std::copy(L, L + n, jL); std::copy(m ? L : R, (m ? L : R) + n, jR); s.join.feed(L, R, n); }
             const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
             if (heard) watchAdd(watchIn, L, R, n);
-            if (lv) { if (!levelsWas) s.level.start(); s.level.before(L, R, n); }
+            if (lv) { if (!levelsWas) { s.level.start(); s.scope.start(); } s.level.before(L, R, n); s.scope.before(L, R, n); }
             if (s.gate.used) s.gate.keep(L, R, n);
             // The untouched sound is kept while something asks for it, and always where the device is late. At rest a device that is not
             // late needs none of it, and going round the ring (up to 256 KB each) was the dearest part of a light effect.
@@ -429,9 +474,15 @@ public:
             s.gain(L, R, n);
             if (s.join.on) { s.join.mix(jL, jR, L, R, n); m = false; }
             if (s.gate.used && s.gate.mix(L, R, n, std::max(pr.addedLatency(), pr.lookAhead()))) m = false;
+            if (past) {   // skipped while the track is played: a fade over one block in and out, so it never clicks
+                const float from = s.skipNow, to = s.skip ? 1.f : 0.f;
+                for (int i = 0; i < n; i++) { const float a = from + (to - from) * (float)(i + 1) / (float)n; L[i] += (sL[i] - L[i]) * a; R[i] += (sR[i] - R[i]) * a; }
+                s.skipNow = to; m = from >= 1.f && to >= 1.f ? monoWas : false;
+            }
             if (heard) watchAdd(watchOut, L, R, n);
             if (lv) s.level.after(L, R, n);
             if (df) df->out(L, R);
+            if (lv) s.scope.after(df ? df->L.data() : L, df ? df->R.data() : R, n, std::max(pr.lookAhead(), pr.addedLatency()));   // while Delta is heard: the difference (L and R stay the device's own)
             if (tap) tap->slot(si, L, R, n);
         }
         if (stand && standAt >= slots_.size()) stand->mix(L, R, n, m);
@@ -469,10 +520,11 @@ private:
         Processor& pr = s.dev->proc();
         const int K = n >= 32 && !pr.wholeBlocks() ? 4 : 1;   // a device that works in whole blocks takes the last numbers at once
         const double f0 = ctx_.currentFrame;
+        const int offset = pr.followsHarmony() ? s.dev->callOff : 0;
         for (int j = 0, o = 0; j < K; j++) {
             const int len = j == K - 1 ? n - o : n / K;
             for (int r = 0; r < s.rampN; r++) { const auto& q = s.ramp[r]; pr.setNum(q.idx, j == K - 1 ? q.to : q.from + (q.to - q.from) * ((double)(j + 1) / K)); }
-            ctx_.currentFrame = f0 + o; s.dev->callOff = o;
+            ctx_.currentFrame = f0 + o; s.dev->callOff = offset + o;
             s.dev->process(L + o, R + o, oL + o, oR + o, len);
             o += len; rampPieces++;
         }

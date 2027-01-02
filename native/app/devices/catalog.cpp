@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the device catalog (see catalog.h).
 #include "devices/catalog.h"
 #include "devices/copy_def.h"
@@ -16,6 +19,7 @@
 #include "devices/echo_song.h"
 #include "devices/inst_pics.h"
 #include "devices/mouth_kit.h"
+#include "devices/note_lengths.h"
 #include "frame/json.h"
 #include "json.h"
 
@@ -50,7 +54,8 @@ double ParamDef::fromNorm(double t) const {
   t = std::clamp(t, 0.0, 1.0);
   double v = (log && lo > 0 && hi > 0) ? lo * std::pow(hi / lo, t) : lo + (hi - lo) * t;
   if (unit == "sdlM") v = std::round(v * 100) / 100;
-  if (count || unit == "n" || unit == "note" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
+  if (unit == "len") return nearestNote(v, lo, hi);
+  if (count || unit == "n" || unit == "note" || unit == "root" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
   return v;
 }
 
@@ -75,6 +80,8 @@ std::string ParamDef::format(double v) const {
   // kinds of numbers
   if (count || u == "n") return number(std::round(v), 0);
   if (u == "beat") return echoTime(v, picTempo());
+  if (u == "len") { const std::string s = noteShort(v); return s.empty() ? number(v, 2) + " beats" : s; }
+  if (u == "root") { static const char* const n[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; return n[std::clamp((int)std::lround(v), 0, 11)]; }
   if (u == "echoes") { const int n = echoCount(v); return v >= 99 ? "endless" : n == 8 ? "8 or more" : number(n, 0) + (n > 1 ? " echoes" : " echo"); }
   if (u == "off") return v <= lo + 0.05 ? "off" : number(v, 1) + " dB";
   if (u == "inf") return v >= hi - 0.5 ? "infinite" : number(v, 0) + " %";
@@ -102,6 +109,7 @@ std::string ParamDef::format(double v) const {
     if (part < .005 || part > .995) return kNames[(int)std::lround(at)];
     return number(part * 100, 0) + " % " + kNames[(int)at + 1];
   }
+  if (u == "bars") return number(v, 0) + (v < 1.5 ? " bar" : " bars");
   if (u == "bit") return number(v, 0) + " bit";
   if (u == "bands") return number(v, 0);
   if (u == "stg") return number(v, 0) + " stages";
@@ -148,8 +156,8 @@ std::string ParamDef::format(double v) const {
 ui::ValueKind ParamDef::kind() const {
   using K = ui::ValueKind;
   auto has = [this](const char* w) { return label.find(w) != std::string::npos; };
-  static const std::set<std::string> kLevel = {"dB", "LUFS", "dBTP"}, kTime = {"beat", "s", "ms", "ms1", "s1", "ph:s", "sdlM"},
-                                     kHz = {"Hz", "Hz1", "hz2", "cx:hz"}, kPitch = {"st", "ct", "vxst", "note", "cx:oct"};
+  static const std::set<std::string> kLevel = {"dB", "LUFS", "dBTP"}, kTime = {"beat", "len", "s", "ms", "ms1", "s1", "ph:s", "sdlM"},
+                                     kHz = {"Hz", "Hz1", "hz2", "cx:hz"}, kPitch = {"st", "ct", "vxst", "note", "root", "cx:oct"};
   if (kLevel.count(unit)) return K::Level;
   if (kTime.count(unit)) return K::Time;
   if (kHz.count(unit)) return hi <= 60 && (has("ate") || has("peed")) ? K::Time : K::Freq;  // an LFO's rate is how fast, not how high
@@ -426,6 +434,21 @@ static DeviceDef readDef(const Json& j, bool inst) {
           }
       if (c.check || !c.opts.empty()) d.choices.push_back(c);
     }
+  if (!inst) {
+    if (d.type == "delay" || d.type == "tdelay" || d.type == "bdelay" || d.type == "etape" || d.type == "vdelay") {
+      ChoiceDef c;
+      c.k = "chordEcho";
+      c.label = "Chord-shaped repeats";
+      c.tip = "Emphasise song chord tones in repeats.";
+      c.check = true;
+      d.choices.push_back(std::move(c));
+    }
+    for (auto& c : d.choices) {
+      if (d.type == "comb" && c.k == "psrc") c.opts.emplace_back("harmony", "Song harmony");
+      if ((d.type == "fila" || d.type == "rmat" || d.type == "latt") && c.k == "ksrc")
+        c.opts.emplace_back("Song harmony", "Song harmony");
+    }
+  }
   if (auto* p = j.find("presets"))
     for (auto& x : p->a) {
       Preset q;
@@ -601,6 +624,7 @@ uint64_t Catalog::pluginsVersion() { return plugs().version; }
 
 const DeviceDef* Catalog::fx(const std::string& t) const {
   for (auto& d : fFx) if (d.type == t) return &d;
+  if (isFxCopy(t)) return copyDef(t);
   return plugOf(t, false);
 }
 const DeviceDef* Catalog::inst(const std::string& t) const {
@@ -618,8 +642,15 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) cons
   std::vector<Group> g;
   const auto& has = plugs().shared;
   auto hidden = [&](const DeviceDef& d) { return !all && has && !has(d); };
+  // the plain ready sounds stand in their own list, after the whole instruments
+  Group ready{"Ready sounds", 0xff9aa4b8, {}};  // colour: a group's own mark, as in the catalog
   for (auto& d : inst ? fInst : fFx) {
     if ((!d.offered && !soon) || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
+    if (!inst && (d.type == "spec" || d.type == "loud")) continue;  // Meter has both as a view: one entry, and older songs keep theirs
+    if (inst) {
+      static const char* kReady[] = {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys"};
+      if (std::any_of(std::begin(kReady), std::end(kReady), [&](const char* t) { return d.type == t; })) { ready.items.push_back(&d); continue; }
+    }
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -627,6 +658,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) cons
     }
     it->items.push_back(&d);
   }
+  if (!ready.items.empty()) g.push_back(std::move(ready));
   if (soon) for (auto& x : g) std::stable_partition(x.items.begin(), x.items.end(), [](const DeviceDef* d) { return d->offered; });
   std::map<std::string, Group> p;
   for (auto* d : plugs().now)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The song's notes for any device (25 Dec 2026): which of the twelve notes are allowed at a beat. The song's scene works them
 // out (model/scene.h songNotes, for the types in songNotesFx) and hands them over as
 //   kp   12 bits, bit i: pitch class i is allowed (all twelve while the song has no key)
@@ -8,6 +11,7 @@
 //        "src" = "bass", the same for a bass: bits 24 to 27 hold the chord's root + 1, where a bar or the chord begins
 // Read once when a setting arrives, then asked by beat. No allocation in at() and next().
 #pragma once
+#include "../../dsp/al_same.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -19,16 +23,18 @@ struct SongNotes {
     static constexpr int kMax = 1024;
     double b[kMax] = {}; uint16_t m[kMax] = {}, ch[kMax] = {}; int8_t low[kMax] = {}; int n = 0, root = -1; bool led = false; uint16_t base = 0xFFF;
 
-    void read(const Params& p) {
+    void read(const Params& p) { readPage(p.v, 0); }
+    // The scene can hand over a long song in pages without copying its settings.
+    void readPage(const JValue& p, size_t first) {
         auto num = [](const JValue& v, double d) { const double x = Params::toNumber(v); return v.t == JValue::Undefined || v.t == JValue::Null || !std::isfinite(x) ? d : x; };
-        base = (uint16_t)((int)num(p.at("kp"), 4095) & 0xFFF); if (!base) base = 0xFFF;
-        root = (int)num(p.at("kr"), -1); n = 0;
-        const JValue& t = p.at("tl"); const JValue& src = p.at("src"); led = src.t == JValue::String && (src.s == "fit" || src.s == "bass");   // an old list stays in the settings when the source changes
+        base = (uint16_t)((int)num(p["kp"], 4095) & 0xFFF); if (!base) base = 0xFFF;
+        root = (int)num(p["kr"], -1); n = 0;
+        const JValue& t = p["tl"]; const JValue& src = p["src"]; led = src.t == JValue::String && (src.s == "fit" || src.s == "bass");   // an old list stays in the settings when the source changes
         if (t.t != JValue::Array || src.t != JValue::String || (src.s != "chords" && src.s != "track" && !led)) return;
-        for (size_t i = 0; i + 1 < t.a.size() && n < kMax; i += 2) { b[n] = num(t.a[i], 0); const int v = (int)num(t.a[i + 1], 0); m[n] = (uint16_t)(v & 0xFFF); ch[n] = (uint16_t)(v >> 12 & 0xFFF); low[n] = (int8_t)(v >> 24 & 0xF); n++; }
+        for (size_t i = first * 2; i + 1 < t.a.size() && n < kMax; i += 2) { b[n] = num(t.a[i], 0); const int v = (int)num(t.a[i + 1], 0); m[n] = (uint16_t)(v & 0xFFF); ch[n] = (uint16_t)(v >> 12 & 0xFFF); low[n] = (int8_t)(v >> 24 & 0xF); n++; }
     }
     // the step that holds at a beat, -1 before the first
-    int stepAt(double beat) const { return (int)(std::upper_bound(b, b + n, beat + 1e-6) - b) - 1; }
+    int stepAt(double beat, double tolerance = 1e-6) const { return (int)(std::upper_bound(b, b + n, beat + tolerance) - b) - 1; }
     uint16_t at(double beat) const { const int i = stepAt(beat); return i >= 0 && m[i] ? m[i] : base; }
     // the notes a melody may land on: on a beat the chord's own, where the source hands one over; between the beats at()
     uint16_t landing(double beat) const {
@@ -61,7 +67,7 @@ struct SongNotes {
         for (int g = 0; steps && g < 600; g++) { q += steps > 0 ? 1 : -1; if (in(mask, q)) steps += steps > 0 ? -1 : 1; }
         return q;
     }
-    static double hz(double q) { return 440.0 * std::pow(2.0, (q - 69) / 12); }
+    static double hz(double q) { return 440.0 * al::smath::pow(2.0, (q - 69) / 12); }
 };
 
 }  // namespace al

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS: a second screen or a beamer. It asks once what the screen is for (Ilja's pick TV3, 27 Dec 2026): the same picture,
 // or the page for the stage. In Live nothing is asked: there it does what was chosen the last time, or stays dark.
 // The screens are switched by fortuan-system/screens; the stage page is a program of its own (fortuan-stage) that reads one file.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The one loudness and true peak meter (task ONE, 22 Dec 2026), after ITU-R BS.1770-5 and EBU Tech 3341 / 3342: the master's
 // meter, the Loudness and Meter devices, the export report and its normalising and limiter, the mix check. The same audio
 // reads the same number in all of them.
@@ -103,15 +106,27 @@ struct TruePeak {
     }
 };
 
-// a whole buffer; R = nullptr for one channel. Under 400 ms: the plain K-weighted level of all of it
-inline double integratedLufs(const float* L, const float* R, size_t n, double fs) {
+// For integer PCM, scale converts the stored samples to full-scale units.
+template <typename Sample>
+inline double integratedLufs(const Sample* L, const Sample* R, size_t n, double fs, double scale) {
     LoudnessMeter m(fs);
-    if ((double)n >= 4 * std::round(fs * 0.1)) { for (size_t i = 0; i < n; i++) m.push(L[i], R ? R[i] : 0); return m.integrated(); }
+    if ((double)n >= 4 * std::round(fs * 0.1)) {
+        for (size_t i = 0; i < n; i++) m.push(L[i] * scale, R ? R[i] * scale : 0);
+        return m.integrated();
+    }
     if (!n) return kNoLoudness;
     Biquad s[2], h[2]; double e = 0;
     for (int c = 0; c < 2; c++) kWeighting(fs, s[c], h[c]);
-    for (size_t i = 0; i < n; i++) { const double a = h[0].run(s[0].run(L[i])), b = R ? h[1].run(s[1].run(R[i])) : 0; e += a * a + b * b; }
+    for (size_t i = 0; i < n; i++) {
+        const double a = h[0].run(s[0].run(L[i] * scale)), b = R ? h[1].run(s[1].run(R[i] * scale)) : 0;
+        e += a * a + b * b;
+    }
     return energyToLufs(e / (double)n);
+}
+
+// a whole buffer; R = nullptr for one channel. Under 400 ms: the plain K-weighted level of all of it
+inline double integratedLufs(const float* L, const float* R, size_t n, double fs) {
+    return integratedLufs(L, R, n, fs, 1.0);
 }
 
 // the true peak around every sample: env[i] covers sample i, sample i + 1 and the points between, the larger of what is there and env[i]

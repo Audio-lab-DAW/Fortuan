@@ -8,6 +8,8 @@
 //   - Parameters have plain ranges in CLAP; here they are 0..1, as in every other format.
 #include "plugin_api.h"
 #include "live_tools.h"
+#include "win_load.h"
+#include "../engine/mix/node_pool.h"
 #include "../third_party/clap/clap/clap.h"
 
 #include <algorithm>
@@ -15,10 +17,12 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 #ifdef _WIN32
@@ -44,6 +48,43 @@ void postMain(std::function<void()> f) { postPluginMain(std::move(f)); }
 thread_local bool tAudio = false;   // this thread is inside a plug-in's audio call
 struct AudioMark { bool was = tAudio; AudioMark() { tAudio = true; } ~AudioMark() { tAudio = was; } };
 std::thread::id gMain;              // the thread that made the plug-ins
+
+// ---- threads for plug-ins that ask for some while they make a block (clap.thread-pool) -----------------------------------
+// One small pool for all of them, made when the first such plug-in is loaded. One plug-in at a time: another one that asks
+// meanwhile hears "no" and does its work itself, as CLAP foresees; the audio thread never waits for the pool.
+std::mutex gHelperM;
+std::function<bool()> gHelperEnter;
+std::function<void()> gHelperLeave;
+class Helpers {
+public:
+    static std::shared_ptr<Helpers> get() {
+        static std::mutex m; static std::weak_ptr<Helpers> one;
+        std::lock_guard<std::mutex> l(m);
+        auto h = one.lock(); if (!h) one = h = std::make_shared<Helpers>();
+        return h;
+    }
+    Helpers() {
+        std::lock_guard<std::mutex> l(gHelperM);
+        const int n = std::min(4, autoThreads());   // the one that asks is one of them
+        any_ = std::getenv("FORTUAN_POOL_ANY") != nullptr;   // checks on a machine without real-time threads
+        if ((!gHelperEnter && !any_) || n < 2) return;
+        plan_.make(NodePool::MAXJ, {});
+        pool_ = std::make_unique<NodePool>(n, NodePool::Hooks{
+            [this, in = gHelperEnter](int) { tAudio = true; if (!in || !in()) slow_ = true; }, [out = gHelperLeave](int) { if (out) out(); }, nullptr});
+    }
+    bool run(const clap_plugin_t* plug, const clap_plugin_thread_pool_t* ext, uint32_t n) {
+        if (!pool_ || n > (uint32_t)NodePool::MAXJ || (slow_.load() && !any_)) return false;   // slower than the audio thread: it would wait for them
+        if (busy_.exchange(true, std::memory_order_acquire)) return false;
+        plan_.order.resize(n);   // never more than it had when it was made: nothing is allocated
+        for (uint32_t i = 0; i < n; i++) plan_.order[i] = (int)i;
+        struct Job { const clap_plugin_t* p; const clap_plugin_thread_pool_t* e; } j{plug, ext};
+        pool_->run(plan_, nullptr, [](void* c, int i, int) { auto* j = (Job*)c; j->e->exec(j->p, (uint32_t)i); }, &j, pool_->threads());
+        busy_.store(false, std::memory_order_release);
+        return true;
+    }
+private:
+    std::atomic<bool> busy_{false}, slow_{false}; bool any_ = false; JobPlan plan_; std::unique_ptr<NodePool> pool_;
+};
 
 // ---- the library file ----------------------------------------------------------------------------------------------------
 std::string programOf(const std::string& bundle) {
@@ -77,7 +118,7 @@ struct Library {   // one per file, kept while a plug-in of it lives
         auto l = std::make_shared<Library>();
 #ifdef _WIN32
         l->lib = (void*)LoadLibraryExW(std::filesystem::u8path(path).wstring().c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-        if (!l->lib) { err = "the file could not be loaded (" + std::to_string(GetLastError()) + ")"; return nullptr; }
+        if (!l->lib) { err = winLoadError(GetLastError()); return nullptr; }
         l->entry = (const clap_plugin_entry_t*)(void*)GetProcAddress((HMODULE)l->lib, "clap_entry");
 #else
         l->lib = dlopen(programOf(path).c_str(), RTLD_LOCAL | RTLD_NOW);
@@ -200,6 +241,8 @@ public:
         tailExt_ = (const clap_plugin_tail_t*)plug->get_extension(plug, CLAP_EXT_TAIL);
         gui_ = (const clap_plugin_gui_t*)plug->get_extension(plug, CLAP_EXT_GUI);
         timer_ = (const clap_plugin_timer_support_t*)plug->get_extension(plug, CLAP_EXT_TIMER_SUPPORT);
+        workers_ = (const clap_plugin_thread_pool_t*)plug->get_extension(plug, CLAP_EXT_THREAD_POOL);
+        if (workers_ && workers_->exec) helpers_ = Helpers::get();
         render_ = (const clap_plugin_render_t*)plug->get_extension(plug, CLAP_EXT_RENDER);
         readPorts();
         readParams();
@@ -232,6 +275,22 @@ public:
         for (int i = 0; i < autoN_; i++) if (auto_[i].id == id) { auto_[i].v = value; return; }
         if (autoN_ < kAuto) auto_[autoN_++] = {id, value};
     }
+    std::vector<std::pair<uint32_t, int>> modulatable() const override {
+        std::vector<std::pair<uint32_t, int>> v;
+        for (const auto& r : range_) if (r.second.mods) v.push_back({r.first, r.second.mods});
+        return v;
+    }
+    void modulate(const ModVal& x) override {
+        if (x.note >= 0) for (int32_t e : ended_) if (e == x.note) return;   // the plug-in has said that this note is over
+        Mod* m = mods_.find(x);
+        if (!m) { m = mods_.add(); if (!m) return; *m = Mod(); m->note = x.note; m->id = x.id; if (x.note < 0) m->said = 0; }
+        m->channel = x.channel; m->key = x.key; m->amount = x.amount; m->idle = 0;
+    }
+    struct Mod : ModVal { double said = NAN; int idle = 0; };   // said: what the plug-in was told last; idle: frames since somebody last wanted it
+    ModList<Mod, kMods> mods_;
+    static constexpr int kIdle = 2048;
+    int32_t ended_[64] = {}; unsigned endedAt_ = 0;   // the names begin at 1
+    std::atomic<bool> modsAnew_{false};   // it was set up again or took other settings: it is told everything once more
     static constexpr int kAuto = 256;
     struct AutoVal { uint32_t id; double v; } auto_[kAuto];
     int autoN_ = 0;
@@ -266,8 +325,8 @@ public:
         inBuf_.assign(in_.size(), {}); outBuf_.assign(out_.size(), {});
         for (size_t i = 0; i < in_.size(); i++) { inBuf_[i].data32 = in_[i].ptr.data(); inBuf_[i].channel_count = (uint32_t)in_[i].channels; }
         for (size_t i = 0; i < out_.size(); i++) { outBuf_[i].data32 = out_[i].ptr.data(); outBuf_[i].channel_count = (uint32_t)out_[i].channels; }
-        latency_ = latExt_ ? (int)latExt_->get(plug) : 0;
-        blocks_ = 0; lastNs_ = 0;
+        latency_ = latExt_ ? plugLate(latExt_->get(plug)) : 0;
+        blocks_ = 0; lastNs_ = 0; modsAnew_ = true;
         return true;
     }
 
@@ -282,7 +341,10 @@ public:
         }
         events_.clear();
         takeSet();
+        if (modsAnew_.exchange(false)) for (int i = 0; i < mods_.n; i++) mods_.m[i].said = NAN;
+        putMods(false, frames);
         for (int i = 0; i < noteCount && events_.n < Events::kMax - 1; i++) note(notes[i], frames);
+        putMods(true, frames);
         for (size_t p = 0; p < in_.size(); p++) for (int ch = 0; ch < in_[p].channels; ch++) {
             float* d = in_[p].ptr[(size_t)ch];
             if (p == 0 && inCh > 0) memcpy(d, in[ch < inCh ? ch : inCh - 1], sizeof(float) * (size_t)frames);
@@ -310,7 +372,9 @@ public:
         p.audio_outputs = outBuf_.data(); p.audio_outputs_count = (uint32_t)outBuf_.size();
         const clap_input_events_t ie = events_.list(); const clap_output_events_t oe = outEvents();
         p.in_events = &ie; p.out_events = &oe;
+        inBlock_.store(true, std::memory_order_relaxed);
         const clap_process_status r = plug->process(plug, &p);
+        inBlock_.store(false, std::memory_order_relaxed);
         steady_ += frames; blocks_++; lastNs_ = (int64_t)nowNs();
         if (r == CLAP_PROCESS_ERROR || out_.empty()) return false;
         const Port& m = out_[0];
@@ -341,7 +405,7 @@ public:
             auto& r = *(R*)s->ctx; const size_t k = (size_t)std::min<uint64_t>(n, r.n); memcpy(b, r.p, k); r.p += k; r.n -= k; return (int64_t)k; }};
         { std::lock_guard<std::mutex> g(setM_); set_.clear(); }
         const bool ok = state_->load(plug, &s);
-        restarts_++;
+        restarts_++; modsAnew_ = true;
         if (sink_) sink_(evStateSet, (uint32_t)in.size());
         return ok;
     }
@@ -419,10 +483,10 @@ public:
     }
 
 private:
-    struct Range { double lo = 0, hi = 1, def = 0; void* cookie = nullptr; double norm(double v) const { return hi > lo ? std::clamp((v - lo) / (hi - lo), 0.0, 1.0) : 0; } bool step = false; double plain(double n) const { const double v = lo + std::clamp(n, 0.0, 1.0) * (hi - lo); return step ? std::round(v) : v; } };
+    struct Range { double lo = 0, hi = 1, def = 0; void* cookie = nullptr; double norm(double v) const { return hi > lo && std::isfinite(v) ? std::clamp((v - lo) / (hi - lo), 0.0, 1.0) : 0; } bool step = false; int mods = 0; double plain(double n) const { const double v = lo + std::clamp(n, 0.0, 1.0) * (hi - lo); return step ? std::round(v) : v; } };
     struct Port { int channels = 0; std::vector<std::vector<float>> data; std::vector<float*> ptr; };
     struct Timer { clap_id id; int64_t every, next; };
-    union Any { clap_event_header_t h; clap_event_note_t note; clap_event_param_value_t param; clap_event_midi_t midi; clap_event_note_expression_t expr; };
+    union Any { clap_event_header_t h; clap_event_note_t note; clap_event_param_value_t param; clap_event_midi_t midi; clap_event_note_expression_t expr; clap_event_param_mod_t mod; };
     struct Events {
         static const int kMax = 2048;
         std::vector<Any> v = std::vector<Any>((size_t)kMax);
@@ -475,7 +539,11 @@ private:
         for (uint32_t i = 0; i < n; i++) {
             clap_param_info_t pi{};
             if (!params_->get_info(plug, i, &pi)) continue;
+            pi.name[sizeof pi.name - 1] = 0;
+            if (!(std::isfinite(pi.min_value) && std::isfinite(pi.max_value) && pi.max_value > pi.min_value)) pi.min_value = pi.max_value = std::isfinite(pi.default_value) ? pi.default_value : 0;   // no range: a knob that stays where it is
             Range r; r.lo = pi.min_value; r.hi = pi.max_value; r.def = pi.default_value; r.cookie = pi.cookie; r.step = (pi.flags & CLAP_PARAM_IS_STEPPED) != 0;
+            // each note by its own name: one that only knows keys or channels gets the amount for all of them
+            if (pi.flags & CLAP_PARAM_IS_MODULATABLE) r.mods = pi.flags & CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID && clapNotes_ ? 2 : 1;
             range_[pi.id] = r;
             ParamInfo p;
             p.id = pi.id; p.name = str(pi.name); p.defaultValue = r.norm(r.def); p.steps = r.step ? (int)std::min(100000.0, std::max(1.0, std::round(r.hi - r.lo))) : 0;
@@ -506,6 +574,27 @@ private:
         set_.erase(set_.begin(), set_.begin() + (std::ptrdiff_t)k);   // (keeps its memory)
         setM_.unlock();
     }
+    // the amounts beside the values, where they changed. Those of one note come after the note itself, so `notes` last; in order of time
+    void putMods(bool notes, int frames) {
+        const uint32_t at = notes && events_.n ? events_.v[(size_t)events_.n - 1].h.time : 0;
+        for (int i = 0; i < mods_.n; i++) {
+            Mod& m = mods_.m[i]; if ((m.note >= 0) != notes) continue;
+            const bool gone = m.idle > kIdle; const double want = gone ? 0 : m.amount;
+            m.idle += frames;
+            if (want != m.said) {
+                const auto r = range_.find(m.id);
+                if (r != range_.end() && r->second.mods && std::isfinite(want)) {
+                    if (!events_.room()) { m.idle -= frames; continue; }   // with the next block
+                    Any& e = events_.v[(size_t)events_.n++]; e.mod = {};
+                    e.mod.header = {sizeof(clap_event_param_mod_t), at, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_MOD, 0};
+                    e.mod.param_id = m.id; e.mod.cookie = r->second.cookie; e.mod.amount = want * (r->second.hi - r->second.lo);
+                    e.mod.note_id = m.note; e.mod.port_index = (int16_t)(notes ? 0 : -1); e.mod.channel = m.channel; e.mod.key = m.key;
+                }
+                m.said = want;
+            }
+            if (gone) { m = mods_.m[--mods_.n]; mods_.at = 0; i--; }
+        }
+    }
     // a finger's bend, pressure or slide (channels 2 to 16, see plugin_api.h): CLAP has them for each note. What comes before the finger's
     // note waits for it
     void express(int ch, int w, uint32_t at) {
@@ -535,10 +624,12 @@ private:
         if (n.kind == 0 && clapNotes_) {
             e.note = {}; e.note.header = {sizeof(clap_event_note_t), at, CLAP_CORE_EVENT_SPACE_ID, (uint16_t)(n.on ? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF), CLAP_EVENT_IS_LIVE};
             e.note.note_id = -1; e.note.port_index = 0; e.note.channel = (int16_t)ch; e.note.key = (int16_t)key; e.note.velocity = n.on ? std::clamp((double)n.velocity, 0.0, 1.0) : 0;
+            if (n.on) e.note.note_id = n.id;   // (its end names no note: it ends every one of that key)
             events_.n++;
             if (ch > 0) {   // a finger's note has a name of its own, so its moves reach it alone
                 Finger& f = finger_[ch];
-                if (n.on) { f.id = nextId_; nextId_ = nextId_ >= 0x3fffffff ? 1 : nextId_ + 1; f.key = key; }
+                if (n.on && n.id >= 0) { f.id = n.id; f.key = key; }
+                else if (n.on) { f.id = nextId_; nextId_ = nextId_ >= 0x3fffffff ? 1 : nextId_ + 1; f.key = key; }
                 e.note.note_id = f.key == key ? f.id : -1;
                 if (n.on) { for (int w = 0; w < 3; w++) express(ch, w, at); }
                 else if (f.key == key) f.key = -1;
@@ -554,10 +645,17 @@ private:
             events_.n++;
         }
     }
+    void noteOver(int32_t id) {   // (audio thread, or a flush while no block runs)
+        if (id < 0) return;
+        ended_[endedAt_++ & 63] = id;
+        for (int i = 0; i < mods_.n; i++) if (mods_.m[i].note == id) { mods_.m[i] = mods_.m[--mods_.n]; i--; }
+        mods_.at = 0;
+    }
     clap_output_events_t outEvents() {
         return {this, [](const clap_output_events_t* l, const clap_event_header_t* h) -> bool {
             Instance* s = (Instance*)l->ctx;
             if (h->space_id != CLAP_CORE_EVENT_SPACE_ID) return true;
+            if (h->type == CLAP_EVENT_NOTE_END) { s->noteOver(((const clap_event_note_t*)h)->note_id); return true; }
             Ev e{};
             if (h->type == CLAP_EVENT_PARAM_VALUE) { auto* p = (const clap_event_param_value_t*)h; e = {0, p->param_id, p->value}; }
             else if (h->type == CLAP_EVENT_PARAM_GESTURE_BEGIN || h->type == CLAP_EVENT_PARAM_GESTURE_END) e = {(uint8_t)(h->type == CLAP_EVENT_PARAM_GESTURE_BEGIN ? 1 : 2), ((const clap_event_param_gesture_t*)h)->param_id, 0};
@@ -604,7 +702,7 @@ private:
     static const void* extension(const char* id) {
         static const clap_host_log_t log = {[](const clap_host_t*, clap_log_severity, const char*) {}};
         static const clap_host_thread_check_t thread = {[](const clap_host_t*) { return !tAudio && std::this_thread::get_id() == gMain; }, [](const clap_host_t*) { return tAudio; }};
-        static const clap_host_latency_t latency = {[](const clap_host_t* h) { Instance* s = self(h); if (s->latExt_) s->latency_ = (int)s->latExt_->get(s->plug); s->latChanged_ = true; }};
+        static const clap_host_latency_t latency = {[](const clap_host_t* h) { Instance* s = self(h); if (s->latExt_) s->latency_ = plugLate(s->latExt_->get(s->plug)); s->latChanged_ = true; }};
         static const clap_host_tail_t tail = {[](const clap_host_t*) {}};
         static const clap_host_state_t state = {[](const clap_host_t* h) { Instance* s = self(h); s->edits_++; if (s->sink_) s->sink_(evGestureEnd, CLAP_INVALID_ID); }};   // something no parameter shows
         static const clap_host_params_t params = {
@@ -647,7 +745,13 @@ private:
             [](const clap_host_t* h, uint32_t w, uint32_t hh) { Instance* s = self(h); postMainFor(s, [s, w, hh] { if (s->open_ && s->resized_) s->resized_((int)w, (int)hh); }); return true; },
             [](const clap_host_t*) { return false; }, [](const clap_host_t*) { return false; },
             [](const clap_host_t*, bool) {}};
+        static const clap_host_thread_pool_t pool = {[](const clap_host_t* h, uint32_t n) {   // only from inside a block
+            Instance* s = self(h);
+            if (!tAudio || !s->helpers_ || !s->inBlock_.load(std::memory_order_relaxed)) return false;
+            return n == 0 || s->helpers_->run(s->plug, s->workers_, n);
+        }};
         static const struct { const char* id; const void* p; } all[] = {
+            {CLAP_EXT_THREAD_POOL, &pool},
             {CLAP_EXT_LOG, &log}, {CLAP_EXT_THREAD_CHECK, &thread}, {CLAP_EXT_LATENCY, &latency}, {CLAP_EXT_TAIL, &tail}, {CLAP_EXT_STATE, &state}, {CLAP_EXT_PARAMS, &params},
             {CLAP_EXT_AUDIO_PORTS, &ports}, {CLAP_EXT_NOTE_PORTS, &notePorts}, {CLAP_EXT_TIMER_SUPPORT, &timers}, {CLAP_EXT_GUI, &gui},
 #ifdef __linux__
@@ -670,6 +774,9 @@ private:
     const clap_plugin_gui_t* gui_ = nullptr;
     const clap_plugin_timer_support_t* timer_ = nullptr;
     const clap_plugin_render_t* render_ = nullptr;
+    const clap_plugin_thread_pool_t* workers_ = nullptr;
+    std::shared_ptr<Helpers> helpers_;
+    std::atomic<bool> inBlock_{false};
     std::vector<ParamInfo> shown_;
     std::map<uint32_t, Range> range_;
     std::vector<Port> in_, out_;
@@ -775,6 +882,9 @@ public:
 };
 }  // namespace
 
+void setPluginHelper(std::function<bool()> enter, std::function<void()> leave) {
+    std::lock_guard<std::mutex> g(gHelperM); gHelperEnter = std::move(enter); gHelperLeave = std::move(leave);
+}
 void setPluginMainPost(std::function<void(std::function<void()>)> post) {
 #ifdef __linux__
     RunLoop::setPost(post);

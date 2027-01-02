@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker "settings"): the rest of the page's Settings rows (docs/native-ui/parity.md, the
 // "Settings ›" lines), added to the schema of settings_schema.cpp as data. Same tab, label, options and default as the
 // page (its settings table in index.html: id, l, d). Rows whose native code exists on main are wired in windows_more.cpp
@@ -41,7 +44,12 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
 }
 std::vector<std::string> faderDesigns() {
   std::vector<std::string> o;
-  for (int i = 0; i < ui::kFaderLooks; ++i) if (const int n = ui::faderAt(i); n > 0) o.push_back(std::to_string(n) + "|" + ui::faderLook(n).name);
+  for (int i = 0; i < ui::kFaderLooks; ++i) if (const int n = ui::faderAt(i); n > 0) o.push_back(std::to_string(n) + "|" + ui::faderName(n));
+  return o;
+}
+std::vector<std::string> mixerLikes() {
+  std::vector<std::string> o;
+  for (const ui::MixLike& l : ui::kMixLikes) o.push_back(std::string(l.id) + "|" + l.name);
   return o;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
@@ -94,35 +102,36 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   // "Metronome while recording")
   front(t, "midi", {
     H("Count-in and metronome"),
+    // the metronome's menu (a right-click on the metronome, arrange/metro_pop.cpp) shows the same settings; cmds/metronome.h reads them
     T("midi.metronome", "Metronome on", false, "Click plays with song", "click tick"),
     T("midi.countIn", "Count-in", false, "Bars of clicks before song starts", "pre-roll preroll"),
+    S("midi.clickVolume", "Metronome volume", 70, 0, 100, 1, " %"),
+    C("midi.clickSound", "Metronome sound", "click", {"click|Click", "wood|Wood block", "beep|Beep", "sticks|Sticks", "bell|Cowbell"}, "", "click tick"),
+    H("More"),  // folded on the page (settings_visual.cpp)
     C("midi.countBars", "Count-in length", "1", {"1|1 bar", "2|2 bars", "3|3 bars", "4|4 bars"}, "", "pre-roll"),
     C("midi.countWhen", "Count-in before", "both", {"both|Playing and recording", "rec|Recording only"}, "", "pre-roll preroll"),
     T("midi.clickPlay", "Click while song plays", true, "", "metronome"),
     T("midi.clickRec", "Click while recording", true, "", "metronome"),
     T("midi.clickCount", "Click during count-in", true, "", "metronome"),
-    // the metronome's menu (a right-click on the metronome, arrange/metro_pop.cpp) shows the same settings; cmds/metronome.h reads them
-    S("midi.clickVolume", "Metronome volume", 70, 0, 100, 1, " %"),
-    C("midi.clickSound", "Metronome sound", "click", {"click|Click", "wood|Wood block", "beep|Beep", "sticks|Sticks", "bell|Cowbell"}, "", "click tick"),
-    C("midi.clickRhythm", "Clicks between beats", "beat", {"beat|None", "8|Eighths", "8t|Triplets", "16|Sixteenths"}, "Softer clicks between beats", "subdivision metronome"),
+    C("midi.clickRhythm", "Subdivision", "beat", {"beat|None", "8|Eighths", "8t|Triplets", "16|Sixteenths"}, "Softer clicks between beats", "clicks between metronome"),
     S("midi.clickAccent", "Accent level", 100, 0, 100, 1, " %", "How loud the first beat of a bar clicks"),
     S("midi.clickBeat", "Beat level", 80, 0, 100, 1, " %", "How loud the other beats click"),
-    S("midi.clickBetween", "Level between beats", 50, 0, 100, 1, " %"),
+    S("midi.clickBetween", "Subdivision level", 50, 0, 100, 1, " %", "How loud clicks between beats are"),
     S("midi.clickPitch", "Click pitch", 0, -12, 12, 1, " st", "Every click higher or lower, in semitones"),
     C("midi.clickMute", "Silent bars", "0", {"0|None", "1|1 bar", "2|2 bars", "4|4 bars"}, "To practise: the click stops for these bars and comes back", "metronome practice gap"),
-    C("midi.clickEvery", "Click heard for", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars"}, "Before its silent bars", "metronome practice gap"),
+    C("midi.clickEvery", "Click bars", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars"}, "Bars with click before silent bars", "metronome practice gap"),
     T("midi.tapWhole", "Tap tempo: whole BPM", true, "Tapping sets a whole number. Off: one decimal", "tap tempo"),
     H("Recording notes"),
     T("midi.recQuantize", "Quantize while recording", false, "Uses the piano roll's Quantize settings. Back to played timing undoes it", "record quantise snap input"),
-    T("midi.takesOverdub", "Loop recording adds to one take", false, "On: every pass of the loop goes into the same clip. Off: every pass becomes a take of its own", "overdub takes lanes comp loop"),
-    H("Where recording stops"),
+    T("midi.takesOverdub", "Loop overdub", false, "On: every pass of the loop goes into the same clip. Off: every pass becomes a take of its own", "loop recording adds to one take takes lanes comp"),
+    H("Punch and auto-stop"),
     T("rec.punch", "Punch in and out", false, "Record keeps only what lies between the left and the right locator", "record punch range drop in"),
-    T("rec.fixed", "Stop by itself", false, "A recording ends after the length below, the song plays on", "fixed length recording bars"),
-    C("rec.fixedBars", "After", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars", "16|16 bars", "32|32 bars"}, "The length of a recording that stops by itself", "fixed length recording bars"),
+    T("rec.fixed", "Auto-stop", false, "A recording ends after the length below, the song plays on", "fixed length recording bars stop by itself"),
+    C("rec.fixedBars", "Auto-stop after", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars", "16|16 bars", "32|32 bars"}, "Length of recording", "fixed length recording bars"),
     H("Recording automation"),
-    C("automation.mode", "While you move a control", "write", {"write|Write", "touch|Touch", "latch|Latch"},
-      "Touch: writes while you hold the control, then glides back. Latch: keeps its last value until playback stops", "automation record mode knob"),
-    C("automation.glide", "Touch glides back in", "250", {"0|0 ms", "100|100 ms", "250|250 ms", "500|500 ms", "1000|1 s"}, "How long the glide back takes after you let go", "automation touch return time"),
+    C("automation.mode", "Automation mode", "write", {"write|Write", "touch|Touch", "latch|Latch", "trim|Trim"},
+      "Trim raises or lowers an existing curve", "while you move a control record knob write touch latch trim"),
+    C("automation.glide", "Touch return time", "250", {"0|0 ms", "100|100 ms", "250|250 ms", "500|500 ms", "1000|1 s"}, "How long the glide back takes after you let go", "glides back automation glide"),
     T("automation.simplify", "Simplify recorded moves", true, "Fewer dots and bent lines, not a dot per small move", "automation thin points dots"),
   });
   // Capture rows come from the Capture window (midiwin/, settings_schema.cpp); here they get the page's labels
@@ -158,6 +167,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
       "Above each channel's effects. Tone, Clash, Punch and Ride judge the sound, the others show it. Right-click a channel's picture to change only that one", "stereoscope spectrum waveform spectrogram tone clash punch ride"),
     C("mixer.stereoPicture", "Stereo picture", "cross", {"dots|Dots", "outline|Outline", "rays|Rays", "cross|Cross", "bar|Bar", "curve|Curve", "time|Over time", "pitch|By pitch"},
       "How the stereoscope draws the sound: small in every pan screen, large as the Stereoscope picture", "stereoscope goniometer vectorscope phase width correlation"),
+    C("mixer.like", "Mixer like", "fortuan", mixerLikes(), "Buttons, their colours and the fader as in a program you know", "ableton live reaper logic cubase fl studio bitwig pro tools one daw familiar"),
     C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in Mixer", "look cap groove led zones vintage neon"),
     C("mixer.levelShows", "Levels show", "both", {"both|Peak and average", "peak|Peak", "rms|Average", "vu|VU", "ppm|PPM", "k14|K-14", "lufsfast|LUFS fast", "lufsslow|LUFS slow", "truepeak|True peak"},
       "Peak: where it clips. Average: how loud it feels. VU: slow classic needle. PPM: quick up, slow down. K-14: both, with a target mark. LUFS: streaming loudness over 0.4 or 3 seconds. True peak: also between samples", "rms meter level vu ppm k14 loudness lufs momentary short-term true peak"),
@@ -245,16 +255,21 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "arrange.snap", T("arrange.snapEdges", "Snap to clip edges and the loop too", false, "Magnetic: other clips' edges and the loop pull as well. Not with Snap on Smart", "magnetic edges"));
     after(t, "layout.viz", T("arrange.tempoLane", "Tempo and time signature lane", false, "Over the tracks: double-click for a tempo change, right-click for a time signature", "bpm meter tempo track"));
     after(t, "layout.viz", T("arrange.sections", "Sections and markers", false, "A strip under the ruler for the parts of the song: intro, verse, chorus", "song parts arrangement markers"));
+    after(t, "arrange.sections", T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"));
     after(t, "layout.viz", H("Over tracks"));
     after(t, "arrange.pinch", T("arrange.autozoom", "Selected track opens tall", false, "The others stay low", "auto track zoom height"));
     after(t, "midi.capTempo", C("capture.sound", "Capture keeps sound of", "mix", {"mix|Mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
     R s; s.kind = R::Action; s.id = "midi.sync"; s.label = "MIDI clock and time code…"; s.hint = "Send the tempo to other gear, or follow it"; s.keywords = "sync external mtc midi clock drum machine synchronise";
+    R lt; lt.kind = R::Action; lt.id = "ltc.sync"; lt.label = "Audio time code…"; lt.hint = "Time code as sound, for video, lights and other DAWs"; lt.keywords = "ltc smpte timecode sync chase lock video lights tape";
     R o; o.kind = R::Action; o.id = "osc.panel"; o.label = "OSC remote control…"; o.hint = "From a phone, a tablet or another program on the same network"; o.keywords = "osc touchosc remote network";
     // three switches the menus had, which did nothing until 25 Dec 2026 (ctl/hub.cpp, arrange/frame_bars.cpp)
     after(t, "midi.pushHold", T("view.midiio", "MIDI In / Out lights", true, "Two lights in the transport bar while a MIDI device is on: one for in, one for out", "midi activity display indicator input output monitor"));
     after(t, "midi.pushHold", T("midi.pressure", "Pad and key pressure", true, "Pressing harder on a held pad or key changes its sound", "aftertouch channel polyphonic pressure"));
     after(t, "midi.pushHold", C("midi.mpe", "MPE input", "auto", {"auto|Automatic", "on|Always", "off|Off"}, "Every finger bends, presses and slides its own note. Automatic: with Seaboard, LinnStrument, Osmose, Push 3 and other keyboards that play MPE or MIDI 2.0. Always: with every keyboard", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend slide midi 2.0 ump"));
+    after(t, "midi.pushHold", C("midi.twoKeys", "Two keyboards", "own", {"own|Own track each", "same|Same track"}, "Own track: select a track, play a keyboard, and it goes there", "midi keyboards split route track second"));
+    R ph; ph.kind = R::Action; ph.id = "phone.panel"; ph.label = "Phone as controller…"; ph.hint = "Knobs, window, keys and mixer on a phone. Nothing to install"; ph.keywords = "phone tablet android iphone remote touch second screen";
     after(t, "ctl.mappings", o);
+    after(t, "ctl.mappings", ph);
     after(t, "ctl.mappings", s);
 #ifndef __EMSCRIPTEN__
     after(t, "ctl.mappings", T("link.startStop", "Ableton Link: start and stop together", true, "Play and Stop reach everyone who has this on", "ableton link transport sync"));
@@ -278,10 +293,10 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     R m; m.kind = R::Action; m.id = "view.commandsTab"; m.label = "Macros and my own toolbar"; m.hint = "Several commands as one, with its own key, and your own transport bar buttons";
     m.keywords = "workshop commands macros my toolbar buttons chain"; m.options = {"Open…"};
     R tools; tools.kind = R::Action; tools.id = "tool.more"; tools.label = "Mouse tools…"; tools.options = {"Open"};
-    tools.hint = "A tool on a held key, the middle button or a side button. As many as you like";
+    tools.hint = "A tool on a held key or another mouse button. As many as you like";
     tools.keywords = "third tool command click middle button scissors marquee pointer eraser left right mouse trackball logitech razer";
     R pick; pick.kind = R::Action; pick.id = "picker.page"; pick.label = "Tool Picker…"; pick.options = {"Open"};
-    pick.hint = "Hold the wheel button: your tools stand around the pointer. Any button, shape and slots";
+    pick.hint = "Hold its button or key: tools stand around pointer. Any shape and slots";
     pick.keywords = "tools at pointer radial pie wheel menu middle button circle grid fan slots map cable macro tool picker";
     R deck; deck.kind = R::Action; deck.id = "deck.page"; deck.label = "Macro devices…"; deck.options = {"Open"};
     deck.hint = "What the keys and dials of your Stream Deck, Loupedeck or other macro device do. Found when you plug it in";

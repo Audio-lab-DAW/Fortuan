@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Energy saver (Settings > Performance): is it saving now, why, and what each part of the app then does. Only logic, no
 // window: AppCore feeds it (core/energy_app.cpp) and applyRates() reads it. Nothing else asks for the battery; a new feature
 // that costs energy asks this class (docs/native-ui/energy-saver.md).

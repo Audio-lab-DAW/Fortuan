@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Settings rows and the parts of the app they are about (task WLP, 22 Dec 2026). Every row of
 // frame/settings_schema.cpp must be read somewhere: tests/settings_test.cpp looks for its id in the source.
 // Nothing here owns a timer: rows are applied when they change (docs/perf/cpu-rules.md). Autosave, the Time Machine's own
@@ -8,7 +11,9 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <thread>
 
+#include "devices/gaia_time.h"
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
@@ -21,7 +26,9 @@
 #include "core/note_name.h"
 #include "devices/catalog.h"
 #include "cloud/cloud.h"
+#include "copies/copies.h"
 #include "core/app_core.h"
+#include "feedback/feedback.h"
 #include "core/ui/materials.h"
 #include "core/ui/glass_windows.h"
 #include "core/room_fix.h"
@@ -39,10 +46,13 @@
 #include "devices/mods.h"
 #include "devices/panel.h"
 #include "devices/preset_wheel.h"
+#include "mixer/fader_looks.h"
 #include "mixer/mixer.h"
 #include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
+#include "rest/detail_run.h"
+#include "rest/seal.h"
 #include "rest/standby.h"
 #include "rest/rest.h"
 #include "sha256.h"
@@ -75,8 +85,9 @@ std::string safeName(std::string s) {
 void pruneFiles(const fs::path& dir, const std::string& stem, int keep) {
   std::error_code ec;
   std::vector<fs::path> all;
-  for (auto& e : fs::directory_iterator(dir, ec))
-    if (str(e.path().filename()).rfind(stem, 0) == 0) all.push_back(e.path());
+  // (increment with ec: nothing here may throw, the second backup folder is pruned on a thread and its drive can go away)
+  for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+    if (str(it->path().filename()).rfind(stem, 0) == 0) all.push_back(it->path());
   std::sort(all.begin(), all.end());  // the date is in the name: oldest first
   for (size_t i = 0; i + (size_t)keep < all.size(); ++i) fs::remove(all[i], ec);
 }
@@ -100,7 +111,44 @@ bool backup(const std::string& path, int keep, const std::string& appDir, const 
   return ok;
 }
 
+// The second backup folder, best on another drive: a copy of what was just saved. On its own thread, so that a slow or
+// sleeping disk never holds the screen. A copy is whole or not there.
+void copyTo(const std::string& path, const fs::path& dir, int keep) {
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  const fs::path src = u8(path);
+  const std::time_t t = std::time(nullptr);
+  char d[32];
+  std::strftime(d, sizeof d, "%Y-%m-%d %H.%M.%S", std::localtime(&t));
+  const std::string stem = str(src.stem()) + " backup ";
+  fs::path to = dir / u8(stem + d + str(src.extension()));
+  for (int n = 2; fs::exists(to, ec) && n < 1000; ++n) to = dir / u8(stem + d + "_" + std::to_string(n) + str(src.extension()));
+  const fs::path part = dir / u8("." + str(to.filename()) + ".part");
+  if (fs::copy_file(src, part, fs::copy_options::overwrite_existing, ec) && !ec) {
+    fs::rename(part, to, ec);
+    if (!ec) pruneFiles(dir, stem, keep);
+  }
+  fs::remove(part, ec);
+}
+
 }  // namespace
+
+void AppCore::copyBackup(const std::string& path) {
+  const std::string root = fFrame->prefs.text("project.backupCopy");
+  if (root.empty() || path.empty()) return;
+  std::error_code ec;
+  if (!fs::is_directory(u8(root), ec)) {  // never made here: an unplugged drive must not turn into a folder on this one
+    fUi.notify("Second backup folder is not there, so this save has no copy in it", 3);
+    return;
+  }
+  const fs::path dir = u8(root) / u8(backupFolder(path)).filename();
+  const int keep = std::max(1, (int)fFrame->prefs.number("project.backups"));
+#ifdef __EMSCRIPTEN__
+  copyTo(path, dir, keep);  // the web preview has no threads
+#else
+  std::thread(copyTo, path, dir, keep).detach();
+#endif
+}
 
 // the app's own place for a song's backups: one folder per song file
 std::string AppCore::backupFolder(const std::string& path) const {
@@ -157,16 +205,40 @@ void AppCore::sendListen() {
   if (fRoom) fRoom->send();
 }
 
-void AppCore::openAudioDevice(bool say) {
+static double steadyNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+// A card that has just come may be held by the system for a moment, and the computer's own sound may still point at the one that left
+// (Linux without a sound server, Fortuan OS): an open that failed is tried again, by itself. Seldom while another output plays, because
+// each try interrupts it, and not then after a choice made by hand.
+void AppCore::openAudioDevice(bool say, bool again) {
   auto& p = fFrame->prefs;
+  if (!again) { fOutTries = 0; fOutByHand = say; }
+  fOutDue = -1;
+  const int turn = ++fOutTurn;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
-  fArr->engine().outputUpsample = fSound ? fSound->wantedUpsample() : 0;
+  const bool daw = fArr->engine().dawNow().there;  // Fortuan sits in another DAW: that is the output, the chosen one is kept
+  fArr->engine().outputUpsample = fSound && !daw ? fSound->wantedUpsample() : 0;
+  fArr->engine().outputDirect = fSound && !daw ? fSound->wantedDirect() : 0;
   fArr->engine().outputUpsampleFilter = p.text("audio.upsampleFilter");
-  fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
-                           [this, say](bool ok, std::string) {
+  fArr->engine().setOutput(daw ? std::string(fArr->engine().dawUid()) : p.text("audio.output"), daw ? 0 : fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
+                           [this, say, turn](bool ok, std::string) {
+    if (turn != fOutTurn) return;  // another open is on its way
+    const bool plays = fArr->engine().outputPlays;
+    const int most = plays ? (fOutByHand || (fSound && fSound->taking && fSound->taking()) ? 0 : 3) : 8;
+    if (!ok && fSound && fSound->outputHere() && fOutTries < most) {
+      const double in = plays ? 1 << fOutTries : 0.5 + 0.5 * fOutTries;
+      ++fOutTries;
+      fOutDue = steadyNow() + in;
+      fHost.callLater(in);
+      if (!plays || !fOutByHand) return;
+    }
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
     else if (say) fUi.notify("Audio output changed", 1);
+    if (fSound) fSound->opened();
   });
+}
+
+void AppCore::outputTimeUp() {
+  if (fOutDue > 0 && steadyNow() >= fOutDue - 0.02) openAudioDevice(false, true);
 }
 
 // how often meters, pictures and frames are drawn: the rows of Settings > Performance together
@@ -197,6 +269,7 @@ void AppCore::applyRates() {
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
   fArr->settingsMark()->turn();  // it stands or goes on
+  hdrLook();
   frame::axolotlTurn();
 }
 
@@ -367,12 +440,14 @@ void AppCore::wireSettings() {
       num("pitch", -2, 2, o.stPitch);
       num("zoom", 0.5f, 4, o.stZoom);
       if (const frame::Json e = k.get("echoes"); e.type == frame::Json::Bool) o.stEcho = e.b;
+      if (const frame::Json e = k.get("fold"); e.type == frame::Json::Bool) o.focusFold = e.b;
     }
     o.meters = p.flag("mixer.levelWells");
     o.compact = p.flag("mixer.compact");
     o.stripW = (float)p.number("mixer.stripPx");
     o.masterW = (float)p.number("mixer.masterPx");
-    o.fader = std::atoi(p.text("mixer.fader").c_str());
+    o.fader = ui::offeredFader(std::atoi(p.text("mixer.fader").c_str()));  // (an older design: the Column)
+    o.like = ui::mixLikeOf(p.text("mixer.like"));
     o.sendPre = p.text("mixer.sendMode") == "pre";
     const std::string f = p.text("mixer.meterBallistics");
     o.fall = f == "slow" ? 2 : f == "normal" ? 1 : 0;
@@ -447,15 +522,16 @@ void AppCore::wireSettings() {
     q.set("grid", frame::Json(o.stGrid ? 1 : 0)).set("trail", frame::Json(o.stTrail ? 1 : 0)).set("phase", frame::Json(o.stPhase ? 1 : 0));
     p.set("window.mixerPics", q);
     p.set("window.mixerView", frame::Json::object().set("view", frame::Json(std::string(ui::MixerOpts::viewId(o.view)))).set("picture", frame::Json(std::string(ui::MixerPanel::picId(o.pic))))
-          .set("cam", frame::Json((double)o.stCam)).set("yaw", frame::Json((double)o.stYaw)).set("pitch", frame::Json((double)o.stPitch)).set("zoom", frame::Json((double)o.stZoom)).set("echoes", frame::Json(o.stEcho)));
+          .set("cam", frame::Json((double)o.stCam)).set("yaw", frame::Json((double)o.stYaw)).set("pitch", frame::Json((double)o.stPitch)).set("zoom", frame::Json((double)o.stZoom)).set("echoes", frame::Json(o.stEcho)).set("fold", frame::Json(o.focusFold)));
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
     p.set("mixer.stripPx", frame::Json((double)o.stripW));
     *busy = false;
   };
   p.observe([this, &p, mx, toMixer, busy](const std::string& id) {
-    if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fArr->song() && [&] { const ui::SavedTheme* s = ui::builtInTheme(p.text(id)); return s && s->group == 1; }()) fFrame->cmds.run("track.lookColors");
+    if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fFrame->prefs.text("look.trackHues") == "theme" && fArr->song() && [&] { const ui::SavedTheme* s = ui::builtInTheme(p.text(id)); return s && s->group == 1; }()) fFrame->cmds.run("track.lookColors");
     if (id == "loud.target") fArr->loud.setTarget(p.text("loud.target"));  // the loudness window and the Mixer share it
+    if (id == "mixer.like") p.set("mixer.fader", frame::Json(std::to_string(ui::kMixLikes[ui::mixLikeOf(p.text(id))].fader)));  // its fader comes along
     if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
     toMixer();
     *busy = true;
@@ -483,7 +559,9 @@ void AppCore::wireSettings() {
     fArr->songOverview()->byZoom = p.flag("arrange.overview");
     fArr->setGridAfter(p.text("arrange.gridAfter"));
     fArr->setLiveOptions(p.flag("live.zoom"), p.flag("live.lowLatency"));
-    fArr->setLiveLook({p.text("live.edge"), p.flag("live.edgeThick"), p.flag("live.bigParts"), p.flag("live.stepBack")});
+    fArr->setLiveDials(p.flag("live.clipDials"));
+    fArr->setLiveLook({p.text("live.edge"), p.flag("live.edgeThick"), p.flag("live.bigParts"), p.flag("live.stepBack"), p.flag("live.beat"),
+                       p.flag("live.countdown"), p.flag("live.partSigns"), p.flag("live.clips"), p.flag("live.tracks"), p.flag("live.lines"), p.flag("live.dials"), p.flag("live.warn"), p.text("live.light")});
   };
   if (const std::string b = p.text("clips.recordBars"); !b.empty()) fArr->hSlotRec().bars = std::clamp(std::atoi(b.c_str()), 0, 8);
   fArr->hSlotRec().overdub = p.text("clips.overdub") == "on";
@@ -564,6 +642,17 @@ void AppCore::wireSettings() {
   pointers();
   p.observe([pointers](const std::string& id) { if (id.rfind("pointer.", 0) == 0 || id.rfind("sys.look", 0) == 0) pointers(); });
 
+  // ---- Performance > Quiet to Fast: one step sets the three small rows under More
+  p.observe([this](const std::string& id) {
+    if (id != "performance.speed") return;
+    auto& p = fFrame->prefs;
+    const int k = (int)std::lround(p.number(id));
+    const char* rate = k <= 0 ? "30" : k == 1 ? "60" : "display";
+    p.set("performance.frameLimit", frame::Json(rate));
+    p.set("performance.mixerRate", frame::Json(rate));
+    p.set("performance.lightest", frame::Json(k <= 0));
+  });
+
   // ---- Look > Theme > Glass windows
   // The parts of the main view joined the list on 26 Dec 2026: who had everything glass before has them too, once.
   static const char* const parts[] = {"glass.tracks", "glass.devices", "glass.bar"};
@@ -625,11 +714,10 @@ void AppCore::wireSettings() {
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {
     auto& p = fFrame->prefs;
-    using R = ui::ArrangeScreen::AutoRec;
     if (id == "arrange.sections") fArr->setSectionRow(p.flag(id));
     else if (id == "arrange.tempoLane") fArr->setTempoLane(p.flag(id));
     else if (id == "arrange.autozoom") fArr->setAutoZoom(p.flag(id));
-    else if (id == "automation.mode") { const std::string m = p.text(id); fArr->autoMode = m == "touch" ? R::Touch : m == "latch" ? R::Latch : R::Write; }
+    else if (id == "automation.mode") fArr->setAutoMode(ui::ArrangeScreen::autoModeFrom(p.text(id)));
     else if (id == "automation.glide") fArr->autoGlideMs = std::clamp(std::atof(p.text(id).c_str()), 0.0, 5000.0);
     else if (id == "automation.simplify") fArr->autoSimplify = p.flag(id);
     else if (id == "browser.listen") { if (dev::BrowserDrawer* b = fDevices->browser(); b->listen() != p.flag(id)) b->setListen(p.flag(id)); }
@@ -666,8 +754,11 @@ void AppCore::wireSettings() {
     if (fSound->keysWanted() != was) fHost.volumeKeys(was = !was);
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
+  fDetail = fUi.root()->add<rest::DetailRun>(*this);
+  fDevices->detailTurned = [this](const std::string& id) { fDetail->turned(id); };
   fStandby = fUi.root()->add<rest::Standby>(*this);
-  auto apart = [this] {  // Linux: the plug-ins in processes of their own; on Fortuan OS the recordings stand by for them
+  fSealer = fUi.root()->add<rest::Sealer>(*this);
+  auto apart = [this] {  // the plug-ins in processes of their own; on Fortuan OS the recordings stand by for them
     const bool on = plug::apartHere() && fFrame->prefs.flag("plugins.apart");
     fArr->engine().setPluginsApart(on);
     const bool all = on && std::getenv("FORTUAN_SYSTEM") && fFrame->prefs.flag("plugins.standby");
@@ -676,7 +767,7 @@ void AppCore::wireSettings() {
     if (song::Song* s = fArr->song(); s && all) { s->readStandby(); fArr->sendAgain(); }
   };
   apart();
-  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fArr->onSettle = [this] { fFreeze->look(); fDetail->look(); fStandby->look(); fSealer->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -706,7 +797,7 @@ void AppCore::wireSettings() {
     fSound->armed(any);
   };
   inputs();
-  fSound->taking = [this] { return fFiles2->recording(); };
+  fSound->taking = [this] { return fFiles2->taking(); };
   fSound->inputInUse = [this] { return fFiles2->recording() || fFiles2->monitorLine().size() > 0; };
   fArr->onArmed = [arming, then = fArr->onArmed] { arming(); if (then) then(); };  // first the device, then its input opens
   song::fixedSeed = p.flag("export.seedOn");
@@ -716,17 +807,20 @@ void AppCore::wireSettings() {
   };
   headroom();
   fArr->engine().reducedLatency(p.flag("audio.lowMonitor"));
+  fArr->engine().skipSlow(std::atof(p.text("audio.skipSlow").c_str()));
   p.observe([this, wheel, undoFile, inputs, arming, headroom, apart](const std::string& id) {
     auto& p = fFrame->prefs;
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
+    if (id == "project.seal") fSealer->look();
     fSound->changed(id);
     if (id == "room.on") {
       fRoom->send();
       if (p.flag(id) && !fRoom->applied()) openRoomWindow(*this);  // nothing measured yet
     }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
+    if (id == "audio.skipSlow") fArr->engine().skipSlow(std::atof(p.text(id).c_str()));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
-    if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
+    if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer" || id == "audio.direct") openAudioDevice(!fSound->switching());
     else if (id == "audio.upsample" || (id == "audio.upsampleFilter" && p.text("audio.upsample") != "off")) { openAudioDevice(false); fSound->sayUpsampling(); }
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
@@ -738,7 +832,7 @@ void AppCore::wireSettings() {
         m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
       }
     }
-    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
+    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion" || id == "look.hdr") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
     else if (id == "audio.input") { fFiles2->syncMonitor(true); fFiles2->syncEarly(); }
     else if (id == "rec.early") fFiles2->syncEarly();
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
@@ -750,8 +844,9 @@ void AppCore::wireSettings() {
       else if (id == "audio.hearInput")
         fUi.notify(p.flag(id) ? "Armed audio tracks play their input now. With speakers near the microphone it can howl: use headphones" : "Armed audio tracks no longer play their input", 0);
     } else if (id == "audio.armSetup") arming();
-    else if (id.rfind("arrange.", 0) == 0 || (id.rfind("live.", 0) == 0 && id != "live.pads" && id != "live.black")) wheel();
+    else if (id.rfind("arrange.", 0) == 0 || (id.rfind("live.", 0) == 0 && id != "live.pads" && id != "live.black" && id != "live.light" && id != "live.ground")) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
+    else if (id == "developer.useLog") feedback::useSwitched(*this);
     else if (id.rfind("comfort.", 0) == 0) fComfort->apply(id);
     else if (id == "general.hints") { fArr->hintLine()->on = p.flag(id); fArr->hintLine()->setHint("", 0); }
     else if (id == "look.dragChange") ui::Dial::turnNumber = p.flag(id);
@@ -783,6 +878,16 @@ void AppCore::wireSettings() {
   });
   if (auto* d = const_cast<frame::CommandDef*>(fFrame->cmds.find("rec.computerSong"))) d->checked = [this] { return fFrame->prefs.flag("rec.computer.song"); };
   fArr->setFlash(p.text("transport.flash"));
+  // The logo moved to the right end of the top row (Ilja, 30 Dec 2026). An order kept from before would hold it at its old
+  // place, so once it is put last in that order; the rest of the order stays.
+  if (!p.flag("window.logoRight")) {  // no setting of its own: "What is changed" does not list it
+    std::string kept = "," + p.get("ui.order.top").str() + ",";
+    if (const size_t at = kept.find(",transport.logo,"); at != std::string::npos) {
+      kept.erase(at, std::string(",transport.logo").size());
+      p.set("ui.order.top", frame::Json(kept.substr(1) + "transport.logo"));
+    }
+    p.set("window.logoRight", frame::Json(true));
+  }
   fArr->controlsPage();
   fArr->applyControls();
   fArr->loadTools();
@@ -823,12 +928,21 @@ void AppCore::wireSettings() {
     if (!s) return "No song is open";
     return "“" + s->name + "”  ·  " + (s->path.empty() ? "not saved to a file yet" : s->path) + (s->dirty() ? "  ·  unsaved changes" : "  ·  saved");
   };
+  song::Song::atSave = [this](song::Song& s) {
+    if (&s != fArr->song() || dev::earthSavedSong(s.value()).sameNode(s.value())) return;
+    s.layIn(dev::earthSavedSong);   // under the history: Undo takes back one's own work, not the time
+    fArr->edited(true);
+  };
   song::Song::beforeSave = [this](const std::string& path) {
+    copies::follow(*this);
     versionsOutOfFile();
     backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
   };
   song::Song::afterSave = [this](const song::Song& s) {
+    if (&s == fArr->song()) magnetProject(&s, true);
+    if (fSealer) fSealer->look();
     dropKept(s);  // the song's own file is newer now
+    copyBackup(s.path);
     if (fCloud) fCloud->saved(s.path);
     togetherSaved(s);
     if (fFrame->prefs.flag("project.pngNext"))
@@ -838,29 +952,6 @@ void AppCore::wireSettings() {
     if (!fVersionsOf.empty() && fVersionsOf != s.path && !fHadFile) fFrame->timeMachine.moveSong(fVersionsOf, s.path);  // its first file
     if (!fVersionsOf.empty() && fVersionsOf != s.path && fHadFile) fArr->song()->versionsRead = false;  // Save As: the new file's own list
     keepVersion("save", "");
-  };
-  // a kept version = the song's file on the first line, then the song as text (its recordings stay in the file)
-  fFrame->snapshotProject = [this]() -> std::string {
-    const song::Song* s = fArr->song();
-    return s ? s->path + "\n" + fm::json::toText(s->value()) : std::string();
-  };
-  fFrame->restoreProject = [this](const std::string& data, const std::string& label) {
-    const size_t nl = data.find('\n');
-    fm::Value v;
-    std::string err;
-    if (nl == std::string::npos || !fm::json::read(std::string_view(data).substr(nl + 1), v, err)) { fUi.notify("This version could not be read", 3); return; }
-    const std::string path = data.substr(0, nl);
-    if (!fArr->song()) return;
-    if (path != fArr->song()->path) {  // a version of another song: that song first
-      if (fArr->song()->dirty()) { fUi.notify("Save this song first: the version belongs to another song", 2); return; }
-      std::error_code ec;
-      if (path.empty() || !fs::exists(u8(path), ec)) { fUi.notify("The song this version belongs to is not there any more", 2); return; }
-      if (!openSong(path)) return;
-      fFrame->session.project = path;
-    }
-    fArr->song()->restore(v, "Back to: " + label);
-    fArr->edited(true);
-    fUi.notify("Back to “" + label + "” (Undo returns)", 1);
   };
   wireVersions();
   wireKeep();

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Tutorials and the ? menu (lessons/). Parts, so that they can run side by side (--only a,b; none = all):
 //   words    the texts, the commands, the ? menu, the Tutorials window, pointing
 //   course   the first four by hand and with "Do it for me", the arrows, the list of steps, progress, keep or take away at the end
@@ -292,7 +295,7 @@ int main(int argc, char** argv) {
       ok = ok && seen == (int)l.steps.size() && l.parts.size() >= 2 && l.parts.size() <= 5;
       check(ok, std::string(l.title) + ": its own id, few steps, short words, a place and a picture for every action");
     }
-    check(lessons::all().size() == 16 && lessons::ordered().size() == 16, "sixteen tutorials, each under a goal");
+    check(lessons::all().size() == 17 && lessons::ordered().size() == 17, "seventeen tutorials, each under a goal");
     clean(lessonSong());
     // ---- the search reads what is meant
     auto is = [](const char* typed, const char* text, bool loose = false) { return lessons::matches(lessons::readQuery(typed), text, loose); };

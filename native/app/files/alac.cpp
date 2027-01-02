@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "files/alac.h"
 
 #include <algorithm>
@@ -157,7 +160,10 @@ bool decodeAlac(const std::string& cfg, const std::vector<std::string_view>& pac
   if (!c.frames || c.frames > 1 << 16 || (c.depth != 16 && c.depth != 20 && c.depth != 24 && c.depth != 32) || !c.ch || c.ch > 8 || c.kb > 24) return false;
   if (c.rate) sr = c.rate;
   const float scale = (float)std::ldexp(1.0, 1 - c.depth);
-  int64_t drop = skip > 0 ? (int64_t)std::llround(skip) : 0, end = maxFrames;
+  // a damaged file can say any time at all: far beyond any sound it means the same as this
+  constexpr double kFar = 1e12;
+  len = std::min(len, kFar);
+  int64_t drop = skip > 0 ? (int64_t)std::llround(std::min(skip, kFar)) : 0, end = maxFrames;
   if (len > 0) end = std::min(end, (int64_t)std::llround(len));
   std::vector<int32_t> el[2];
   std::vector<float> got[2];
@@ -165,6 +171,7 @@ bool decodeAlac(const std::string& cfg, const std::vector<std::string_view>& pac
   for (const auto& p : packets) {
     if ((int64_t)L.size() >= end) { whole = false; break; }
     BitReader b(p);
+    got[1].clear();  // if this packet has no right channel, fill it with silence below
     int have = 0;
     size_t n = 0;
     bool ok = true;
@@ -186,9 +193,9 @@ bool decodeAlac(const std::string& cfg, const std::vector<std::string_view>& pac
       ok = element(b, c, chans, el);
       for (int k = 0; ok && k < chans; ++k, ++have) {
         if (have > 1) continue;
-        n = el[k].size();
-        got[have].resize(n);
-        for (size_t i = 0; i < n; ++i) got[have][i] = (float)el[k][i] * scale;
+        if (have == 0) n = el[k].size();  // the first channel says how long the packet is
+        got[have].assign(n, 0.f);
+        for (size_t i = 0; i < std::min(n, el[k].size()); ++i) got[have][i] = (float)el[k][i] * scale;
       }
     }
     if (!ok || !have) { n = c.frames; for (auto& g : got) g.assign(n, 0.f); }  // a damaged packet is silent and keeps the time

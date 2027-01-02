@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Ableton Live Set reader (see als_read.h). The names in quotes are the file's own element names.
 #include "imports/als_read.h"
 
@@ -10,6 +13,7 @@
 #include <set>
 #include <unordered_map>
 
+#include "imports/common.h"
 #include "rest/dawproject.h"  // the XML reader
 #include "zip.h"
 
@@ -636,9 +640,8 @@ uint32_t abletonColor(int index) { return 0xff000000u | kColors[((index % 70) + 
 bool isAbletonSet(const std::string& path) { return lower(U(fs::u8path(path).extension())) == ".als"; }
 
 bool abletonXml(const std::string& path, std::string& xml, std::string& err) {
-  std::ifstream in(fs::u8path(path), std::ios::binary);
-  if (!in) { err = "cannot be read"; return false; }
-  std::string gz((std::istreambuf_iterator<char>(in)), {});
+  std::string gz;
+  if (!readProject(path, gz, err)) return false;
   if (gz.size() > 5 && gz.compare(0, 5, "<?xml") == 0) { xml = std::move(gz); return true; }  // saved without packing
   if (gz.size() < 18 || (uint8_t)gz[0] != 0x1f || (uint8_t)gz[1] != 0x8b || gz[2] != 8) { err = "is not an Ableton Live Set"; return false; }
   const uint8_t flg = (uint8_t)gz[3];
@@ -648,7 +651,7 @@ bool abletonXml(const std::string& path, std::string& xml, std::string& err) {
   if (flg & 16) { while (p < gz.size() && gz[p]) p++; p++; }
   if (flg & 2) p += 2;
   if (p >= gz.size()) { err = "is damaged"; return false; }
-  if (!fm::zip::inflateRawAny(std::string_view(gz).substr(p), (size_t)2 << 30, xml)) { err = "is damaged"; return false; }
+  if (!fm::zip::inflateRawAny(std::string_view(gz).substr(p), (size_t)768 << 20, xml)) { err = "is damaged"; return false; }
   return true;
 }
 

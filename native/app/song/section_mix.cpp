@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a mix of its own for every section of the song (section_mix.h).
 #include "song/section_mix.h"
 
@@ -31,7 +34,7 @@ double flag(const Value& v) { return fm::scene::truthy(v) ? 1 : 0; }
 const std::vector<dev::ParamDef>* dials(const Value& f) {
   if (dev::songPlug(f).isObj()) return nullptr;
   const dev::DeviceDef* d = dev::Catalog::get().fx(text(f.get("type")));
-  return d && d->automates() ? &d->params : nullptr;
+  return d && d->automates() && d->type != "detail" ? &d->params : nullptr;  // Detail: one render for the whole song
 }
 // the snapshot's entry of an effect, when it is still the same kind of device
 Value entryOf(const Value& r, const Value& f) {

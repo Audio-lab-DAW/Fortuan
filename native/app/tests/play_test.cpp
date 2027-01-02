@@ -1,13 +1,18 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): a song through the linked 421Thalamus (the window app's engine link), headless.
 //   fortuan_native_play_test <song.421|.audiolab> [seconds=2]
+//   fortuan_native_play_test --dials <song>   (a dial while the song is made anew)
 //   fortuan_native_play_test --reductions   (what the gain reduction bars read, one effect after the other)
+//   fortuan_native_play_test --pads <song, or new>  (new: the empty song the app starts with; Shapeshift: a loop from the pads through the real engine, also out of its rest)
 //   fortuan_native_play_test --ara <folder with an ARA VST3>        (task ARA: the app's ARA host with the real engine;
 //                            then --ara-again <folder>: the saved song in a new run)
 //   fortuan_native_play_test --plugins <folder with VST3 bundles>   (task NUI13: scan, load one, its parameters/presets)
-//   fortuan_native_play_test --plugins-apart <folder with an instrument>   (Linux: kept apart, a crash, the recording that takes over)
+//   fortuan_native_play_test --plugins-apart <folder with an instrument>   (kept apart, a crash, the recording that takes over)
 // Loads the song's scene into the in-process engine (null device on Linux CI), plays, and checks that the playhead
 // moves at the song's tempo and that meters come for the song's tracks. Prints one JSON line; exit 0 = all held.
-#ifdef __linux__
+#ifndef _WIN32
 #include <signal.h>
 #include <unistd.h>
 #endif
@@ -28,11 +33,16 @@
 #include <fstream>
 #include <iterator>
 
+#include "core/templates.h"
+#include "ctl/song_pads.h"
+#include "perform/deck.h"
 #include "plugins/ara_host.h"
 #include "plugins/plugins.h"
 #include "devices/plug_face.h"
 #include "song/knobs.h"
 #include "song/song.h"
+
+namespace thal { bool resting(); }
 
 namespace {
 // task NUI13: the plug-in path through the linked engine: scan (child processes = this program), load the first plug-in
@@ -245,11 +255,16 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   return why.empty() ? 0 : 1;
 }
 
-#ifdef __linux__
-// Plug-ins kept apart (Linux, docs/native-ui/plugins.md): the same sound as inside, a crash that takes nothing with it, and the
+// Plug-ins kept apart (docs/native-ui/plugins.md): the same sound as inside, a crash that takes nothing with it, and the
 // recording that takes over. The folder: an instrument that sounds (al-strict-synth).
 int pluginsApart(const char* argv0, const std::string& folder) {
   using namespace fn::plug;
+  std::thread([] {  // it runs on the Mac mini that others wait for: it never hangs there
+    std::this_thread::sleep_for(std::chrono::seconds(180));
+    std::printf("FAIL it hangs\n");
+    std::fflush(stdout);
+    std::_Exit(3);
+  }).detach();
   fn::song::useThalamus(argv0);
   auto e = fn::song::makeEngine();
   PluginHost h(*e);
@@ -263,7 +278,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
       e->poll();
       if (e->meters(m)) for (auto& [id, v] : m) if (id == "t1") top = std::max(top, std::max(v.l, v.r));
       if (until && until()) return true;
-      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+      e->waitFor([] { return false; }, 0.006);  // (the plug-ins' calls for the main thread run in there)
     }
     return !until;
   };
@@ -275,34 +290,27 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   for (auto& p : h.list().plugins) if (p.inst && !f) f = &p;
   need(f, "an instrument is found " + err);
   if (!f) return 1;
-  auto children = [] {  // this program's own helpers that hold plug-ins
-    std::vector<int> v;
-    for (auto& d : std::filesystem::directory_iterator("/proc")) {
-      const int pid = std::atoi(d.path().filename().c_str());
-      if (pid <= 0) continue;
-      std::ifstream c(d.path() / "cmdline", std::ios::binary), st(d.path() / "stat");
-      std::string cmd((std::istreambuf_iterator<char>(c)), {}), s((std::istreambuf_iterator<char>(st)), {});
-      const size_t at = s.rfind(')');
-      if (cmd.find("--al-plug-host") != std::string::npos && at != std::string::npos && std::atoi(s.c_str() + at + 4) == (int)getpid()) v.push_back(pid);
-    }
-    return v;
-  };
+  auto children = [&] { return e->pluginProcesses(); };
   const std::string dir = (std::filesystem::temp_directory_path() / "fn-apart").string();
   std::filesystem::create_directories(dir);
-  std::string key = "k1";
+  std::string key = "k1", vol = "0.8";
+  auto inJson = [](std::string p) {  // (a Windows path)
+    for (size_t at = 0; (at = p.find('\\', at)) != std::string::npos; at += 2) p.insert(at, 1, '\\');
+    return p;
+  };
   auto song = [&](const std::string& rec) {
     std::string notes;
     for (int i = 0; i < 64; ++i) notes += std::string(i ? "," : "") + "{\"p\":" + std::to_string(48 + i % 12) + ",\"s\":" + std::to_string(i) + ",\"l\":0.9,\"v\":0.9}";
     fm::Value v;
     std::string er;
-    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"inst\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":{\"path\":\"" + f->path + "\",\"uid\":\"" + f->uid + "\",\"name\":\"" + f->name +
+    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"inst\",\"vol\":" + vol + ",\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":{\"path\":\"" + inJson(f->path) + "\",\"uid\":\"" + f->uid + "\",\"name\":\"" + f->name +
                        "\",\"key\":\"" + key + "\"}},\"clips\":[{\"id\":\"c\",\"name\":\"C\",\"start\":0,\"len\":64,\"off\":0,\"notes\":[" + notes + "]}]}]}", v, er);
     fn::song::Song s;
     s.openValue(v, "Apart");
     std::string sc = s.sceneJsonOf(v, 48000, dir);
     if (!rec.empty()) {
       const size_t at = sc.find("\"id\":\"t1\"");
-      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + rec + "\",\"g\":1,\"n\":0},");
+      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + inJson(rec) + "\",\"g\":2,\"n\":0},");  // (the bounce went through the master's 6 dB of headroom; the app records without it)
     }
     return sc;
   };
@@ -336,7 +344,14 @@ int pluginsApart(const char* argv0, const std::string& folder) {
 
   std::vector<std::string> told;
   h.onTrouble = [&](const std::string& k, const std::string& what, const std::string&) { told.push_back(k + " " + what); };
-  auto load = [&](const std::string& sc) {
+  auto shut = [&](std::string sc) {  // the master is shut: a check on somebody's Mac is not heard (the track's own meter comes before it)
+    const size_t at = sc.rfind("\"master\":"), num = at + 9;
+    if (at != std::string::npos) sc.replace(num, sc.find_first_of(",}", num) - num, "0");
+    need(at != std::string::npos, "the speakers stay silent");
+    return sc;
+  };
+  auto load = [&](const std::string& scene) {
+    const std::string sc = shut(scene);
     bool ok = false;
     std::string res;
     done = false;
@@ -344,7 +359,8 @@ int pluginsApart(const char* argv0, const std::string& folder) {
     turn(30, [&] { return done; });
     need(ok && res.find("not loaded") == std::string::npos, "the song goes into the engine");
   };
-  load(song(""));
+  const std::string opened = song("");
+  load(opened);
   need(children().size() == 1, "one process holds the plug-in");
   std::vector<Param> ps;
   done = false;
@@ -354,7 +370,14 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   e->play(0);
   turn(1.5, nullptr);
   need(top > 0.01f, "it plays (" + std::to_string(top) + ")");
-  auto crash = [&] { told.clear(); for (int p : children()) kill(p, SIGKILL); };
+  auto crash = [&] { told.clear(); for (unsigned long p : children()) {
+#ifdef _WIN32
+      std::system(("taskkill /F /PID " + std::to_string(p) + " > NUL").c_str());
+#else
+      kill((pid_t)p, SIGKILL);
+#endif
+    }
+  };
   crash();
   need(turn(3, [&] { return !told.empty(); }) && told[0] == "k1 crash", "a crash is told");
   need(e->playing(), "the song plays on");
@@ -366,23 +389,56 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   turn(0.6, nullptr);
   turn(0.6, nullptr);
   need(top < 0.001f && e->playing(), "it is silent then, the song still plays");
+  need(h.down("k1").state == fn::dev::PlugDown::Off && h.stops(f->path, f->uid) == 2, "it counts as off, and its two stops are remembered");
+  load(opened);  // (the same opening of the song: its number is in the scene)
+  need(children().empty() && h.down("k1").state == fn::dev::PlugDown::Off, "a change of the song does not load it again");
+  told.clear();
+  h.again("k1");
+  need(turn(10, [&] { return !told.empty(); }) && told.back() == "k1 back" && children().size() == 1, "a hand does");
+  e->play(0);
+  turn(1.2, nullptr);
+  need(top > 0.01f && h.down("k1").state == fn::dev::PlugDown::Fine, "and it sounds again (" + std::to_string(top) + ")");
   e->stop();
   key = "k2";  // another plug-in than the one that stays away
   load(song(dir + "/inside.wav"));
   e->play(0);
-  turn(1.2, nullptr);
+  turn(1.5, nullptr);  // it comes back just after a note began: half a second to the next one
   const float own = top;
   crash();
   turn(3, [&] { return !told.empty(); });
-  float least = 9;
-  for (int i = 0; i < 4 && (told.empty() || told.back() != "k2 back"); ++i) { turn(0.25, nullptr); least = std::min(least, top); }
-  need(own > 0.01f && least > own * 0.3f, "with a recording the track sounds on (" + std::to_string(own) + ", " + std::to_string(least) + ")");
+  // every report from the crash until it is back, not windows of time: loading it can hold this thread longer than one
+  int reports = 0;
+  double held = 0, silent = 0, since = -1;
+  const auto t0 = std::chrono::steady_clock::now();
+  auto last = t0;
+  auto secs = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
+  for (double back = -1; secs(t0, last) < 6 && (back < 0 || secs(t0, last) - back < 0.6 || reports <= 10);) {   // (a busy machine hears from the meters less often: listen until there are enough)
+    e->poll();
+    const auto now = std::chrono::steady_clock::now();
+    held = std::max(held, secs(last, now));
+    if (e->meters(m)) {
+      ++reports;
+      for (auto& [id, v] : m) if (id == "t1") {
+        const float l = std::max(v.l, v.r);
+        if (l > own * 0.05f) since = -1;  // (a note that fades is no gap: the test synth's falls to a tenth before the next one)
+        else { if (since < 0) since = secs(t0, now); silent = std::max(silent, secs(t0, now) - since); }
+      }
+    }
+    last = now;
+    if (back < 0 && !told.empty() && told.back() == "k2 back") {
+      back = secs(t0, now);
+      vol = "0.7";  // and the song changes just then: the recording goes on
+      e->load(shut(song(dir + "/inside.wav")), dir, [](bool, std::string) {});
+    }
+    e->waitFor([] { return false; }, 0.006);
+  }
+  std::printf("     %d reports, silent for %.3f s at most, this thread held for %.3f s at most\n", reports, silent, held);
+  need(own > 0.01f && reports > 10 && silent < 0.15, "with a recording the track sounds on (" + std::to_string(own) + ")");
   e->stop();
   h.onTrouble = nullptr;
   std::printf("{\"ok\":%s,\"why\":\"%s\"}\n", why.empty() ? "true" : "false", why.c_str());
   return why.empty() ? 0 : 1;
 }
-#endif
 
 // a lane on a plug-in's own level, for every synth and effect of a folder that has one: at 0 it is quieter than at 1, both ways
 int pluginLanes(const char* argv0, const std::string& folder) {
@@ -552,6 +608,26 @@ int araCheck(const char* argv0, const std::string& folder, bool again) {
     const int reads = a.reads;
     a.settle(10);
     need(a.reads == reads + 1 && araDocsText(s) == docs1, "reading again changes nothing");
+    if (const auto pids = e->pluginProcesses(); !pids.empty()) {  // kept apart (AL_PLUG_APART=1): its process ends while the song plays
+      need(pids.size() == 1, "the plug-in runs in a process of its own");
+      e->play(0);
+#ifdef _WIN32
+      std::system(("taskkill /F /PID " + std::to_string(pids[0]) + " > NUL").c_str());
+#else
+      kill((pid_t)pids[0], SIGKILL);
+#endif
+      std::string n2;
+      for (int i = 0; i < 100 && n2 != notes1; ++i) {
+        done = false;
+        a.notes(key, clip, [&](bool o, bool pe, const fn::frame::Json& n, std::string) { n2 = o && !pe ? n.dump() : ""; done = true; });
+        wait(done, 10);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      }
+      const auto now = e->pluginProcesses();
+      need(n2 == notes1 && now.size() == 1 && now[0] != pids[0], "it ended and is back by itself, with its clips and its edits");
+      e->stop();
+      need(a.settle(10) && araDocsText(s) == docs1, "and the song still has the same edits");
+    }
     need(s.save(file, err), "saved " + err);
     fn::song::Song none;
     fm::json::read("{\"bpm\":120,\"tracks\":[]}", v, err);
@@ -753,6 +829,186 @@ int reductionsCheck() {
 }
 }  // namespace
 
+// Stop is heard at once, also while the same song is being loaded again
+int stopCheck(const std::string& path) {
+  using Clock = std::chrono::steady_clock;
+  fn::song::Song s;
+  std::string err, dir = (std::filesystem::temp_directory_path() / "fn-stop-test").string();
+  std::filesystem::create_directories(dir);
+  if (!s.open(path, err)) { std::printf("{\"ok\":false,\"why\":\"open\"}\n"); return 1; }
+  s.writeAudio(dir + "/audio", err);
+  fn::song::useThalamus();
+  auto e = fn::song::makeEngine();
+  const std::string scene = s.sceneJson(48000, dir + "/audio");
+  auto until = [&](auto f, double sec) { const auto t = Clock::now(); while (!f() && std::chrono::duration<double>(Clock::now() - t).count() < sec) { e->poll(); std::this_thread::sleep_for(std::chrono::microseconds(100)); } return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+  int loads = 0;
+  e->load(scene, dir, [&](bool, std::string) { ++loads; });
+  until([&] { return loads == 1; }, 60);
+  double worst = 0, load = 0;
+  bool played = true, stays = true;
+  for (int i = 0; i < 5; ++i) {
+    e->play(0);
+    played &= until([&] { return e->playing(); }, 5) < 5000;
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const int before = loads;
+    const auto t = Clock::now();
+    e->load(scene, dir, [&](bool, std::string) { ++loads; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    e->stop();
+    worst = std::max(worst, until([&] { return !e->playing(); }, 10));
+    until([&] { return loads > before; }, 60);
+    load = std::max(load, std::chrono::duration<double, std::milli>(Clock::now() - t).count());
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    stays &= !e->playing();
+  }
+  const bool ok = played && stays && worst < 40;
+  std::printf("{\"ok\":%s,\"stopMs\":%.1f,\"loadMs\":%.0f}\n", ok ? "true" : "false", worst, load);
+  return ok ? 0 : 1;
+}
+
+// a loop played from the pads: the way from a hit to the sound card's callback, with the engine asleep before it. FN_PAD_SONG = a
+// loop's folder; without it one of sixteen notes at 120.
+int padsCheck(const std::string& path) {
+  using Clock = std::chrono::steady_clock;
+  using namespace fn::perform;
+  auto ms = [](double x) { std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(x)); };
+  auto now = [] { return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count(); };
+  std::string err, dir = (std::filesystem::temp_directory_path() / "fn-pads-test").string();
+  std::filesystem::create_directories(dir);
+  bool all = true;
+  auto need = [&](bool c, const std::string& w) { std::printf("%s %s\n", c ? "ok  " : "FAIL", w.c_str()); all &= c; };
+  std::shared_ptr<const Loop> loop;
+  if (const char* f = std::getenv("FN_PAD_SONG")) loop = fn::ctl::readPadSong(f, err);
+  else {
+    auto m = std::make_shared<Loop>();
+    auto a = std::make_shared<Stems>();
+    a->rate = 44100; a->frames = 16 * 22050; a->lead = 132; a->seamless = true;
+    Sound x;
+    for (int i = 0; i < 16; ++i) {
+      for (int k = 0; k < 22050; ++k) x.l.push_back((float)(.3 * std::exp(-k / 4000.) * std::sin(k * .0142476 * (4 + i % 4))));
+      m->song.slices.push_back({i, 0, 5, 40 + i % 4, (double)i, 1, 1});
+    }
+    a->stem.push_back(x);
+    m->song.len = 16; m->song.bpm = 120; m->name = "made"; m->stems = a; m->stemNames = {"notes"};
+    loop = m;
+  }
+  need(loop != nullptr, "the loop is there " + err);
+  if (!loop) return 1;
+  fn::song::Song s;
+  need(path == "new" ? s.openValue(fn::tpl::builtin("", 120), "Untitled") : s.open(path, err), "the song opens " + err);
+  s.writeAudio(dir + "/audio", err);
+  fn::song::useThalamus();
+  auto e = fn::song::makeEngine();
+  bool loaded = false;
+  e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool, std::string) { loaded = true; });
+  for (int i = 0; i < 1200 && !loaded; ++i) { e->poll(); ms(50); }
+  need(loaded, "the engine has the song, which stands");
+  e->rest(true);
+  auto d = std::make_shared<Deck>();
+  d->load(loop);
+  e->padSong(d);
+  auto sleeps = [&] { for (int i = 0; i < 1500 && !thal::resting(); ++i) { e->poll(); ms(10); } return thal::resting(); };
+  need(sleeps(), "the engine rests");
+  auto comes = [&] { const auto t = Clock::now(); while (d->beat() <= 0 && Clock::now() - t < std::chrono::seconds(3)) ms(.5); return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+  d->play(true);
+  const double woke = comes();
+  need(woke < 120, "Play sounds after " + std::to_string((int)woke) + " ms, out of the rest");
+  // learn: one pad on every beat
+  const double fpb = 60. / loop->song.bpm;
+  auto along = [&](double beats, double& late, int& sent) {
+    const double from = std::ceil(d->beat() + .5);
+    std::vector<Deck::Heard> got;
+    std::vector<double> at;
+    for (double b = from; b < from + beats; ++b) {
+      while (d->beat() < b) ms(.5);
+      const int pad = (int)b % 4;
+      const auto t = Clock::now();
+      const size_t was = got.size();
+      d->hit(pad, 1, now());
+      ++sent;
+      while (got.size() == was && Clock::now() - t < std::chrono::milliseconds(300)) { d->tick(); for (auto& h : d->heard()) got.push_back(h); ms(.5); }
+      late = std::max(late, std::chrono::duration<double, std::milli>(Clock::now() - t).count());
+    }
+    return got;
+  };
+  double late = 0;
+  int sent = 0;
+  const double b0 = d->beat();
+  const auto t0 = Clock::now();
+  const double laps = loop->song.len;
+  auto got = along(laps, late, sent);
+  const double went = d->beat() - b0, want = std::chrono::duration<double>(Clock::now() - t0).count() / fpb;
+  need(std::fabs(went - want) < .4, "Learn: the loop runs at its tempo (" + std::to_string(went) + " of " + std::to_string(want) + " beats)");
+  need((int)got.size() == sent && !d->lost(), "every hit arrives (" + std::to_string(got.size()) + " of " + std::to_string(sent) + "), the slowest after " + std::to_string((int)late) + " ms");
+  d->learn(false);
+  need(!d->learned().shapes.empty(), "it has learned the pads");
+  ms(100);
+  late = 0; sent = 0;
+  got = along(8, late, sent);
+  int plays = 0;
+  for (auto& h : got) plays += h.slice >= 0;
+  need(plays == sent, "Perform: every pad plays its part (" + std::to_string(plays) + " of " + std::to_string(sent) + "), the slowest after " + std::to_string((int)late) + " ms");
+  d->play(false);
+  ms(200);
+  need(!d->active(), "Stop: it ends");
+  need(sleeps(), "and the engine rests again");
+  const double was = d->beat();
+  d->play(true);
+  ms(300);
+  need(d->beat() > 0 && d->beat() < was, "Play again: from the first beat");
+  d->play(false);
+  ms(100);
+  e->padSong(nullptr);
+  ms(100);
+  return all ? 0 : 1;
+}
+
+// a dial while the same song is made anew: the Master to nothing, straight into the sound that plays, and it stays when the new one takes over
+int dialCheck(const std::string& path) {
+  using Clock = std::chrono::steady_clock;
+  auto msSince = [](Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+  fn::song::Song s;
+  std::string err, dir = (std::filesystem::temp_directory_path() / "fn-dial-test").string();
+  std::filesystem::create_directories(dir);
+  if (!s.open(path, err)) { std::printf("{\"ok\":false,\"why\":\"open\"}\n"); return 1; }
+  s.writeAudio(dir + "/audio", err);
+  fn::song::useThalamus();
+  auto e = fn::song::makeEngine();
+  const fm::Value scene = s.sceneLive(48000, dir + "/audio");
+  float peak = 0;
+  std::vector<std::pair<std::string, fn::song::Meter>> m;
+  auto look = [&] { e->poll(); if (e->meters(m)) for (auto& [id, v] : m) if (id == "@master") peak = std::max(v.l, v.r); std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+  int loads = 0, waited = 0;
+  auto made = [&](bool fresh, int i) { e->loadScene(scene, dir + "/" + std::to_string(i), fresh, [&](bool ok, std::string) { loads += ok; }); };
+  auto until = [&](auto f, double ms) { const auto t = Clock::now(); while (!f() && msSince(t) < ms) look(); return msSince(t); };
+  made(true, 0);
+  until([&] { return loads == 1; }, 60000);
+  e->play(0);
+  bool sounds = true, stays = true;
+  double worstCall = 0, worstQuiet = 0, load = 0;
+  for (int i = 1; i <= 5; ++i) {
+    e->params("[{\"n\":\"@master\",\"k\":\"gain\",\"v\":1}]");
+    sounds &= until([&] { return peak > 0.01f; }, 5000) < 5000;
+    const int before = loads;
+    const auto t = Clock::now();
+    made(false, i);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    const auto d = Clock::now();
+    e->params("[{\"n\":\"@master\",\"k\":\"gain\",\"v\":0}]");
+    worstCall = std::max(worstCall, msSince(d));
+    waited += loads == before;
+    until([&] { return peak < 0.001f; }, 5000);
+    worstQuiet = std::max(worstQuiet, msSince(d));
+    until([&] { return loads > before; }, 60000);
+    load = std::max(load, msSince(t));
+    const auto after = Clock::now();
+    while (msSince(after) < 300) { look(); stays &= msSince(after) < 100 || peak < 0.001f; }
+  }
+  const bool ok = sounds && stays && waited == 5 && worstCall < 20 && loads == 6;
+  std::printf("{\"ok\":%s,\"callMs\":%.2f,\"meterQuietMs\":%.1f,\"loadMs\":%.0f,\"sounds\":%s,\"stays\":%s}\n", ok ? "true" : "false", worstCall, worstQuiet, load, sounds ? "true" : "false", stays ? "true" : "false");
+  return ok ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
   {
     int code = 0;
@@ -760,11 +1016,12 @@ int main(int argc, char** argv) {
   }
   if (argc > 2 && std::string(argv[1]) == "--plugin-lanes") return pluginLanes(argv[0], argv[2]);
   if (argc > 2 && (std::string(argv[1]) == "--ara" || std::string(argv[1]) == "--ara-again")) return araCheck(argv[0], argv[2], std::string(argv[1]) == "--ara-again");
-#ifdef __linux__
   if (argc > 2 && std::string(argv[1]) == "--plugins-apart") return pluginsApart(argv[0], argv[2]);
-#endif
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
   if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
+  if (argc > 2 && std::string(argv[1]) == "--pads") return padsCheck(argv[2]);
+  if (argc > 2 && std::string(argv[1]) == "--stop") return stopCheck(argv[2]);
+  if (argc > 2 && std::string(argv[1]) == "--dials") return dialCheck(argv[2]);
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }
   const double secs = argc > 2 ? std::atof(argv[2]) : 2;
   fn::song::Song s;
@@ -828,6 +1085,11 @@ int main(int argc, char** argv) {
   const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   const double beat = e->beat(t), want = t * s.bpm / 60;
   need(e->playing(), "it plays");
+  {  // the picture waits for the ear: late() is what lies between the engine's beat and the heard one
+    const double late = e->late(), ahead = e->beat(t) - e->heardBeat(0);
+    std::printf("heard %.1f ms after the engine, by its own count %.1f ms\n", late * 1000, ahead * 60 / s.bpm * 1000);
+    need(late > 0 && std::fabs(ahead * 60 / s.bpm - late) < 0.012, "late() is the output's delay");
+  }
   need(pictures > 0 && masterPics > 0, "the tracks and the Master send stereo pictures");
   need(blank == 0, "no channel's stereo picture goes blank while it sounds");
   std::printf("stereo pictures: %d, %d of them held between two of the engine's, %d blank\n", pictures, repeated, blank);

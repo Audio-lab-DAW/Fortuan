@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): what a controller can see and do in the app. The controllers (Push 1, generic
 // MIDI with MIDI learn) talk only to this interface; the app's screens (song, engine, devices, browser, Mixer, clip
 // launcher) implement it. Tests use a made-up model. Everything is called on the UI thread.
@@ -6,10 +9,16 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "song/live_event.h"
+
 namespace fn::midiwin { class Hub; }
+
+namespace fn::perform { class Deck; }  // perform/deck.h
 
 namespace fn::ctl {
 
@@ -142,15 +151,20 @@ class Model {
 
   // ---- notes played live (the engine's live queue; recorded when recording)
   virtual void note(int track, bool on, int pitch, float vel) = 0;
-  // the engine's id of a track, and a way to sound a key from any thread ("" / empty: keys go through the app's thread)
+  virtual void key(int track, bool on, int pitch, float vel, int ch) { (void)ch; note(track, on, pitch, vel); }
+  // the engine's id of a track, and the way to play it from any thread ("" / empty: everything goes through the app's thread)
+  virtual void keyboardMarks(const std::map<std::string, std::string>& byTrack) { (void)byTrack; }  // several keyboards: which one is on which track
   virtual std::string soundId(int track) { (void)track; return {}; }
-  virtual std::function<void(const std::string&, bool, int, float)> noteSink() { return {}; }
+  virtual song::LiveSink liveSink() { return {}; }
+  virtual void padSong(std::shared_ptr<perform::Deck> d) { (void)d; }  // sounds beside the song (ctl/song_pads.h)
+  // a note that is known ahead of time (an arpeggiator's): the engine sounds it `in` seconds from now
+  virtual bool canAhead() const { return false; }
+  virtual void noteIn(double in, int track, bool on, int pitch, float vel) { (void)in; note(track, on, pitch, vel); }
   virtual void pressure(int track, int pitch, float v) {}   // pitch -1 = the whole channel
   virtual void bend(int track, float v) {}                  // -1..1
   virtual void cc(int track, int num, float v) {}           // 0..1 (mod wheel = 1)
   virtual void allNotesOff() {}
-  // MPE: a finger (channel 0..15) with its own bend ("bend", semitones) and pressure ("press", 0..1); "on" and "off" are its note
-  virtual void mpe(int track, const char* kind, int channel, int pitch, float v) {}
+  virtual void mpe(int track, const song::LiveEvent& e) { (void)track; (void)e; }  // one finger of an MPE controller (LiveEvent::Finger*)
   virtual void mpeTracks(const std::vector<int>& tracks) {}  // the tracks the fingers play from now on ({} = MPE is off)
 
   // ---- key of the song (pads in key)
@@ -167,6 +181,7 @@ class Model {
   virtual void stop() = 0;
   virtual void record() {}
   virtual double beat() = 0;            // the song position heard now
+  virtual double edgeBeat() { return beat(); }  // where the engine is, a little ahead of the ear: for notes and clips sent to it
   virtual void setBeat(double b) {}     // move the song position
   virtual double bpm() = 0;             // the song's first tempo, what the tempo knobs turn
   virtual double tempoNow() { return bpm(); }  // the tempo at the song position
@@ -199,10 +214,10 @@ class Model {
   virtual void clipDone() {}
   virtual std::vector<std::string> masterParams() { return {"ms"}; }  // the Master's volume, then its effects' knobs in chain order
   virtual void showMaster(bool on) {}                        // the Master is the one selected in the app
-  virtual std::string nextAutoMode() { return {}; }          // Read, Write, Touch, Latch: the next one, by name
+  virtual std::string nextAutoMode() { return {}; }          // Read, Write, Touch, Latch, Trim: the next one, by name
   virtual std::string autoMode() { return "Read"; }           // the one it is in
   virtual void setAutoMode(const std::string& name) {}
-  virtual bool autoRecording() { return false; }             // one of the three that write is on
+  virtual bool autoRecording() { return false; }             // a mode that writes is on
   virtual int fixedBars(bool* on = nullptr) { if (on) *on = false; return 4; }  // recordings end by themselves after so many bars
   virtual void setFixedBars(int bars, bool on) {}
 

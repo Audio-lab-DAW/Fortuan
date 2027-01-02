@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the assistant's sidechain and glue skill, and the routing tools (studio.h).
 // Every way to make one sound give way to another (S1..S18) and to make parts move as one (G1..G16) is a recipe: what it is
 // called, when it is the right one, and how it is built from the app's own devices. A request builds up to four of them as
@@ -31,7 +34,7 @@ const Recipe kRecipes[] = {
     {"S5", "Ghost trigger", "A pump in a rhythm no track plays (off-beats), or a steady pump while the kick drops out: a silent trigger track drives a Ducker.", false, true, false},
     {"S6", "Multiband ducking", "Only the lows clash: the low band ducks hard under the kick, the top stays.", false, true, false},
     {"S7", "Dynamic EQ", "The most transparent: one narrow dip exactly where the trigger lives, only while it plays.", false, true, false},
-    {"S8", "Spectral ducking", "Make room for the trigger without choosing frequencies.", false, true, false},
+    {"S8", "Spectral ducking", "Ducks only frequencies trigger uses.", false, true, false},
     {"S9", "Keyed Resonance Suppressor", "Finer than spectral ducking: only the partials where both sounds collide move, moment by moment.", false, true, false},
     {"S10", "Keyed Transient Shaper", "The shortest duck of all: only the first milliseconds of this sound duck under each hit, the body stays.", false, true, false},
     {"S11", "Softer attack (no key)", "Kick fit without ducking: soften the attack of the sound that fights.", false, false, false},
@@ -307,7 +310,6 @@ std::string makeSet(Studio& st, Ask q) {
   }
   if (set.v.empty()) return "Nothing was built. " + joinText(skipped, "; ") + ".";
   std::string extra;
-  if (q.glue && set.v.size() > 1) extra = "The versions are not level-matched: louder often sounds better, so compare them at the same loudness.";
   if (!skipped.empty()) extra += (extra.empty() ? "" : " ") + std::string("Not built: ") + joinText(skipped, "; ") + ".";
   return st.make(std::move(set), extra);
 }

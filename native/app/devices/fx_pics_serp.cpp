@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Serpent's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics2.cpp).
 // Left the loop: a snake that bites its own tail. The sound goes in at the head, runs back through the body and is bitten again
 // at the tail; while it passes, every part of the body is lit as loud as the sound that is there now. Pull the head for Bite
@@ -182,7 +185,7 @@ bool snakeTold(const std::vector<float>& r) { return r.size() > 4 && (r[0] > kQu
 void snakeHandles(const DeviceDef& d, const DeviceState& st, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   const Snake G(d, st, z);
   const SkPoint h = G.head(), q = G.dot();
-  PicHandle b = handle("bite", h.x() + 4, h.y(), SK_ColorWHITE, "Bite " + pct(G.bite * 100), {"bite"}, [G](DeviceState& s, SkPoint, SkPoint m) {
+  PicHandle b = handle("bite", h.x() + 4, h.y(), SK_ColorWHITE, "Feedback " + pct(G.bite * 100), {"bite"}, [G](DeviceState& s, SkPoint, SkPoint m) {
     s.v["bite"] = std::round(clampd(G.bite * 100 - m.y() * 1.1, 0, 110));
   });
   b.click = true;

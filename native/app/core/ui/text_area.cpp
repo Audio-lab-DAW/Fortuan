@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the text field of several lines (see text_area.h).
 #include "core/ui/text_area.h"
 
@@ -247,7 +250,7 @@ bool TextArea::pointer(const PointerEvent& e, SkPoint p) {
 
 bool TextArea::scroll(const ScrollEvent& e, SkPoint) {
   const float was = fScroll;
-  fScroll -= e.precise ? e.dy : e.dy * 40;
+  fScroll -= e.dy;
   clampScroll();
   if (fScroll != was) invalidate();
   return fTall > inner() + 1;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the transport bar in the whole app, headless: the view switch, the loop's ends with their part of the song,
 // Capture with its notes, the Mixer button's looks, the CPU text, narrow windows. Pictures of the bar at twice the size.
 //   fortuan_native_bar_test --out DIR [--song FILE]
@@ -152,7 +155,9 @@ int main(int argc, char** argv) {
     r.frames(10);
   }
 
-  // ---- the loop's ends say which part of the song they are in
+  // ---- the loop's ends say which part of the song they are in (one box each here; the one box for both: "versions" at the end)
+  r.app->frame().prefs.set("arrange.loopShows", frame::Json(std::string("boxes")));
+  r.frames(10);
   while (!S->sections.empty()) S->removeSection(0);
   S->addSection("Intro", 0, 32);
   S->addSection("The big drop", 32, 64);
@@ -538,6 +543,60 @@ int main(int argc, char** argv) {
   A->cpuMeter()->read = [] { return 37.0; };
   A->cpuMeter()->set(37);
   bar("bar-cpu");
+  {  // the five at the right end: one gray, one height, their words on one line (Ilja's pick, 30 Dec 2026)
+    auto* K = A->pianoButton();
+    auto* five = view("transport.loudness");
+    float top = -1, foot = -1;
+    bool same = true;
+    for (ui::View* v : {view("top.samples"), (ui::View*)M, five, (ui::View*)K, (ui::View*)C}) {
+      auto* b = static_cast<ui::WebButton*>(v);
+      const SkRect q = b->winRect();
+      if (top < 0) { top = q.top(); foot = q.bottom(); }
+      same &= b->captioned && b->worded() && std::fabs(q.top() - top) < 0.01f && std::fabs(q.bottom() - foot) < 0.01f;
+    }
+    check(same && std::fabs(foot - top - (ui::kBarTall - 2)) < 0.01f, "Browser, Mixer, Lufs, keyboard and Capture carry their word and are equally high (" + std::to_string(foot - top) + ")");
+    bar("bar-words");
+    const float wide = K->winRect().width();
+    A->keysNamed(false);
+    r.frames(3);
+    check(K->label()->text() == "Keyboard" && !K->qwerty() && K->winRect().width() == wide, "with the piano's keys it says Keyboard, and stays as wide");
+    bar("bar-words-piano");
+    A->keysNamed(true);
+    r.frames(3);
+    check(K->label()->text() == "Qwerty", "with the computer's own keys it says Qwerty");
+  }
+  {  // the CPU's last seconds as a wave, and the MIDI arrows (Ilja's picks, 30 Dec 2026)
+    auto* cpu = A->cpuMeter();
+    int n = 0;
+    cpu->read = [&] { ++n; return 38.0 + 24 * std::sin(n * 0.55) + 8 * std::sin(n * 1.9); };
+    A->play(0);
+    r.frames(12 * 60);
+    check(n >= 8 && cpu->past(0) == cpu->value() && cpu->past(5) >= 0 && cpu->past(5) != cpu->past(0), "CPU: the last seconds are kept, " + std::to_string(n) + " readings in 12 s");
+    r.frames(18 * 60);
+    check(cpu->past(ui::CpuMeter::kPast - 1) >= 0 && cpu->past(ui::CpuMeter::kPast) == -1, "CPU: its wave is full after half a minute and grows no longer");
+    A->setPref("view.midiio", "1");
+    auto* midi = A->midiLights();
+    midi->setHidden(false);
+    r.frames(3);
+    midi->light(false);
+    r.frames(1);
+    check(midi->lit(false) && !midi->lit(true), "MIDI: notes coming in light the first arrow only");
+    const SkRect both = cpu->winRect().makeOutset(60, 4);
+    r.away();
+    r.png(out + "/cpu-wave.png", both);
+    bar("bar-cpu-wave");
+    cpu->read = [] { return 91.0; };
+    r.frames(80);
+    r.png(out + "/cpu-high.png", both);
+    A->stop();
+    r.frames(10 * 60);
+    check(r.frames(60) == 0, "CPU: standing still it draws nothing");
+    midi->setHidden(true);
+    cpu->read = [] { return 37.0; };
+    cpu->set(37);
+    A->play(64);
+    r.frames(60);
+  }
   A->setLatency(1);
   bar("bar-latency");
   A->setLatency(0);
@@ -946,10 +1005,15 @@ int main(int argc, char** argv) {
     const std::vector<SkRect> was = B->isles();
     r.png(out + "/ask-rest.png", around(K, 8));
     r.rest(mid(K), 20);
-    check(K->stirs() && B->isles() == was, "under the pointer the axolotl moves, and no part does");
+    check(!K->stirs() && B->isles() == was, "under the pointer the fennec stands, and no part moves");
     r.png(out + "/ask-hover.png", around(K, 8));
     r.away();
-    r.frames(200);
+    K->think(true);
+    r.frames(60);
+    check(K->stirs() && B->isles() == was, "while the assistant thinks its ears move, and no part does");
+    r.png(out + "/ask-thinks.png", around(K, 8));
+    K->think(false);
+    r.frames(2);
     check(!K->stirs(), "and stands again");
   }
   {  // the tempo: big at rest, its buttons and ruler come under the pointer; the metronome is in the box
@@ -1143,18 +1207,19 @@ int main(int argc, char** argv) {
     ui::AskButton* X = A->askButton();
     ui::SettingsMark* Q = A->settingsMark();
     double clock = 3e7;  // later than anything the app itself has waited for
-    int looks = 0, waves = 0;
+    int waves = 0;
     for (const double end = clock + 300; clock < end;) {
       clock += A->nowAndThen(clock, true);
       r.frames(1);
-      looks += X->stirs();
       waves += Q->waves();
       secs(4);
-      if (X->stirs() || Q->waves()) check(false, "now and then: it ends");
+      if (Q->waves()) check(false, "now and then: it ends");
+      check(!X->stirs(), "now and then: the fennec moves only while the assistant thinks");
     }
-    check(looks >= 13 && looks <= 22 && waves >= 6 && waves <= 12, "in five minutes the axolotl moves " + std::to_string(looks) + " times and the logo's wave " + std::to_string(waves));
-    X->stir();
-    for (int i = 0; i < 6; ++i) { r.frames(24); shot(("axolotl-" + std::to_string(i)).c_str(), X, 2); }
+    check(waves >= 6 && waves <= 12, "in five minutes the logo's wave moves " + std::to_string(waves) + " times");
+    X->think(true);
+    for (int i = 0; i < 6; ++i) { r.frames(24); shot(("fennec-" + std::to_string(i)).c_str(), X, 2); }
+    X->think(false);
     secs(3);
     Q->stir();
     secs(1.1);
@@ -1179,7 +1244,7 @@ int main(int argc, char** argv) {
     secs(2);
     check(!Z->running(), "Low latency: a short pass, then it stands");
     int passes = 0;
-    looks = 0;
+    int looks = 0;
     for (const double end = clock + 60; clock < end;) { clock += A->nowAndThen(clock, true); r.frames(1); passes += Z->running(); looks += X->stirs(); secs(1.5); }
     check(passes > 10 && looks == 0, "Low latency: the bolt moves, the decoration does not");
     A->setLatency(0);
@@ -1192,7 +1257,7 @@ int main(int argc, char** argv) {
     check(P->shown() == 0, "Fewer animations: and up at once");
     K->ring();
     H->turn();
-    X->stir();
+    X->think(true);
     Q->stir();
     check(!K->running() && H->left() == 0 && !X->stirs() && !Q->waves(), "Fewer animations: nothing moves");
     ui::Tween::instant = false;
@@ -1334,6 +1399,17 @@ int main(int argc, char** argv) {
     const SkColor on = pix(P, 4, 4);
     check(P->lit() == 1 && SkColorGetG(on) > 190, "Play, on: a solid green block");
     check(SkColorGetG(mid1) > SkColorGetG(rest) + 5 && SkColorGetG(mid1) < SkColorGetG(on) - 5, "it fades in (" + std::to_string(SkColorGetG(rest)) + ", " + std::to_string(SkColorGetG(mid1)) + ", " + std::to_string(SkColorGetG(on)) + ")");
+    // the beats are counted once: by the dots beside the bar number, and by Play only without them
+    r.frames(2);
+    check(A->clock()->countsBeats() && P->beats() == 0, "the dots count the beats, Play stays plain");
+    r.png(out + "/transport-one-beat-sign.png", A->transportRow()->winRect());
+    A->barShows("arrange.tempoShows", "lights");
+    r.frames(2);
+    check(!A->clock()->countsBeats() && P->beats() == 0, "the tempo counts them: no dots, no blocks");
+    A->barShows("arrange.tempoShows", "number");
+    A->barShows("arrange.timeShows", "both");
+    r.frames(2);
+    check(!A->clock()->countsBeats() && P->beats() == 4, "nothing else counts them: Play does");
     std::set<int> seen;
     bool right = true;
     for (int i = 0; i < 160; ++i) {
@@ -1349,6 +1425,7 @@ int main(int argc, char** argv) {
       }
     }
     check(right && seen.count(1) && seen.count(2) && seen.count(3) && seen.count(4) && P->beats() == 4, "Play has a block for each beat of the bar");
+    A->barShows("arrange.timeShows", "song");
     // Record, with a sound that comes in
     R->onFn = [] { return true; };
     A->recLevels({{S->tracks[0].id, 0.35f}, {S->tracks[1].id, 0.6f}});
@@ -1913,6 +1990,93 @@ int main(int argc, char** argv) {
     sheet->peekPixels(&m);
     SkFILEWStream f((out + "/signs.png").c_str());
     SkPngEncoder::Encode(&f, m, {});
+  }
+  {  // ---- versions of the read-outs (Ilja's picks of 30 Dec 2026: LP 3, LE 2, VB 3, VP 5, VE 2, VL 2, VO 1)
+    auto& prefs = r.app->frame().prefs;
+    song::Song* S = A->song();
+    auto set = [&](const char* id, const char* v) { prefs.set(id, frame::Json(std::string(v))); r.frames(10); };
+    while (!r.app->ui().layers().empty()) { r.app->ui().closeLayer(r.app->ui().layers().back()); r.frames(3); }
+    A->stop();
+    r.size(1920, 900);
+    r.frames(30);
+    for (const char* id : {"arrange.loopShows", "arrange.barShows", "arrange.timeShows", "arrange.tempoShows", "arrange.loudShows"}) check(prefs.isDefault(id) || std::string(id) == "arrange.loopShows", std::string("Ilja's pick is what it starts with: ") + id);
+    set("arrange.loopShows", "song");
+    while (!S->sections.empty()) S->removeSection(0);
+    S->addSection("Intro", 0, 64, 0xff6f8fd8);
+    S->addSection("Build", 64, 32, 0xffd9a13a);
+    S->addSection("Drop", 96, 128, 0xffe0605e);
+    S->addSection("Outro", 224, 64, 0xff4fae86);
+    S->setLoop(true, 96, 224);
+    A->edited(false);
+    r.frames(10);
+    auto* Lo = static_cast<ui::LocatorLcd*>(view("transport.locatorLeft"));
+    auto* K = static_cast<ui::ArrClock*>(view("transport.clock"));
+    auto* T = static_cast<ui::TempoLcd*>(view("transport.tempo"));
+    check(Lo->both() && !Lo->hidden() && view("transport.locatorRight")->hidden() && Lo->winRect().width() == ui::LocatorLcd::kBothW, "one box has both ends of the loop");
+    auto at = [&](SkPoint p) { return SkPoint{Lo->winRect().left() + p.x(), Lo->winRect().top() + p.y()}; };
+    auto drag = [&](SkPoint a, SkPoint b) {
+      PointerEvent e;
+      e.button = 0; e.clicks = 1;
+      e.x = a.x(); e.y = a.y();
+      e.kind = PointerEvent::Move; r.app->pointer(e);
+      e.kind = PointerEvent::Down; r.app->pointer(e);
+      for (int i = 1; i <= 8; ++i) { e.x = a.x() + (b.x() - a.x()) * i / 8; e.y = a.y() + (b.y() - a.y()) * i / 8; e.kind = PointerEvent::Move; r.app->pointer(e); r.frames(1); }
+      e.kind = PointerEvent::Up; r.app->pointer(e);
+      r.frames(6);
+    };
+    const SkPoint a0 = at(Lo->flagAt(false)), z0 = at(Lo->flagAt(true));
+    check(a0.x() < z0.x(), "the start's flag is left of the end's");
+    bar("versions-bar");
+    drag(a0, {a0.x(), a0.y() - 12});  // two steps up: two bars later
+    check(S->loopA == 104 && S->loopB == 224, "a flag pulled up two steps: the loop starts two bars later (" + std::to_string(S->loopA) + ")");
+    drag(at(Lo->flagAt(false)), {a0.x() - 6, a0.y()});
+    check(S->loopA < 100 && std::fmod(S->loopA, 4) == 0 && S->loopB == 224, "pulled back along the song, it stands on a bar line (" + std::to_string(S->loopA) + ")");
+    S->setLoop(true, 96, 224);
+    A->edited(false);
+    r.frames(6);
+    const SkPoint m0{(a0.x() + z0.x()) / 2, a0.y()};
+    drag(m0, {m0.x() - 30, m0.y()});
+    check(S->loopB - S->loopA == 128 && S->loopA < 96, "the lit piece moves as a whole");
+    S->setLoop(true, 96, 224);
+    A->edited(false);
+    r.frames(6);
+    r.press({Lo->winRect().left() + 8, a0.y()});
+    check(S->loopOn && S->loopA == 0 && S->loopB == 64, "a click on another part loops it");
+    // the clock and the lights
+    A->locate(133);  // bar 34, beat 2, in the Drop
+    r.frames(10);
+    check(K->said().name == "Drop" && K->said().bar.find("34. 2") != std::string::npos && !T->lights() && K->countsBeats(), "bar, beat and song part (" + K->said().bar + " " + K->said().name + ")");
+    check(K->said().pieces.size() == 4 && K->said().beat == 1, "under them the time and the song's parts");
+    set("arrange.timeShows", "next");
+    check(K->said().next == "Outro" && K->said().in2.rfind("in 23 bars", 0) == 0, "what comes next, and when (" + K->said().next + " " + K->said().in2 + ")");
+    A->locate(240);
+    r.frames(10);
+    check(K->said().next == "End", "in the last part comes the end, not that part again (" + K->said().next + ")");
+    A->locate(133);
+    auto shot = [&](const char* id, const char* setting, std::initializer_list<const char*> vs) {
+      for (const char* v : vs) { set(setting, v); r.away(); r.png(out + "/version-" + (setting + 8) + "-" + v + ".png", around(view(id), 4)); }
+    };
+    shot("transport.clock", "arrange.barShows", {"all", "beat", "lights", "inpart", "part"});
+    shot("transport.clock", "arrange.timeShows", {"played", "left", "both", "next", "song"});
+    shot("transport.tempo", "arrange.tempoShows", {"number", "lights"});
+    shot("transport.loudness", "arrange.loudShows", {"number", "history", "target"});
+    for (const char* id : {"transport.clock", "transport.tempo", "transport.loudness", "transport.locatorLeft", "transport.mixer"}) {
+      r.press(mid(view(id)), 1);
+      check(!r.app->ui().layers().empty(), std::string("a right-click opens its versions: ") + id);
+      r.png(out + "/versions-menu-" + (id + 10) + ".png");
+      while (!r.app->ui().layers().empty()) { r.app->ui().closeLayer(r.app->ui().layers().back()); r.frames(3); }
+    }
+    for (int w : {1440, 1280}) {
+      r.size(w, 900);
+      r.app->ui().invalidateAll();
+      r.frames(30);
+      bar("versions-bar-" + std::to_string(w));
+      check(inBar("transport.locatorLeft"), std::to_string(w) + " wide: the loop box is on the bar");
+    }
+    A->play(132);
+    r.frames(40);
+    bar("versions-playing");
+    A->stop();
   }
   r.app.reset();
   std::printf("%d failed\n", gFails);

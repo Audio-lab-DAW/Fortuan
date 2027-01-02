@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Pointing (the ? menu, "Point at things"; F1). The app works as always, and a card at the pointer says what is
 // under it: its name and key, one line, and its value, which follows. Ilja's pick PT1, 26 Dec 2026 (before that Tutorial mode
 // froze the app). The words are the controls' own tooltips (View::helpAt); views that paint several controls answer for each.
@@ -349,6 +352,7 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
       if (slim()) return "Volume|Drag up or down. A click shows this channel large.";
       return "Volume|Drag fader. Double-click for 0 dB.";
     case Impact_: *area = impactRect(); return "Performance impact|This channel's processor load and its heaviest device. Click it for the whole list.";
+    case Route: return "Routing|Where this track plays, what it sends to and what comes in. Green, yellow, blue light up for each.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";
     case Grip: return "Strip width|Drag to make the strip wider or narrower.";

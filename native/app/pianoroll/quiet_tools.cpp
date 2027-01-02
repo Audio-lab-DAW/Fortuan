@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the note editor's quieter tools (stage 6, 24 Dec 2026): snapping to another track's hits, step input,
 // and the versions of a clip (song/clip_versions.cpp).
 #include <algorithm>
@@ -166,7 +169,7 @@ bool PianoRoll::stepKey(const KeyEvent& e) {
       const size_t had = notes.size();
       for (size_t i = notes.size(); i-- > 0;)
         if (notes[i].part == into && notes[i].s > back - 1e-6 && notes[i].s < at - 1e-6) { notes.erase(notes.begin() + (long)i); sel.erase(sel.begin() + (long)i); }
-      if (notes.size() != had) commit("Step back");
+      if (notes.size() != had) commit("Delete step");
       stepTo(back);
       return true;
     }

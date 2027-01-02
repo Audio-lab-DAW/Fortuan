@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): HTTP through NSURLSession and API keys in the macOS Keychain (service
 // "Fortuan Native Assistant"; the Electron app keeps its own "Fortuan 4:2:1 Assistant" entries). Called from worker threads.
 #import <Foundation/Foundation.h>
@@ -18,6 +21,7 @@ class MacHttp : public Http {
       NSMutableURLRequest* q = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:ns(r.url)]];
       q.HTTPMethod = ns(r.method);
       q.timeoutInterval = r.timeoutS;
+      q.HTTPShouldHandleCookies = r.allowCookies;
       for (auto& h : r.headers) [q setValue:ns(h.second) forHTTPHeaderField:ns(h.first)];
       if (!r.body.empty()) q.HTTPBody = [NSData dataWithBytes:r.body.data() length:r.body.size()];
       dispatch_semaphore_t sem = dispatch_semaphore_create(0);

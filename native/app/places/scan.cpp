@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see scan.h.
 #include "places/scan.h"
 
@@ -13,6 +16,7 @@
 #include "files/files.h"
 #include "frame/json.h"
 #include "imports/build.h"
+#include "imports/logic_read.h"
 #include "loops/sampled.h"
 #include "samples/library.h"
 #include "song/song.h"
@@ -269,7 +273,7 @@ bool entryOf(const fs::directory_entry& e, Entry& out) {
   std::error_code ec;
   if (e.is_directory(ec)) {
     if (hasEnd(out.name, ".app") || hasEnd(out.name, ".photoslibrary")) return false;  // a Mac's packages are no folders to a person
-    out.kind = Entry::Folder;
+    out.kind = imports::isLogicProject(out.name) ? Entry::Song : Entry::Folder;  // a Logic project is a folder that is a song
   } else if (!e.is_regular_file(ec)) return false;
   else if (isSong(out.name)) out.kind = Entry::Song;
   else if (smp::isAudioFile(out.name) || loops::isSampled(out.name)) out.kind = Entry::Audio;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live's Stage window, the macros, the XY pad and the Fill of its parts (docs/native-ui/live-stage.md): the song's
 // side, then the whole app on the test clock with pictures at retina size; with --engine 1 instead what 421Thalamus plays.
 //   fortuan_native_live_stage_test --out DIR [--theme NAME] [--engine 1]     (exit 0 = every check passed)
@@ -395,6 +398,7 @@ void screen(const std::string& out, const std::string& theme) {
   check(W != nullptr, "live.stage opens the window");
   if (!W) return;
   a.png("stage-off.png");
+  a.settle(3);  // the look at the sound seal after a song opens (rest/seal.h) is over
   const int still0 = a.drawn;
   a.settle(1);
   check(a.drawn - still0 <= 2, "it stands still and draws nothing (" + std::to_string(a.drawn - still0) + ")");
@@ -427,7 +431,7 @@ void screen(const std::string& out, const std::string& theme) {
       if (v->hidden()) return false;
       std::vector<ui::View::KnobSpot> q;
       v->knobSpots(q);
-      for (auto& s : q) if (s.pid == pid) { at = in(v, s.r); return true; }
+      for (auto& s : q) if (s.pid == pid && in(v, s.r).x() >= 0) { at = in(v, s.r); return true; }  // one that is on screen
       for (auto& k : v->children()) if (look(k.get(), at)) return true;
       return false;
     };
@@ -436,6 +440,7 @@ void screen(const std::string& out, const std::string& theme) {
     return p;
   };
   auto put = [&](ui::View* v, SkPoint at) { a.app->ui().standLayer(v, at, false); a.settle(0.2); };
+  a.app->frame().prefs.set("live.clipDials", frame::Json(false));  // the window would lie over them, and they show these knobs too
   put(W, {380, 30});
   a.click(mid(W->mapButton(0)->winRect()));
   check(A->mapping() == 0 && a.find("Mapping"), "Map: the window with its knobs opens");
@@ -532,6 +537,22 @@ void screen(const std::string& out, const std::string& theme) {
   check(A->fillOn(), "a pad on a controller: the Fill");
   M.setParam("lm:fill", 0);
   check(!A->fillOn(), "let go");
+  {  // the sustain pedal: a note is recorded as long as it sounds
+    std::vector<std::string> got;
+    auto was = std::move(A->onPlayed);
+    A->onPlayed = [&](const std::string&, int p, float, bool on, double) { got.push_back((on ? "on " : "off ") + std::to_string(p)); };
+    using V = std::vector<std::string>;
+    M.cc(0, 64, 1);
+    M.note(0, true, 60, .8f);
+    M.note(0, false, 60, 0);
+    check(got == V{"on 60"}, "a key let go with the pedal down is recorded on");
+    M.note(0, true, 60, .8f);
+    M.note(0, false, 60, 0);
+    check(got == V{"on 60", "off 60", "on 60"}, "struck again: a new note");
+    M.cc(0, 64, 0);
+    check(got == V{"on 60", "off 60", "on 60", "off 60"}, "until the pedal comes up");
+    A->onPlayed = std::move(was);
+  }
 
   // ---- glide, whose macros
   a.click(mid(W->glideButton()->winRect()));

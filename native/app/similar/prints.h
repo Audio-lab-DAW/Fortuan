@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: similar sounds (Ilja, 24 Dec 2026: "swap all the sounds for similar ones ... in the whole DAW").
 // A print is what the app remembers of a sound it has listened to once: the 34-number fingerprint the sample library
 // uses (native/engine/jobs/aj_listen.h, aj::feat) and its length. Samples of the library have theirs already; the sounds

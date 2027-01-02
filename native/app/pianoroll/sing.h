@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): Sing to notes without any drawing (the page's FTVC / SNG): microphone samples in, notes out.
 // The pitch tracker and the live note finder are the engine's (instruments/sing_front.h, al::sng). Here: chords on the sung
 // note, beatbox hits told apart by three features (with Teach), the noise gate's Measure, writing into the open clip while

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // WASAPI shared mode (Windows): the same device layer as coreaudio.cpp, for 421Brain on Windows. Task NB N3 W2
 // (docs/native-windows-build.md). Built only into Windows' alengine (AL_WASAPI); alengine_null keeps the null device for
 // the checks on GitHub's Windows machine, which has no sound card. Exclusive mode (setHog: the device's own format and
@@ -22,6 +25,7 @@
 #include <endpointvolume.h>
 #include <avrt.h>
 #include "coreaudio.h"
+#include "daw_bridge_dev.h"
 #include "asio_host.h"
 #include "json.h"
 #include "nulldevice.h"
@@ -254,7 +258,13 @@ DeviceInfo infoOf(IMMDevice* d, uint32_t id, bool capture, const std::wstring& d
 }
 }  // namespace
 
+static std::vector<DeviceInfo> listCards();
 std::vector<DeviceInfo> listDevices() {
+    std::vector<DeviceInfo> v = listCards();
+    if (daw::listed()) v.push_back(daw::info());
+    return v;
+}
+static std::vector<DeviceInfo> listCards() {
     deviceScans()++;
     ComInit ci; std::vector<DeviceInfo> out;
     Com<IMMDeviceEnumerator> e; if (!enumerator(e)) { asio::list(out); return out; }
@@ -277,15 +287,20 @@ uint32_t defaultOutputDevice() { ComInit ci; std::wstring e = defaultEid(eRender
 int micAccess(bool) { return 1; }   // Windows refuses when the input opens
 uint32_t defaultInputDevice() { ComInit ci; std::wstring e = defaultEid(eCapture); return e.empty() ? 0 : idFor(e, true); }
 DeviceInfo deviceInfo(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info();
     if (asio::owns(dev)) return asio::info(dev);
     ComInit ci; Com<IMMDevice> d; if (!deviceOf(dev, d)) return DeviceInfo();
     return infoOf(d.p, dev, isCapture(dev), defaultEid(eRender), defaultEid(eCapture));
 }
-double deviceRate(uint32_t dev) { return deviceInfo(dev).rate; }
-uint32_t deviceBuffer(uint32_t dev) { return deviceInfo(dev).buffer; }
+double deviceRate(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().rate; return deviceInfo(dev).rate; }
+uint32_t deviceBuffer(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().buffer; return deviceInfo(dev).buffer; }
 int deviceOwner(uint32_t dev) { return deviceInfo(dev).hogPid; }
-bool deviceThere(uint32_t dev) { if (asio::owns(dev)) return asio::present(dev); for (auto& d : listDevices()) if (d.id == dev) return true; return false; }
-uint32_t deviceByUid(const std::string& uid) { if (asio::ownsUid(uid)) return asio::byUid(uid); for (auto& d : listDevices()) if (d.uid == uid) return d.id; return 0; }
+bool deviceThere(uint32_t dev) {
+    if (daw::owns(dev)) return true; if (asio::owns(dev)) return asio::present(dev); for (auto& d : listDevices()) if (d.id == dev) return true; return false; }
+uint32_t deviceByUid(const std::string& uid) {
+    if (uid == daw::UID) return daw::DEVICE; if (asio::ownsUid(uid)) return asio::byUid(uid); for (auto& d : listDevices()) if (d.uid == uid) return d.id; return 0; }
 
 std::string deviceJson(const DeviceInfo& d) {
     std::string s = "{";
@@ -336,6 +351,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     { std::lock_guard<std::mutex> g(gIdLock); gWantBuf[dev] = f; }
     now = f; return f == frames;   // takes effect when the stream starts again (the engine reopens after a change)
 }
+bool setCycleUsage(uint32_t, double) { return false; }
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     ownerPid = -1;
     if (asio::owns(dev)) { if (take) ownerPid = (int)GetCurrentProcessId(); return true; }   // ASIO goes past Windows by itself
@@ -478,6 +494,7 @@ struct WatchCom {   // the system registrations, owned by the watcher's thread
 }  // namespace
 
 void Watcher::start(WatchFn f, void* u) {
+    daw::watch(f, u);
     asio::onChange(post);
     fn = f; user = u; system = true;
     std::lock_guard<std::mutex> g(gEv.m);
@@ -601,6 +618,8 @@ bool openClient(uint32_t dev, bool capture, Com<IAudioClient>& c, Fmt& f, HANDLE
 }  // namespace
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startOut(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
     dev = device; fn = f; user = u;
     if (asio::owns(device)) return asio::startOut(this, err);
@@ -670,7 +689,8 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     if (!e.empty()) { if (r->t.joinable()) r->t.join(); CloseHandle(r->ev); r->ev = nullptr; err = e; running = false; return false; }
     running = true; return true;
 }
-void OutputStream::stop() { asio::stopOut(this); stopRun(this); running = false; }
+void OutputStream::stop() {
+    if (daw::owns(dev)) { daw::stopOut(this); return; } asio::stopOut(this); stopRun(this); running = false; }
 
 // task NGP8 (rec.computer): the default output as a capture (loopback, shared mode, event driven: Windows 10 and later)
 static bool openLoopback(Com<IAudioClient>& c, Fmt& f, HANDLE ev, uint32_t& period, std::string& err) {
@@ -688,6 +708,8 @@ static bool openLoopback(Com<IAudioClient>& c, Fmt& f, HANDLE ev, uint32_t& peri
     return true;
 }
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startIn(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
     dev = device; fn = f; user = u;
     if (asio::owns(device)) return asio::startIn(this, err);
@@ -741,7 +763,8 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     if (!e.empty()) { if (r->t.joinable()) r->t.join(); CloseHandle(r->ev); r->ev = nullptr; err = e; running = false; return false; }
     running = true; return true;
 }
-void InputStream::stop() { asio::stopIn(this); stopRun(this); running = false; }
+void InputStream::stop() {
+    if (daw::owns(dev)) { daw::stopIn(this); return; } asio::stopIn(this); stopRun(this); running = false; }
 
 namespace {
 struct Rec { std::mutex m; std::vector<float>* out; int ch = 0; };

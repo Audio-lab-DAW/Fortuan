@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "arrange/live_icons.h"
 
 #include <algorithm>
@@ -349,12 +352,33 @@ void KeysButton::hold(uint32_t keys) {
   if (fShown != was) invalidate();
 }
 
+void KeysButton::setQwerty(bool on) {
+  if (on == fQwerty) return;
+  fQwerty = on;
+  setText(on ? "Qwerty" : "Keyboard");
+  invalidate();
+}
+
 // three solid white keys, the two black ones are the gaps between them (Ilja's pick, 28 Dec 2026)
 void KeysButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const {
-  Field f(c, r, 24, 0);
   static const char* const white[3] = {"M1 1h4.200v13h2.300v9H2.200A1.200 1.200 0 0 1 1 21.800z", "M10.300 1h3.400v13h1.800v9h-7v-9h1.800z", "M18.800 1H23v20.800a1.200 1.200 0 0 1-1.200 1.200h-5.300v-9h2.300z"};
   const bool on = onFn ? onFn() : fOn;
   const SkColor down = x.th.flat ? (on ? x.th.ink : x.th.accent) : pageC(0xff4cc9f0);
+  if (fQwerty) {  // a computer keyboard: whole points, so that every key is sharp
+    const float x0 = std::round(r.centerX()) - 12, y0 = std::round(r.centerY()) - 7;
+    SkPaint edge = fillP(ink);
+    edge.setAntiAlias(true);
+    edge.setStyle(SkPaint::kStroke_Style);
+    edge.setStrokeWidth(1);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x0 + 0.5f, y0 + 0.5f, 22, 13), 1.5f, 1.5f), edge);
+    for (int row = 0; row < 2; ++row)
+      for (int i = 0; i < 6; ++i) c->drawRect(SkRect::MakeXYWH(x0 + 3 + 3 * i, y0 + 3 + 3 * row, 2, 2), fillP(row == 1 && i < 5 && ((fShown >> i) & 1) ? down : ink));
+    c->drawRect(SkRect::MakeXYWH(x0 + 3, y0 + 9, 2, 2), fillP(ink));
+    c->drawRect(SkRect::MakeXYWH(x0 + 6, y0 + 9, 11, 2), fillP(ink));
+    c->drawRect(SkRect::MakeXYWH(x0 + 18, y0 + 9, 2, 2), fillP(ink));
+    return;
+  }
+  Field f(c, r, 24, 0);
   for (int i = 0; i < 3; ++i) c->drawPath(svg(white[i]), fillP((fShown >> i) & 1 ? down : ink));
   for (int i = 0; i < 2; ++i) if ((fShown >> (3 + i)) & 1) c->drawRect(SkRect::MakeXYWH(i ? 14.9f : 6.4f, 1, 2.7f, 11.8f), fillP(down));
 }
@@ -414,31 +438,6 @@ void drawSliders(SkCanvas* c, const SkRect& r, const SlidersPose& p, SkColor ink
     c->drawLine(x, p.y[i] + kRing, x, kEnd, round(ink, 1.8f));
     c->drawCircle(x, p.y[i], kRing, round(ink, 1.8f));
   }
-}
-
-// ============================================================================================ the assistant
-
-void drawAxolotl(SkCanvas* c, const SkRect& r, SkColor ink, float t) {
-  SkAutoCanvasRestore ar(c, true);
-  c->translate(r.left(), r.top());
-  c->scale(r.width() / 20, r.height() / 20);
-  float gill = 0, open = 1, look = 0;
-  if (t >= 0) {
-    const float u = std::clamp(t / (float)kAxolotlMove, 0.f, 1.f);
-    gill = 9 * std::sin(u * kPi) * std::sin(u * 5 * 2 * kPi / 2);
-    look = 0.75f * (soft((u - 0.12f) * 9) - 2 * soft((u - 0.42f) * 9) + soft((u - 0.7f) * 9));
-    open = 1 - soft(1 - std::fabs(u - 0.88f) * 16);
-  }
-  for (int s = 0; s < 2; ++s) {
-    SkAutoCanvasRestore side(c, true);
-    c->rotate(s ? -gill : gill, s ? 14.7f : 5.3f, 11.4f);
-    c->drawPath(svg(s ? "M14.700 9.600Q16.500 8.300 16.600 6.100M15.200 11.300Q17.300 10.900 18.300 9.200M14.700 13.200Q16.700 13.900 18 13"
-                      : "M5.300 9.600Q3.500 8.300 3.400 6.100M4.800 11.300Q2.700 10.900 1.700 9.200M5.300 13.200Q3.300 13.900 2 13"), round(ink, 1.4f));
-  }
-  c->drawPath(svg("M15.200 11.400a5.200 3.900 0 1 1-10.400 0a5.200 3.900 0 1 1 10.400 0z"), round(ink, 1.6f));
-  for (float cx : {7.9f, 12.1f}) c->drawOval(SkRect::MakeXYWH(cx + look - 0.85f, 10.9f - 0.85f * std::max(0.18f, open), 1.7f, 1.7f * std::max(0.18f, open)), fillP(ink));
-  c->translate(look * 0.7f, 0);
-  c->drawPath(svg("M8.800 12.900q1.200.7 2.400 0"), round(ink, 1.1f));
 }
 
 // ============================================================================================ T+ and the moon

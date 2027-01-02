@@ -1,4 +1,7 @@
-// Fortuan Native: the setup of a new app (Ilja's picks FM1 PR4 CC2 WL2 LS2 AG2 LA2, 28 Dec 2026; docs/native-ui/setup.md): six
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+// Fortuan Native: the setup of a new app (Ilja's picks FM1 PR4 CC2 WL2 LS2 AG2 LA2, 28 Dec 2026; docs/native-ui/setup.md): four
 // short questions on a card beside the part of the app each one is about. On the first start the app is nearly empty and every
 // question adds its part, over a small example song. "More" in a question opens the rest of its settings. The same card comes
 // back with "Set up again", where each group is kept or goes back to its default first.
@@ -17,8 +20,9 @@ namespace fn::setup {
 void install(AppCore& app);  // the commands and the first start
 
 class Tiles;
+class Stage;
 class Setup;
-Setup* openSetup(AppCore& app, bool first);  // first: with the example song and the covers; else "Set up again"
+Setup* openSetup(AppCore& app, bool first, bool unasked = false);  // first: with the example song and the covers; else "Set up again"
 Setup* current();                            // the open one, or null
 
 class Setup : public ui::View {
@@ -26,8 +30,8 @@ class Setup : public ui::View {
   Setup(AppCore& app, bool first);
   ~Setup() override;
 
-  static constexpr int kAgain = -1, kLast = 6;
-  int step() const { return fStep; }                 // kAgain, 0..5 the questions, kLast the last page
+  static constexpr int kAgain = -1, kLast = 4;
+  int step() const { return fStep; }                 // kAgain, 0..3 the questions, kLast the last page
   bool first() const { return fFirst; }
   bool moreOpen() const { return fMore; }
   const Step& now() const { return steps()[(size_t)fStep]; }
@@ -36,13 +40,20 @@ class Setup : public ui::View {
   enum Do { None, Next, Back, More, Close, Finish, Tour, Rebuild };
   void act(Do a) { fDo = a; wakeAt(window()->now()); }  // on the next frame, never inside a button's own click
   void go(int step) { fTo = step; act(Rebuild); }
+  void wearLook(const std::string& program);
+  bool lookToo() const;
   void chosen(const std::string& item, const std::string& value);  // an option was picked on the card
   void point(const std::string& item);                              // the question whose later place is shown
+  void drop(const ui::View* in);                                    // rows of choices under it are about to go
+  void grown();                                                     // the card's content changed its height
   const std::string& pointed() const { return fPointed; }
-  void keep(const std::string& group, bool on) { fBackTo[group] = !on; }
-  bool keeps(const std::string& group) const { auto it = fBackTo.find(group); return it == fBackTo.end() || !it->second; }
+  void keep(const std::string& item, bool on) { fBackTo[item] = !on; }  // "Set up again": yours, or the standard one
+  bool keeps(const std::string& item) const { auto it = fBackTo.find(item); return it == fBackTo.end() || !it->second; }
 
   SkRect cardRect() const { return fCard->winRect(); }
+  float cardScale() const { return fCard->fitScale(); }
+  int cardColumns() const { return fCols; }
+  bool cardScrolls() const { return fScroll && fScroll->content()->frame().height() > fScroll->frame().height() + 1; }
   SkRect part() const;                               // what the question is about, window points; empty = the whole app
   SkRect later() const;                              // the button of the pointed question; empty = it is not on the screen
   enum Cover { Middle, Heads, Top, Foot, kCovers };
@@ -53,7 +64,7 @@ class Setup : public ui::View {
   bool hitSelf(SkPoint p) const override;
   bool canFocus() const override { return true; }
   bool ownsSpace() const override { return true; }
-  bool pointer(const PointerEvent& e, SkPoint) override { return e.kind == PointerEvent::Down; }
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent&, SkPoint) override { return true; }
   bool key(const KeyEvent& e) override;
   bool text(const TextEvent&) override { return true; }
@@ -61,23 +72,32 @@ class Setup : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool tick(double now) override;
   void wake(double now) override;
-  void laidOut() override;
+  void cardLaid();  // after every layout of the card
   std::string describe() const override { return "Setup"; }
 
  private:
+  friend Setup* openSetup(AppCore&, bool, bool);
+  bool fUnasked = false;  // it opened by itself: the choice, then done
   SkSize fFit{0, 0};
   void build();
   void buildAgain();
   void buildStep();
   void buildLast();
   void addItem(ui::View* to, const std::string& id);
+  void addTest(ui::View* to, std::function<void()> after = {});
   void stand();
+  void flowIn(ui::View* v, float pad);
+  void columns(int n);
   void uncover(bool atOnce);
   void showNotes(bool on);
   void end(bool tour);
   void toneOff();
   AppCore& fApp;
-  bool fFirst, fMore = false, fLookToo = false;
+  bool fFirst, fMore = false;
+  bool shareTicked() const;
+  void shareChosen();
+  int fShare = -1;  // the share tick: -1 = not switched yet, else 0 / 1
+  int fLookAsked = -1;  // "Its look and mixer too": -1 = not switched yet, else 0 / 1
   int fStep = 0, fTo = -2, fObs = 0;
   Do fDo = None;
   std::string fPointed;
@@ -87,8 +107,18 @@ class Setup : public ui::View {
   ui::ScrollView* fScroll = nullptr;
   SkRect fStands = SkRect::MakeEmpty(), fSeen = SkRect::MakeEmpty(), fPart = SkRect::MakeEmpty(), fLater = SkRect::MakeEmpty();
   ui::Glide fCover[kCovers];
-  double fFresh = 0;
+  ui::Glide fMoveX, fMoveY, fCue;  // the card gliding to its place; the pointer line: 1 = new, 0 = quiet
+  double fFresh = 0, fCueAt = 0;  // when the bright line starts to fade
+  int fCued = -9;
+  float fMost = -1;  // the tallest the card may be: the window less its margins, in its own units
   int fReached = 0;
+  ui::View* fFlow = nullptr;  // whose children stand in the columns
+  float fFlowPad = 0;
+  int fCols = 1, fChapter = 0;
+  Stage* fStage = nullptr;
+  ui::Toggle* fRemember = nullptr;  // "Remember where I wrote last"
+  bool fDrag = false, fByHand = false;  // the card under the hand, and whether it was ever moved by it
+  SkPoint fGrab{0, 0}, fHand{0, 0};
 };
 
 }  // namespace fn::setup

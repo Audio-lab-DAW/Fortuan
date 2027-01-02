@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB H26: the playback path's thread. Renders the playback nodes quantum by quantum ahead of the device, keeps the
 // loop's wrap itself, applies its own nodes' knobs and automation, and copies each playback node's output into the slot.
@@ -58,11 +61,12 @@ static void tbWorker() {
             E.tbNap.store(0, std::memory_order_seq_cst); continue;
         }
         const auto busy0 = std::chrono::steady_clock::now();
-        const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
+        AL_RT_SCOPE;   // to the end of this turn
+        const long long la = gDawRolls ? -1 : E.loopA.load(std::memory_order_relaxed), lb = gDawRolls ? -1 : E.loopB.load(std::memory_order_relaxed);
         partsTake(E.lvTbCfg); pn.pos = pos; partClock(pn, E.lvTbCfg, Q, la, lb);   // Live with parts, or the loop
         pos = pn.pos; if (pn.cut >= 0) pass = ++E.passGen;
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));
-        g->liveClosure(want.data(), clo.data());
+        g->liveClosure(want.data(), clo.data(), true);
         {   // a modulator that reads another track's sound or notes: both on one path (ModGraph::ties)
             Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
             if (S && S == E.autoW.load(std::memory_order_acquire) && S->g == g)
@@ -70,7 +74,7 @@ static void tbWorker() {
                     bool more = false;
                     for (auto& t : S->ties) if (t.first < (int)N && t.second < (int)N && (clo[t.first] || live[t.first]) && !clo[t.second]) { want[t.second] = 1; more = true; }
                     if (!more) break;
-                    g->liveClosure(want.data(), clo.data());
+                    g->liveClosure(want.data(), clo.data(), true);
                 }
         }
         for (size_t k = 0; k < N; k++) live[k] |= clo[k];   // grows only, except a node the device's thread hands back here:
@@ -94,7 +98,10 @@ static void tbWorker() {
         {   // as many threads as this song needs (see tbThreads)
             const float period = (float)(Q * 1e9 / g->sr); const int most = E.tbPool ? E.tbPool->threads() : 1;
             const int use = w - r < D / 2 ? most : std::min(most, 1 + (int)(work / (0.3f * period)));
+            // a slow plug-in may use up most of what is ready, never all of it (at the start nothing is, and nothing is heard yet)
+            apartDueAhead(shieldPatient() || w < 4 ? 0 : steadyNs() + (int64_t)(0.7 * period * (float)(w - r)));
             g->renderPlayback((size_t)pos, live.data(), E.tbPool.get(), use);
+            apartDueAhead(0);
             float sum = 0; for (size_t k = 0; k < N; k++) if (!live[k]) sum += g->nodes[k].nsNow;
             work += (sum - work) * (sum > work ? 0.25f : 0.01f);
             E.tbUsed.store(use, std::memory_order_relaxed); E.tbWork.store(work / period, std::memory_order_relaxed);
@@ -142,6 +149,23 @@ static void tbAlloc() {
     E.tbK = dmax + 1; E.tbNodes = (int)N; E.tbDefN = 0;
     for (int i = 0; i < Eng::TBN; i++) { E.tbDyn[i].store(0); E.tbLastNote[i] = 0; }
 }
+// what must not leave the memory (mix/mem_lock.h): the queue, the shield, every track's own block, and the song's samples: short ones, which
+// are what an instrument plays, before long recordings, which are rendered ahead. The command thread, after a load, an edit, new clips
+static al::MemLock MLK; static std::atomic<bool> gMemStays{true};
+static void memStays() {
+    if (!SHIELD_HERE) return;
+    std::vector<al::MemLock::Part> v; auto add = [&](const auto& x) { if (!x.empty()) v.push_back(al::MemLock::part(x)); };
+    if (gMemStays.load() && E.graph) {
+        for (auto* x : {&SHD.hL, &SHD.hR, &SHD.xL, &SHD.xR, &SHD.pL, &SHD.pR, &SHD.cL, &SHD.cR, &SHD.bL, &SHD.bR, &E.qL, &E.qR, &E.cuRing}) add(*x);
+        for (auto& s : E.tbQ) { add(s.data); add(s.live); add(s.df); }
+        for (auto& n : E.graph->nodes) { add(n.oL); add(n.oR); add(n.preL); add(n.preR); }
+        std::vector<const std::vector<float>*> s; for (auto& b : E.audioCache) for (auto* c : {b.second.L.get(), b.second.R.get()}) if (c && !c->empty()) s.push_back(c);
+        std::sort(s.begin(), s.end(), [](auto* a, auto* b) { return a->size() != b->size() ? a->size() < b->size() : a < b; });
+        s.erase(std::unique(s.begin(), s.end()), s.end()); for (auto* c : s) add(*c);
+    }
+    MLK.want(std::move(v));
+}
+static std::string memJson() { return "{\"on\":" + std::string(tf(gMemStays.load())) + ",\"asked\":" + std::to_string(MLK.asked.load()) + ",\"locked\":" + std::to_string(MLK.locked.load()) + ",\"refused\":" + std::to_string(MLK.refused.load()) + ",\"rounds\":" + std::to_string(MLK.rounds.load()) + "}"; }
 // the page's live tracks by id, against the playing graph (command thread)
 static int tbResolveDecl() {
     BusGraph* g = E.graph; int n = 0;
@@ -174,6 +198,7 @@ static int plResolve() {
 static void quiesce() {
     E.source = 0;
     for (int i = 0; E.inRender.load() && !E.inSpin.load() && i < 200000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));   // task SM: a waiting callback (inSpin) touches nothing
+    for (int i = 0; SHD.peek.load() && i < 40000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));   // the shield looks at the queue
     tbHalt();   // task NB H26: and the playback path's thread off the graph
     E.pvEpoch.fetch_add(1);   // task VE3: both audio threads are off: whatever the caller changes in the graph now, the parameter table's found places are looked up again
 }
@@ -182,6 +207,31 @@ static void quiesce() {
 // {"n":"<node id>"|"@master","k":"vol"|"pan"|"gain"(the master)|"fx"|"inst","v":<number>,"i":<the scene's fx index> (or "d":"<the device's id>"),"p":{...}}.
 // Resolved here against the playing project, applied by the device's thread at its next callback. Unknown nodes or
 // devices are named in the answer (the page then sends the whole project again).
+// where a value goes: its node, kind and slot in the graph g; false: g has no such place ('what' names it)
+static bool parPlace(const BusGraph* g, const std::string& id, const std::string& k, const std::string& d, int i, const std::string& from, bool set, Eng::ParMsg& pm, std::string& what) {
+    const bool mst = id == "@master";
+    if (!mst) { pm.node = g->find(id); if (pm.node < 0) { what = id; return false; } } else pm.node = -2;
+    if (k == "vol" && !mst) pm.kind = PK_VOL;
+    else if (k == "pan" && !mst) pm.kind = PK_PAN;
+    else if ((k == "panl" || k == "panr") && !mst) pm.kind = k == "panl" ? PK_PANL : PK_PANR;   // split stereo pan
+    else if (k == "hush" && !mst) pm.kind = PK_HUSH;   // silent by Mute or Solo, its volume alone does not say so
+    else if (k == "gain" && mst) pm.kind = PK_MASTER;
+    else if (k == "fx") {
+        pm.kind = PK_FX; pm.slot = fxSlot(g, pm.node, d, i);
+        if (pm.slot < 0 || !set) { what = id + " fx " + (d.empty() ? std::to_string(i) : d); return false; }
+    }
+    else if (k == "inst" && !mst && g->nodes[pm.node].inst && set) pm.kind = PK_INST;
+    else if (k == "send" && !mst) { pm.kind = PK_SEND; pm.slot = sendSlot(g, pm.node, from); if (pm.slot < 0) { what = id + " send " + from; return false; } }   // task NB send lanes: {"n":"<return>","k":"send","from":"<track>","v":level}
+    else { what = id + " " + k; return false; }
+    return true;
+}
+// the number of a value that is no device's or instrument's; false: none
+static bool parNumber(int kind, const JValue& v, double& to) {
+    to = v.num(kind == PK_VOL || kind == PK_MASTER || kind == PK_PANR ? 1 : kind == PK_PANL ? -1 : 0);
+    if (!std::isfinite(to)) return false;
+    if (kind == PK_PAN) to = std::max(-1.0, std::min(1.0, to)); else if (kind == PK_SEND) to = std::max(0.0, std::min(4.0, to));
+    return true;
+}
 static std::string queueParams(const std::string& list, uint64_t seq) {
     JValue a; std::string err;
     if (!parseJson(list, a, err) || a.t != JValue::Array) return "\"ok\":false,\"error\":" + jstr("params: " + (err.empty() ? std::string("not a list") : err));
@@ -189,31 +239,15 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
     if (!g) return "\"ok\":false,\"error\":\"no project\"";
     std::vector<Eng::ParMsg> q; std::string miss;
     for (auto& e : a.a) {
-        Eng::ParMsg pm; pm.gen = E.gen; pm.seq = seq;
-        const std::string id = e["n"].str(), k = e["k"].str();
-        const bool mst = id == "@master";
-        if (!mst) { pm.node = g->find(id); if (pm.node < 0) { miss += (miss.empty() ? "" : ",") + jstr(id); continue; } } else pm.node = -2;
-        if (k == "vol" && !mst) { pm.kind = PK_VOL; pm.v = e["v"].num(1); }
-        else if (k == "pan" && !mst) { pm.kind = PK_PAN; pm.v = std::max(-1.0, std::min(1.0, e["v"].num(0))); }
-        else if ((k == "panl" || k == "panr") && !mst) { pm.kind = k == "panl" ? PK_PANL : PK_PANR; pm.v = e["v"].num(k == "panl" ? -1 : 1); }   // split stereo pan
-        else if (k == "hush" && !mst) { pm.kind = PK_HUSH; pm.v = e["v"].num(0); }   // silent by Mute or Solo, its volume alone does not say so
-        else if (k == "gain" && mst) { pm.kind = PK_MASTER; pm.v = e["v"].num(1); }
-        else if (k == "fx") {
-            const std::string d = e["d"].str(); const int i = (int)e["i"].num(-1), sl = fxSlot(g, pm.node, d, i);
-            if (sl < 0 || e["p"].t != JValue::Object) { miss += (miss.empty() ? "" : ",") + jstr(id + " fx " + (d.empty() ? std::to_string(i) : d)); continue; }
-            pm.kind = PK_FX; pm.slot = sl; pm.p = e["p"];
-        }
-        else if (k == "inst" && !mst && g->nodes[pm.node].inst && e["p"].t == JValue::Object) { pm.kind = PK_INST; pm.p = e["p"]; }
-        else if (k == "send" && !mst) {   // task NB send lanes: {"n":"<return>","k":"send","from":"<track>","v":level}
-            const int s = sendSlot(g, pm.node, e["from"].str()); const double v = e["v"].num(0);
-            if (s < 0 || !std::isfinite(v)) { miss += (miss.empty() ? "" : ",") + jstr(id + " send " + e["from"].str()); continue; }
-            pm.kind = PK_SEND; pm.slot = s; pm.v = std::max(0.0, std::min(4.0, v));
-        }
-        else { miss += (miss.empty() ? "" : ",") + jstr(id + " " + k); continue; }
+        Eng::ParMsg pm; std::string what; const bool set = e["p"].t == JValue::Object;
+        bool ok = parPlace(g, e["n"].str(), e["k"].str(), e["d"].str(), (int)e["i"].num(-1), e["from"].str(), set, pm, what);
+        if (ok && pm.kind != PK_FX && pm.kind != PK_INST && !parNumber(pm.kind, e["v"], pm.v)) { ok = false; what = e["n"].str() + " " + e["k"].str(); }
+        if (!ok) { miss += (miss.empty() ? "" : ",") + jstr(what); continue; }
+        if (pm.kind == PK_FX || pm.kind == PK_INST) pm.p = e["p"];
         q.push_back(std::move(pm));
     }
     const size_t n = q.size();
-    for (auto& x : q) dirtyMark(x.node, x.kind);
+    for (auto& x : q) dirtyMark(x.node, x.kind, x.slot);
     parSend(q, seq);
     return "\"ok\":true,\"seq\":" + std::to_string(seq) + ",\"queued\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }

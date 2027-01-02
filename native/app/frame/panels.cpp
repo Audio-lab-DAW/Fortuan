@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "core/ui/menu_icons.h"
 #include "frame/panels.h"
 
 #include <algorithm>
@@ -31,15 +35,42 @@ class ListRow : public View {
     fC = add<Label>(std::move(c), 1, Label::Mut);
   }
   std::function<void(SkPoint)> onMenu;  // right-click
+  // a small picture of a new song's tracks in their colours, in front; the names then stand in one column (roast r3-start)
+  void picture(std::vector<uint32_t> tracks) {
+    fTracks = std::move(tracks);
+    fA->width(112);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 52);
+  }
   void setNote(const std::string& t) { fC->setText(t); }
+  // a sign before the words (the history's steps): room of its own, the picture by what was done
+  void setSign(const ui::Glyph& g) {
+    if (fSignRoom) return;
+    fSign = g;
+    fSignRoom = true;
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 30);
+    relayout();
+  }
   void setCurrent(bool c) { if (c != fCur) { fCur = c; invalidate(); } }
   void dim(bool d) { fA->setRole(d ? Label::Dis : Label::Ink); fB->setRole(d ? Label::Dis : Label::Lab); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    if (!fCur && !hovered()) return;
+    if (!fTracks.empty()) {
+      const float h = std::min(30.f, bounds().height() - 4), step = h / (float)std::max<size_t>(6, fTracks.size());
+      float y = bounds().centerY() - step * (float)fTracks.size() / 2;
+      for (size_t i = 0; i < fTracks.size(); ++i, y += step) {
+        SkPaint t;
+        t.setColor(fTracks[i]);
+        c->drawRect(SkRect::MakeXYWH(8, y, 36, std::max(1.f, step - 1)), t);
+      }
+    }
+    const auto sign = [&] {
+      if (fSignRoom && fSign) ui::drawGlyph(c, fSign, {16, bounds().centerY()}, ui::familyColor(x.th, fSign.family), 14);
+    };
+    if (!fCur && !hovered()) return sign();
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(fCur ? ui::accentBody(withAlpha(x.th.accentFill, 0.8f)) : ui::faceBody(withAlpha(x.th.accentFill, 0.3f)));
     c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
+    sign();
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) { onMenu({e.x, e.y}); return true; }
@@ -51,8 +82,22 @@ class ListRow : public View {
  private:
   std::function<void(int)> fClick;
   Label *fA, *fB, *fC;
-  bool fCur = false;
+  bool fCur = false, fSignRoom = false;
+  ui::Glyph fSign;
+  std::vector<uint32_t> fTracks;
 };
+
+// the colours of a built-in new song's tracks, as core/templates.cpp lays them out
+std::vector<uint32_t> trackPicture(const std::string& key) {
+  constexpr uint32_t R = 0xffff6b6b, O = 0xffff9a3c, Y = 0xfff5c84c, G = 0xff3ecf8e, B = 0xff4c8dff, S = 0xff4cc9f0, P = 0xffff7ac8, M = 0xfff72585;  // colour: the colours of the tracks in a new song, the same in every theme
+  if (key == "beat") return {R, R, R, R, O, G, G, G, G, B, P};
+  if (key == "band") return {R, R, R, R, R, R, O, Y, Y, Y, Y, G, B, B, B, B};
+  if (key == "song") return {B, B, Y, G, R, O};
+  if (key == "voice") return {B, B, S, S, G, P};
+  if (key == "mix") return {R, R, R, O, O, G, G, G, G, B, B, B};
+  if (key.empty()) return {S, M};
+  return {};
+}
 
 // a recent song: the large picture its file carries, its name and folder under it. The pictures are read one per frame after
 // the start screen opened, so it opens at once.
@@ -70,8 +115,9 @@ class SongCard : public View {
     std::error_code ec;
     fThere = std::filesystem::exists(p, ec);
     fName = add<Label>(u8(p.stem()), 2, fThere ? Label::Ink : Label::Dis, 600);
-    fName->lines(1);
+    fName->typed().lines(1);
     fPlace = add<Label>(fThere ? u8(p.parent_path().filename()) : "File is not there any more", 1, Label::Mut);
+    if (fThere) fPlace->typed();
     fPlace->lines(1);
     tip = path;
   }
@@ -171,6 +217,9 @@ View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function
     const std::string when = e.time > 0 ? agoText(t - e.time) : "";
     auto* r = c->add<ListRow>(e.verb, e.name + (e.detail.empty() ? "" : (e.name.empty() ? "" : " · ") + e.detail), when,
                               [&m, win, b, steps](int) { win->closeLayer(b); m.jump(steps); });
+    ui::Glyph g = ui::menuGlyph(e.verb + " " + e.name);
+    if (!g) g = ui::glyphNamed(e.verb.rfind("Add", 0) == 0 ? "plus" : e.verb.rfind("Delete", 0) == 0 || e.verb.rfind("Remove", 0) == 0 ? "bin" : "pencil");
+    r->setSign(g);
     r->tip = std::string(steps < 0 ? "Undo " : "Redo ") + std::to_string(std::abs(steps)) + (std::abs(steps) == 1 ? " step" : " steps");
     return r;
   };
@@ -199,7 +248,7 @@ const std::vector<Template>& builtinTemplates() {
 }
 
 View* openStart(Window& w, const std::vector<std::string>& recent, StartActions a, bool showAtStart) {
-  auto box = std::make_unique<PanelBox>(1006);
+  auto box = std::make_unique<PanelBox>(1066);
   PanelBox* b = box.get();
   Window* win = &w;
   View* top = b->add<View>();
@@ -209,7 +258,7 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
   View* body = b->add<View>();
   body->row().gap(18);
   View* left = body->add<View>();
-  left->width(324).gap(6);
+  left->width(384).gap(6);
   left->add<Label>("New project", 1, Label::Mut, 600);
   auto rows = std::make_shared<std::vector<std::pair<ListRow*, Template>>>();
   auto cur = std::make_shared<std::string>(a.forNew);
@@ -228,6 +277,7 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
       }
       openMenu(*win, std::move(m), p);
     };
+    if (auto pic = trackPicture(tc.key); !pic.empty()) r->picture(std::move(pic));
     rows->push_back({r, tc});
   };
   row(left, {"", "Empty song", "One instrument and one audio track", 120});

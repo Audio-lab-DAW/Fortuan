@@ -1,7 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the assistant's conversation, providers and skills registry (assistant.h).
 #include "ai/assistant.h"
+
+#include "ai/team.h"
 #include "core/safe_text.h"
 
+#include <utility>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -15,6 +21,8 @@ const std::vector<Provider>& providers() {
   static const std::vector<Provider> P = {
       {"claude", "Claude (Anthropic API)", "anthropic", "https://api.anthropic.com/v1", "claude-opus-5-6", "sk-ant-…", "platform.claude.com", 1, false,
        {"claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"}},
+      // the user's own Claude Code, signed in by them: no key, nothing sent from here. No model = its own default
+      {"claude-plan", "Claude (your plan)", "plan", "", "", "", "", 0, true, {"opus", "sonnet", "haiku"}},
       {"gemini", "Google Gemini (free key)", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash", "AIza…",
        "aistudio.google.com/apikey", 1, true, {"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"}},
       {"groq", "Groq (free key, Llama)", "openai", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "gsk_…", "console.groq.com/keys", 1, true,
@@ -90,7 +98,8 @@ std::string Skills::owner(const std::string& name) const {
 }
 std::string Skills::systemPrompt() const {
   std::string s =
-      "You are axolotl, the assistant inside Fortuan, a music production app (DAW). The people you help are producers and "
+      "You are the assistant inside Fortuan, a music production app (DAW): a team of helpers, each named with its job in the "
+      "message it answers. The people you help are producers and "
       "engineers: answer in technical language with numbers (dB, Hz, ms, LUFS, BPM), short and concrete. Use the tools to "
       "look at and change the song; never guess values you can measure. Analyse the mix only when asked. Every change you "
       "make can be undone with one Undo, so act, then say what you did.\n";
@@ -100,6 +109,26 @@ std::string Skills::systemPrompt() const {
 }
 
 // ---- assistant
+void Assistant::told() {
+  if (changed) changed();
+  if (fMoved == fBusy) return;
+  fMoved = fBusy;
+  if (moved) moved();
+}
+
+void Assistant::hold(int h) {
+  if (h < 0 || h >= (int)team().size() || team()[(size_t)h].soon) return;
+  fHeld = h == fHeld ? 0 : h;
+  fHelper = fHeld;
+  told();
+}
+
+std::string Assistant::brief() {
+  if (fBriefed == fHelper) return {};
+  fBriefed = fHelper;
+  return std::string("Answer as ") + team()[(size_t)fHelper].brief + "\n";
+}
+
 bool Assistant::hasKey() const {
   const Provider* p = provider(settings.provider);
   if (p && p->key == 0) return true;
@@ -125,20 +154,43 @@ std::string Assistant::currentModel() const {
   return p ? p->model : "claude-opus-5-6";
 }
 
+void Assistant::planSays(const std::string& text) {
+  if (!fPlan || text.empty()) return;
+  fMsgs.push_back({"assistant", text});
+  told();
+}
+
+void Assistant::planEnded(const std::string& err) {
+  if (!fPlan) return;
+  if (!err.empty()) fMsgs.push_back({"error", err});
+  fPlan = false;
+  // a tool may still be listening to the song: it ends the turn itself
+  if (!fTools) { fBusy = false; endChange(); }
+  told();
+}
+
 void Assistant::clear() {
+  if (fPlan) stop();
+  if (planForget) planForget();
   dropWait();
   fMsgs.clear();
   fConv.clear();
   fSystem.clear();
   fLocal.clear();
-  if (changed) changed();
+  fHelper = fHeld;
+  fBriefed = -1;
+  told();
 }
 
 void Assistant::stop() {
   fStopped = true;
+  if (fPlan) {
+    fPlan = false;
+    if (planStop) planStop();
+  }
   dropWait();
   fBusy = false;
-  if (changed) changed();
+  told();
 }
 
 Assistant::Answer Assistant::later() {
@@ -154,19 +206,19 @@ Assistant::Answer Assistant::later() {
     if (at >= 0 && at < (int)fMsgs.size()) fMsgs[(size_t)at].text = text;
     if (fTools) {
       toolDone(text);
-      if (stepTools()) { closeTools(); request(); }
+      if (stepTools() && closeTools()) request();
     } else {
       localDone(text);
       fBusy = false;
     }
-    if (changed) changed();
+    told();
   };
 }
 
 void Assistant::progress(const std::string& text) {
   if (!fWait || *fWait < 0 || *fWait >= (int)fMsgs.size() || fMsgs[(size_t)*fWait].text == text) return;
   fMsgs[(size_t)*fWait].text = text;
-  if (changed) changed();
+  told();
 }
 
 void Assistant::dropWait() {
@@ -200,7 +252,7 @@ bool Assistant::undoLast() {
       // the newest step has to be the answer's own: a later change by hand is not taken back from here
       if (undoSteps && undoSteps() > fAfter) {
         fMsgs.push_back({"tool", "The song was changed by hand after that answer. Undo in the song goes back one step at a time.", "undo"});
-        if (changed) changed();
+        told();
         return false;
       }
       it->undoable = false;
@@ -208,7 +260,7 @@ bool Assistant::undoLast() {
       fMsgs.push_back({"tool", ok ? "Undone." : "Nothing to undo.", "undo"});
       if (ok) fLocal += "The user took your last change back with Undo.\n";
       if (undoSteps) fAfter = undoSteps();
-      if (changed) changed();
+      told();
       return ok;
     }
   return false;
@@ -239,10 +291,12 @@ void Assistant::send(const std::string& text) {
   fStopped = false;
   fOpen = false;
   beginChange();
+  fHelper = fHeld ? fHeld : helperFor(text, fHelper);
   // a skill that answers on its own (and every answer when no AI is set up)
   std::string skill;
   const std::string local = fSkills.localAnswer(text, &skill);
-  if (!local.empty() || !hasKey() || !fHttp) {
+  // the user's own Claude brings its own way to the network
+  if (!local.empty() || (settings.provider != "claude-plan" && (!hasKey() || !fHttp))) {
     std::string a = local;
     if (a.empty())
       a = !fHttp ? "This build has no network, so only the built-in checks answer here. Try one of the suggestions below."
@@ -256,18 +310,30 @@ void Assistant::send(const std::string& text) {
       fBusy = true;
     } else if (!skill.empty()) localDone(a);
     else endChange();
-    if (changed) changed();
+    told();
+    return;
+  }
+  if (settings.provider == "claude-plan") {
+    if (!planAsk) {
+      fMsgs.push_back({"error", "This build cannot run Claude Code."});
+    } else {
+      std::string news = std::exchange(fLocal, "");
+      news = brief() + news;
+      fPlan = fBusy = true;
+      planAsk(news.empty() ? text : "[From the app, since your last answer]\n" + news + "\n" + text, fSkills.systemPrompt());
+    }
+    told();
     return;
   }
   loadUsage();
   if (fMonthUsd >= settings.stopUsd) {
     fMsgs.push_back({"error", "Monthly stop (" + std::to_string((int)settings.stopUsd) + " $) is reached; raise it in the settings."});
-    if (changed) changed();
+    told();
     return;
   }
   // Earlier turns and the system text never change once sent (the Claude API refuses its own thinking after an edited
   // history): what is new since the last answer goes in front of the new message.
-  std::string news = fLocal;
+  std::string news = brief() + fLocal;
   fLocal.clear();
   const std::string sys = fSkills.systemPrompt();
   if (fSystem.empty()) fSystem = sys;
@@ -287,7 +353,7 @@ void Assistant::send(const std::string& text) {
   fConv.push_back(m);
   fRounds = 0;
   fBusy = true;
-  if (changed) changed();
+  told();
   request();
 }
 
@@ -387,6 +453,7 @@ HttpRequest Assistant::post(const std::string& body, std::string& key) const {
 
 bool Assistant::ask(const std::string& text, std::function<void(std::string, std::string)> done) {
   loadUsage();
+  if (settings.provider == "claude-plan") { done("", "This needs an AI with a key. Pick one in assistant"); return false; }
   const char* no = !fHttp ? "This copy of Fortuan cannot go online" : !hasKey() ? "Set up an AI in assistant first"
                  : fMonthUsd >= settings.stopUsd ? "Monthly stop is reached. Raise it in assistant" : nullptr;
   if (no) { done("", no); return false; }
@@ -447,7 +514,7 @@ void Assistant::request() {
       bool done = err.empty() ? handleResponse(res.status, res.body, err) : true;
       if (!err.empty()) { fMsgs.push_back({"error", err}); done = true; }
       if (done) fBusy = false;
-      if (changed) changed();
+      told();
     };
   });
 }
@@ -522,7 +589,7 @@ bool Assistant::handleResponse(int status, const std::string& body, std::string&
   fAt = 0;
   fTools = true;
   beginChange();
-  if (stepTools()) { closeTools(); request(); }
+  if (stepTools() && closeTools()) request();
   return false;
 }
 
@@ -563,12 +630,40 @@ void Assistant::toolDone(const std::string& out) {
   ++fAt;
 }
 
-void Assistant::closeTools() {
+bool Assistant::external(const std::string& tool, const Json& input, std::function<void(std::string)> done) {
+  if (fTools || (fBusy && !fPlan) || !fSkills.tool(tool)) return false;
+  Json c = Json::object(), calls = Json::array();
+  c.set("type", "tool_use").set("id", "outside").set("name", tool).set("input", input);
+  calls.push(c);
+  fCalls = calls;
+  fRes = Json::array();
+  fAt = 0;
+  fTools = fBusy = true;
+  fStopped = false;
+  if (!fPlan) fOpen = false;  // one answer of the chat is one undo step, however many tools it takes
+  fOutside = std::move(done);
+  beginChange();
+  if (stepTools()) closeTools();
+  told();
+  return true;
+}
+
+bool Assistant::closeTools() {
   endChange();
+  if (fOutside) {
+    const std::function<void(std::string)> done = std::move(fOutside);
+    fOutside = nullptr;
+    fTools = false;
+    fBusy = fPlan;
+    if (!fPlan) fLocal += "Claude, outside app, used " + fCalls.a[0].get("name") + ".\n";
+    done(fRes.a.empty() ? "" : fRes.a[0].get("content"));
+    return false;
+  }
   Json m = Json::object();
   m.set("role", "user").set("content", fRes);
   fConv.push_back(m);
   fTools = false;
+  return true;
 }
 
 void Assistant::loadUsage() {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more effects with a picture you can take hold of (Ilja, 22 Dec 2026: change things on the visual
 // part). The same touch engine as fx_pics.cpp: a picture says how it is drawn and where its grab points are. Pure
 // functions of the device's values: nothing is drawn while nothing changes, and nothing here has a timer.
@@ -201,7 +204,7 @@ void filtHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   }
   if (d.param("lamt")) {  // the far end of the LFO's sweep
     const double oct = std::max(.06, F.sweep / 100 * 4);
-    PicHandle h = handle("sweep", F.x(F.f * std::pow(2., oct)), F.B - 2, kSoft, "LFO amount " + pct(F.sweep), {"lamt"},
+    PicHandle h = handle("sweep", F.x(F.f * std::pow(2., oct)), F.B - 2, kSoft, "LFO depth " + pct(F.sweep), {"lamt"},
                          [F](DeviceState& s, SkPoint p, SkPoint) { s.v["lamt"] = clampd(std::log2(std::max(1e-6, F.hz(p.x()) / F.f)) / 4 * 100, 0, 100); });
     h.look = PicHandle::Ring;
     h.reach = 9;
@@ -993,7 +996,7 @@ struct CombBox {
   double gap() const { return f; }
 };
 
-void combPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+void combPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& ui) {
   V v{a.d, a.s};
   CombBox C(a.d, v, z);
   for (double hz : {100., 1000., 10000.}) {
@@ -1001,25 +1004,39 @@ void combPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, hz < 1000 ? "100" : hz < 10000 ? "1k" : "10k", C.x(hz) + 2, C.B + 11, white(.24f), 8);
   }
   hline(c, C.notch ? C.T : C.B, C.L, C.R, stroke(white(.14f), 1));
-  int n = 0;
-  for (double hz = C.first(); hz < 20000 && n < 400; hz += C.gap(), ++n) {
-    const float X = C.x(hz);
-    if (n > 24 && X - C.x(hz - C.gap()) < 1.2f) {  // too close to tell apart: one soft block to the end
-      c->drawRect(SkRect::MakeLTRB(X, std::min(C.y(C.tall(hz)), C.y(0)), C.R, std::max(C.y(C.tall(hz)), C.y(0))), fill(withAlpha(a.col, .25f)));
-      break;
+  const bool songPitch = vshape::combSongPitch(a.s);
+  const double firstScale = C.fb < 0 ? .5 : 1;
+  auto drawSeries = [&](double f, bool primary) {
+    int n = 0;
+    for (double hz = f * firstScale; hz < 20000 && n < 400; hz += f, ++n) {
+      const float X = C.x(hz);
+      if (n > 24 && X - C.x(hz - f) < 1.2f) {
+        c->drawRect(SkRect::MakeLTRB(X, std::min(C.y(C.tall(hz)), C.y(0)), C.R, std::max(C.y(C.tall(hz)), C.y(0))), fill(withAlpha(a.col, primary ? .25f : .15f)));
+        break;
+      }
+      const float alpha = primary ? (n == 0 ? 1.f : .7f) : (n == 0 ? .7f : .35f);
+      c->drawLine(X, C.y(0), X, C.y(C.tall(hz)), stroke(withAlpha(a.col, alpha), n == 0 ? 2.5f : 1.5f));
     }
-    c->drawLine(X, C.y(0), X, C.y(C.tall(hz)), stroke(withAlpha(a.col, n == 0 ? 1.f : .7f), n == 0 ? 2.5f : 1.5f));
+  };
+  if (songPitch) {
+    for (size_t i = 1; i < ui.comb.size(); ++i)
+      if (ui.comb[i] > 0) drawSeries(ui.comb[i], i == 1);
+  } else {
+    drawSeries(C.gap(), true);
   }
   vline(c, C.x(C.damp), C.T, C.B, stroke(withAlpha(kSoft, .4f), 1, true, 2, 3));
-  const float w = text(c, a, C.notch ? "Cuts at" : "Rings at", C.L, 13, a.col, 9.5f, 0, true);
-  text(c, a, hzText(C.f) + fmt(" \xC2\xB7 feedback %+.0f%%", C.fb), C.L + w + 6, 13, white(.5f), 9);
+  const bool reference = songPitch && ui.comb[1] <= 0;
+  const float w = text(c, a, reference ? "Reference" : C.notch ? "Cuts at" : "Rings at", C.L, 13, a.col, 9.5f, 0, true);
+  const double shown = songPitch && !reference ? ui.comb[1] * firstScale : C.f;
+  text(c, a, hzText(shown) + fmt(" \xC2\xB7 feedback %+.0f%%", C.fb), C.L + w + 6, 13, white(.5f), 9);
 }
 
 void combHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   CombBox C(d, v, z);
   const double sign = C.fb < 0 ? -1 : 1, k = C.fb < 0 ? 2 : 1;
-  o.push_back(handle("tooth", C.x(C.first()), C.y(C.tall(C.first())), d.color, "Pitch " + hzText(C.f) + fmt(" \xC2\xB7 Feedback %+.0f%%", C.fb), {"freq", "fb"},
+  o.push_back(handle("tooth", C.x(C.first()), C.y(C.tall(C.first())), d.color,
+                     (vshape::combSongPitch(s) ? "Reference " : "Pitch ") + hzText(C.f) + fmt(" \xC2\xB7 Feedback %+.0f%%", C.fb), {"freq", "fb"},
                      [C, sign, k](DeviceState& s, SkPoint p, SkPoint) {
                        const double f = clampd(C.hz(p.x()) * k, C.fLo, C.fHi);
                        const double h = clampd(C.notch ? (p.y() - C.T) / (C.B - C.T) : (C.B - p.y()) / (C.B - C.T), 0, 1);
@@ -1758,7 +1775,7 @@ void blurHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   b.look = PicHandle::Ring;
   b.reach = 9;
   o.push_back(b);
-  o.push_back(handle("hold", M.x(2 * M.at(0)), M.y(M.again()), kAmber, "Hold " + pct(M.hold) + ": how loud it goes round again", {"hold"},
+  o.push_back(handle("hold", M.x(2 * M.at(0)), M.y(M.again()), kAmber, "Feedback " + pct(M.hold) + ": how loud it goes round again", {"hold"},
                      [M](DeviceState& s, SkPoint p, SkPoint) { s.v["hold"] = clampd((M.B - p.y()) / ((M.B - M.T) * .92f) / .78 * 99, 0, 99); }));
 }
 

@@ -106,7 +106,7 @@ CHOP = device(
     'chop', 'Chop', '#f06292', 'Delay & space',
     'Cuts what you just played into small pieces and lays them after it, higher or lower; each repeat is cut and moved again, so it climbs or sinks',
     [dial('soft', 'Edges', 0, 100, 50, '%'), dial('pitch', 'Pitch', -12, 12, 12, 'st'), dial('scat', 'Scatter', 0, 100, 0, '%'), dial('rep', 'Repeats', 0, 100, 45, '%'),
-     dial('room', 'Make room', 0, 100, 40, '%'), dial('mix', 'Mix', 0, 100, 35, '%')],
+     dial('room', 'Duck', 0, 100, 40, '%'), dial('mix', 'Mix', 0, 100, 35, '%')],
     [choice('cut', 'Piece', [('1/32', '1/32'), ('1/16T', '1/16 triplet'), ('1/16', '1/16'), ('1/16d', '1/16 dotted'), ('1/8', '1/8'), ('1/4', '1/4')], '1/16'),
      choice('after', 'After', NOTES, '1/8d'),
      choice('dir', 'Runs', [('forward', 'Forward'), ('back', 'Back'), ('both', 'Both')], 'forward'),

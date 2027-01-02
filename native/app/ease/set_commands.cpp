@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the functions the shortcuts of other DAWs need and the app did not have (Ilja, 24 Dec 2026: "I think you
 // will have to change some features as well to be different to accommodate shortcuts from other DAWs"). They are commands
 // like all others (palette, macros, own keys) and have no key in Fortuan's own table; the keys are in key_sets.cpp.
@@ -755,7 +758,7 @@ void installSetCommands(AppCore& app) {
     }));
   C("track.louder", "Selected track 1 dB louder", "Edit", "track volume up fader", S([ap](Screen* a, Song* s) { trackVolume(ap, a, s, 1); }));
   C("track.softer", "Selected track 1 dB softer", "Edit", "track volume down fader", S([ap](Screen* a, Song* s) { trackVolume(ap, a, s, -1); }));
-  C("auto.write", "Record automation on / off", "Edit", "automation write touch latch record", [A] { A->setAutoRec(A->autoRec == Screen::AutoRec::Off ? A->autoMode : Screen::AutoRec::Off); },
+  C("auto.write", "Record automation on / off", "Edit", "automation write touch latch trim record", [A] { A->setAutoRec(A->autoRec == Screen::AutoRec::Off ? A->autoMode : Screen::AutoRec::Off); },
     [A] { return A->autoRec != Screen::AutoRec::Off; });
 
   // ---- modes and tools

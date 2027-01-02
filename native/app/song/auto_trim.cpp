@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the trim of an automation lane (see auto_trim.h).
 #include "song/auto_trim.h"
 
@@ -163,18 +166,16 @@ AutoTrim Song::trimOf(const std::string& pid) const {
   return t;
 }
 
-bool Song::setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label) {
-  const auto it = pauto.find(pid);
+bool Song::setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label, bool live) {
   if (track < 0 || track >= (int)tracks.size() || t.base.empty()) return false;
-  (void)it;
   const bool db = trimInDb(pid);
-  fm::Tx x = tx(label, false);
+  fm::Tx x = tx(label, live);
   const Value PA = x.root().get("pauto").isObj() ? x.root().get("pauto") : fm::emptyObj();
   x.set({fm::Seg::key(fm::key("pauto"))}, fm::objWith(PA, fm::key(pid), pointsValue(trimBake(t.base, t, db))));
   const Value PT = x.root().get("pautoT").isObj() ? x.root().get("pautoT") : fm::emptyObj();
   if (!t.none()) x.set({fm::Seg::key(fm::key("pautoT"))}, fm::objWith(PT, fm::key(pid), trimValue(t, db)));
   else if (PT.find(pid)) x.set({fm::Seg::key(fm::key("pautoT"))}, fm::objWithout(PT, fm::key(pid)));
-  return done(x, false);
+  return done(x, live);
 }
 
 bool Song::keepTrim(const std::string& pid) {  // the line stays as it is heard, the trim is back at 0

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tool Picker (picker/picker.h): where the slots stand, the gesture, that it can never stay in the hand, the
 // second picker, what is kept of it, and that a picker that stands still asks for no frame.
 //   fortuan_native_picker_test --out DIR      (exit 0 = every check passed; DIR gets the pictures)
@@ -426,7 +429,7 @@ void testNeverStuck(Rig& R) {
   R.mv(c); q(true); R.settle(.2); R.app->modifiers(kCmd); closed("Command goes down while the key is held");
   R.app->modifiers(0);
   R.mv(c); q(true); R.settle(.2); q(true); check(R.P().held(), "The key down again without a release: a fresh press");
-  q(false); R.clean();
+  R.settle(.2); q(false); R.clean();  // held, not tapped: a tap of Q is quantize (mouse_test, Hands)
   R.mv(c); q(true); R.settle(.2); R.app->keysLost(); q(true, 0, true); closed("the key's repeats after the keyboard went"); q(false);
   R.hold(c);
   {  // the app ends while it is in the hand

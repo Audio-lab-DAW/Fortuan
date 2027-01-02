@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a track that plays its finished sound in place of its devices (docs/native-ui/together.md, section 6): a plug-in
 // or a device of it is not on this computer, or somebody chose it to save power, or an offer is listened to (together/).
 //  - Only the scene the engine gets is another one: the track's node plays one sound file, from the song's start. The song itself

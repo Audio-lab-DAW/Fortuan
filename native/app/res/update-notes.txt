@@ -1,24 +1,224 @@
+v1.874 [better Fortuan OS] Touch Bar button lights at once. It answers your finger before the app does, and Performance report times the glass.
+v1.874 [new! Help] Screen readers read Fortuan. VoiceOver on the Mac, Narrator and NVDA on Windows say every button, dial, track and clip, with its value.
+v1.874 [better Updates] Linux updates itself. The AppImage fetches a new version and puts it in place. A .deb or .rpm says when one is out.
+v1.874 [new Live] Video on a second screen. Mac: add your videos in Visuals Setup. They follow the tempo and play on your sounds.
+v1.874 [new Live] Screen asks, with preview. Plug in a second screen and Fortuan asks to start Visuals; a small preview shows them.
+v1.874 [fixed Tracks] Track numbers light softly. While a track sounded its number turned almost white; now it lights up a little, louder is brighter.
+v1.874 [better Clips] Clip names only when they add something. Low tracks too: Kick 17 on Kick leaves its room to the notes, point at it to read it.
+v1.874 [fixed Mixer] Readable dB numbers. The scale beside every fader was nearly invisible.
+v1.874 [better Mixer] Stage moves sounds apart. Without Space too, sounds on one spot stand beside each other. Loudness now says LUFS-S, the standard name.
+v1.874 [fixed Clips] Groove shows whole rows from the start. The last row was cut when the window opened.
+v1.874 [new! Files] Open Cubase and Logic songs. File, Import: tracks, clips, notes and mixer come along; plug-ins of those programs do not.
+v1.873 [new Help] Picks in one place. Settings > Developer shows every open pick, and with a key they send themselves.
+v1.873 [better Controllers] Fix a wrong speed in Shapeshift. Half, Double and 4 or 8 Bars stand beside the song's waveform.
+v1.873 [fixed Plug-ins] A plug-in that refuses its settings stays off. After a crash it comes back only with your settings, and says so when it cannot.
+v1.873 [better Files] IAMF export. A song or its parts go out as stereo IAMF, 24-bit at 48 kHz.
+v1.873 [better Automation] Trim record mode. Turning a dial while it plays lifts or lowers the whole curve.
+v1.873 [fixed Files] Damaged files no longer crash Fortuan. Broken imported songs and sound files are refused or skipped.
+v1.873 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
+v1.873 [new Instruments] Ceremony in Gaia. A cathedral, temple, cave or desert around your sound, with drones, bells, counted rounds, a drum and voices.
+v1.873 [new Instruments] Real planets in Gaia. The globe can be the Moon, the Sun, any planet, Pluto or ʻOumuamua, each with its tone.
+v1.873 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
+v1.873 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
+v1.873 [new Sound] Fortuan inside other DAWs. Add the Fortuan Bridge plug-in there: sound and MIDI both ways, on its beat.
+v1.873 [fixed Sound] Sound comes back after a card change. Fortuan tries again by itself when an output does not open at once.
+v1.873 [better Files] Every edit kept while playing. If Fortuan stops in the middle of a song, your edits are back at the next start.
+v1.873 [new Help] Assistant animals, one per job. Mix, master, arrange, write and sound. It picks who answers, or press one to hold it.
+v1.873 [better Help] Setup shows what each choice does. A large moving picture names the parts, with fewer choices first.
+v1.873 [fixed Help] Setup buttons always stay on screen. The window is larger, shows its choices side by side and can be dragged.
+v1.873 [better Help] Set up again reads at once. Each changed setting shows Yours beside Standard. When it opens by itself, Done closes it.
+v1.873 [new Controllers, Mac] Other programs see Fortuan. Pick the MIDI port Fortuan in another DAW, with nothing to set up.
+v1.873 [new Controllers] Machine Control. Play, Stop and Locate go to and from Pro Tools or a recorder, under MIDI clock and time code.
+v1.873 [better Controllers] Stay locked while following. Drift from another device is corrected as you play.
+v1.873 [better Look] Grey means not now. A box or switch that cannot be pressed is never blue.
+v1.873 [fixed Files] Cloud sign-in says what is missing. An empty field is named and gets the caret.
+v1.873 [fixed Sound] Device lists follow your cards. Switch a sound card on and an open list shows it at once.
+v1.873 [better Look] Quieter Developer entry. In Settings it is barely lit until the pointer is on it or it is open.
+v1.873 [fixed Look] Smooth round corners at big sizes. Outlines no longer show steps, and the Name Lab’s line is as tall as its ring.
+v1.873 [better Sound] Sound Lab melodies and keys. 70 melodies that learn your taste, Last goes back, and three new key layouts, Low Row with Z for A.
+v1.873 [better Live] Easier to see. Live keeps your theme, shows pure colours and notes on clips, and a bar on top fills with each part.
+v1.873 [new Effects] Build your own note effect. Grid Notes has chance, repeats, chords, steps and more to patch.
+v1.873 [new Effects] Steps or Cables. See your own device as a row of steps, or with every cable.
+v1.873 [new Effects] Formula in Grid. Shape sound or modulation with a line of maths, like tanh(x*a).
+v1.873 [new Instruments] Your own sounds in Grid. The Sample module plays any file, once, looped or triggered, and it travels in the device file.
+v1.873 [new Effects] Whole devices in Grid. Echo Tape, Hall, Drive and 50 more as modules, with their presets and every dial.
+v1.873 [new Effects] Wishes in Grid. Dirtier, Wider, More Space or Pump on Beat add real modules with a dial on the front.
+v1.873 [new Help] First steps for your own device. One step at a time, ticked off as you go, in the Grid editor.
+v1.873 [new Files] Share Device. Name, picture, maker, licence, 10 seconds of sound and a level check in one file. Remixes keep the first maker.
+v1.873 [new Look] Picture and moving screen. Give your own device a face, under Device… in its front.
+v1.873 [fixed Look] No more tiny size on 4K. Default gives the size made for your screen, and sizes go up to 300 %.
+v1.873 [better Look] Size changes as you drag. Settings keeps still until you let go, and shows the size keys.
+v1.873 [better Tracks] Smooth zoom into overview. Keep zooming out and the whole song comes in, in one movement.
+v1.873 [better Automation] Click a line to open it. On a clip, the line that lights up opens its own lane, and only that one.
+v1.873 [better Controllers] Push screen draws your pad shapes. In Shapeshift, performing, each shape flashes with the song. The picked item has a triangle in front.
+v1.873 [new Files] Open FL Studio, Studio One, Pro Tools. Use File > Import. Check sounds by ear: not every device or setting comes along.
+v1.873 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
+v1.873 [new! Instruments] Snapshot library. Every whole-keyboard freeze is kept, sorted by plug-in, in Snapshots and among instruments.
+v1.873 [new Look] Theme brightness. Make any theme a few steps darker or brighter under Settings, Look. It stays readable at every step.
+v1.873 [better Look] Full track colours. Cubase style and other themes keep bright track colours. Theme's own gives their softer ones.
+v1.873 [new Files] Stems with or without reverb. Under Export, Returns: in each stem, separate stems, or both.
+v1.873 [new Instruments] Stay on 12-TET. In a song with its own tuning, a track's right-click menu keeps it on the usual one.
+v1.873 [better Help] Versions play equally loud. Switching A, B, C and off compares the sound, not the volume.
+v1.873 [fixed Look] Buttons stay on screen. A window that grows moves up, and Next in setup can no longer end up below the edge.
+v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
+v1.873 [better Clips] Filled curves. Automation lines on clips have their ground filled.
+v1.873 [better Browser] Similar names. A sample search that finds nothing offers names spelled alike.
+v1.873 [better Updates] Update button. It waits at the top when a new version is out.
+v1.873 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.
+v1.873 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One notch no longer jumps a whole page.
+v1.873 [better Mouse and keys] Fits your mouse. Its buttons go by their own names, and on a trackpad alone you hold Q for your tools.
+v1.873 [new Sound] Skip slow effects while you play. You hear yourself sooner. Choose over 3, 6 or 12 ms under Settings, Audio.
+v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
+v1.873 [new Live] Clip dials. Four dials beside Hold for the clip that plays, own ones for every clip. Right-click to choose.
+v1.873 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
+v1.873 [better Instruments] 79 more sounds. Mouth Kit, Cortex, Sing Synth, Piano and Carousel now have at least 24 each, and Mouth Kit plays the drum designers.
+v1.873 [better Effects] Melodyne crashes stay outside. ARA plug-ins run apart too, and come back with your edits.
+v1.872 [fixed Sound] Song keeps its tempo. A speaker that changes its rate no longer makes the song race.
+v1.872 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
+v1.872 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
+v1.872 [better Clips] Filled curves. Automation lines on clips have their ground filled.
+v1.872 [better Browser] Similar names. A sample search that finds nothing offers names spelled alike.
+v1.872 [better Updates] Update button. It waits at the top when a new version is out.
+v1.872 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.
+v1.872 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One notch no longer jumps a whole page.
+v1.872 [new Sound] Skip slow effects while you play. You hear yourself sooner. Choose over 3, 6 or 12 ms under Settings, Audio.
+v1.872 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
+v1.872 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
+v1.872 [better Instruments] 79 more sounds. Mouth Kit, Cortex, Sing Synth, Piano and Carousel now have at least 24 each, and Mouth Kit plays the drum designers.
+v1.872 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
+v1.872 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
+v1.872 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
+v1.872 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
+v1.872 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
+v1.872 [better Mixer] Focus shows a device once. With the devices open below, Focus gives their room to the picture. Click a name to see that device below.
+v1.872 [new Mixer] Fold the lower half of Focus. A small arrow beside the name puts it away, so more of the song fits. It stays as you left it.
+v1.872 [better Clips] Groove takes a whole track. Without a selected clip it uses all clips of the selected track. The list shows whole rows.
+v1.872 [better Controllers] Practise Push by pressing its picture. Without a Push, any pad or button of the picture starts it.
+v1.872 [better Notes] Generate shows its timing. The box draws the first two beats, so you see hits drift from Tight to Loose.
+v1.872 [better Sound] Delay in large numbers. The milliseconds to your ears stand on top of Audio in Settings, live while you change it.
+v1.872 [better Updates] News in one sentence each. It stands under every name, and only changes for your system are listed.
+v1.872 [better Help] One question after a crash. A large Send report button, or never and always in Settings.
+v1.872 [new Sound] Your own setups. Name the sound as it is now, Club or Rehearsal, and switch with one click: Settings, Audio, Setups.
+v1.872 [new Live] Ready check at the Live button. Sound card, late buffers, controllers, samples and power, green or orange, then Go live. Off in Settings, under Live.
+v1.872 [better Files] Save and open side by side. One Save button, with Save as behind its arrow, and recent songs you can pin, under Settings, Project.
+v1.872 [better Look] Settings in order. Group names over the pages, Live on its own page, rarely used rows folded away.
+v1.872 [new Sound] A sound at start. A short one each time Fortuan opens. Switch it off in Settings.
+v1.872 [better Effects] Sing through Voice. Tick Low delay on the Voice device, or pick a Live preset.
+v1.872 [better Instruments] Snapshot every plug-in track at once. Freeze, Keep dials, Every plug-in track.
+v1.872 [new Instruments] Snapshot or Dynamic snapshot. Freeze as samples only, or with up to eight dials that still turn.
+v1.872 [better Instruments] Freeze asks what the copy is for. This song, Instrument, Live or Sending, each explained.
+v1.872 [new Clips] Keep going into the drop. Mark a build: it plays on with no gap, knobs held where it peaked.
+v1.872 [fixed Sound] Fewer causes of dropouts. Metro deep into a song, turning a reverb in your own devices and heavy LV2 plug-ins no longer hold up the sound.
+v1.872 [new Sound] Test with meters. The setup test shows what goes out and what the microphone hears.
+v1.872 [new Sound] Speakers and microphone picked. The first start chooses them, shows why, and switches by rank.
+v1.872 [better Sound] Sound devices learn. Pick one twice over a higher one and it moves up.
+v1.872 [better Help] Setup in four steps. Program and look, tracks, tools and notes, sound.
+v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
+v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
+v1.872 [new Effects] Sound picture on every effect. Press the wave button beside Presets: grey stays, blue is added, amber is taken away.
+v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
+v1.872 [new Controllers] See every connected controller. Keyboards, pads, Stream Deck, trackpad and keypads in one list, with ready layouts.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
+v1.872 [new Look] New About page. Eight moving wire pictures, an axolotl lit from one side, and 21 features by what they do.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
+v1.872 [new Live] Stage look. While Live is on, tracks, parts, automation and dials stand large and clear. Each has its own switch.
+v1.872 [new Live] Dark, light or amber on stage. Choose in Live's menu, or under How Live shows.
+v1.872 [new Live] Big countdown. Bars left and next part, very large. The waiting part blinks and counts down.
+v1.872 [new Live] Large warnings. A warning stays in the middle until pressed. A recording is a red striped clip.
+v1.872 [better Live] Clear grid on stage. While Live is on the grid shows bars only, drawn clear, with no beat lines.
+v1.872 [new Live] Beat lamps. In Live, a lamp for each beat lights up beside the Live sign.
+v1.872 [better Effects] Same names for the same dials. Feedback, Threshold, Duck, Sub, Pan and Velocity on every device that has them.
+v1.872 [new Playing] Measure key to ear. Settings > Audio: play six keys and see the real time from key to sound.
+v1.872 [better Playing, Mac] Quicker keys on Mac. The sound card waits a little longer for what you play, so it is heard sooner.
+v1.872 [better Playing] Standard terms for recording. Subdivision, Loop overdub, Auto-stop and Automation mode.
+v1.872 [better Effects] Fewer duplicate dials. Resonant Matter and Echo Tape have one less, with the same sound.
+v1.872 [better Mixer] Plug-in names in slots. A third-party plug-in shows its own name, not VST3.
+v1.872 [new Mixer] Mixer like the program you know. Faders, buttons and colours in the way of Ableton, REAPER, Logic and five more. Settings > Mixer > Mixer like, or at setup.
+v1.872 [new Mixer] Route button. Three strokes on each channel: where it plays, what it sends to and what comes in.
+v1.872 [better Mixer] Effects scroll in their slots. More than fit: turn the wheel. A mark at the top and bottom says how many more.
+v1.872 [better Mixer] Fewer faders to choose from. Column, Cap and Lamps stay; older designs show as Column.
 v1.872 [new Files] Rebuild a song from audio. Settings > Developer: tracks that add up to the file exactly, sections and muted notes.
+v1.872 [new Look] HDR light. On HDR screens playhead and loud peaks shine brighter than white. Settings > General > HDR light sets how much.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
+v1.872 [new Look] Night is one slider. In Settings > Look, or on the transport bar as a moon that opens it.
+v1.872 [new Look] Loop shows its place in the song. The whole song in one box, the loop lit in it, a flag at each end to drag.
+v1.872 [new Look] Transport bar says more. Song part beside the bar, beat lights under tempo, LUFS with its target.
+v1.872 [new Look] Pick what a button shows. Right-click bar counter, time, tempo, LUFS, loop or Mixer: small pictures to choose from.
+v1.872 [better Look] Buttons at the right end say what they are. Browser, Mixer, Lufs, Qwerty and Capture in one gray, blue while open.
+v1.872 [better Look] CPU shows its last half minute. A small wave with the number under it, and two arrows show notes coming in and going out.
+v1.872 [new Help] Record what I do. Settings > Developer keeps a small log on your computer, to find what went wrong. Off until you switch it on.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
+v1.872 [better Look] Logo from exact measures. Its wave and end line are equally thick, and the line is always gold.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
+v1.872 [better Look] Sharper dials. They turn smoothly and stand sharp when you let go.
+v1.872 [better Look] Finer lines. Grid lines are fainter and icon lines thinner.
+v1.872 [better Look] An icon on every row of Settings. It shows what the row is about.
+v1.872 [better Tracks] Section names shorten well. Breakdown turns into Brk, Verse 2 into V2, never one letter.
+v1.872 [new Look] Fits your screen. Fortuan knows your screen and gives it the right size and line thickness.
+v1.872 [fixed Controllers, Windows] MIDI out on Windows. Notes, lights and clock go to the device you picked, not to Windows' own synth.
+v1.872 [better Playing, Mac] Steadier MIDI clock on Mac. Each beat of the clock leaves at its exact time, also while the computer is busy.
+v1.872 [new Controllers, Windows] Ready for the new Windows MIDI. Exact timing and MIDI 2.0, by itself once Windows 11 includes it.
+v1.872 [new Files] Sound seal. Open a song on another computer: Fortuan says it sounds exactly as saved, or names the device that differs.
+v1.872 [fixed Effects] Same echoes on every computer. Vector Delay, Quasar and Dune now play alike on Mac, Windows and Linux.
+v1.872 [fixed Files] Recorded plug-in tracks save anew. After a change the song file kept the older recording.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
+v1.872 [fixed Sound] Sound errors in plain words. When no sound output opens, the top bar says why, without code.
+v1.872 [fixed Sound, Windows] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
 v1.872 [new! Instruments] Easy view for big devices. Only the main dials, large, and the presets.
+v1.872 [new Sound] Straight to DAC. Pick your DAC in Sound Lab: only Fortuan plays on it, and a line shows it.
 v1.872 [new Effects] Rotary speaker in Chorus. A horn and a drum that turn, slow to fast.
 v1.872 [new Instruments] Sampler slices you can shape. Pitch, level and backwards for each slice, in the picture.
+v1.872 [better Effects] Bypassed effect is dimmed. Power button stays clear.
+v1.872 [better Tracks] Frozen track says Frozen. Nothing is greyed.
+v1.872 [better Files] Saved or not, in words. The open song's tab says it.
+v1.872 [better Look] History with signs. A picture beside every step.
+v1.872 [better Tracks] Armed track shows red lane. Red frame on name and Ready to record in lane.
+v1.872 [new Files] Tracks come in one by one. When a song opens.
+v1.872 [better Tracks] Song parts shade tracks. Every other part is a shade lighter. Flags: a choice in Settings.
+v1.872 [better Notes] A colour for each chord. Same chord, same colour, in chord lane and piano roll.
+v1.872 [new Help] Share what Fortuan learns. Only counts of your timing and touch. Untick in setup.
 v1.872 [better Effects] Saturate has four orders. And a feedback that rings on a note you choose.
 v1.872 [new Effects] Pro EQ matches a song's tone. Pick a finished song, the bands are set for you.
 v1.872 [new Effects] Looper. Record what you play and build on top of it, in time.
 v1.872 [new! Instruments] Keys. Organ, electric piano, clav and tape strings in one light instrument.
+v1.872 [new Instruments] Cicadas. A swarm in the background that sings your chords, on your beat.
 v1.872 [new Effects] Strip, a whole chain in one device. Drum Bus grew: Drums, Vocal or Master, one dial a step.
 v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time.
+v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
-v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
+v1.872 [better Sound] No gaps when it gets heavy. A moment that comes too late is carried over, and your samples stay in memory.
+v1.872 [better Sound] Dials act at once while a song loads. Faders, pans and sends too, on a heavy song as well.
+v1.872 [better Playing] Your timing stays as played. Notes keep their spacing, also with a larger buffer.
+v1.872 [better Look] Playhead in step with what you hear. Meters too, also on Bluetooth.
+v1.872 [new Controllers] Two keyboards, a track each. Select a track, play a keyboard, and it goes there.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
+v1.872 [new Instruments] Freeze copies the whole keyboard. Freeze, Keep dials, Whole keyboard: play it on any key, soft or hard.
+v1.872 [new Files] Exports say Fortuan. A normal file tag, "Fortuan 4:2:1", names the app that wrote a WAV, FLAC or MP3.
+v1.872 [new Help] Ask what it hears. The assistant listens to a track or the song and says what it sounds like.
+v1.872 [fixed Sound] Exports end where you set them. The tail only rings out, and the limiter no longer clicks.
+v1.872 [fixed Sound] No more stuck notes. The sustain pedal, Panic and plug-in reloads let go of every note.
+v1.872 [fixed Instruments] Sustain pedal on every instrument. Before, only the piano and some plug-ins held the notes.
+v1.872 [fixed Sound] Automation stays with its sound. Also behind effects that add delay.
+v1.872 [new Controllers] Shapeshift: play a song on Push 1. Choose a song, play along, then the pads play it and it follows your speed. Soft hits play soft, a Home pad brings the song back, the map stays with the song.
+v1.872 [better Sound] Every key goes straight to the sound. Pads, wheels, pressure and computer keys no longer wait for the screen.
+v1.872 [new Live, Mac] Visuals on a second screen. Mac: plug in a screen, then View > Visuals on Second Screen. Light follows what you play.
+v1.872 [new Sound] Sound card pulled out, song goes on. It keeps its time in silence and sounds again when the card is back.
+v1.872 [new Playing] Recordings survive a power cut. The next start puts them back on their track.
+v1.872 [new Sound] Signal path in one line. Rate, exclusive or shared, converted or not, and the delay, in Settings > Audio.
+v1.872 [fixed Files] Damaged files no longer close or freeze Fortuan. Songs, sampler files and Ableton sets.
+v1.872 [better Sound] Steadier while you turn dials. EQ, instruments and note effects no longer make the sound wait for memory.
+v1.872 [better Speed] Full speed in the background on Windows. CLAP plug-ins may use several processor cores.
+v1.872 [fixed Sound] Always the microphone you chose. A recording never comes from another input that was still open.
+v1.872 [fixed Sound] The bar stays when the sample rate changes. Playhead and loop keep their place, and a recording keeps its pitch.
+v1.872 [fixed Files] Unsaved work is kept more safely. The autosave comes on time, archived tracks count, and a newer file is never written over.
+v1.872 [better Files] Time Machine brings back plug-in settings. Going back to a version now restores its sound too.
+v1.872 [fixed Live] Set lists hold when you change them live. Take out or move the next song while it gets ready.
+v1.872 [fixed Controllers] MIDI devices can come and go. A held pad ends when its controller is unplugged, and a new device gets the clock.
+v1.872 [better Mixer] Whole names in the slots. Timeless and Sidechain, not TmlsDly and SideCh. The EQ always reads Pro EQ.
+v1.872 [new Mixer] Pro EQ curve in its slot. Click its name: the slot grows and shows the real curve under it. Click again to close.
+v1.872 [new Mixer] Preset under the instrument. Click the instrument's slot: it grows and shows the preset, small and grey.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.
@@ -58,7 +258,7 @@ v1.871 [better Effects] Bad Signal and Colibri. Five weaker presets are gone.
 v1.871 [new Clips] Smart loop. Press L and the best bars at the playhead go round without a gap; right-click the loop button for length and start.
 v1.871 [new Effects] Catch. Hears the notes in any sound, chords too, and plays them with strings, organ, bells or its own sound, with harmony in key.
 v1.871 [new! Clips] Unmix a song into seven parts. Sax and brass too. It works beside Fortuan, so a heavy split can't take it down.
-v1.871 [new Sound] ASIO on Windows. Your sound card's own driver, straight from Fortuan to the card.
+v1.871 [new Sound, Windows] ASIO on Windows. Your sound card's own driver, straight from Fortuan to the card.
 v1.871 [new Look] See what is coming. Things not ready yet have a dashed line and say Soon.
 v1.871 [better Effects] Sheet cymbal rings long again. Lattice's old sound, with a High notes choice.
 v1.871 [better Sound] Keys sound without waiting for the screen.
@@ -101,7 +301,7 @@ v1.870 [new! Effects] Echo that knows your song. See every echo under your notes
 v1.870 [new! Clips] Double a vocal in one click. Or line up your other takes, with every S and T on the lead.
 v1.870 [new Help] First-time setup. Six short questions set up the app, and Help > Set Up Again brings them back.
 v1.870 [new Help] Screenshot in Feedback. Press Screenshot, draw a box, fit it with its handles and take it.
-v1.870 [new Help] Crash reports. After a crash Fortuan sends where it happened and your last steps. Untick to keep it to yourself.
+v1.870 [new Help] Crash reports. After a crash Fortuan can send where it happened and your last steps.
 v1.870 [new Effects] Simple Limiter for tracks. Three dials, clean on bass, light on the computer.
 v1.870 [better Tracks] Calmer track colours. A clean, darker colour that tells what is on, how loud a track is and where it sits.
 v1.870 [better Playing] Every key plays. The keyboard piano plays letters, numbers and signs, and its window shows your own keyboard.
@@ -925,3 +1125,27 @@ v1.774 Warp renders in Smooth, Tones, Texture, Beats and Re-Pitch are made by 42
 v1.773 Hit detection, the loudness map and the sample browser's listening (key, pitch colour, sound words) run in 421Thalamus now, with the same results as before (needs the new app build).
 v1.770 Long audio clips get their waveform (peaks, bands and loudness body) from 421Thalamus now, off the screen thread, with the same picture as before (needs the new app build; the page computes it as before otherwise).
 v1.766 The tabs above the devices are now off by default (more room); turn them on in Settings > Layout > Panels > Device tabs.
+v1.872 [better Look] Logo at the top right. The cartouche, your Settings button, now stands beside the notifications.
+v1.872 [better Look] A calmer, clearer screen. Clip names only when they add something, loop marks by section name, track number lights with its sound.
+v1.872 [better Clips] Clip menu shows what you use most. The rest is under More.
+v1.872 [better Look] Simpler Settings. Performance is one Quiet to Fast slider. Export shows only rows that count.
+v1.872 [better Notes] Chords follow the song's key. Progressions show real chords and play when pointed at.
+v1.872 [better Playing] Keyboard piano plays the nearest instrument. Showing lanes is no longer an undo step.
+v1.872 [better Browser] Sound browser starts with this song. Its recordings come first, and Map shows the song before Play.
+v1.872 [better Look] Pictures where you start. New songs, tutorials and shortcut keys; keys drawn in hints; ready sounds in their own list.
+v1.872 [better Mixer] Stage sounds move apart. Sounds standing on each other no longer hide each other.
+v1.872 [better Speed] Full speed on Windows. It no longer slows Fortuan down in the background. CLAP plug-ins may use several processor cores.
+v1.872 [new Plug-ins] Plug-in crashes stay outside. The plug-in turns grey and loads again, the song plays on.
+v1.872 [new Effects] Freeze one effect, keep its dials. A learned copy for any sound, or exact versions of the track.
+v1.872 [new Files] Copies for missing plug-ins. They play where a plug-in is missing, and your turns come back home.
+v1.872 [new Controllers] Your phone as a controller. Knobs, device window, keys and mixer. Nothing to install.
+v1.872 [new Notes] Own tunings. Edit, Tuning: maqam, makam, gamelan, moods, 432 Hz and more, or load a scale file and drag a key up or down.
+v1.872 [fixed Files] A power cut no longer loses your settings. A damaged file gives way to the last good one.
+v1.872 [new Files] Second place for song backups. Each save is also copied to a folder on another drive, in Settings > Project.
+v1.872 [better Plug-ins] A slow plug-in no longer stops the song. It is left out for a moment, everything else plays on.
+v1.873 [new Plug-ins] Modulators per note in CLAP. Each note gets its own envelope or LFO, and the plug-in's knob stays where you left it.
+v1.872 [better Controllers] Push 1 pads light at once. The light goes out with the note, not after the screen.
+v1.873 [new Controllers] Keypads, game controllers, finger pads. On a Mac, a Razer keypad gets its own buttons, game controllers play drum pads, and the trackpad turns into pads.
+v1.873 [better Look] One beat counter in the bar. The dots by the bar number count; the Play button stays plain.
+v1.873 [new! Sound] Audio time code. Send it or follow it, for video, lights and other DAWs. Transport menu, Audio Time Code.
+v1.873 [new Help] Loop tutorial. Under ? > Tutorials, Loops and their keys teaches L, the next best loop and your own loop.

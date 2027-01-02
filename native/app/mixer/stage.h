@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's Stage view (Mixer redesign part 7; docs/native-ui/mixer.md, "The Stage view"). A room with
 // the listener in it, and every channel as a ball where it is heard from. The picked channel stands beside the room as a
 // whole strip, with a panel for its place, its move through the song and the room itself.
@@ -131,7 +134,7 @@ class StagePane : public View {
     float lv = 0, shown = 0;             // its level, and as it was drawn last
     // on the screen
     bool seen = false;
-    SkPoint q{0, 0}, foot{0, 0};
+    SkPoint q{0, 0}, foot{0, 0}, off{0, 0};  // off: how far it stands aside for the sounds on the same spot
     bool footSeen = false;
     float rad = 0, depth = 0;
     SkRect box = SkRect::MakeEmpty(), disc = SkRect::MakeEmpty(), label = SkRect::MakeEmpty();

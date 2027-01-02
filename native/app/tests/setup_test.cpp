@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the setup of a new app (setup/): it opens once on a first start, and once for somebody who has the app, every
 // question has its drawings and writes real settings, the app builds up, and "Set up again" keeps or puts back each group.
 //   fortuan_native_setup_test --out DIR      (exit 0 = every check passed; DIR gets the pictures)
@@ -179,9 +182,11 @@ void testFirst(int w, int h, const std::string& tag) {
     r.settle(1);
     r.app->ui().onInvalid = nullptr;
     check(asked == 0, tag + "it stands still and paints nothing (" + std::to_string(asked) + ")");
+    check(r.P().text("share.how") == "ask", tag + "nothing is shared before Done");
     r.S()->act(Setup::Finish);
     r.settle(1);
     check(!r.S() && r.P().text("setup.done") == "done" && r.tracks() == own, tag + "Done leaves an empty song");
+    check(r.P().text("share.how") == "always" && r.P().flag("share.chosen"), tag + "the share tick starts ticked and Done says yes");
     check(r.app->tabCount() == 1, tag + "in one tab");
     r.P().save();
   }
@@ -197,27 +202,116 @@ void testOld() {
   {
   Rig r(d, true);
   r.settle(1);
-  check(r.S() && !r.S()->first() && r.S()->step() == Setup::kAgain, "somebody who has the app already sees it once, as Set up again");
-  if (!r.S()) return;
-  check(r.P().text("setup.done") == "done", "it counts as seen at once");
-  r.S()->act(Setup::Close);
-  r.settle(1);
-  check(!r.S(), "Cancel leaves everything as it was");
+  check(!r.S() && r.P().text("setup.done") == "done", "somebody who has the app already and changed nothing is not asked");
   r.P().save();
   }
   Rig again(d, true);
   again.settle(1);
   check(!again.S(), "and it does not come back");
+  // nothing differs from a new app: asked for, the questions come at once
+  again.app->frame().cmds.run("help.setup");
+  again.settle(1);
+  check(again.S() && (setup::differing(*again.app).empty() == (again.S()->step() == 0)), "nothing to keep: the questions at once");
+  if (again.S()) again.S()->act(Setup::Close);
+  again.settle(1);
+}
+
+// opened by itself over an app in use with things changed: yours or standard, Done, and it is gone
+void testUnasked() {
+  const std::string d = fresh("unasked");
+  fs::create_directories(d);
+  { std::FILE* f = std::fopen((d + "/session.json").c_str(), "w"); std::fputs("{}", f); std::fclose(f); }
+  Rig r(d, true);
+  r.settle(1);
+  r.P().set("look.zoom", frame::Json(1.25));
+  r.P().set("browser.place", frame::Json("right"));
+  r.P().set("arrange.follow", frame::Json(false));
+  r.P().set("setup.done", frame::Json(""));
+  check(r.app->frame().seeSetupOnce(), "unasked: something differs, it opens by itself");
+  r.settle(1);
+  if (!r.S()) { check(false, "unasked: open"); return; }
+  r.shot("unasked");
+  r.S()->keep("follow", false);
+  r.settle(.3);
+  r.shot("unasked-standard");
+  r.next();
+  check(!r.S(), "unasked: Done closes it");
+  check(r.P().number("look.zoom") == 1.25 && r.P().text("browser.place") == "right", "unasked: yours is kept");
+  check(setup::valueOf(*r.app, setup::item("follow")) == "page", "unasked: the picked one is standard again");
+}
+
+// everything at once (Ilja, 31 Dec 2026): on every usual screen no page of the card scrolls, "More" open too, and on a large
+// screen the card is drawn large
+void testAllAtOnce() {
+  for (auto [w, h] : {std::pair{900, 600}, std::pair{1000, 640}, std::pair{1280, 800}, {1440, 900}, {1920, 1080}, {2560, 1440}}) {
+    const std::string size = std::to_string(w) + "x" + std::to_string(h);
+    Rig r(fresh(("room" + size).c_str()), true, w, h);
+    r.settle(1);
+    if (!r.S()) { check(false, size + ": the setup is open"); return; }
+    auto fits = [&](const std::string& what) {
+      r.settle(1.5);
+      const SkRect card = r.S()->cardRect();
+      if (w >= 1280) check(!r.S()->cardScrolls(), size + " " + what + ": everything at once, " + std::to_string(r.S()->cardColumns()) + " columns");
+      check(SkRect::MakeWH((float)w, (float)h).contains(card), size + " " + what + ": inside the window");
+      if (w >= 1920) check(r.S()->cardScale() >= 1, size + " " + what + ": not drawn small");
+      r.shot(size + "-" + what);
+    };
+    for (int i = 0; i <= Setup::kLast; ++i) {
+      r.S()->go(i);
+      fits("page" + std::to_string(i));
+      if (i < Setup::kLast && !setup::moreOf(*r.app, setup::steps()[(size_t)i]).empty()) { r.S()->act(Setup::More); fits("page" + std::to_string(i) + "more"); }
+    }
+    r.S()->go(1);
+    r.settle(1.5);
+    const SkRect at = r.S()->cardRect();
+    ui::Window& U = r.app->ui();
+    const float gx = at.left() + at.width() / 2, gy = at.top() + 12;
+    U.pointer({PointerEvent::Move, gx, gy});
+    U.pointer({PointerEvent::Down, gx, gy, 0, 1, 0});
+    U.pointer({PointerEvent::Move, gx + 90, gy + 30});
+    U.pointer({PointerEvent::Up, gx + 90, gy + 30, 0, 1, 0});
+    r.settle(1);
+    check(std::abs(r.S()->cardRect().left() - at.left()) > 40, size + ": the card can be dragged");
+    r.S()->go(2);
+    r.settle(1.5);
+    check(SkRect::MakeWH((float)w, (float)h).contains(r.S()->cardRect()), size + ": moved by hand, the next page is wholly on the screen");
+    if (w == 2560) check(r.S()->cardScale() > 1.4f, size + ": a large screen gets a large card");
+    r.S()->act(Setup::Close);
+    r.settle(1);
+  }
+}
+
+// the moving picture of each kind, at its end (pictures to look at)
+void testStages() {
+  Rig r(fresh("stages"), true);
+  r.settle(1);
+  if (!r.S()) return;
+  auto see = [&](int step, const char* id, const char* value) {
+    r.S()->go(step);
+    r.settle(.5);
+    r.S()->chosen(id, value);
+    r.settle(2.5);
+    r.shot(std::string("stage-") + id + "-" + value, r.S()->cardRect());
+  };
+  see(0, "keys", "cubase");
+  see(1, "hdr", "all");
+  see(1, "layout", "right");
+  see(2, "picker", "bar");
+  see(2, "picker", "half");
+  see(2, "picker", "logic");
+  see(2, "noteplace", "clip");
+  see(2, "noteplace", "window");
+  r.S()->act(Setup::Close);
+  r.settle(1);
 }
 
 void testNotes() {
   Rig r(fresh("notes"), true);
   r.settle(1);
   if (!r.S()) { check(false, "notes: the setup is open"); return; }
-  r.S()->go(4);
+  r.S()->go(2);
   r.settle(.8);
   ui::PianoRoll* R = r.app->arrangement()->pianoRoll();
-  check(R->isOpen(), "notes: the example's notes are open");
   r.S()->chosen("noteplace", "clip");
   r.settle(.8);
   check(R->isOpen() && R->inClip, "notes: in the clip, seen at once");
@@ -229,6 +323,20 @@ void testNotes() {
   r.S()->act(Setup::Close);
   r.settle(1);
   check(!r.S() && !R->isOpen() && r.P().text("notes.place") == "window", "notes: Skip keeps what was picked");
+}
+
+// the sound card stands where no device is (the picking itself: sound_test, which has devices)
+void testSound() {
+  Rig r(fresh("soundstep"), true);
+  r.settle(1);
+  if (!r.S()) { check(false, "sound: the setup is open"); return; }
+  r.S()->go(3);
+  r.settle(1);
+  check(SkRect::MakeWH((float)r.W, (float)r.H).contains(r.S()->cardRect()), "sound: the card is inside the window");
+  check(r.rests(), "sound: it comes to rest");
+  r.shot("sound-none");
+  r.S()->act(Setup::Close);
+  r.settle(1);
 }
 
 void testAgain() {
@@ -245,16 +353,21 @@ void testAgain() {
   check(r.S() && !r.S()->first() && r.S()->step() == Setup::kAgain, "again: it asks what to keep");
   if (!r.S()) return;
   check(!r.S()->covered(Setup::Middle) && r.app->arrangement()->song() == mine, "again: the user's own song stays, nothing is covered");
+  for (const char* program : {"reaper", "fortuan"}) {
+    r.S()->chosen("keys", program);
+    r.settle(.2);
+    check(r.P().text("look.theme") == "light" && r.P().text("mixer.like") == "fortuan", std::string("again: shortcuts of ") + program + " leave a theme of one's own");
+  }
   r.shot("again");
-  r.S()->keep("song", false);
+  for (auto& id : setup::itemsOf("song")) r.S()->keep(id, false);
   r.settle(.3);
   r.shot("again-default");
   r.next();
-  check(r.P().text("look.theme") == "light" && r.P().number("look.zoom") == 1.25, "again: You is kept");
+  check(r.P().text("look.theme") == "light" && r.P().number("look.zoom") == 1.25, "again: what was not picked back is kept");
   check(setup::valueOf(*r.app, setup::item("hdr")) == "std" && r.P().text("arrange.snap") == "auto", "again: Song is as it came");
   check(fs::exists(r.host.dir + "/settings-backups.json"), "again: a backup was made first");
   check(r.S() && r.S()->step() == 0, "again: then the questions");
-  for (int i = 0; i < 6; ++i) { r.shot("again-" + setup::steps()[(size_t)i].id); r.next(); }
+  for (int i = 0; i < Setup::kLast; ++i) { r.shot("again-" + setup::steps()[(size_t)i].id); r.next(); }
   r.S()->act(Setup::Finish);
   r.settle(1);
   check(!r.S() && r.app->tabCount() == 1, "again: Done, the same song");
@@ -269,8 +382,12 @@ int main(int argc, char** argv) {
   testFirst(1440, 900, "");
   testFirst(1000, 640, "low-");
   testNotes();
+  testSound();
   testOld();
   testAgain();
+  testUnasked();
+  testAllAtOnce();
+  testStages();
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

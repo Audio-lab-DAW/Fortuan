@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja, 23 Dec 2026): the parts of the transport bar that lie over it or beside it, and when they come.
 //   - the second row (BarShelf): a child of the window's root, as the Map while it peeks, so it lies over everything and moves
 //     nothing. It comes while the pointer rests on its grip and goes when the pointer has left it; a click on the grip keeps it.
@@ -179,9 +182,11 @@ void ArrangeScreen::loopSignTo(double beat, bool looping) {
   fLoopSign->passAt(in ? (beat - a) / (b - a) : -1, in ? (int)std::lround((b - a) / fSong->barBeats(a)) : 1);
 }
 
-// one block for each beat of the bar; in a long bar (9/8, 12/8) one for each quarter, so that they can still be counted
+// The bar counts the beats in one place (Ilja, 31 Dec 2026): the dots by the bar number or the tempo's lights. Play has its
+// blocks only where neither is in sight. One block for each beat of the bar; in a long bar (9/8, 12/8) one for each quarter, so that they can still be counted
 void ArrangeScreen::playBeatTo(double beat, bool playing) {
-  if (!playing) return fPlayStop->beatAt(0, 0);
+  const bool counted = (fClock->countsBeats() && inTree(fClock)) || (static_cast<TempoLcd*>(fTempo)->lights() && inTree(fTempo));
+  if (!playing || counted) return fPlayStop->beatAt(0, 0);
   const song::SigMap::Pos p = fSong->sigs.pos(std::max(0.0, beat));
   const int n = p.sig ? p.sig->n : 4, of = n <= 8 ? n : std::max(1, (int)std::lround(p.len));
   fPlayStop->beatAt(std::clamp((int)std::floor(p.in / p.len * of + 1e-6) + 1, 1, of), of);
@@ -240,6 +245,10 @@ SkColor ArrangeScreen::shownColour(const std::string& id) const {
     for (const auto& t : fSong->tracks)
       if (t.id == id) return pageTheme().flat ? pageTheme().trackCol(t.color) : t.color;
   return pageC(0xffd5d6da);
+}
+
+void ArrangeScreen::keysNamed(bool qwerty) {
+  if (fKeysLit) fKeysLit->setQwerty(qwerty);
 }
 
 void ArrangeScreen::barWords(bool on) {

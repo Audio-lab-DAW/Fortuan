@@ -1,0 +1,417 @@
+diff --git a/crates/t1-touchbar-hw/src/service.rs b/crates/t1-touchbar-hw/src/service.rs
+index 7ae7689..62c5911 100644
+--- a/crates/t1-touchbar-hw/src/service.rs
++++ b/crates/t1-touchbar-hw/src/service.rs
+@@ -1,8 +1,12 @@
+-//! Single-threaded privileged Touch Bar hardware service.
++//! Privileged Touch Bar hardware service. Fingers are read on the main thread and
++//! pictures go to the glass on a thread of their own, so that neither waits for the other.
+ 
++use std::collections::VecDeque;
+ use std::env;
+ use std::fmt;
+ use std::os::fd::{AsFd, OwnedFd};
++use std::sync::mpsc::{Receiver, Sender, channel};
++use std::thread;
+ use std::time::{Duration, Instant};
+ 
+ use t1_platform::diagnostics::{Component, Stage, observe};
+@@ -33,6 +37,10 @@ use crate::wire::{
+ 
+ const SOCKET_PATH: &std::ffi::CStr = c"/run/t1bridge/touchbar.sock";
+ const INPUT_WAIT_MS: u32 = 10;
++// While a picture is on its way to the glass, so that its release is told at once.
++const PRESENTING_WAIT_MS: u32 = 1;
++// Finger reports waiting for a client that is busy; beyond this the oldest go.
++const MAX_QUEUED_INPUT: usize = 64;
+ const SESSION_REVALIDATE_INTERVAL: Duration = Duration::from_millis(50);
+ const BRIGHTNESS_ACTION_INTERVAL: Duration = Duration::from_millis(20);
+ const MAX_INPUT_DRAIN: usize = 32;
+@@ -148,6 +156,7 @@ pub enum ServiceError {
+     Activation,
+     Listener,
+     Display(TouchBarDrmError),
++    Presenter,
+     Input,
+     Keyboard,
+     Session,
+@@ -160,6 +169,7 @@ impl fmt::Display for ServiceError {
+             Self::Activation => "socket activation failed",
+             Self::Listener => "local listener failed",
+             Self::Display(error) => return write!(formatter, "Touch Bar display failed: {error}"),
++            Self::Presenter => "Touch Bar picture thread failed",
+             Self::Input => "Touch Bar input failed",
+             Self::Keyboard => "Touch Bar keyboard failed",
+             Self::Session => "session monitor failed",
+@@ -170,6 +180,117 @@ impl fmt::Display for ServiceError {
+ 
+ impl std::error::Error for ServiceError {}
+ 
++struct PresentJob {
++    generation: u64,
++    buffer_id: u32,
++    frame_id: u64,
++    pixels: Vec<u8>,
++    damage: Vec<TouchBarDamageRectangle>,
++}
++
++struct Presented {
++    generation: u64,
++    buffer_id: u32,
++    frame_id: u64,
++    pixels: Vec<u8>,
++    shown: bool,
++}
++
++/// The thread that owns the display.
++struct Presenter {
++    jobs: Sender<PresentJob>,
++    done: Receiver<Presented>,
++    in_flight: usize,
++    spare: Vec<Vec<u8>>,
++    length: usize,
++}
++
++impl Presenter {
++    fn start() -> Result<(Self, DisplayDimensions, FrameLayout), ServiceError> {
++        let (jobs, job_queue) = channel::<PresentJob>();
++        let (done_queue, done) = channel::<Presented>();
++        let (ready, opened) = channel();
++        thread::Builder::new()
++            .name("touchbar-glass".into())
++            .spawn(move || {
++                let mut display =
++                    match observe_hardware(Stage::DisplayOpen, TouchBarDisplay::open) {
++                        Ok(display) => display,
++                        Err(error) => {
++                            let _ = ready.send(Err(ServiceError::Display(error)));
++                            return;
++                        }
++                    };
++                if ready.send(frame_setup(&display)).is_err() {
++                    return;
++                }
++                for job in job_queue {
++                    let shown = display
++                        .present_rectangles(&job.pixels, &job.damage)
++                        .is_ok();
++                    let presented = Presented {
++                        generation: job.generation,
++                        buffer_id: job.buffer_id,
++                        frame_id: job.frame_id,
++                        pixels: job.pixels,
++                        shown,
++                    };
++                    if done_queue.send(presented).is_err() {
++                        return;
++                    }
++                }
++            })
++            .map_err(|_| ServiceError::Presenter)?;
++        let (dimensions, layout) = opened.recv().map_err(|_| ServiceError::Presenter)??;
++        let length =
++            usize::try_from(layout.byte_length()).map_err(|_| ServiceError::Geometry)?;
++        let presenter = Self {
++            jobs,
++            done,
++            in_flight: 0,
++            spare: Vec::new(),
++            length,
++        };
++        Ok((presenter, dimensions, layout))
++    }
++
++    fn pixels(&mut self) -> Vec<u8> {
++        self.spare.pop().unwrap_or_else(|| vec![0_u8; self.length])
++    }
++
++    fn present(&mut self, job: PresentJob) -> Result<(), ()> {
++        self.jobs.send(job).map_err(|_| ())?;
++        self.in_flight += 1;
++        Ok(())
++    }
++
++    /// Hands finished pictures to the connection that sent them, if it is still there.
++    fn collect(&mut self, connection: Option<&mut Connection>) {
++        let mut connection = connection;
++        while let Ok(presented) = self.done.try_recv() {
++            self.in_flight = self.in_flight.saturating_sub(1);
++            self.spare.push(presented.pixels);
++            if let Some(active) = connection.as_deref_mut()
++                && active.generation == presented.generation
++            {
++                active.released.push_back((
++                    presented.buffer_id,
++                    presented.frame_id,
++                    !presented.shown,
++                ));
++            }
++        }
++    }
++
++    const fn wait_ms(&self) -> u32 {
++        if self.in_flight > 0 {
++            PRESENTING_WAIT_MS
++        } else {
++            INPUT_WAIT_MS
++        }
++    }
++}
++
+ struct RegisteredBuffer {
+     id: u32,
+     frame: ReadOnlyFrame,
+@@ -203,8 +324,10 @@ struct Connection {
+     frames: FrameState<u32, u64>,
+     buffers: Vec<RegisteredBuffer>,
+     control: Option<PendingPacket>,
+-    input: Option<Vec<u8>>,
++    input: VecDeque<Vec<u8>>,
+     needs_full_present: bool,
++    generation: u64,
++    released: VecDeque<(u32, u64, bool)>,
+ }
+ 
+ struct RequestServices<'a> {
+@@ -216,7 +339,7 @@ struct RequestServices<'a> {
+ }
+ 
+ impl Connection {
+-    fn new(descriptor: OwnedFd, layout: FrameLayout) -> Self {
++    fn new(descriptor: OwnedFd, layout: FrameLayout, generation: u64) -> Self {
+         Self {
+             descriptor,
+             established: false,
+@@ -224,8 +347,10 @@ impl Connection {
+             frames: FrameState::new(layout),
+             buffers: Vec::new(),
+             control: None,
+-            input: None,
++            input: VecDeque::new(),
+             needs_full_present: true,
++            generation,
++            released: VecDeque::new(),
+         }
+     }
+ 
+@@ -282,7 +407,10 @@ impl Connection {
+             },
+             Some(dimensions),
+         ) {
+-            self.input = Some(bytes);
++            if self.input.len() == MAX_QUEUED_INPUT {
++                self.input.pop_front();
++            }
++            self.input.push_back(bytes);
+         }
+     }
+ 
+@@ -290,7 +418,8 @@ impl Connection {
+         self.frames.disconnect();
+         self.buffers.clear();
+         self.control = None;
+-        self.input = None;
++        self.input.clear();
++        self.released.clear();
+     }
+ }
+ 
+@@ -308,9 +437,8 @@ pub fn run() -> Result<(), ServiceError> {
+     let listener = SystemdSeqPacketListener::adopt(activation, SOCKET_PATH)
+         .map_err(|_| ServiceError::Listener)?;
+ 
+-    let mut display = observe_hardware(Stage::DisplayOpen, TouchBarDisplay::open)
+-        .map_err(ServiceError::Display)?;
+-    let (dimensions, layout, mut snapshot) = frame_setup(&display)?;
++    let (mut presenter, dimensions, layout) = Presenter::start()?;
++    let mut generation = 0_u64;
+ 
+     let mut digitizer = observe_hardware(Stage::DigitizerOpen, TouchBarDigitizer::open)
+         .map_err(|_| ServiceError::Input)?;
+@@ -342,8 +470,10 @@ pub fn run() -> Result<(), ServiceError> {
+             }
+         }
+ 
++        presenter.collect(connection.as_mut());
++
+         if let Some(active) = connection.as_mut()
+-            && flush_connection(active, &mut display, &mut snapshot, dimensions).is_err()
++            && flush_connection(active, &mut presenter, dimensions).is_err()
+         {
+             t1_platform::diagnostics::emit(t1_platform::diagnostics::Record::new(
+                 Component::TouchbarHardware,
+@@ -392,11 +522,17 @@ pub fn run() -> Result<(), ServiceError> {
+             })
+             .is_ok()
+         {
+-            connection = Some(Connection::new(descriptor, layout));
++            generation += 1;
++            connection = Some(Connection::new(descriptor, layout, generation));
+             last_session_check = Instant::now();
+         }
+ 
+-        let ready = wait_for_service_events(&digitizer, &function, connection.as_ref())?;
++        let ready = wait_for_service_events(
++            &digitizer,
++            &function,
++            connection.as_ref(),
++            presenter.wait_ms(),
++        )?;
+         process_input(
+             ready,
+             &mut digitizer,
+@@ -413,14 +549,15 @@ fn wait_for_service_events(
+     digitizer: &TouchBarDigitizer,
+     function: &TouchBarFnInput,
+     connection: Option<&Connection>,
++    wait_ms: u32,
+ ) -> Result<ReadyInputs, ServiceError> {
+     let client = connection.map(|active| {
+         (
+             active.descriptor.as_fd(),
+-            client_interest(active.control.is_some(), active.input.is_some()),
++            client_interest(active.control.is_some(), !active.input.is_empty()),
+         )
+     });
+-    match wait_events(digitizer, function, client, INPUT_WAIT_MS)
++    match wait_events(digitizer, function, client, wait_ms)
+         .map_err(|_| ServiceError::Input)?
+     {
+         EventWait::Ready(events) => Ok(events.inputs),
+@@ -430,7 +567,7 @@ fn wait_for_service_events(
+ 
+ fn frame_setup(
+     display: &TouchBarDisplay,
+-) -> Result<(DisplayDimensions, FrameLayout, Vec<u8>), ServiceError> {
++) -> Result<(DisplayDimensions, FrameLayout), ServiceError> {
+     let geometry = display.geometry();
+     let layout = FrameLayout::new(geometry.width(), geometry.height())
+         .map_err(|_| ServiceError::Geometry)?;
+@@ -439,9 +576,7 @@ fn frame_setup(
+     }
+     let dimensions = DisplayDimensions::new(layout.width(), layout.height())
+         .map_err(|_| ServiceError::Geometry)?;
+-    let snapshot_length =
+-        usize::try_from(layout.byte_length()).map_err(|_| ServiceError::Geometry)?;
+-    Ok((dimensions, layout, vec![0_u8; snapshot_length]))
++    Ok((dimensions, layout))
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+@@ -782,19 +917,31 @@ fn cancellation_response(
+ 
+ fn flush_connection(
+     connection: &mut Connection,
+-    display: &mut TouchBarDisplay,
+-    snapshot: &mut [u8],
++    presenter: &mut Presenter,
+     dimensions: DisplayDimensions,
+ ) -> Result<(), ()> {
++    if connection.control.is_none()
++        && let Some((buffer_id, frame_id, close_after)) = connection.released.pop_front()
++    {
++        connection.queue_control(
++            0,
++            ServiceMessage::FrameReleased(FrameReleased {
++                buffer_id,
++                frame_id,
++            }),
++            Some(dimensions),
++            AfterSend::Release {
++                buffer_id,
++                frame_id,
++                close_after,
++            },
++        )?;
++    }
+     if let Some(pending) = connection.control.take() {
+         match connection.client().send(&pending.bytes) {
+-            Ok(()) => apply_after_send(
+-                connection,
+-                pending.after_send,
+-                display,
+-                snapshot,
+-                dimensions,
+-            )?,
++            Ok(()) => {
++                apply_after_send(connection, pending.after_send, presenter, dimensions)?;
++            }
+             Err(SeqPacketError::WouldBlock | SeqPacketError::Interrupted) => {
+                 connection.control = Some(pending);
+                 return Ok(());
+@@ -802,14 +949,14 @@ fn flush_connection(
+             Err(_) => return Err(()),
+         }
+     }
+-    if connection.control.is_none()
+-        && let Some(input) = connection.input.take()
++    while connection.control.is_none()
++        && let Some(input) = connection.input.front()
+     {
+-        match connection.client().send(&input) {
+-            Ok(()) => {}
+-            Err(SeqPacketError::WouldBlock | SeqPacketError::Interrupted) => {
+-                connection.input = Some(input);
++        match connection.client().send(input) {
++            Ok(()) => {
++                connection.input.pop_front();
+             }
++            Err(SeqPacketError::WouldBlock | SeqPacketError::Interrupted) => break,
+             Err(_) => return Err(()),
+         }
+     }
+@@ -819,8 +966,7 @@ fn flush_connection(
+ fn apply_after_send(
+     connection: &mut Connection,
+     action: AfterSend,
+-    display: &mut TouchBarDisplay,
+-    snapshot: &mut [u8],
++    presenter: &mut Presenter,
+     dimensions: DisplayDimensions,
+ ) -> Result<(), ()> {
+     match action {
+@@ -855,31 +1001,26 @@ fn apply_after_send(
+                     height: rectangle.height,
+                 };
+             }
+-            let presented = connection
++            let mut pixels = presenter.pixels();
++            let copied = connection
+                 .buffers
+                 .iter()
+                 .find(|buffer| buffer.id == buffer_id)
+                 .ok_or(())
+-                .and_then(|buffer| buffer.frame.copy_into(snapshot).map_err(|_| ()))
+-                .and_then(|()| {
+-                    display
+-                        .present_rectangles(snapshot, &native_damage[..damage.len()])
+-                        .map_err(|_| ())
+-                })
++                .and_then(|buffer| buffer.frame.copy_into(&mut pixels).map_err(|_| ()))
+                 .is_ok();
+-            connection.queue_control(
+-                0,
+-                ServiceMessage::FrameReleased(FrameReleased {
+-                    buffer_id,
+-                    frame_id,
+-                }),
+-                Some(dimensions),
+-                AfterSend::Release {
++            if copied {
++                presenter.present(PresentJob {
++                    generation: connection.generation,
+                     buffer_id,
+                     frame_id,
+-                    close_after: !presented,
+-                },
+-            )
++                    pixels,
++                    damage: native_damage[..damage.len()].to_vec(),
++                })
++            } else {
++                connection.released.push_back((buffer_id, frame_id, true));
++                Ok(())
++            }
+         }
+         AfterSend::Release {
+             buffer_id,

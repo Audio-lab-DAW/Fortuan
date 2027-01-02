@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: all desktops at once, small, as Mission Control on a Mac (Ilja, 29 Dec 2026). See desktops.h.
 //   Think of all desktops lying side by side on a table: the way there is a step back from the one that was seen, the way back
 //   a step up to the one that was chosen. So everything moves together, and the fingers hold it at any height.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: ChoiceStrip (choice_strip.h).
 #include "devices/choice_strip.h"
 #include "core/ui/flat.h"
@@ -156,6 +159,16 @@ SkRect ChoiceStrip::cell(int i) const {
   float x = kPad;
   for (int k = 0; k < i; ++k) x += fW[(size_t)k];
   return SkRect::MakeXYWH(x, title() + kPad, fW[(size_t)i], kH - 2 * kPad);
+}
+
+void ChoiceStrip::spokenParts(std::vector<ui::SpokenPart>& out) const {
+  for (int i = 0; i < (int)fW.size() && i < (int)fOpts.size(); ++i) {
+    ui::SpokenPart p{fOpts[(size_t)i].first, {}, cell(i)};
+    p.say.role = ui::Role::Button;
+    p.say.name = fName + ": " + fOpts[(size_t)i].second;
+    p.say.chosen = fOpts[(size_t)i].first == fValue;
+    out.push_back(std::move(p));
+  }
 }
 
 int ChoiceStrip::at(SkPoint p) const {

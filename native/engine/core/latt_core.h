@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Lattice ('latt'), task LTC (19 Dec 2026, Ilja: "start all 3 of them"; contract docs/physical-devices.md section 4): a
 // mass-spring grid, the shared sound core of the instrument (native/instruments/latt.cpp) and the effect (dev_latt.h).
 // Checks: phy_check (high notes in tune), tools/native-lab/body_fx_check.py.
@@ -29,6 +32,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include "key_tuning.h"
 
 namespace al {
 namespace latt {
@@ -121,6 +125,9 @@ struct Voice {
     long eK, eW; double eA, eLp, bEnv, nEnv, sz, hpL, pk; long quiet; long hits;
     double over;   // how many times too high the note is for the grid at one step a sample (1: it fits)
     int sub, dAt; double dec[2][2 * kDecN * kSubMax];   // steps a sample, and the steps heard, for the filter that brings them back to one
+    double pickupGain, pickup[2], correction[2];
+    int pickupFade;
+    bool bridgePickup;
 };
 inline void clearVoice(Voice& v) {   // a new voice (as the page's new Voice()): every number 0 except these
     std::memset(&v, 0, sizeof v);
@@ -151,6 +158,7 @@ public:
     Core(const Core&) = delete;
     Core& operator=(const Core&) = delete;
     float drV[kDrN]; uint32_t drSeq = 0;
+    const KeyTuning* tuning = nullptr;   // the instrument's: where the song's keys sound (key_tuning.h)
     double pm = 1;   // the pitch factor (bend, vibrato): the instrument's pmFn at each block start; 1 in the web engine and the effect
     double (*pmFn)(void*) = nullptr; void* pmCtx = nullptr;
 
@@ -195,6 +203,15 @@ public:
         dirty_ = true; return true;
     }
     void forceEffect() { moA_ = 1; dirty_ = true; }
+    int keyNote() const { return (int)lroundJs(vals_[P_KNOTE]); }
+    void followHarmony(bool on) { harmonyPitch_ = on; }
+    void harmonyNote(int note) {
+        if (note == keyNote()) return;
+        vals_[P_KNOTE] = note;
+        Voice& v = v_[0];
+        if (!dirty_ && v.on) { v.note = knote_ = note; design(v); }
+    }
+    const Voice& effectVoice() const { return v_[0]; }   // physical DSP checks
     void touch() { dirty_ = true; }
 
     void noteOn(int pitch, double vel) {
@@ -256,6 +273,7 @@ private:
     void clearHb() { for (int j = 0; j < 7; j++) { hbL_[j] = 0; hbR_[j] = 0; } }
     int gr_ = 1, sh_ = 0, ed_ = 0, rt_ = 0, ex_ = 0, mo_ = 0, gKey_ = -1; long rKey_ = -1;
     int C_ = 1, R_ = 1, n_ = 0, nr_ = 0, si_ = 0, ns_ = 0, pL_ = 0, pR_ = 0, knote_ = 48;
+    bool harmonyPitch_ = false;
     double D1_ = 1, Dm_ = 4, tens_ = 50, stiff_ = 0, loss_ = 1, hiloss_ = 0, rattle_ = 0, gap_ = 0, hard_ = 50, bpres_ = 0, bspd_ = 0, ng_ = 0, pwid_ = 0;
     double tune_ = 0, fine_ = 0, mix_ = 1, gain_ = 1, mixT_ = 1, gainT_ = 1, glK_ = .004, pfade_ = 0, rate_ = 1, white_ = 1, aPl_ = .5;   // rate_: above 48 kHz a force pushes the grid this many times as often
     int tL_ = 0, tR_ = 0, qL_ = 0, qR_ = 0; double gTh_ = 1, aHp_ = 0, szD_ = 0, bAi_ = 0, bRc_ = 0, nAi_ = 0, nRc_ = 0;
@@ -341,14 +359,31 @@ private:
         if (pfade_ <= 0 && (tL_ != pL_ || tR_ != pR_)) { qL_ = pL_; qR_ = pR_; pL_ = tL_; pR_ = tR_; pfade_ = 1; }   // the pick-ups move over by a crossfade
         return moved;
     }
-    double noteHz(int n) const { return 440 * kpow2((n - 69 + tune_ + fine_ / 100) / 12) * kpow2((tens_ - 50) / 50); }
+    double noteHz(int n) const { return 440 * kpow2(((tuning && tuning->on ? tuning->at(n) : (double)n) - 69 + tune_ + fine_ / 100) / 12) * kpow2((tens_ - 50) / 50); }
+    static void resamplePickups(Voice& v, int sub) {
+        const int oldN = kDecN * v.sub, newN = kDecN * sub;
+        for (auto& channel : v.dec) {
+            double old[kDecN * kSubMax];
+            std::copy_n(channel + v.dAt, oldN, old);
+            for (int i = 0; i < newN; ++i) {
+                const double at = clampd(oldN - 1 + (double)(i - (newN - 1)) * v.sub / sub, 0, oldN - 1);
+                const int lo = (int)at;
+                channel[i] = channel[i + newN] = old[lo] + (at - lo) * (old[std::min(lo + 1, oldN - 1)] - old[lo]);
+            }
+        }
+    }
     // the per-note part: tension and stiffness from the note, the stability limit, the force and output scales
     void design(Voice& v) {
         int k = 1; while (!design(v, k) && !lowA_ && n_ <= (k == 1 ? 288 : k == 2 ? 72 : 0)) k *= 2;   // two steps up to half the largest grid, four on the smallest ones and the string
         if (k != v.sub) {   // another number of steps a sample while it sounds: the same speed, in steps of the new length
             const double q = (double)v.sub / k; double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub, *Lc = v.cur ? v.lb : v.la, *Lp = v.cur ? v.la : v.lb;
             for (int i = 0; i < kMaxP; i++) { up[i] = u[i] + (up[i] - u[i]) * q; Lp[i] = Lc[i] + (Lp[i] - Lc[i]) * q; }
-            v.sub = k; std::memset(v.dec, 0, sizeof v.dec); v.dAt = 0;
+            if (harmonyPitch_) {
+                resamplePickups(v, k);
+                v.pickupGain /= q;   // the pickup sees displacement per simulation step
+                v.bridgePickup = true;
+            } else std::memset(v.dec, 0, sizeof v.dec);
+            v.sub = k; v.dAt = 0;
         }
     }
     // with k steps a sample; false: the grid is not stable at this pitch without giving something up
@@ -374,6 +409,8 @@ private:
     void start(Voice& v, int note, double vel) {
         v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = 0; v.pk = 0; v.quiet = 0; v.sz = 0; v.hits = 0;
         design(v);
+        v.pickupGain = v.oN; v.pickupFade = 0; v.bridgePickup = false;
+        v.pickup[0] = v.pickup[1] = 0;
         const double h = clampd(hard_ + (vel - .7) * 40, 0, 100); long W = lroundJs(ir_ * (4e-4 + 6e-3 * (1 - h / 100) * (1 - h / 100)) / v.over);   // above the grid's own range the mallet gets shorter with the note, or it would hardly move it
          if (W < 2) W = 2;
         v.eK = 0; v.eW = ex_ == 0 ? W : ex_ == 1 ? lroundJs(.003 * ir_) : 0; v.eA = (.3 + .7 * vel); v.eLp = 0; v.bEnv = 0; v.nEnv = 0;
@@ -389,6 +426,11 @@ private:
     void blockStart() {
         update();
         if (pmFn) pm = pmFn(pmCtx);
+        if (harmonyPitch_) {
+            knote_ = keyNote();
+            Voice& v = v_[0];
+            if (v.on && v.note != knote_) { v.note = knote_; design(v); }
+        }
         if (mo_ == 1 && !v_[0].on) { Voice& v = v_[0]; clearGrid(v); v.cur = 0; start(v, knote_, 1); }
         if (voices() == 0) land();
         const bool pmc = approach() || pm != pmU_; if (pmc) for (int i = 0; i < kV; i++) if (v_[i].on) design(v_[i]);
@@ -441,18 +483,35 @@ private:
         } else if (ex == 3) F += inx * 2;
         if (ng_ > 0) { if (v.held) { v.nEnv += nAi_; if (v.nEnv > 1) v.nEnv = 1; } else v.nEnv *= nRc_; if (v.nEnv > 1e-6) F += rng_.white() * white_ * ng_ * v.nEnv * .5; }
         double sz = 0, yl = 0, yr = 0;
+        double pickupGain = v.oN;
+        if (harmonyPitch_) {
+            if (v.pickupGain <= 0) v.pickupGain = v.oN;
+            pickupGain = v.pickupGain;
+            v.pickupGain += glK_ * (v.oN - pickupGain);
+        }
         for (int s = 0; s < sub; s++) {
             double f = F;
             if (bow > 0) { const double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub, dv = (.05 + bspd_) * bow - (u[si] - up[si]) / v.sa; f += (.05 + .95 * bpres_) * bow * 2 * dv * .07 / (.0049 + dv * dv) * (hq_ ? 10 : 5) * sub * rate_; }
             sz += step(v, f);
             const double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub;
-            yl = (u[pL_] - up[pL_]) * v.oN; yr = (u[pR_] - up[pR_]) * v.oN;
-            if (pfade_ > 0) { yl += pfade_ * ((u[qL_] - up[qL_]) * v.oN - yl); yr += pfade_ * ((u[qR_] - up[qR_]) * v.oN - yr); }
-            if (sub > 1) { const int N = kDecN * sub, i = v.dAt; v.dec[0][i] = v.dec[0][i + N] = yl; v.dec[1][i] = v.dec[1][i + N] = yr; v.dAt = i + 1 == N ? 0 : i + 1; }
+            yl = (u[pL_] - up[pL_]) * pickupGain; yr = (u[pR_] - up[pR_]) * pickupGain;
+            if (pfade_ > 0) { yl += pfade_ * ((u[qL_] - up[qL_]) * pickupGain - yl); yr += pfade_ * ((u[qR_] - up[qR_]) * pickupGain - yr); }
+            if (sub > 1 || harmonyPitch_) { const int N = kDecN * sub, i = v.dAt; v.dec[0][i] = v.dec[0][i + N] = yl; v.dec[1][i] = v.dec[1][i + N] = yr; v.dAt = i + 1 == N ? 0 : i + 1; }
         }
         if (sub > 1) {
             const double *h = decimator().h[sub > 2], *a = v.dec[0] + v.dAt, *b = v.dec[1] + v.dAt; yl = yr = 0;
             for (int i = 0; i < kDecN * sub; i++) { yl += h[i] * a[i]; yr += h[i] * b[i]; }
+        }
+        if (harmonyPitch_) {
+            if (v.bridgePickup) {
+                v.correction[0] = v.pickup[0] - yl; v.correction[1] = v.pickup[1] - yr;
+                v.pickupFade = kDecN; v.bridgePickup = false;
+            }
+            if (v.pickupFade > 0) {
+                const double weight = (double)v.pickupFade-- / kDecN;
+                yl += weight * v.correction[0]; yr += weight * v.correction[1];
+            }
+            v.pickup[0] = yl; v.pickup[1] = yr;
         }
         v.sz = v.sz * szD_ + sz * sub * rate_; double hs = 0;   // a hit goes in by one step's way, which is shorter with more steps a sample
         if (v.sz > 1e-7) { const double w = rng_.white(); v.hpL += aHp_ * (w - v.hpL); hs = (w - v.hpL) * v.sz * .3; }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): headless checks of the device panels, pictures and the browser drawer.
 //   fortuan_native_devices_test --out DIR [--ids docs/ids-devices.txt]
 // Exit code 0 = every check passed. DIR gets one PNG per device panel (devices/fx-<type>.png, inst-<type>.png), two
@@ -15,6 +18,7 @@
 #include <string>
 
 #include "cast_sample.h"
+#include "core/app_core.h"
 #include "core/text.h"
 #include "core/ui/type_value.h"
 #include "core/ui/view.h"
@@ -24,6 +28,8 @@
 #include "devices/design.h"
 #include "devices/emblems.h"
 #include "devices/fx_cards.h"
+#include "devices/gaia_bodies.h"
+#include "devices/gaia_time.h"
 #include "devices/gauge.h"
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
@@ -33,6 +39,7 @@
 #include "devices/mods.h"
 #include "devices/song_link.h"
 #include "json.h"
+#include "../../engine/core/earth.h"
 #include "devices/catalog.h"
 #include "devices/panel.h"
 #include "devices/track_pick.h"
@@ -67,6 +74,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "chorus") return {(float)std::fmod(t * 6.7, 1.), (float)std::fmod(t * 5.7, 1.), 1, quiet ? 0.f : .4f, .4f};  // Rotary: its horn, its drum, how fast, what comes out and goes in
   const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
   if (type == "comp") return {cut, lin};
+  if (type == "gaia") return {quiet ? 0 : lin, 9000, 12, 0, 0};  // how loud its ringing is, its cutoff, the hour that lights the globe, where Ceremony counts, its rounds
   if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
   if (type == "slim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : 1 - .5f * w};
   if (type == "mlim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : .6f, cut / 4, cut / 6, cut / 5, 0, 1.2f, 2.1f};
@@ -152,6 +160,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "heat") return {lin, lin * .8f, quiet ? 0.f : .6f * w, lin * 9, quiet ? 0.f : .5f * w};   // in, out, how far held back, how deep into the curve, how far the highs are held down
   if (type == "widen") return {lin, lin * .5f, lin * .4f, 9 + 5 * w, -8 - 5 * w, 15 + 20 * w, 21 + 24 * w};  // the sound, two copies, their cents, their ms
   if (type == "wear") return {lin, lin * .8f, quiet ? 0.f : 1.2f * w, quiet ? 0.f : .2f * w};  // in, out, the head's sway (ms), what a dropout takes
+  if (type == "detail") {  // the input, a render is heard, 28 bands of the input and 28 of what is added
+    std::vector<float> r(58, -120.f);
+    r[0] = lin; r[1] = quiet ? 0.f : 1.f;
+    if (!quiet) for (size_t i = 0; i < 28; ++i) { r[2 + i] = -20.f - (float)i - 6 * w; r[30 + i] = -60.f + (float)i + 6 * w; }
+    return r;
+  }
   if (type == "matr") return {lin, lin * .8f, (float)(220 * (1 + w))};                             // in, out, the pitch the pieces follow
   if (type == "chop") return {lin, lin * .7f, 1 - .5f * w, (float)(t * 2)};                       // the sound, the pieces, how far they step back, the song's beat
   if (type == "catch") {  // two levels, how many notes, how many ring on; then eight notes: number, heard, played, loudness, two harmony notes
@@ -354,7 +368,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 53 && n == 2193, "instrument presets: 2193 in 53 instruments");
+  check(with == 55 && n == 2314, "instrument presets: 2314 in 55 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1301,6 +1315,131 @@ static void extrasPics(const std::string& out) {
   check(SkPngEncoder::Encode(&f, pm, {}), "extras: the page of pictures");
 }
 
+// Gaia: every body it can show, the panel with its groups, the time of saving (devices/gaia_bodies.h, gaia_time.h)
+void gaiaChecks(const std::string& out) {
+  const DeviceDef *inst = Catalog::get().inst("gaia"), *fx = Catalog::get().fx("gaia");
+  check(inst && fx, "Gaia: in the catalog");
+  if (!inst || !fx) return;
+  // every tone and body of the lists is one the engine and the picture know
+  for (const DeviceDef* d : {inst, fx}) {
+    for (auto& [o, name] : d->choice("tone")->opts) check(o == "off" || (al::earth::toneHz(o) > 0 && bodyIs(al::earth::bodyOf("tone", o))), "Gaia: the tone " + o + " has its Hz and a body");
+    for (auto& [o, name] : d->choice("body")->opts) check(o == "tone" || bodyIs(o), "Gaia: the body " + o + " can be drawn");
+    check(d->choice("body")->opts.size() == bodyIds().size() + 1 && d->choice("tone")->opts.size() == std::size(al::earth::kTones) + 1, "Gaia: none is missing from the lists");
+  }
+  constexpr int P = 360, C = 5;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(P * C, P * 3, SkColorSpace::MakeSRGB()));
+  surf->getCanvas()->clear(0xff07090d);
+  std::vector<uint32_t> seen;
+  for (size_t i = 0; i < bodyIds().size(); ++i) {
+    const std::string& id = bodyIds()[i];
+    auto im = bodyImage(id, P, 0, id == "moon" ? 0 : id == "pluto" ? 32 : 15, {-15, 12}, 9.5);
+    SkPixmap pm;
+    check(im && im->peekPixels(&pm), "Gaia: " + id + " is drawn");
+    if (!im) continue;
+    double sum = 0, sq = 0;
+    int in = 0;
+    uint32_t mark = 0;
+    for (int y = 0; y < P; y += 3) for (int x = 0; x < P; x += 3) {
+      const uint32_t c = *pm.addr32(x, y);
+      if (SkColorGetA(c) < 250) continue;
+      const double l = ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3.0;
+      sum += l, sq += l * l, ++in, mark = mark * 31 + c;
+    }
+    const double mean = in ? sum / in : 0, dev = in ? std::sqrt(std::max(0.0, sq / in - mean * mean)) : 0;
+    check(in > 400 && mean > 25 && dev > 8 && mean < 235, "Gaia: " + id + " is lit and has its map (" + std::to_string((int)mean) + ", " + std::to_string((int)dev) + ")");
+    check(std::find(seen.begin(), seen.end(), mark) == seen.end(), "Gaia: " + id + " looks like no other");
+    seen.push_back(mark);
+    surf->getCanvas()->drawImage(im, (float)(i % C) * P, (float)(i / C) * P);
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/gaia-bodies.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "Gaia: the page of bodies");
+  check(bodyKept("moon", 300, 10, 0, {}, 8) == bodyKept("moon", 300, 10.05, 0, {}, 8) && bodyKept("moon", 300, 10, 0, {}, 8) != bodyKept("moon", 300, 12, 0, {}, 8), "Gaia: drawn anew only when it has turned");
+  // Ceremony is folded away until it is on
+  for (const DeviceDef* d : {inst, fx}) for (bool on : {false, true}) {
+    Rig r(1500, 250);
+    DeviceHost host;
+    host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+    host.setRemotesView = [](const std::string&, bool, int) {};
+    host.change = host.difference = host.modulators = [](const std::string&) {};
+    DeviceState s = DeviceState::fresh(*d, "g1");
+    s.inst = d->inst;
+    s.s["cere"] = on ? "on" : "off";
+    s.s["tone"] = on ? "moon" : "saturn";
+    auto* p = r.root->add<DevicePanel>(*d, s, &host);
+    r.settle();
+    const std::string kind = d->inst ? "inst" : "fx";
+    float width[2] = {};
+    for (int i = 0; i < (int)d->tabs.size(); ++i) {
+      p->selectTab(i);
+      r.settle();
+      if (d->tabs[(size_t)i].name == "Ceremony") width[on] = p->frame().width();
+      if (on || d->tabs[(size_t)i].name == "Ceremony") r.png(out + "/gaia-" + kind + (on ? "-on-" : "-off-") + d->tabs[(size_t)i].name + ".png");
+    }
+    check(on ? width[1] > 1000 : width[0] > 0 && width[0] < 1000, "Gaia: Ceremony's groups show only while it is on (" + kind + ")");
+  }
+  // the time of saving: written into every Gaia that asks for it, wherever it stands, and into no other
+  fm::Value S;
+  std::string e;
+  fm::json::read(R"({"tracks":[{"id":"a","inst":{"type":"gaia","clock":"saved","utc":-5,"cut":900},"fx":[{"id":"r","type":"frack","p":{"on":1},"fx":[{"id":"g","type":"gaia","p":{"clock":"saved","utc":-5}}]}]},{"id":"b","inst":{"type":"gaia","clock":"set","utc":-5},"fx":[]}],"mfx":[{"id":"m","type":"gaia","p":{"clock":"saved"}}]})", S, e);
+  const fm::Value T = earthSavedSong(S), a = T.get("tracks").at(0), g = a.get("fx").at(0).get("fx").at(0).get("p");
+  check(a.get("inst").get("utc").num() >= 0 && a.get("inst").get("date").num() >= 1 && a.get("inst").get("cut").num() == 900, "Gaia: a save writes the time into the instrument");
+  check(g.get("utc").num() >= 0 && T.get("mfx").at(0).get("p").get("date").num() >= 1, "Gaia: into the effect inside a rack and on the Master too");
+  check(T.get("tracks").at(1).sameNode(S.get("tracks").at(1)), "Gaia: a set time stays as it is");
+  check(earthSavedSong(T.get("tracks").at(1)).sameNode(T.get("tracks").at(1)), "Gaia: nothing to do: the same song");
+}
+
+// the sound picture of an effect (sound_view.h): its button, what it shows of the sound, and Delta
+static void soundPictures(const std::string& out) {
+  SoundView v;
+  std::vector<float> quiet(61, 0.f);
+  quiet[0] = 15;
+  check(!v.feed(quiet) && v.points() == 15 && !v.heard(), "sound picture: silence asks for no new drawing");
+  quiet[0] = 17;
+  check(!v.feed(quiet) && v.points() == 17, "sound picture: only the points not seen yet are added");
+  const Catalog& cat = Catalog::get();
+  Rig r(900, 256);
+  DeviceHost dev;
+  bool delta = false;
+  dev.difference = [&](const std::string&) { delta = !delta; };
+  dev.differs = [&](const std::string&) { return delta; };
+  const DeviceDef& d = *cat.fx("comp");
+  auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "snd1"), &dev);
+  r.settle();
+  auto shot = [&](const std::string& name) { r.settle(); r.png(out + "/sound-" + name + ".png"); };
+  check(p->soundButton() && !p->picture()->soundShown(), "sound picture: an effect has its button, and starts with its own picture");
+  View* key = p->soundButton();
+  check(key && !key->hidden() && key->winRect().left() > p->winRect().left() + 40, "sound picture: its button stands on the card beside Presets");
+  if (key) r.click({key->winRect().centerX(), key->winRect().centerY()});
+  check(p->picture()->soundShown(), "sound picture: shown in place of the device's picture");
+  // made-up hits: what comes out is held under a third
+  float count = 0;
+  for (int k = 0; k < 60; ++k) {
+    LevelNow l;
+    l.louder = -2.4f;
+    l.sound.assign(61, 0.f);
+    for (int i = 0; i < 15; ++i) {
+      const int t = k * 15 + i;
+      const float env = std::exp(-(float)(t % 94) / 22.f) * .9f + .04f, wobble = .75f + .25f * std::sin(t * 2.1f);
+      const float in = env * wobble, o = std::min(in, .34f + (in - .34f) * .25f);
+      const float q[4] = {-in * .92f, in, -o * .92f, o};
+      for (int j = 0; j < 4; ++j) l.sound[(size_t)(1 + 4 * i + j)] = q[j];
+    }
+    l.sound[0] = count += 15;
+    p->setLevel(l);
+  }
+  check(p->picture()->sound().points() == SoundView::kPoints && p->picture()->sound().heard(), "sound picture: the last seconds are kept");
+  shot("comp");
+  delta = true;
+  p->setDifference(true);
+  check(p->picture()->sound().points() == 0, "sound picture: Delta starts it again, with the difference");
+  shot("delta-empty");
+  p->showSound(false);
+  check(!p->picture()->soundShown(), "sound picture: the button gives the device's picture back");
+  shot("own");
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1308,6 +1447,11 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--ids") ids = argv[i + 1];
   }
   fs::create_directories(out);
+  if (argc > 1 && std::string(argv[argc - 1]) == "--sound") {
+    soundPictures(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[argc - 1]) == "--touch") {  // only the instrument pictures' grab points
     instPresets();
     instSettings();
@@ -1321,6 +1465,11 @@ int main(int argc, char** argv) {
   if (argc > 1 && std::string(argv[argc - 1]) == "--plate") {
     plateSheet(out);
     extrasPics(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--gaia") {
+    gaiaChecks(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1663,7 +1812,7 @@ int main(int argc, char** argv) {
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = ownPic(d.type, inst);
-      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : (inst && d.type == "grid") || d.type == "grfx" || d.type == "grnt" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       if (p->mirrored()) check(pic.right() > box.right() - 8 && pic.left() > box.left() + 200, tag + ": picture on the right, the parameters left of it");
       else check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
@@ -1775,6 +1924,7 @@ int main(int argc, char** argv) {
   }
   plateSheet(out);
   extrasPics(out);
+  soundPictures(out);
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);
@@ -2436,6 +2586,98 @@ int main(int argc, char** argv) {
       };
       auto steps = [](const fm::Value& tl) { std::string o; for (size_t i = 0; i < tl.size(); ++i) o += (i ? "," : "") + std::to_string((int)tl.at(i).num()); return o; };
       const char* kE = R"({"root":4,"scale":"major"})";
+      for (const char* type : {"delay", "tdelay", "bdelay", "etape", "vdelay"}) {
+        const auto* def = Catalog::get().fx(type);
+        const auto* control = def ? def->choice("chordEcho") : nullptr;
+        check(control && control->tick(), std::string(type) + ": chord-shaped repeats has a checkbox");
+        if (!control) continue;
+        const auto original = newFx(*def, "harmony-delay");
+        auto state = first(original);
+        check(state.s["chordEcho"] == "0", std::string(type) + ": chord-shaped repeats starts off");
+        state.s["chordEcho"] = "1";
+        const auto saved = fxValue(original, state);
+        check(first(saved).s["chordEcho"] == "1" && sceneP(saved, kE).get("chordEcho").boolean() &&
+              sceneP(saved, kE, true).get("chordEcho").boolean(), std::string(type) + ": the switch reopens and reaches the song and master chains");
+      }
+      for (const char* type : {"comb", "fila", "rmat", "latt"}) {
+        const bool comb = std::string_view(type) == "comb";
+        const char* key = comb ? "psrc" : "ksrc", *from = comb ? "harmony" : "Song harmony";
+        const auto* def = Catalog::get().fx(type);
+        const auto* control = def ? def->choice(key) : nullptr;
+        const bool offered = control && std::any_of(control->opts.begin(), control->opts.end(), [&](const auto& opt) { return opt.first == from; });
+        check(offered, std::string(type) + ": Song harmony is a pitch source");
+        if (!offered) continue;
+        const auto original = newFx(*def, "harmony-resonator");
+        auto state = first(original);
+        check(state.s[key] != from, std::string(type) + ": Song harmony starts off");
+        state.s[key] = from;
+        const auto saved = fxValue(original, state);
+        check(first(saved).s[key] == from && sceneP(saved, kE).get(key).str() == from,
+              std::string(type) + ": Song harmony reopens and reaches the engine");
+      }
+      for (const char* type : {"delay", "tdelay", "bdelay", "etape", "vdelay", "comb", "fila", "rmat", "latt"}) {
+        const auto* def = Catalog::get().fx(type);
+        if (!def) { check(false, std::string(type) + ": available for project-key edits"); continue; }
+        const fm::Value off = newFx(*def, "key-edit");
+        const std::string_view kind(type);
+        const fm::Value on = kind == "comb" ? withP(off, "psrc", fm::Value::str("harmony")) :
+            (kind == "fila" || kind == "rmat" || kind == "latt") ? withP(off, "ksrc", fm::Value::str("Song harmony")) :
+            withP(off, "chordEcho", fm::Value::boolean(true));
+        auto needsReload = [&](const fm::Value& fx, int route) {
+          std::string err;
+          fm::Value value;
+          fm::json::read(R"({"bpm":120,"prKey":{"root":2,"scale":"major"},"tracks":[{"id":"a","kind":"audio","clips":[]}]})", value, err);
+          if (route == 2) {
+            fm::Value branch;
+            fm::json::read(R"({"id":"rack","type":"ftrack","on":true,"p":{"ch":[]}})", branch, err);
+            fm::ObjBuilder inside;
+            inside.set(fm::key("fx"), fm::makeArr({fx}));
+            value = fm::objWith(value, fm::key("mfx"), fm::makeArr({withP(branch, "ch", fm::makeArr({inside.build()}))}));
+          } else if (route == 1) value = fm::objWith(value, fm::key("mfx"), fm::makeArr({fx}));
+          else {
+            const auto track = fm::objWith(value.get("tracks").at(0), fm::key("fx"), fm::makeArr({fx}));
+            value = fm::objWith(value, fm::key("tracks"), fm::makeArr({track}));
+          }
+          fn::song::Song project;
+          const bool opened = project.openValue(value, "Key edit");
+          check(opened, "Open project key edit fixture");
+          return opened && fn::AppCore::usesProjectKey(project, true);
+        };
+        check(!needsReload(off, 0) && needsReload(on, 0) && needsReload(on, 1) && needsReload(on, 2),
+              std::string(type) + ": a project-key edit reloads harmony effects on tracks, Master and inside a Rack");
+      }
+      if (const auto* def = Catalog::get().fx("comb")) {
+        auto state = DeviceState::fresh(*def, "comb-picture");
+        state.s["psrc"] = "harmony";
+        state.v["freq"] = 220;
+        Rig r(1600, 360);
+        DeviceHost host;
+        auto* panel = r.root->add<DevicePanel>(*def, state, &host);
+        r.settle();
+        View* chord = nullptr;
+        std::function<void(View*)> find = [&](View* v) {
+          const auto name = v->describe();
+          if (name == "Chord" || name.rfind("Chord:", 0) == 0 || name == "choice Chord") chord = v;
+          for (auto& child : v->children()) find(child.get());
+        };
+        find(panel);
+        panel->combTold({1, 261.6256f, 329.6276f, 391.9954f, 0});
+        const auto& pitch = panel->picture()->ui().comb;
+        const auto handles = panel->picture()->handles();
+        check(chord && !chord->enabled() && std::abs(pitch[1] - 261.6256f) < .001f && pitch[3] > 391 &&
+              !handles.empty() && handles[0].tag.rfind("Reference 220 Hz", 0) == 0,
+              "Comb picture uses the reported C major targets and disables manual Chord");
+        panel->combTold({0, 220, 0, 0, 0});
+        check(chord && chord->enabled(), "Comb restores manual Chord when the processor uses its fallback");
+      }
+      {
+        fm::Value old;
+        std::string err;
+        const bool ok = fm::json::read(R"({"id":"body","type":"rmat","on":true,"p":{"mix":75}})", old, err);
+        const auto followed = withP(old, "ksrc", fm::Value::str("Song harmony"));
+        check(ok && sceneP(old, kE).get("mix").num() == 0 && sceneP(followed, kE).get("mix").num() == 75,
+              "Resonant Matter: an older device keeps its dry sound until Song harmony is selected");
+      }
       check(kd && sceneP(k0, kE).get("kp").num() == 2906 && !sceneP(k0, kE).find("tl"), "Keystone: a new one keeps the song's key (E major)");
       check(sceneP(k0, kE, true).get("kp").num() == 2906, "Keystone: on the Master too");
       check(sceneP(k0, "none").get("kp").num() == 4095 && sceneP(k0, R"({"root":4,"scale":"chromatic"})").get("kp").num() == 4095, "Keystone: every note while the song has no key");
@@ -4667,6 +4909,7 @@ int main(int argc, char** argv) {
     check(dock->drawerOpen().empty(), "drawers: closing it again");
   }
 
+  gaiaChecks(out);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

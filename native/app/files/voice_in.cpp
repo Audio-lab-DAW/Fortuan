@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see voice_in.h.
 #include "files/voice_in.h"
 
@@ -620,22 +623,25 @@ void VoiceIn::ask(const std::string& track, VoiceAsk what, SkPoint at) {
     }
     case VoiceAsk::Test: test(track, fTest != track); break;
     case VoiceAsk::Input: {
-      const std::string cur = fFrame.prefs.text("audio.input");
-      std::vector<MenuItem> items;
-      for (const std::string& c : frame::settingChoices()["audio.input"]) {
-        const size_t bar = c.find('|');
-        if (bar == std::string::npos) continue;
-        const std::string uid = c.substr(0, bar);
-        items.push_back(tick(c.substr(bar + 1), uid == cur, [this, uid, track] {
-          const bool again = fTest == track;
-          if (again) testEnds(track);
-          fFrame.prefs.set("audio.input", Json(uid));
-          if (again) test(track, true);
-          fWin.notify("Fortuan listens to and records from this input (also in Settings > Audio).", 0);
-          if (onChange) onChange(track);
-        }));
-      }
-      ui::openMenu(fWin, items, at);
+      auto list = [this, track, tick] {  // made again when an input comes or goes
+        const std::string cur = fFrame.prefs.text("audio.input");
+        std::vector<MenuItem> items;
+        for (const std::string& c : frame::settingChoices()["audio.input"]) {
+          const size_t bar = c.find('|');
+          if (bar == std::string::npos) continue;
+          const std::string uid = c.substr(0, bar);
+          items.push_back(tick(c.substr(bar + 1), uid == cur, [this, uid, track] {
+            const bool again = fTest == track;
+            if (again) testEnds(track);
+            fFrame.prefs.set("audio.input", Json(uid));
+            if (again) test(track, true);
+            fWin.notify("Fortuan listens to and records from this input (also in Settings > Audio).", 0);
+            if (onChange) onChange(track);
+          }));
+        }
+        return items;
+      };
+      ui::liveMenu(ui::openMenu(fWin, list(), at), list);
       break;
     }
     case VoiceAsk::Channel: ui::openMenu(fWin, fF.inputItems(ti), at); break;

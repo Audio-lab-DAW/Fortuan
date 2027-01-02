@@ -10,6 +10,8 @@ import argparse, json, os, re, subprocess, sys, urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import nothing_waits
+
 TITLE = 'Update watch'
 MANIFEST = 'fortuan-native-manifest.json'
 INSTALLERS = ('Fortuan-macOS.pkg', 'Fortuan-Windows-Setup.exe', 'install.sh', 'install.ps1')
@@ -91,10 +93,12 @@ def look_at_release(res, world):
             dispatch(res, world, 'downloads.yml', {'tag': tag}, f'{tag} lacks {", ".join(lost)}')
         if not all(n in names for n in LINUX):
             res.problems.append(f'{tag} has no full set of Linux packages')
-        elif not all(n in names for n in OS_FILES):
+        elif OS_FILES[0] not in names:
             run = world.build_run(build)
             if run:
                 dispatch(res, world, 'own-system.yml', {'release_tag': tag, 'app_run': str(run)}, f'{tag} lacks Fortuan OS')
+        elif OS_FILES[1] not in names:   # the MacBook app is made by its own workflow; the system need not be built again
+            dispatch(res, world, 'own-system-mac-app.yml', {'release_tag': tag}, f'{tag} lacks {OS_FILES[1]}')
 
     for release, asset, workflow in MODELS:
         if not world.has_asset(release, asset):
@@ -127,7 +131,10 @@ def look_at_publishing(res, world, rel, released):
         return
     run = runs[0]
     failed = [j for j in world.jobs(run['id']) if j['conclusion'] in ('failure', 'cancelled') and j['name'] != 'web']
-    if world.workflows_changed(run['head_sha']):
+    if failed and all(never_started(j) for j in failed) and any('billing' in m for m in world.job_messages(failed[0].get('id'))):
+        res.problems.append(f'Publishing {main_version} cannot run: GitHub has locked the account over billing. Only the owner '
+                            'can clear it, at https://github.com/settings/billing. Then re-run the failed jobs')
+    elif world.workflows_changed(run['head_sha']):
         res.problems.append(f'Publishing {main_version} failed (run {run["id"]}) and .github/workflows on main differs from that '
                             'run: a re-run cannot create the release. Start native-ui.yml on main afresh')
     elif failed and all(never_started(j) for j in failed) and run['run_attempt'] < MAX_ATTEMPTS:
@@ -143,16 +150,35 @@ def look_at_the_day(res, world, rel):
     if local.hour < DUE_HOUR:
         return
     today_noon = local.replace(hour=12, minute=0, second=0, microsecond=0)
-    if when(rel['published_at']) >= today_noon - timedelta(hours=12):
+    # only a release made after today's cut-off can hold today's work; yesterday's update, out after midnight, does not
+    if when(rel['published_at']) >= today_noon:
         return
     waiting = world.waiting(rel['tag_name'], today_noon)
     if waiting:
         res.problems.append(f'No update today: {waiting} change(s) from before noon are in no release')
 
 
+def look_at_systems(res, world):
+    """Each system's own list (publish_system.py) names a zip that is there, and the Linux suite is not red."""
+    older = world.older()
+    for name, man in world.lists().items():
+        block = man if 'url' in man else man.get('win') or {}
+        there = older.get(block.get('url', '').rsplit('/', 1)[-1])
+        if not there or there['size'] != block.get('size') or there.get('digest') not in (None, 'sha256:' + block.get('sha256', '')):
+            res.problems.append(f'{name} names a file that is not on Older versions as listed: that system gets no update')
+    runs = [r for r in world.runs('native-ui.yml') if r['head_branch'] == 'main' and r['event'] != 'pull_request']
+    for r in runs[:5]:  # the newest finished Linux job
+        said = [j for j in world.jobs(r['id']) if j['name'] == 'linux' and j['conclusion'] in ('success', 'failure', 'timed_out') and j.get('steps')]
+        if said:
+            if said[0]['conclusion'] != 'success':
+                res.problems.append(f'The Linux test suite is red (run {r["id"]}): no system publishes until it is green')
+            return
+
+
 def look(world):
     res = Result()
     rel, version = look_at_release(res, world)
+    look_at_systems(res, world)
     look_at_publishing(res, world, rel, version)
     look_at_the_day(res, world, rel)
     return res
@@ -190,6 +216,10 @@ class GitHub:
         rel = self.release('older-versions') or {'assets': []}
         return {a['name']: a for a in rel['assets']}
 
+    def lists(self):
+        rel = self.release('update-lists') or {'assets': []}
+        return {a['name']: self.manifest(a) for a in rel['assets']}
+
     def manifest(self, asset):
         return self.api(f'releases/assets/{asset["id"]}', '-H', 'Accept: application/octet-stream')
 
@@ -221,6 +251,12 @@ class GitHub:
         def tree(ref):
             return {f['path']: f['sha'] for f in self.api(f'contents/.github/workflows?ref={ref}')}
         return tree(sha) != tree('main')
+
+    def job_messages(self, job):
+        try:
+            return [a.get('message') or '' for a in self.api(f'check-runs/{job}/annotations')]
+        except subprocess.CalledProcessError:
+            return []
 
     def waiting(self, tag, before):
         """Commits to the app in main, older than `before`, that the release of `tag` does not hold."""
@@ -278,6 +314,8 @@ def main():
     a = p.parse_args()
     world = GitHub(a.repo)
     res = look(world)
+    # what is ready and still waiting (nothing_waits.py)
+    res.problems += nothing_waits.look()
     if a.act:
         act(world, res)
         tell(world, res, any(p.startswith('No update today') for p in res.problems))

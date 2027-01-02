@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser in the whole app: all presets in one list, favourites, colour tags with names and tabs of their
 // own, samples inside, what is kept for the next start. Pictures at retina size.
 //   fortuan_native_browser_test --out DIR [--theme ID] [--engine]     (exit 0 = every check passed)
@@ -826,7 +829,7 @@ void side(const std::string& out) {
     auto names = [&] {
       std::string v;
       for (auto& k : B->children()[0]->children())  // the tabs' row: a picture alone is 23 points wide
-        for (const char* n : {"All", "Instruments", "Effects", "Presets", "Library", "Samples", "Files", "Splice", "Stash"})
+        for (const char* n : {"All", "Instruments", "Effects", "Presets", "Library", "Samples", "Files", "Splice", "Stash", "Snapshots"})
           if (!k->hidden() && k->describe() == n && k->winRect().width() / k->winScale() > 24) v += (v.empty() ? "" : " ") + std::string(n);
       return v;
     };
@@ -845,7 +848,7 @@ void side(const std::string& out) {
     a.png("42-side-names-all.png");
     D->setBrowserAt(dev::BrowserAt::Window);
     a.settle();
-    check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash", "so has the window: " + names());
+    check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash Snapshots", "so has the window: " + names());
     D->setBrowserAt(dev::BrowserAt::Left);
     a.settle();
     at(p.width() + 80);
@@ -1730,7 +1733,7 @@ void look(const std::string& out) {
       shot(std::string("window-") + name + "-" + how);
     }
   // ---- only the folder's front is solid
-  for (const char* n : {"tab.all", "tab.instruments", "tab.effects", "tab.presets", "tab.library", "tab.stash"}) { const auto g = ui::glyphNamed(n); check(g.path && (!g.body || g.bodyFill < 0.5f), std::string(n) + " is not solid"); }
+  for (const char* n : {"tab.all", "tab.instruments", "tab.effects", "tab.presets", "tab.library", "tab.stash", "tab.snapshots"}) { const auto g = ui::glyphNamed(n); check(g.path && (!g.body || g.bodyFill < 0.5f), std::string(n) + " is not solid"); }
   auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(320, 320));
   s->getCanvas()->clear(SK_ColorTRANSPARENT);
   s->getCanvas()->scale(20, 20);

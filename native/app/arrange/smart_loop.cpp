@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Smart loop in the arrangement (Ilja, 30 Dec 2026): L and the loop button take the bars at the playhead that go round best
 // (song/smart_loop.h says which). The button's menu, the loop it shows in the ruler before it is taken, and the marks at
 // the lengths that go round while an end is dragged. docs/native-ui/smart-loop.md
@@ -71,7 +74,7 @@ void ArrangeScreen::smartLeave(double beat) {
 void ArrangeScreen::smartNext() {
   if (!fSong || fSong->liveOn || clipLoop()) return;
   // still the one it found, and the playhead still in it: the next of the same list
-  const bool same = fSong->loopOn && isSmart() && fSmart.found.size() > 1 && fBeat >= fSmart.a - kSame && fBeat < fSmart.b;
+  const bool same = fSong->loopOn && isSmart() && fSmart.found.size() > 1 && fBeat < fSmart.b;  // it may still be on its way to the loop
   if (!same) return smartTake(0);
   for (size_t k = 0; k < fSmart.found.size(); ++k) {  // one the playhead is not behind already
     const song::SmartLoop& L = fSmart.found[(size_t)(fSmart.at + 1) % fSmart.found.size()];

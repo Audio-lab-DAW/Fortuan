@@ -15,11 +15,11 @@ P = [
     dial('beat', 'Echo time', .05, 4, .75, 'beat', 1, 'From one echo to the next. It holds on to note lengths and follows the tempo'),
     dial('rep', 'Echo count', 0, 100, 50, 'echoes', 0, 'How many echoes are heard'),
     dial('lev', 'Echo volume', -30, 6, -7, 'dB', 0, 'How loud the first echo is'),
-    dial('room', 'Duck echoes', 0, 100, 55, '%', 0, 'Echoes go down while the sound plays and come up in its gaps'),
+    dial('room', 'Duck', 0, 100, 55, '%', 0, 'Echoes go down while the sound plays and come up in its gaps'),
     dial('str', 'Wobble', 0, 100, 45, '%', 0, 'How much the machine makes the echoes waver'),
     dial('drive', 'Distortion', 0, 100, 45, '%', 0, 'How hard the machine is driven: loud echoes get dirty'),
-    dial('lowc', 'Cut lows', 20, 1000, 180, 'Hz', 1, 'Takes the lows out of the echoes'),
-    dial('highc', 'Cut highs', 1000, 20000, 5200, 'Hz', 1, 'Takes the highs out of the echoes'),
+    dial('lowc', 'Low cut', 20, 1000, 180, 'Hz', 1, 'Takes the lows out of the echoes'),
+    dial('highc', 'High cut', 1000, 20000, 5200, 'Hz', 1, 'Takes the highs out of the echoes'),
     dial('dark', 'Darken repeats', 0, 100, 35, '%', 0, 'Every echo loses more highs than the one before'),
     dial('width', 'Stereo width', 0, 100, 55, '%', 0, 'How far the echoes go to the sides'),
     dial('swing', 'Swing', -100, 100, 0, '%', 0, 'Every second echo comes later or earlier'),
@@ -31,7 +31,7 @@ SEL = [
     {'chk': False, 'k': 'feed', 'l': 'Which notes', 'def': 'all', 't': 'Which notes echo', 'o': [['all', 'All'], ['ends', 'Ends'], ['own', 'Picked']]},
     {'chk': False, 'k': 'mach', 'l': 'Character', 'def': 'Reel', 't': 'The machine the echoes run through', 'o': [[m, m] for m in MACHINES]},
     {'chk': False, 'k': 'side', 'l': 'Sides', 'def': 'Bounce', 't': 'Where the echoes stand', 'o': [['Middle', 'Middle'], ['Bounce', 'Bounce'], ['Wide', 'Wide']]},
-    {'chk': True, 'k': 'minds', 'l': 'Mind the chords', 'o': [], 'def': '1', 't': 'Echoes that do not fit the next chord step back when it comes'},
+    {'chk': True, 'k': 'minds', 'l': 'Mind the chords', 'o': [], 'def': '1', 't': 'Echoes that do not fit the next chord duck when it comes'},
 ]
 BASE = {'feed': 'all', 'mach': 'Reel', 'side': 'Bounce', 'minds': True, 'beat': .75, 'rep': 50, 'lev': -7, 'room': 55, 'str': 45, 'lowc': 180, 'highc': 5200,
         'dark': 35, 'width': 55, 'swing': 0, 'lean': 0}

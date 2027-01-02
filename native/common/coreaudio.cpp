@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Core Audio (HAL) device list and output stream. Task NM1. Uses the HAL directly (AudioObject properties and
 // an IOProc on the device), the lowest public level: the same level that gives exclusive use, the device's
 // real formats and its own buffer size.
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
 #include "coreaudio.h"
+#include "daw_bridge_dev.h"
 #include "json.h"
 #include "../engine/sample_convert.h"
 #include <CoreAudio/CoreAudio.h>
@@ -159,18 +163,28 @@ static std::vector<AudioObjectID> deviceIds() {
 }
 static AudioObjectID defaultIn() { AudioObjectID d = kAudioObjectUnknown; get(kAudioObjectSystemObject, addr(kAudioHardwarePropertyDefaultInputDevice), d); return d; }
 
+static std::vector<DeviceInfo> listCards();
 std::vector<DeviceInfo> listDevices() {
+    std::vector<DeviceInfo> v = listCards();
+    if (daw::listed()) v.push_back(daw::info());
+    return v;
+}
+static std::vector<DeviceInfo> listCards() {
     deviceScans()++;
     std::vector<DeviceInfo> out;
     const AudioObjectID defOut = defaultOutputDevice(), defIn = defaultIn();
     for (AudioObjectID id : deviceIds()) out.push_back(infoOf(id, defOut, defIn));
     return out;
 }
-bool deviceThere(uint32_t dev) { for (AudioObjectID id : deviceIds()) if (id == dev) return true; return false; }
+bool deviceThere(uint32_t dev) {
+    if (daw::owns(dev)) return true; for (AudioObjectID id : deviceIds()) if (id == dev) return true; return false; }
 // only the device asked for: the others (virtual and Bluetooth ones answer slowly) are left alone
-DeviceInfo deviceInfo(uint32_t dev) { return dev && deviceThere(dev) ? infoOf(dev, defaultOutputDevice(), defaultIn()) : DeviceInfo(); }
-double deviceRate(uint32_t dev) { Float64 r = 0; return get(dev, addr(kAudioDevicePropertyNominalSampleRate), r) ? r : 0; }
-uint32_t deviceBuffer(uint32_t dev) { UInt32 f = 0; return get(dev, addr(kAudioDevicePropertyBufferFrameSize), f) ? f : 0; }
+DeviceInfo deviceInfo(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info(); return dev && deviceThere(dev) ? infoOf(dev, defaultOutputDevice(), defaultIn()) : DeviceInfo(); }
+double deviceRate(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().rate; Float64 r = 0; return get(dev, addr(kAudioDevicePropertyNominalSampleRate), r) ? r : 0; }
+uint32_t deviceBuffer(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().buffer; UInt32 f = 0; return get(dev, addr(kAudioDevicePropertyBufferFrameSize), f) ? f : 0; }
 int deviceOwner(uint32_t dev) { pid_t p = -1; return get(dev, addr(kAudioDevicePropertyHogMode), p) ? (int)p : -1; }
 
 std::string deviceJson(const DeviceInfo& d) {
@@ -224,6 +238,11 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     UInt32 g = 0; get(dev, a, g); now = g;
     return e == noErr && g == frames;
 }
+bool setCycleUsage(uint32_t dev, double use) {
+    AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOCycleUsage); Float32 u = (Float32)(use < .1 ? .1 : use > 1 ? 1 : use), now = 1;
+    if (!dev || !AudioObjectHasProperty(dev, &a) || AudioObjectSetPropertyData(dev, &a, 0, nullptr, sizeof u, &u) != noErr) return false;
+    return get(dev, a, now) && now > u - .01f && now < u + .01f;
+}
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     AudioObjectPropertyAddress a = addr(kAudioDevicePropertyHogMode);
     pid_t p = take ? getpid() : -1;
@@ -254,6 +273,7 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
     uint64_t ns = dt * tb.numer / tb.denom;
     s->sumNs += ns;
     if (ns > s->worstNs) s->worstNs = ns;
+    if (ns > s->peakNs.load(std::memory_order_relaxed)) s->peakNs.store(ns, std::memory_order_relaxed);
     // the device's buffers: one interleaved buffer, or one buffer per channel / stream. Left and right go to
     // the chosen two channels (outPair), everything else is silence.
     const UInt32 c0 = (UInt32)outFirst((int)all);   // the chosen pair of outputs
@@ -295,6 +315,8 @@ static OSStatus overloadListener(AudioObjectID, UInt32, const AudioObjectPropert
 }
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
+    stop();   // never two callbacks on one stream: each one moves the song on
+    if (daw::owns(device)) { dev = device; fn = f; user = u; return daw::startOut(this, err); }
     dev = device; fn = f; user = u; nextSample = -1;
     scratch[0].assign(65536, 0.f); scratch[1].assign(65536, 0.f);   // an 8x card may ask for 8 buffers' worth
     {   // which format does the system hand us for this device?
@@ -328,6 +350,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     return true;
 }
 void OutputStream::stop() {
+    if (daw::owns(dev)) { daw::stopOut(this); return; }
     if (!procId) return;
     AudioDeviceIOProcID pid = (AudioDeviceIOProcID)procId;
     AudioDeviceStop(dev, pid);
@@ -462,7 +485,8 @@ bool setMute(uint32_t dev, bool m) {
     }
     return any;
 }
-uint32_t deviceByUid(const std::string& uid) { for (AudioObjectID id : deviceIds()) if (str(id, addr(kAudioDevicePropertyDeviceUID)) == uid) return id; return 0; }
+uint32_t deviceByUid(const std::string& uid) {
+    if (uid == daw::UID) return daw::DEVICE; for (AudioObjectID id : deviceIds()) if (str(id, addr(kAudioDevicePropertyDeviceUID)) == uid) return id; return 0; }
 std::string virtualFormatText(uint32_t dev) {
     AudioStreamID st = firstOutStream(dev); AudioStreamBasicDescription f = {};
     if (st && get(st, addr(kAudioStreamPropertyVirtualFormat), f)) return fmtName(f);
@@ -496,6 +520,7 @@ static void deviceWatchAddrs(std::vector<AudioObjectPropertyAddress>& v) {
     v.push_back(addr(kAudioDevicePropertyHogMode)); v.push_back(addr(kAudioDevicePropertyBufferFrameSize));
 }
 void Watcher::start(WatchFn f, void* u) {
+    daw::watch(f, u);
     fn = f; user = u;
     // no run loop in a command line program: let the system call us on its own thread
     CFRunLoopRef none = nullptr; AudioObjectPropertyAddress rl = addr(kAudioHardwarePropertyRunLoop);
@@ -653,6 +678,8 @@ static bool computerTap(AudioObjectID& out, std::string& err) {
     return true;
 }
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startIn(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
     if (device == kComputerAudioDevice) { AudioObjectID a = 0; if (!computerTap(a, err)) return false; device = a; }   // task NGP8
     const AudioObjectPropertyScope I = kAudioObjectPropertyScopeInput;
@@ -683,6 +710,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     return true;
 }
 void InputStream::stop() {
+    if (daw::owns(dev)) { daw::stopIn(this); return; }
     if (!procId) { running = false; if (gCompAgg && dev == gCompAgg) computerTapEnd(); return; }
     AudioDeviceIOProcID pid = (AudioDeviceIOProcID)procId;
     AudioDeviceStop(dev, pid);
@@ -701,6 +729,14 @@ static bool rtPolicy(double periodSec) {
     pol.period = (uint32_t)(ns * ticksPerNs); pol.computation = (uint32_t)(ns * 0.5 * ticksPerNs);
     pol.constraint = (uint32_t)(ns * ticksPerNs); pol.preemptible = 1;
     return thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&pol, THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
+}
+void* deviceWorkgroup(uint32_t dev) {
+    if (__builtin_available(macOS 11.0, *)) {
+        AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOThreadOSWorkgroup);
+        os_workgroup_t wg = nullptr; UInt32 sz = sizeof(wg);
+        if (dev && AudioObjectHasProperty(dev, &a) && AudioObjectGetPropertyData(dev, &a, 0, nullptr, &sz, &wg) == noErr) return (void*)wg;
+    }
+    return nullptr;
 }
 bool joinDeviceWorkgroup(uint32_t dev, double periodSec, WorkgroupJoin& j, std::string& why) {
     static_assert(sizeof(os_workgroup_join_token_s) <= sizeof(j.token), "token space");

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The engine's modulation graph (task VE7, 14 Dec 2026; design: docs/perf/value-engine-design.md, 1.2). The successor of the
 // automation set (task NB 'auto', task SLF's modulators): everything that moves a parameter by itself lives here, beside the
 // parameter table (param_table.h) that holds what the hand set.
@@ -57,6 +60,7 @@
 namespace al {
 
 struct ModGraph {
+    struct Wrap { long long next = -1; bool on = false; } wrap[4];   // by thread (own): the loop has just begun again (applyAutoSet)
     struct Route { int src = -1; double d = 0; bool key = false; };   // key: what it adds goes in steps of the song's notes (Lane::ky)
     // In key: a knob that moves a pitch, and which notes it may stand on. A frequency (abs) stands on the notes themselves; a transpose
     // of an instrument moves the note that was played last, and that one has to land on them
@@ -101,6 +105,7 @@ struct ModGraph {
         std::shared_ptr<const InKey> ky;                          // null: none of its modulators goes in key
         std::vector<Route> routes; int r0 = 0;                    // its modulation; r0: its first place in the graph's route state
         // owner only (the audio thread that owns the node)
+        int beside = -1; double lastBase = NAN;       // beside: its device plays the modulation beside the value (modKind), -1: not asked yet
         double last = NAN; uint64_t parSeen = 0; uint32_t curSeen = 0; bool wasHeld = false;
         std::shared_ptr<ModWatch> watch;                          // the sum of its modulation, for the dial that shows it
     };
@@ -601,6 +606,29 @@ struct ModGraph {
         else if (M.type >= ENV) v = stateVal(M, ss[(size_t)i]);
         else if (M.runs) { double x[2]; wayNow(i, t, x); v = srcAt(M, x[0]); }
         else v = srcVal(M, ss[(size_t)i].trig.load(std::memory_order_relaxed), t.beat, t.fs, t.bpm, t.partA, t.partLen);
+        return (M.up ? -v : v) * M.od + M.oc;
+    }
+
+    // ---- a source for one note by itself (a plug-in that takes that): no state, a function of how long the note has been there ----
+    // node: the track that plays the notes. A Sidechain, a Pressure or a Song LFO is the same for all of them
+    static bool perNote(const Src& M, int node) { return M.node == node && (M.type == ENV || (M.type <= STEPS && M.rt == 1 && !M.runs)); }
+    // on: ms since it began, off: ms since it was let go (< 0: held). The same law as envStep, from nothing
+    static double envAt(const Src& M, double on, double off) {
+        const double a = std::max(0.1, M.a), d = std::max(0.1, M.dc);
+        auto held = [&](double t) -> double {
+            if (t <= 0) return 0;
+            if (!M.loop) return t < a ? t / a : t < a + d ? 1 - (1 - M.su) * (t - a) / d : M.su;
+            const double rl = M.loop == 1 ? std::max(0.1, M.rl) : 0, P = std::max(10.0, a + d + rl), low = M.loop == 1 ? M.su : 0, lap = t / P, u = (lap - std::floor(lap)) * P, from = lap < 1 ? 0 : low * std::exp(-3.0);
+            return u < a ? from + (1 - from) * u / a : u < a + d ? 1 - (1 - low) * (u - a) / d : rl > 0 ? low * std::exp(-3 * std::min(1.0, (u - a - d) / rl)) : 0;
+        };
+        if (off < 0) return held(on);
+        const double v = held(on - off) * std::exp(-3 * off / std::max(0.1, M.rl)); return v <= .001 ? 0 : v;
+    }
+    double noteVal(int i, const Now& t, double on, double off) {   // seconds
+        Src& M = src[(size_t)i]; if (!M.moved.empty()) turnDials(M, t, false);
+        double v;
+        if (M.type == ENV) { const double lag = M.la * M.lk; v = (off >= 0 && off < lag ? envAt(M, (on - off - (lag - off)) * 1000 * M.fast, -1) : envAt(M, (on - lag) * 1000 * M.fast, off < 0 ? -1 : (off - lag) * 1000 * M.fast)) * M.amt; }
+        else { const double per = perNow(M, t.partLen); v = srcAt(M, on * (per > 0 ? t.bpm / 60.0 / per : M.hz)); }
         return (M.up ? -v : v) * M.od + M.oc;
     }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the drawn controls that the Mixer's ⚙ menu (mixer_menu.cpp) and Settings > Mixer (frame/settings_mixer.cpp)
 // share. Every choice is a small picture of what it does: a channel whose parts are clicked on and off, tiles for the level
 // speed, the pictures, the fader designs and the pan controls. Nothing moves by itself; a level-speed tile drops once at its
@@ -116,7 +119,7 @@ LookTile* addSwitch(View* row, const MixBind& b, const std::string& id, const st
 LookTile* addChoice(View* row, const MixBind& b, const std::string& id, const std::string& value, const std::string& look, const std::string& name, const std::string& tip, float w = 74);
 void addLevelTiles(View* to, const MixBind& b, float w = 74);    // the speed, peak hold, the Level meters view
 void addPictureTiles(View* to, const MixBind& b, const std::string& id, float w = 62, bool halves = true);
-void addFaderTiles(View* to, const MixBind& b, float w = 36, bool named = false, bool first = false);
+void addFaderTiles(View* to, const MixBind& b, float w = 36, bool named = false);
 void addScopeTiles(View* to, const MixBind& b, float w);         // the eight stereo pictures
 std::string pictureName(const std::string& value);   // of mixer.picture
 std::string speedName(const std::string& value);     // of mixer.meterBallistics

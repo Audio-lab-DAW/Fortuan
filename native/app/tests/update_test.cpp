@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task IAU): updates from the download to the swapped files, with real processes.
 //   fortuan_native_update_test --out DIR                    this program plays both the old and the new app
 //   fortuan_native_update_test --out DIR --net              the real download code (Mac, Windows)
@@ -86,6 +89,86 @@ bool zipFolder(const fs::path& parent, const std::string& name, const fs::path& 
   const std::string c = "cd '" + U(parent) + "' && zip -q -r '" + U(zip) + "' '" + name + "'";
 #endif
   return std::system(c.c_str()) == 0;
+}
+
+void testDownloadServer(const fs::path& out) {
+  const std::string server = "https://downloads.fortuan421.com/", owner = "https://github.com/Audio-lab-DAW/";
+  const std::string base = owner + "Fortuan421/releases/download/";
+  const std::string feed = server + "latest/fortuan-native-manifest.json", index = "older-versions/older-versions.json";
+  const std::string path = "older-versions/Fortuan-Native-2.1-build8-mac-universal.zip";
+  Json m = Json::object();
+  m.set("version", "2.1").set("url", base + path).set("size", 4).set("sha256", sha256Hex("good"));
+  Json old = m;
+  old.set("version", "1.9").set("url", base + "fortuan-1.9-build7/mac.zip");
+  Json versions = Json::array();
+  versions.push(old);
+  const auto list = Json::object().set("versions", versions).dump();
+  std::vector<std::string> requests;
+  std::string primary = m.dump(), backup = m.dump(), older = list, bytes = "good", githubBytes = "good";
+  UpdateIO io;
+  io.fetch = [&](const std::string& url, auto done) {
+    requests.push_back(url);
+    const auto& body = url == feed ? primary : url == "github" ? backup : url == server + index ? older : list;
+    done(!body.empty(), body);
+  };
+  io.download = [&](const std::string& url, const std::string& dest, auto, UpdateIO::Done done) {
+    requests.push_back(url);
+    const auto& data = url.rfind(server, 0) == 0 ? bytes : githubBytes;
+    if (!data.empty()) put(fs::u8path(dest), data);
+    done(!data.empty(), "");
+  };
+  auto updater = [&] {
+    requests.clear();
+    Updater u("2.0", "mac-arm64", U(out), io);
+    u.setOrigin(owner, {}, {}, server);
+    u.setFeeds({feed, "github"});
+    u.setOlderFeed(server + index, base + index);
+    return u;
+  };
+  using URLs = std::vector<std::string>;
+  for (const char* data : {"good", "", "short", "evil"}) {
+    bytes = data;
+    auto u = updater();
+    u.check();
+    u.download(true);
+    URLs expected{feed, server + path};
+    if (bytes != "good") expected.push_back(base + path);
+    check(requests == expected && u.state() == Updater::Ready && u.going() && u.manifest().url == base + path,
+          "Server first, retry only on failure or wrong bytes: " + bytes);
+  }
+  githubBytes = "evil";
+  auto bad = updater();
+  bad.check();
+  bad.download();
+  check(bad.state() == Updater::Failed && requests.size() == 3, "The fallback must pass the same checksum");
+  githubBytes = bytes = "good";
+  for (const auto& body : {std::string(), std::string("{"), std::string("{}"), old.dump()}) {
+    primary = body;
+    auto u = updater();
+    u.check();
+    check(requests == URLs{feed, "github"} && u.state() == Updater::Available, "Missing, broken, incomplete or stale server manifest");
+  }
+  backup.clear();
+  auto stale = updater();
+  stale.check();
+  check(stale.state() == Updater::UpToDate && stale.newest().valid, "Keep a valid answer when GitHub is offline");
+  for (const char* url : {"https://downloads.fortuan421.com.example/tag/file.zip", "https://github.com/foreign/r/releases/download/tag/file.zip"}) {
+    primary = backup = m.set("url", url).dump();
+    auto u = updater();
+    u.check();
+    u.download();
+    check(requests == URLs{feed, "github"} && u.state() != Updater::Available && !u.error().empty(), "Foreign address refused before mapping");
+  }
+  for (const auto& body : {list, std::string(), std::string(R"({"versions":[]})")}) {
+    older = body;
+    auto u = updater();
+    u.findOlder();
+    URLs expected{server + index};
+    if (older != list) expected.push_back(base + index);
+    if (!u.older().empty()) u.revert(u.older().front());
+    expected.push_back(server + "fortuan-1.9-build7/mac.zip");
+    check(requests == expected && u.state() == Updater::Ready && u.reverting(), "Older list fallback and tagged download");
+  }
 }
 
 // The steps the app takes, from the manifest on: the "server" is a folder.
@@ -211,6 +294,8 @@ int main(int argc, char** argv) {
     return gFails ? 1 : 0;
   }
 
+  testDownloadServer(out / "server");
+
   // ---- the new version = this program in a folder named like the app's
   const fs::path pkg = out / "build" / "Fortuan Native";
   fs::create_directories(pkg);
@@ -290,6 +375,44 @@ int main(int argc, char** argv) {
     put(ups / "swap", "999999999");
     check(!swapRunning(U(set)) && !fs::exists(ups / "swap") && !fs::exists(ups / "open"), "a mark that a power cut left does not keep the app shut");
   }
+
+#if defined(__linux__)
+  // ---- Linux: the app is one file, the AppImage, and the download is the new one itself
+  {
+    const fs::path file = out / "bin" / "fortuan", res = out / "one.json", seen = fs::u8path(opened);
+    put(file, "an older AppImage");
+    fs::remove(seen);
+    check(whyNotReplaceable(U(file)).empty(), "AppImage: may be replaced");
+    Shop one(out / "single", self, version, build);
+    check(one.ready() && one.payload.empty(), "AppImage: downloaded, checked, allowed to run and tried out");
+    one.u.installNow();
+    check(closeOldApp(self, out, one.payload, U(file), U(res), one.u.manifest().label()) == 0, "AppImage: the swap waits for the old app");
+    check(wait([&] { return fs::exists(seen); }), "AppImage: the new one opens");
+    const UpdateResult r1 = takeUpdateResult(U(res));
+    check(r1.found && r1.ok && get(file) == get(self) && (fs::status(file).permissions() & fs::perms::owner_exec) != fs::perms::none,
+          "AppImage: the file is the new one and may run " + r1.error);
+    put(fs::u8path(U(file) + ".update-old"), "left");
+    removeSwapLeftovers(U(file));
+    check(!fs::exists(fs::u8path(U(file) + ".update-old")) && !fs::exists(fs::u8path(U(file) + ".update-new")), "AppImage: nothing is left beside it");
+    // which copy this is
+    const fs::path mount = out / "mount", image = out / "Fortuan.AppImage", link = out / "link";
+    put(mount / "usr/lib/fortuan/fortuan", "x");
+    put(image, "y");
+    fs::create_symlink(image, link);
+    const std::string exe = U(mount / "usr/lib/fortuan/fortuan");
+    check(linuxApp(exe, U(link), U(mount), false) == U(fs::canonical(image)), "AppImage: the file behind a link is replaced");
+    check(linuxApp(U(self), U(image), U(mount), false).empty(), "an APPIMAGE from another program is left alone");
+    check(linuxApp(exe, U(image), U(mount), true).empty(), "Snap: its store updates it");
+    check(fromPackage("/usr/bin") && !fromPackage(U(out)) && !whyNotReplaceable("/usr/bin").empty(), "a package is only told");
+  }
+  {  // the manifest: Linux reads its own block only
+    bool ok = false;
+    const std::string mac = "\"url\":\"m\",\"size\":1,\"sha256\":\"" + std::string(64, 'a') + "\"";
+    check(!Manifest::parse(Json::parse("{\"version\":\"9.0\"," + mac + "}", &ok), "linux-x64").valid, "no Linux block: nothing is offered");
+    check(Manifest::parse(Json::parse("{\"version\":\"9.0\"," + mac + ",\"linux\":{\"url\":\"l\",\"size\":2,\"sha256\":\"" + std::string(64, 'b') + "\"}}", &ok), "linux-x64").url == "l",
+          "Linux takes the AppImage");
+  }
+#endif
 
   std::string err;
   // a file that cannot be written: the old app stays whole

@@ -93,7 +93,7 @@
 2 devices/vector_map.cpp
 1 devices/wave_stack.cpp
 1 files/files.cpp
-4 files/record.cpp
+3 files/record.cpp
 23 files/song_picture.cpp
 7 frame/axolotl.cpp
 2 frame/axolotl.h
@@ -109,11 +109,11 @@
 9 keyboard/mini_push.cpp
 1 midiwin/chord_sets_page.cpp
 1 mixer/compare.cpp
-17 mixer/console.cpp
+15 mixer/console.cpp
 84 mixer/fader_looks.cpp
 5 mixer/focus.cpp
 6 mixer/levels.cpp
-7 mixer/mixer.cpp
+5 mixer/mixer.cpp
 15 mixer/mixer_look.cpp
 1 mixer/mixer_tools.cpp
 3 mixer/open_strip.cpp
@@ -132,7 +132,6 @@
 5 pianoroll/feel_windows.cpp
 15 pianoroll/note_calm.cpp
 3 pianoroll/piano_roll.h
-4 pianoroll/piano_roll_more.cpp
 6 pianoroll/pic_look.h
 2 pianoroll/quantize_window.cpp
 1 pianoroll/sing_window.cpp

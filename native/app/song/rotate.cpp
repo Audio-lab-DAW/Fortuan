@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: rotate what is in a clip (Shift+Option+Command-drag; Ilja, 24 Dec 2026, number 16 of the advanced gestures):
 // what leaves on one side comes back on the other, the clip stays where it is.
 //

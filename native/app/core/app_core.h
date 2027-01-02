@@ -1,19 +1,28 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): the platform-independent app. The platform layer feeds it input and asks it to draw
 // one frame into the window's single surface when needsFrame() says something changed.
 // Stage 4: the content is the retained view tree (core/ui/), here the widget gallery; the contract with the platform stays.
 #pragma once
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "ctl/playable.h"
+#include "core/ui/hdr.h"
 #include "core/comfort.h"
 #include "core/energy.h"
 #include "core/hud.h"
+#include "core/magnet_learning.h"
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
+#include "mixer/cables.h"
 #include "keyboard/key_piano.h"
 #include "devices/dock.h"
 #include "ctl/controllers.h"
@@ -39,7 +48,7 @@ namespace fn {
 namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
-namespace rest { class AutoFreeze; class Standby; }
+namespace rest { class AutoFreeze; class DetailRun; class Standby; class Sealer; }
 namespace singer { class Keeper;
 class Network; }
 namespace video { class Scorer; }
@@ -50,7 +59,7 @@ namespace splice { class SplicePage; class Client; }
 namespace cloud { class Cloud; }
 namespace together { class Together; }
 namespace dev { class DragMark; }
-namespace ui { class StashPage; }
+namespace ui { class StashPage; class Reader; }
 class SoundPage;
 class Desktops;
 class DeskSystem;
@@ -60,6 +69,7 @@ namespace clipfx { class ClipFx; class ClipDock; }
 
 class SetList;
 
+namespace visuals { class Wall; }
 class AppCore {
  public:
   // startup = true: the first frame also runs the app frame's start-up (crash offer, session restore, start screen);
@@ -69,6 +79,7 @@ class AppCore {
   // CMake fn_testscreens); the app itself is built without them (Ilja 21 Dec 2026)
   static ui::Gallery (*testScreens)(ui::Window& w, int shapes);
   ~AppCore();
+  static bool usesProjectKey(const song::Song& s, bool keyEdit = false);
 
   static const std::vector<std::string>& menuIds();  // registry commands in the menu bar (Command::FirstById + index)
   bool menuEnabled(Command c) const;  // false = grey in the native menu bar: it needs an open song
@@ -82,6 +93,7 @@ class AppCore {
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;
   video::Scorer* video() const { return fVideo.get(); }
+  visuals::Wall* visuals() const { return fWall.get(); }
   void engineReady();  // after Host::wakeFromThread(): the engine has answers or events, taken without a frame
   // full = redraw everything (tests compare it with the dirty-area result)
   // task SPB: the first half of a frame, before the platform takes a drawable: animation ticks and layout. false = nothing
@@ -104,12 +116,17 @@ class AppCore {
   // keys that do something while they are held (ease/holds.cpp): every key, pointer and modifier passes them first
   std::function<bool(const KeyEvent&)> heldKey;
   std::function<void(const PointerEvent&, bool after)> heldPointer;
+  // the mouse is on the phone (rest/phone_window.cpp): true = it took this
+  std::function<bool(const PointerEvent&)> phonePointer;
+  std::function<bool(const ScrollEvent&)> phoneScroll;
+  std::function<bool(const KeyEvent&)> phoneKey;
   std::function<void(uint32_t)> heldMods;
   std::function<void()> heldLost;    // the keyboard went to another window or program: their releases will not come
   std::function<bool()> heldText;    // true: the text that comes now is of a key they took
   // The platform tells it when the window loses the keyboard or the app goes to the back (Mac: windowDidResignKey, Windows:
   // WM_KILLFOCUS, web: blur). Everything that lasts as long as a key or a button is held ends here
   void keysLost();
+  void sayKeys();  // to the thread that plays the computer's keys (keyboard/quick_keys.h)
   void modifiers(uint32_t mods) { pickerMods(mods); if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);
@@ -123,12 +140,16 @@ class AppCore {
   WindowPart windowPart(float x, float y) const;
   void windowButton(WindowPart hot, bool down);  // the pointer is over / pressing one of the buttons drawn here
   void appShown(bool shown);
+  bool pluginProcess(unsigned long pid) const;  // one of the processes the plug-ins run in: while its window is in front, so is the app
   void timeUp();  // Host::callLater
   void nowAndThen();  // the buttons that move by themselves a few times a minute
+  void screenMaybeChanged();  // the window came onto another screen, or its resolution changed
   void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked(bool system = false) { return mayQuit(system); }  // system: the computer logs off or shuts down, so nothing is asked
+  void takesBack(bool start);  // recordings a crash or a power cut left behind go back into their songs
+  void noteEditsNow() { noteEdits(); }  // (tests)
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
   // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
@@ -137,11 +158,13 @@ class AppCore {
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
   rest::AutoFreeze* autoFreeze() { return fFreeze; }
+  rest::DetailRun* detailRun() { return fDetail; }
   singer::Keeper* singer() { return fSinger; }  // Vocal's real voice
   void wireSinger();  // core/app_sing.cpp
   void wireSinger(std::unique_ptr<singer::Network> net);  // a test gives its own network
   void dropSinger();
   rest::Standby* standby() { return fStandby; }
+  rest::Sealer* sealer() { return fSealer; }
   SoundPage* sound() { return fSound.get(); }  // Settings > Audio
   RoomFix& room() { return *fRoom; }           // room correction
   SoundCards& cards() { return *fCards; }      // several sound cards at once
@@ -154,20 +177,27 @@ class AppCore {
   bool hudSimple() const { return fFrame->prefs.text("performance.hudStyle") == "simple"; }
   SkRect hudBox() const;  // where it is drawn, platform points
   frame::AppFrame& frame() { return *fFrame; }
+  void openPlaceLink(std::string_view url);  // on the UI thread, from the system
   const std::string& typed() const { static const std::string none; return fG.name ? fG.name->value() : none; }  // the gallery's Name field
   const std::vector<std::string>& files() const { return fFiles; }
   int shapeCount() const { return fG.shapes ? fG.shapes->scene().count() : 0; }
   ui::Window& ui() { return fUi; }
+  ui::Reader& reader() { return *fReader; }  // what a screen reader walks (core/app_reader.cpp)
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
   ui::KeyPiano* keyPiano() const { return fKeys; }
+  // keypad, game controller and trackpad as instruments (ctl/playable.h); the platform says what was pressed
+  ctl::Playable& playable();
+  void playButton(ctl::PlayFrom from, int code, bool down, float vel = 0.8f);
+  void playFinger(int finger, float x, float y, bool down);
   dev::DevicesDock* devicesDock() const { return fDevices; }
   ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
   bool devicesOn() const { return fDevicesOn; }
   Comfort& comfort() { return *fComfort; }
   Energy& energy() { return fEnergy; }  // is it saving, and what each part does then: ask this, never the battery
   void powerChanged();                   // the platform: battery, plug or the computer's low power mode changed
+  void hdrLook();                        // the screen under the window, a setting or the Energy saver changed: is HDR drawn? (hdr_app.cpp)
   void browserRoom();            // what the Browser stands in is there: call it before opening the Browser
   void showBrowserTab(int tab);  // dev::BrowserDrawer::Tab; the shown one again closes it
   void browserSounds();
@@ -231,11 +261,14 @@ class AppCore {
   bool newSongFrom(const tpl::NewSong& n);
   void openSongInfo();
   std::string backupFolder(const std::string& path) const;
+  void copyBackup(const std::string& path);  // the saved song into Settings' second backup folder
   std::string takeCover(const std::string& path);  // the id of the picture for info.coverId ("" = said why not)
   struct Missing { std::string buf, clip, file; };  // a sound the song uses and does not have
   std::vector<Missing> missingSounds() const;
   void collectSamples();
   void findMissing();
+  void huntMissing(std::vector<std::string> known, std::vector<std::string> roots, double seconds);  // looks, then asks
+  void askForMissing();
   void foundSounds(const std::vector<std::string>& paths);
   bool newDefault();  // the template picked for new songs (Start screen, right-click), else the plain one
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
@@ -266,6 +299,8 @@ class AppCore {
   void setDesktops(std::unique_ptr<DeskSystem> s);
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
+  void openAudioDevice(bool say, bool again = false);  // the output of Settings > Sound, or the DAW Fortuan sits in
+
  private:
   decks::Actions::App actionApp();  // what a macro key or a slot of the Tool Picker works on
   void pickerMods(uint32_t mods);
@@ -282,9 +317,17 @@ class AppCore {
   void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
-  void openAudioDevice(bool say);
+  void outputTimeUp();
+  double fOutDue = -1;        // when an output that did not open is tried again (steady clock, timeUp), -1 = not
+  int fOutTries = 0, fOutTurn = 0;
+  bool fOutByHand = false;
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
+  double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for
+  void keepLater(double s);
+  void keepTimeUp();
+  void noteEdits();
+  void editsBack(std::vector<files::EditSafe::Back> songs, bool opens = true);  // opens: the tabs are read after this
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
@@ -296,12 +339,14 @@ class AppCore {
     std::string name, path, kept;      // kept: its copy in the autosave folder (unsaved work)
     bool dirty = false, blank = false, look = false;  // blank: a new song nobody touched
     ui::ArrView view;
+    ui::TrackCableRail::Bends cableBends;
     double cursor = 0;
     int track = 0;
     int uid = nextTab();               // the same tab wherever it stands (a question about it may wait)
     bool gone = false;                 // the app ends and the user did not want it saved: the next start opens its file, if it has one
     bool bySet = false;                // the set list opened it: its tab goes when the next song has taken over, unless it was changed
   };
+  bool apartFromNewer(SongTab& t) const;
   std::vector<SongTab> fTabs;
   int fTab = 0;
   bool fTabBusy = false;
@@ -314,7 +359,8 @@ class AppCore {
   void wireTabs();
   void noteTab();
   void showTabs();
-  void lookBack(const SongTab& t, bool place = true);  // place: the playhead too
+  void parkTab(SongTab& t, std::unique_ptr<song::Song> s);
+  void lookBack(SongTab& t, bool place = true);  // place: the playhead too
   friend class SetList;
   friend class cloud::Cloud;
   std::unique_ptr<cloud::Cloud> fCloud;  // songs in the user's own cloud (cloud/); null in the web build and while the app closes
@@ -354,7 +400,8 @@ class AppCore {
   void renameTab(int i);
   // core/live_takes.cpp: songs made of what was played in Live. Each is a tab at once; its file is written when nothing plays
   // (writing a big song takes a moment), at the latest when its tab is opened or the song it came from goes
-  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; };
+  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; std::shared_ptr<song::Song> own; };  // own: its song is closed, the take could not be written yet
+  void songGone(std::unique_ptr<song::Song> s);  // a song that closes: kept in memory while a take still needs its sound
   std::vector<LiveTake> fLiveTakes;
   std::string addLiveTake(fm::Value root);
   bool writeLiveTakes(const song::Song* from = nullptr);  // null = all; false = one could not be written
@@ -389,6 +436,7 @@ class AppCore {
   bool wholeDue(double now) const { const double f = fEnergy.frames(); return f <= 0 || now < fWholeAt || now - fWholeAt >= 1.0 / f - 0.002; }
   // Energy saver (core/energy_app.cpp)
   Energy fEnergy;
+  ui::HdrGuard fHdrGuard;  // HDR goes off if frames get too slow with it
   double fPowerAskAt = -1;   // when the computer is asked again (Host::powerAsked)
   void wireEnergy();
   void energyPrefs();        // its settings, or the way the app starts
@@ -417,6 +465,7 @@ class AppCore {
   void takeFileVersions(song::Song& s);  // the versions in the song's file join the Time Machine's list (once per file)
   bool versionsForFile(const song::Song& s, bool saving, fm::pf::History& h);
   void versionsOutOfFile();
+  bool fTakesDue = false;                 // a song was opened, and there are recordings to bring back
   std::string giveKeepId(song::Song& s);  // its name in the autosave folder
   std::string fSaveNode;  // the version the save under way writes into the file
   double fSaveTime = 0;
@@ -431,9 +480,12 @@ class AppCore {
   std::string fListenMode = "stereo";
   bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
   std::unique_ptr<Desktops> fDesktops;
+  std::unique_ptr<visuals::Wall> fWall;
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
+  std::unique_ptr<ui::Reader> fReader;
+  void wireReader();
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
@@ -469,6 +521,14 @@ class AppCore {
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   void feedNotes();
+  dev::DevicesDock::MagnetLearned magnetLearned(const std::string& track);
+  void magnetUndo(const fm::Value& before, const fm::Value& after);
+  void keepMagnetLearning(const song::MagnetLearning::Key& key);
+  void magnetProject(const song::Song* s, bool saved = false);
+  song::MagnetLearning fMagnetLearning;
+  std::string fMagnetProject, fMagnetSession;
+  std::map<std::string, song::MagnetInput> fMagnetInputs;
+  uint16_t fMagnetBypassGesture = 0;
   std::string fNotesOf;     // the track whose notes the engine writes down for its picture
   bool fNotesPlay = false;
   bench::B1Runner* fB1 = nullptr;
@@ -537,6 +597,7 @@ class AppCore {
   void evenStep(const std::string& track, double t);
   double fLevelSlot = -1;
   std::vector<song::Engine::DeviceReport> fReports;
+  int fStartSound = 0;  // the start-up sound while it sounds: which preview it is, 0 = none
   void feedEqs();
   void analyserWithEq();
   std::string fEqOpen;             // the Pro EQ the analyser came with
@@ -551,16 +612,21 @@ class AppCore {
   const song::Song* fTrainSong = nullptr;   // the song the training was started in
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
+  std::unique_ptr<ctl::Playable> fPlayable;
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
   std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
   std::unique_ptr<picker::System> fPicker;  // as the macro devices
   std::unique_ptr<tbar::Bar> fBar;         // the touch strip above the keyboard
   bool fStartup = false;
+  std::optional<std::string> fPlaceLink;  // the latest destination while the app starts
+  void showPlaceLink();
   FrameStats fStats;
   std::vector<std::string> fFiles;
+  rest::Sealer* fSealer = nullptr;      // Settings > Project: Sound seal
   rest::Standby* fStandby = nullptr;    // Settings > Plug-ins: keep a recording of plug-in tracks
   singer::Keeper* fSinger = nullptr;    // Vocal's real voice, line by line (a view of the window)
+  rest::DetailRun* fDetail = nullptr;    // renders the Detail devices of the song
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
   std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
   std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)

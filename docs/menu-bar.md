@@ -183,6 +183,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Group Tracks (Ctrl+G) `track.group`
 - Ungroup (Ctrl+Shift+G) `track.ungroup`
+- Edit Tracks Together `track.editTogether`
 - Fold or Unfold (U) `track.fold`
 - Fold or Unfold Every Group (Alt+U) `track.foldAll`
 
@@ -562,6 +563,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Set Up Again… `help.setup`
 - Learn Push… `push.learn`
 - Assistant `help.assistant`
+- Connect Claude… `help.connectClaude`
 
 - Key Sheet (Shift+/) `help.keySheet`
 - Keyboard Shortcuts… (Ctrl+/) `help.shortcuts`

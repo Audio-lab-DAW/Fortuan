@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the question before a song with unsaved work closes, and the window with the songs that were not saved
 // (Ilja, 26 Dec 2026). The answer never decides whether work survives, only where it goes: Save writes the song's own file,
 // Don't save puts it into File > Unsaved songs for 30 days (song_keep.cpp), Cancel leaves everything open. The copy is
@@ -39,10 +42,11 @@ int AppCore::tabAt(int uid) const {
 std::vector<int> AppCore::unsavedTabs() {
   std::vector<int> out;
   if (fNoSong) return out;
+  fArr->finishAutoTrim();
   noteTab();
   for (size_t i = 0; i < fTabs.size(); ++i) {
     const song::Song* s = (int)i == fTab ? fArr->song() : fTabs[i].song.get();
-    if (s ? s->dirty() && !(s->empty() && s->path.empty()) : fTabs[i].dirty) out.push_back(fTabs[i].uid);
+    if (s ? s->dirty() && !s->nothing() : fTabs[i].dirty) out.push_back(fTabs[i].uid);
   }
   return out;
 }

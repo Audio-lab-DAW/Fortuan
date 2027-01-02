@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: moving around the arrangement by hand, the way the old app worked. Empty space is dragged like paper and
 // glides on when it is let go; double-clicks make things; the edges of a header make the tracks taller; the handles on
 // an audio clip set its gain and the curve of its fades. The glide runs on the window's frame clock, only while it moves.
@@ -232,7 +235,7 @@ void ArrTimeline::drawGhost(SkCanvas* c, const Ctx& x) {
     const song::Clip& q = fS->fSong->tracks[a].clips[b];
     const SkRect r = SkRect::MakeXYWH(xOf(q.start), y + 22, float(q.len * fS->fV.ppb), h - 26);
     c->drawRoundRect(r, 3, 3, fillP(withAlpha(t.color, 0.55f)));
-    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, lineP(SK_ColorWHITE, 1));
+    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, ui::curveP(SK_ColorWHITE, 1));
     c->save();
     c->clipRect(r);
     textAt(c, x, q.name, r.left() + 6, r.top() + 13, 11, SK_ColorWHITE, false);
@@ -415,10 +418,17 @@ bool ArrTimeline::resetHandle(const ArrHit& h) {
       for (const std::string& id : S->chainOf(c.id)) ok = S->setClipGain(id, 0, true) || ok;
       S->endGesture();
       break;
-    case ArrHit::FadeIn: ok = S->setFades(c.id, 0, c.fo, false); break;
-    case ArrHit::FadeOut: ok = S->setFades(c.id, c.fi, 0, false); break;
-    case ArrHit::FadeInCurve: ok = S->setFadeCurve(c.id, true, 0, false); break;
-    case ArrHit::FadeOutCurve: ok = S->setFadeCurve(c.id, false, 0, false); break;
+    case ArrHit::FadeIn: case ArrHit::FadeOut: case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: {
+      const bool in = h.zone == ArrHit::FadeIn || h.zone == ArrHit::FadeInCurve, bend = h.zone == ArrHit::FadeInCurve || h.zone == ArrHit::FadeOutCurve;
+      for (const std::string& id : S->editMates(c.id, in ? 0 : 1)) {
+        int a, b;
+        if (!S->findClip(id, a, b) || S->tracks[(size_t)a].clips[(size_t)b].midi) continue;
+        const song::Clip k = S->tracks[(size_t)a].clips[(size_t)b];
+        ok = (bend ? S->setFadeCurve(id, in, 0, true) : S->setFades(id, in ? 0 : k.fi, in ? k.fo : 0, true)) || ok;
+      }
+      S->endGesture();
+      break;
+    }
     default: return false;
   }
   if (ok) fS->edited();

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): HTTP through WinHTTP and API keys in the Windows Credential Manager
 // (targets "Fortuan Native Assistant/<account>"). Called from worker threads.
 #include "ai/net.h"
@@ -53,6 +56,13 @@ bool open(const HttpRequest& r, DWORD flags, Req& q, std::string& err) {
   q.req.h = WinHttpOpenRequest(q.con.h, wide(r.method).c_str(), obj.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
   if (!q.req.h) { err = "could not open the request"; return false; }
+  if (!r.allowCookies) {
+    DWORD disabled = WINHTTP_DISABLE_COOKIES;
+    if (!WinHttpSetOption(q.req.h, WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled))) {
+      err = "could not turn off cookies";
+      return false;
+    }
+  }
   DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
   WinHttpSetOption(q.req.h, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
   for (auto& h : r.headers) q.headers += wide(h.first) + L": " + wide(h.second) + L"\r\n";

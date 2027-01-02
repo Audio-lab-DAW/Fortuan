@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the mice and the keyboard on Linux (input_devices.h), as the kernel lists them. What the keys write comes from
 // the layout in use. A Logitech receiver is shown as itself: asking it which mouse it has needs rights a program does not have here.
 #include <SDL3/SDL.h>
@@ -10,13 +13,15 @@
 
 namespace fn::platform {
 namespace {
-std::vector<MouseDevice> connected(bool mice) {
+std::vector<MouseDevice> connected(bool mice, const char* handler = nullptr) {
   std::vector<MouseDevice> out;
   std::ifstream f("/proc/bus/input/devices");
   MouseDevice m;
   bool right = false;
   auto done = [&] {
-    if (right && m.vendor && std::find(out.begin(), out.end(), m) == out.end()) out.push_back(m);
+    // a laptop's own touchpad is on no USB bus and has no ids: it still counts as one
+    const bool own = mice && !handler && (m.name.find("Touchpad") != std::string::npos || m.name.find("TouchPad") != std::string::npos);
+    if (right && (m.vendor || own) && std::find(out.begin(), out.end(), m) == out.end()) out.push_back(m);
     m = {};
     right = false;
   };
@@ -26,7 +31,7 @@ std::vector<MouseDevice> connected(bool mice) {
     else if (std::sscanf(l.c_str(), "I: Bus=%x Vendor=%x Product=%x", &bus, &v, &p) == 3) {
       if (bus == 3 || bus == 5) { m.vendor = (uint16_t)v; m.product = (uint16_t)p; }  // USB and Bluetooth
     } else if (l.rfind("N: Name=\"", 0) == 0) m.name = l.substr(9, l.size() - 10);
-    else if (l.rfind("H: Handlers=", 0) == 0) right = l.find(mice ? "mouse" : "kbd") != std::string::npos;
+    else if (l.rfind("H: Handlers=", 0) == 0) right = l.find(handler ? handler : mice ? "mouse" : "kbd") != std::string::npos;
   }
   done();
   return out;
@@ -34,6 +39,8 @@ std::vector<MouseDevice> connected(bool mice) {
 }  // namespace
 
 std::vector<MouseDevice> connectedMice() { return connected(true); }
+std::vector<MouseDevice> connectedKeyboards() { return connected(false); }
+std::vector<MouseDevice> connectedGamepads() { return connected(false, "js"); }
 
 KeyboardInfo connectedKeyboard() {
   KeyboardInfo k;

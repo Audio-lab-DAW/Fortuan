@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): headless checks of the arrangement with the test clock (no sound).
 //   fortuan_native_arrange_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs + summary.json in DIR)
 // Opens Fractals (tools/test-songs/Fractals_remake.audiolab), draws it, plays, follows, zooms, scrolls, mutes, and
@@ -9,10 +12,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <set>
 #include <string>
 
 #include "core/ui/win_tab.h"
 #include "core/app_core.h"
+#include "ctl/hub.h"
+#include "cmds/more_commands.h"
 #include "json.h"
 #include "arrange/shapes_window.h"
 #include "arrange/auto_editor.h"
@@ -30,10 +37,19 @@
 #include "platform/fontmgr.h"
 #include "devices/dock.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
+#include "model/scene.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
+
+namespace fn::ui {
+struct TrackCableRailTest {
+  static const auto& drawn(const TrackCableRail& rail) { return rail.fDrawn; }
+  static const auto& links(const TrackCableRail& rail) { return rail.fLinks; }
+};
+}  // namespace fn::ui
 
 namespace {
 int gFails = 0;
@@ -118,6 +134,7 @@ int main(int argc, char** argv) {
   settle(0.3);
   check(app.arrangement()->hidden(), "the gallery shows until a song is opened");
   check(app.openSong(songPath), "Fractals opens (" + songPath + ")");
+  app.frame().prefs.set("arrange.menuAll", frame::Json("on"));  // the checks use the whole clip menu (its short form has its own check)
   ui::ArrangeScreen* A = app.arrangement();
   check(!A->hidden(), "opening a song shows the arrangement");
   settle(0.6);
@@ -298,6 +315,10 @@ int main(int argc, char** argv) {
         return w;
       };
       settle(0.4);
+      const auto* headers = A->headers();
+      const auto* headerRow = A->trackCables()->parent();
+      check(headers->winArea().bottom() > headers->winRect().bottom() && headerRow->winArea().contains(headers->winArea()),
+            "partial redraws reach the headers over the ruler and behind the Devices dock");
       {
         const std::vector<uint8_t> part = grab();
         app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
@@ -969,9 +990,12 @@ int main(int argc, char** argv) {
       std::vector<size_t> n0;
       for (const auto& t : S->tracks) n0.push_back(t.lanes.size());
       clickAt(A->headers()->masterRect(9));
-      bool all = true;
-      for (const auto& t : S->tracks) all &= !t.lanes.empty();
-      check(all && A->allLanesOn(), "the Lanes button opens the automation lanes of every track");
+      bool all = true, any = false;
+      for (size_t i = 0; i < S->tracks.size(); ++i) {
+        all &= S->drawnLanes((int)i).empty() || !S->tracks[i].lanes.empty();
+        any |= !S->tracks[i].lanes.empty();
+      }
+      check(all && any && A->allLanesOn(), "the Lanes button opens every lane with movement, and one empty lane where the song has none");
       A->view().y0 = std::max(0.f, A->masterTop() - 200);
       settle(0.1);
       clickAt(A->headers()->masterRect(9));
@@ -1505,6 +1529,28 @@ int main(int argc, char** argv) {
       bool starts = false;
       for (auto& q : S->sections) starts |= std::fabs(q.start - at1) < 1e-6;
       check(at1 > at0 && starts, "the arrow jumps to the next section");
+      {  // Night: its moon opens the slider, a drag moves the setting, the moon closes it
+        auto press = [&](float x, float y, float to) {
+          app.pointer({PointerEvent::Down, x, y, 0, 1, 0});
+          if (to != x) app.pointer({PointerEvent::Move, to, y, 0, 1, 0});
+          app.pointer({PointerEvent::Up, to, y, 0, 0, 0});
+          settle(0.3);
+        };
+        ui::BarExtra* n = part("night");
+        const float shut = n->winRect().width();
+        press(n->winRect().left() + 12, n->winRect().centerY(), n->winRect().left() + 12);
+        const SkRect o = n->winRect();
+        check(o.width() > shut + 100 && n->text() == "Off", "the Night part opens its slider");
+        press(o.left() + 40, o.centerY(), o.left() + 35 + 38);
+        check(P.number("comfort.nightLevel") == 50 && n->text() == "50 %", "dragging it sets Night (" + n->text() + ")");
+        P.set("comfort.nightLevel", frame::Json(20.0));
+        settle(0.3);
+        check(n->text() == "20 %", "and it follows Settings");
+        shot("bar-night");
+        P.reset("comfort.nightLevel");
+        press(o.left() + 12, o.centerY(), o.left() + 12);
+        check(std::fabs(n->winRect().width() - shut) < 1, "its moon closes it");
+      }
       A->midiSeen(60);
       check(part("midi")->text() == "C3", "the MIDI light names the note");
       A->extraState.worked = 3725;
@@ -1539,9 +1585,10 @@ int main(int argc, char** argv) {
       A->moveControl("transport.home", -1);
       settle(0.2);
       check(x("transport.home") == home0 && app.frame().prefs.isDefault("ui.order.home") && app.frame().prefs.isDefault("ui.order.transport.home"), "moved back: nothing is kept");
+      const int isle0 = A->islandOf("+transport.home");
       A->moveControl("+transport.home", -1);
       settle(0.2);
-      check(x("transport.home") != home0, "a whole group moves in its bar");
+      check(A->islandOf("+transport.home") == isle0 - 1, "a whole group moves in its bar: over the gap to the left island (" + std::to_string(isle0) + ", " + std::to_string(A->islandOf("+transport.home")) + ")");  // where the gap is at its smallest its place stays the same
       for (int i = 0; i < 40; ++i) A->moveControl("transport.clock", 1);  // over the free space, to the right end and no further
       settle(0.3);
       check(x("transport.clock") > clock0 + 200 && A->findControl("transport.clock")->view->winRect().right() < app.ui().size().width(), "a control goes to the other end of the bar");
@@ -1605,9 +1652,9 @@ int main(int argc, char** argv) {
   A->viewChanged();
   frame();
   SkRect cr = clipWin(pad, 0);
-  // click selects
-  press(cr.centerX(), cr.centerY());
-  release(cr.centerX(), cr.centerY());
+  // click selects (on the name row: a click on a folded automation line opens its lane, lanes_test.cpp)
+  press(cr.centerX(), cr.top() + 5);
+  release(cr.centerX(), cr.top() + 5);
   check(A->sel.size() == 1 && A->sel.count(pid), "a click selects the clip");
   // ---- the tools of the two mouse buttons and the drag modes (tools.cpp), on empty beats after the song
   {
@@ -2545,6 +2592,19 @@ int main(int argc, char** argv) {
     tp = S->pauto.find(pp);
     check(!A->recording() && tp != S->pauto.end() && tp->second.back().b > endB - 0.5 && song::ptsAt(tp->second, endB - 0.3, 0) > 0.7,
           "Stop ends Latch; the lane holds the knob's last value to there (" + std::to_string(tp == S->pauto.end() ? 0 : tp->second.back().b) + ")");
+    // The header's relative pan drag starts at the track's base value.
+    A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Trim);
+    A->locate(endB - 0.3);
+    A->play(endB - 0.3);
+    frame();
+    const auto panBefore = S->value().get("pauto").get(pp);
+    const SkRect panTrim = A->headers()->panRect(pad).makeOffset(hwp.left(), hwp.top());
+    press(panTrim.centerX(), panTrim.centerY());
+    check(A->recording(), "Trim: pressing the header pan takes its automation lane");
+    release(panTrim.centerX(), panTrim.centerY());
+    check(S->value().get("pauto").get(pp).sameNode(panBefore), "Trim: clicking the header pan without a drag keeps its curve");
+    A->stop();
+    frame();
     A->setAutoRec(fn::ui::ArrangeScreen::AutoRec::Off);
     // Read mode: moving an automated knob turns its automation off
     SkRect pr2 = A->headers()->panRect(pad);
@@ -2642,6 +2702,7 @@ int main(int argc, char** argv) {
   check(!A->hidden(), "View > Arrangement comes back");
 
   // the start screen's templates make new songs (they did nothing before 21 Dec, so the app stayed on the gallery)
+  const int firstTemplateTab = app.tabCount();
   for (auto& t : frame::builtinTemplates()) {
     check(app.newSong(t.key, t.bpm), "New project from template '" + t.key + "'");
     song::Song* N = A->song();
@@ -2651,6 +2712,9 @@ int main(int argc, char** argv) {
     settle(0.1);
   }
   check(app.newSong("") && A->song()->tracks.size() == 2 && !A->hidden(), "the plain start song: 2 tracks, arrangement shown");
+  // The later fixtures need their own song tabs too.
+  for (int tab = app.tab() - 1; tab >= firstTemplateTab; --tab)
+    check(app.closeTab(tab, AppCore::Close::Keep), "close the tested template tab");
   {  // task MWV: the Map's scrolling wave and spectrum work as in the old web app
     auto* map = A->mapPanel();
     auto* w = map->wave();
@@ -3157,6 +3221,184 @@ int main(int argc, char** argv) {
     A->playheadLookChanged();
     A->toggleMixer();
     settle(0.2);
+  }
+  const bool cableSongOpened = app.newSong("");
+  check(cableSongOpened, "new song for arrangement cables");
+  if (cableSongOpened) {  // K5: pencil gesture, stored endpoints, independent keyboards and undo
+    using ui::Cable;
+    using ui::TrackCable;
+    using ui::TrackCableRail;
+    auto* testSong = A->song();
+    const std::string a = testSong->tracks.empty() ? "" : testSong->tracks[0].id;
+    const int second = cmds::addInstrumentTrack(app, "keys");
+    const int first = testSong->trackIndex(a);
+    check(first == 0 && second > 0, "an instrument in the first row and a second instrument for cables");
+    if (first == 0 && second > 0) {
+      using ui::TrackCableRailTest;
+      const auto b = testSong->tracks[second].id;
+      auto* rail = A->trackCables();
+      auto devices = rail->keyboards;
+      std::vector<ui::CableKeyboard> inputs{{"usb-a", "Keys A", {a}}, {"usb-b", "Keys B", {b}}};
+      rail->keyboards = [&] { return inputs; };
+      A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+      A->showTrackCables(true);
+      A->scrollBy(0, -A->view().y0);
+      settle(0.3);
+      const SkRect railWin = rail->winRect(), headers = A->headers()->winRect();
+      check(railWin.right() <= headers.left() + 1 && std::abs(railWin.top() - headers.top()) < 1,
+            "cable rail opens left of headers and shares their row positions");
+      const auto plug = rail->plug(Cable::Magnet, {});
+      const SkPoint from{railWin.left() + plug.x() * rail->winScale(), railWin.top() + plug.y() * rail->winScale()};
+      const float row = A->rowTop(first) - A->view().y0 + A->rowHeight(first) * .5f;
+      const SkPoint drop{headers.centerX(), headers.top() + row * A->headers()->winScale()};
+      const float zoom = app.ui().zoom();
+      auto pointer = [&](PointerEvent::Kind kind, SkPoint at) { app.pointer({kind, at.x() * zoom, at.y() * zoom}); };
+      const SkPoint gap{drop.x(), headers.top() + (A->rowTop(first) - A->view().y0) * A->headers()->winScale() / 2};
+      pointer(PointerEvent::Down, from);
+      pointer(PointerEvent::Move, {railWin.centerX(), gap.y()});
+      pointer(PointerEvent::Up, gap);
+      const TrackCable songHarmony{Cable::Magnet, {}, a};
+      const bool gapConnected = testSong->trackValue(first).get("kmag").get("source").str() == "song";
+      check(!gapConnected, "a pencil drop in the band above track one makes no cable");
+      if (gapConnected) rail->remove(songHarmony);
+
+      pointer(PointerEvent::Down, from);
+      pointer(PointerEvent::Move, {railWin.right() - 20, from.y() + 8});
+      pointer(PointerEvent::Move, {railWin.centerX() + 6, drop.y() + 48});
+      pointer(PointerEvent::Up, drop);
+      check(testSong->trackValue(first).get("kmag").get("source").str() == "song", "pencil drop connects Song harmony to its track");
+      auto songCablePath = [&]() -> std::vector<SkPoint> {
+        for (const auto& d : TrackCableRailTest::drawn(*rail))
+          if (d.link.cable == songHarmony) return d.path;
+        return {};
+      };
+
+      const TrackCable ab{Cable::Magnet, a, b}, ba{Cable::Magnet, b, a};
+      check(rail->connect(ab) && !rail->connect(ba), "Magnet accepts a leader chain and rejects a loop");
+      check(rail->setOn(ab, false) && !rail->connect(ba) &&
+            testSong->trackValue(second).get("kmag").get("leader").str() == a, "a paused cable retains its leader and cannot hide a loop");
+      check(rail->remove(ab) && testSong->trackValue(second).get("kmag").get("leader").isNull(), "removing a Magnet clears its leader");
+
+      const auto sourceId = al::magnet::pushSourceFor("usb-push");
+      const TrackCable pushPlay{Cable::Play, "usb-push", b}, pushMagnet{Cable::Magnet, sourceId, b};
+      inputs.push_back({"usb-push", "Push", {}, true});
+      rail->refresh();
+      check(testSong->setTrackDevices(second, "kmag", fm::scene::magnetDefaults(), false) && rail->connect(pushPlay),
+            "pin Push to a track with automatic harmony");
+      auto shown = [&](bool automatic, bool off) {
+        const auto& links = TrackCableRailTest::links(*rail);
+        return std::any_of(links.begin(), links.end(), [&](const auto& link) {
+          return link.cable == pushMagnet && link.automatic == automatic && link.off == off;
+        });
+      };
+      check(shown(true, false) && fm::scene::magnetLeader(testSong->trackValue(second)) == sourceId,
+            "a Push Play pin exposes its automatic Magnet cable");
+      inputs.back() = {"usb-other-push", "Other Push", {}, true};
+      rail->refresh();
+      const auto links = TrackCableRailTest::links(*rail);
+      check(std::any_of(links.begin(), links.end(), [&](const auto& link) { return link.cable == pushMagnet && link.missing; }),
+            "a different connected Push cannot satisfy a disconnected pinned source");
+      inputs.back() = {"usb-push", "Push", {}, true};
+      rail->refresh();
+      check(rail->setOn(pushMagnet, false) && shown(false, true) && rail->setOn(pushMagnet, true),
+            "the automatic Push cable can be paused and re-enabled");
+      check(rail->remove(pushMagnet) && !shown(false, false) && !shown(true, false) &&
+            TrackCableRail::playTargets(*A, "usb-push") == std::vector<std::string>{b},
+            "remove the automatic Magnet cable independently of the Push Play pin");
+      check(rail->remove(pushPlay), "remove the Push Play pin");
+      inputs.pop_back();
+      rail->refresh();
+
+      const TrackCable playA{Cable::Play, "usb-a", a}, playB{Cable::Play, "usb-b", b}, alsoB{Cable::Play, "usb-a", b};
+      check(!TrackCableRail::playTargets(*A, "usb-a") && rail->connect(playA) && rail->connect(playB) && rail->connect(alsoB),
+            "Play pins each keyboard independently and supports one keyboard with two tracks");
+      const auto targetsA = TrackCableRail::playTargets(*A, "usb-a"), targetsB = TrackCableRail::playTargets(*A, "usb-b");
+      check(targetsA && targetsA->size() == 2 && targetsB == std::vector<std::string>{b}, "Play resolves pins by stable source and track ids");
+      check(rail->setOn(playB, false) && TrackCableRail::playTargets(*A, "usb-b") == std::vector<std::string>{},
+            "the saved pin resolver returns no targets for a paused Play assignment");
+      settle(0.2);
+      std::optional<float> automaticY, pausedPinY;
+      for (const auto& d : TrackCableRailTest::drawn(*rail)) if (d.link.cable == playB) {
+        if (d.link.automatic && !d.link.off && !d.link.missing) automaticY = d.path.back().y();
+        if (!d.link.automatic && d.link.off && !d.link.missing) pausedPinY = d.path.back().y();
+      }
+      check(automaticY && pausedPinY && automaticY != pausedPinY, "the rail draws the live automatic Play route beside its paused pin");
+      check(A->undoRedo(false) && TrackCableRail::playTargets(*A, "usb-b") == std::vector<std::string>{b},
+            "undo enables the same Play cable again");
+
+      auto playsFromB = [&](bool automatic, bool missing) {
+        const auto& links = TrackCableRailTest::links(*rail);
+        return std::any_of(links.begin(), links.end(), [&](const auto& l) {
+          return l.cable == playB && l.automatic == automatic && l.missing == missing;
+        });
+      };
+      check(playsFromB(false, false), "the saved Play cable starts with a connected keyboard");
+      app.command(Command::ShowGallery);
+      const bool galleryShown = A->hidden();
+      inputs.pop_back();
+      app.controllers()->hub().paintApp();  // the controller change notification while Arrangement is hidden
+      app.command(Command::ShowArrangement);
+      check(galleryShown && !A->hidden() && playsFromB(false, true) && !playsFromB(true, false),
+            "returning from the gallery refreshes the disconnected Play cable");
+
+      std::string err;
+      song::Song reopened;
+      const std::string path = out + "/cables.421";
+      const bool reopenedFile = testSong->saveCopy(path, err, false) && reopened.open(path, err);
+      check(reopenedFile &&
+            reopened.trackValue(reopened.trackIndex(b)).get("playCables").size() == 2 &&
+            reopened.trackValue(reopened.trackIndex(a)).get("kmag").get("source").str() == "song",
+            "Play and Magnet endpoints survive a .421 round trip " + err);
+      check(rail->remove(playB) && !TrackCableRail::playTargets(*A, "usb-b"), "removing the last pin clears its saved targets");
+      check(rail->remove(alsoB), "clear the other pin before testing automatic Play ports");
+      const auto cleaned = TrackCableRail::cleanStroke({0, 0}, {96, 64}, {{0, 0}, {40, 0}, {40, 64}, {96, 64}});
+      check(cleaned == std::vector<SkPoint>{{0, 0}, {40, 0}, {40, 64}, {96, 64}},
+            "pencil cleanup preserves turns and uses square segments");
+
+      const bool collapsed = A->collapsed, autoZoom = A->autoZoom;
+      A->setAutoZoom(false);
+      A->setCollapsed(true);
+      A->scrollBy(0, -A->view().y0);
+      inputs.clear();
+      auto checkPlayPorts = [&](int count, bool shared) {
+        for (int i = (int)inputs.size(); i < count; ++i)
+          inputs.push_back({"dense-" + std::to_string(i), "Keys " + std::to_string(i), {b}});
+        rail->refresh();
+        settle(0.2);
+        const float top = A->rowTop(second) + A->shiftOf(second) - A->view().y0, height = A->rowHeight(second);
+        std::set<float> ports;
+        int tips = 0;
+        bool inside = true;
+        for (const auto& d : TrackCableRailTest::drawn(*rail)) if (d.link.cable.kind == Cable::Play && d.link.cable.target == b) {
+          const float y = d.path.back().y();
+          ++tips;
+          inside &= y >= top && y < top + height;
+          ports.insert(y);
+        }
+        check(height == 24 && tips == count && inside &&
+              (shared ? ports.size() > 1 && ports.size() < (size_t)count : ports.size() == (size_t)count),
+              std::to_string(count) + " Play arrows end inside the collapsed row" + (shared ? " and share ports" : " at distinct ports"));
+      };
+      checkPlayPorts(5, false);
+      checkPlayPorts(8, true);
+      A->setCollapsed(collapsed);
+      A->setAutoZoom(autoZoom);
+      settle(0.2);
+      const auto bent = songCablePath();
+      const int cableTab = app.tab();
+      const bool openedOther = app.newSong("") && app.tab() != cableTab;
+      const int otherTab = app.tab();
+      const bool backToCables = openedOther && app.switchTab(cableTab) && A->song() == testSong;
+      settle(0.2);
+      const bool keptOnOpen = backToCables && songCablePath() == bent;
+      const bool switched = backToCables && app.switchTab(otherTab) && app.switchTab(cableTab);
+      settle(0.2);
+      check(bent.size() > 4 && keptOnOpen && switched && songCablePath() == bent,
+            "the hand-drawn cable path survives opening and switching between song tabs");
+      if (openedOther) check(app.closeTab(otherTab, AppCore::Close::Keep), "close the other cable test tab");
+      rail->keyboards = std::move(devices);
+      A->showTrackCables(false);
+    }
   }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;

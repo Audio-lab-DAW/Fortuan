@@ -39,7 +39,7 @@ the point back to where it began. The leash is short: a clean tone, exactly in t
 - **Decay** (`0.01 to 10 s`, starts at `0.6`): down to Sustain.
 - **Sustain** (`0 to 100 %`, starts at `80`): the level while a key is held.
 - **Release** (`0.01 to 15 s`, starts at `0.3`): after the key.
-- **Ground** (`0 to 100 %`, starts at `0`): one pure sine under it all, past the drive and the filter.
+- **Sub** (`0 to 100 %`, starts at `0`): one pure sine under it all, past the drive and the filter.
 - **Glide** (`0 to 4 s`, starts at `0`): how long the way from one note to the next takes.
 - **Space** (`0 to 100 %`, starts at `15`): the room.
 - **Velocity** (`0 to 100 %`, starts at `50`): how much the hand's strength does to level and brightness.

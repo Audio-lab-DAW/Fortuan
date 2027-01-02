@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: random clicks, drags, wheel moves and keys over the whole app (task WLP, after the build 270 crash).
 //   fortuan_native_monkey_test --out DIR [--song FILE] [--seed N] [--steps N]   (exit 0 = it ran to the end)
 // Meant for a sanitizer build (-fsanitize=address), where a use of freed memory stops it. The song is copied to DIR first.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "core/safe_text.h"
@@ -506,6 +509,14 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
         const float rr = small ? 3.5f : 5;
         for (int q = 0; q < 3; ++q) { const float a = 1.5707963f + q * 1.0471976f; c->drawLine(l + rr - std::cos(a) * rr, cy - std::sin(a) * rr, l + rr + std::cos(a) * rr, cy + std::sin(a) * rr, fp); }
         l += rr * 2 + 4;
+      }
+      if (s.tog) {
+        SkPaint p = lineP(th.onTrack ? th.ink : th.lab, 1.3f);
+        p.setAntiAlias(true);
+        c->drawCircle(l + 2.6f, cy, 2.1f, p);
+        c->drawCircle(l + 11.4f, cy, 2.1f, p);
+        c->drawLine(l + 4.7f, cy, l + 9.3f, cy, p);
+        l += 18;
       }
       if (s.sign.on) l += signBefore(c, l, r, s.sign, th.onTrack ? th.ink : 0);
       std::string n = s.name;

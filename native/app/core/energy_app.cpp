@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Energy saver in the app: its settings, the computer's power and the leaf reach core/energy.h here, and what it says goes
 // to applyRates(), the look and the top bar. docs/native-ui/energy-saver.md
 #include <algorithm>
@@ -10,6 +13,7 @@
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
 #include "rest/autofreeze.h"
+#include "rest/seal.h"
 #include "samples/install.h"
 #include "singer/keeper.h"
 #include "song/engine.h"
@@ -105,6 +109,7 @@ void AppCore::energyTurned() {
   if (fSamples) fSamples->hold(wait);
   if (!wait) {  // what waited goes on by itself; what has nothing to do does nothing
     if (fFreeze) fFreeze->resume();
+    if (fSealer) fSealer->look();
     if (fSinger) fSinger->look();
     if (fPics) fPics->resume();
     scanResume();

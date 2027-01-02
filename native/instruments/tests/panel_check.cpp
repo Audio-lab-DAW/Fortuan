@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // panel_check: can the app's panels set everything the instruments play?
 //
 // Nine instruments had settings that their presets carried and their engines played, but no panel offered: FM6 showed its six
@@ -48,6 +51,7 @@ const std::map<std::string, std::map<std::string, const char*>> kElsewhere = {
     {"perc", {{"pk", "the preset's old name"}}},
     {"sampler", {{"sp", "the preset's old name"}}},
     {"kick", {{"kp", "the preset's name"}}},
+    {"rmat", {{"size", "Pitch does it too (Dial Lab)"}}},
     {"latt", {{"mode", "an instrument is always one"}}},
     {"acen", {{"sname", "the loaded sample's name"}}},
 };

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The note effects inside 421Thalamus: Arpeggiator ('arp'), MIDI Toolkit ('mutil') and Bouncy Notes ('bnotes'), and the
 // Chord when it stands in a chain with one of them. (Before Fortuan Native the web page worked these out per clip and sent
 // the finished notes; the engine only passed the sound through.)
@@ -158,6 +161,7 @@ struct NoteFx : Pass {
     }
     int whole(const char* k, int def, int lo, int hi) const { return (int)std::lround(num(k, def, lo, hi)); }
     std::string text(const char* k, const char* def) const { const JValue& v = p.at(k); return v.t == JValue::String ? v.s : std::string(def); }
+    const std::string& scaleText(const char* def) const { static const std::string off = "off", chrom = "chromatic", all = "all"; const JValue& v = p.at("scale"); return v.t == JValue::String ? v.s : *def == 'o' ? off : *def == 'a' ? all : chrom; }   // the names are long: no copy
     bool flag(const char* k) const { const JValue& v = p.at(k); return v.t == JValue::String ? !(v.s.empty() || v.s == "0" || v.s == "false" || v.s == "off") : Params::truthy(v); }
     virtual void parse() = 0;
 
@@ -268,7 +272,7 @@ struct Toolkit : NoteFx {
     int trans = 0, root = 0, lo = 0, hi = 127, h[2] = {0, 0}, echo = 0, etr = 0, rmode = 0; uint16_t scale = 0;
     double vcomp = 0, voff = 0, vfix = 0, vrnd = 0, hum = 0, humlen = 0, chance = 100, strum = 0, edel = .5, efb = .6;
     void parse() override {
-        trans = whole("trans", 0, -48, 48); root = whole("root", 0, 0, 11); scale = scaleMask(text("scale", "off"));
+        trans = whole("trans", 0, -48, 48); root = whole("root", 0, 0, 11); scale = scaleMask(scaleText("off"));
         lo = whole("lo", 0, 0, 127); hi = whole("hi", 127, 0, 127); if (hi < lo) std::swap(lo, hi);
         const std::string r = text("rmode", "fold"); rmode = r == "drop" ? 2 : r == "clip" ? 1 : 0;
         vcomp = num("vcomp", 0, -100, 100) / 100; voff = num("voff", 0, -127, 127) / 127; vfix = num("vfix", 0, 0, 127) / 127; vrnd = num("vrnd", 0, 0, 127) / 127;
@@ -321,7 +325,7 @@ struct Bouncy : NoteFx {
         grav = num("grav", 1, .05, 8); mass = num("mass", 1, .25, 4); fric = num("fric", 20, 0, 100) / 100; speed = num("speed", 1, .1, 8); life = num("life", 8, .2, 60);
         voices = whole("voices", 8, 1, kBalls); vh = num("vh", 50, 0, 100) / 100; vfade = num("vfade", 70, 0, 100) / 100; nlen = num("len", 120, 5, 5000); rlen = num("rlen", 0, 0, 100) / 100;
         rdir = num("rdir", 0, 0, 100) / 100; range = num("range", 24, 0, 127); seed = whole("seed", 1, 0, 100000);
-        scale = scaleMask(text("scale", "chromatic")); tonic = whole("tonic", 0, 0, 11); quant = noteBeats(text("quant", "off")); thru = flag("thru");
+        scale = scaleMask(scaleText("chromatic")); tonic = whole("tonic", 0, 0, 11); quant = noteBeats(text("quant", "off")); thru = flag("thru");
         ivl = 0; if (flag("auto")) { ivl = noteBeats(text("ivl", "1/4")); if (!(ivl > 0)) ivl = 1; }
         rows[0] = noteBeats(text("sync", "off")); sync = rows[0] > 0; nRows = 1;
         if (sync) for (const char* k : {"r2", "r3", "r4"}) { const double r = noteBeats(text(k, "")); if (r > 0) rows[nRows++] = r; }

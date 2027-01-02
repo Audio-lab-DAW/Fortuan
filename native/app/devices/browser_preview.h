@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the preview in the Browser: a large picture of what was clicked, its name, what it is, a few facts and what
 // can be done with it. At the right end of a view, wide over the strip of the Gallery, or, in the panel beside the song, under
 // the list.

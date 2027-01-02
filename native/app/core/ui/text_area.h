@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a text field of several lines: wraps, scrolls, caret, selection (Shift + arrows, drag, double-click a word,
 // triple-click a line), clipboard, its own undo, input-method composing text. Enter starts a new line, Cmd/Ctrl + Enter sends.
 #pragma once
@@ -34,6 +37,7 @@ class TextArea : public View {
   void wake(double now) override;
   void themeChanged() override { fLines.clear(); }
   std::string describe() const override { return fPlaceholder; }
+  void speak(Spoken& s) const override { s.role = Role::Field; s.value = fText; }
 
  private:
   struct Line {  // what stands between two Enters; it may wrap

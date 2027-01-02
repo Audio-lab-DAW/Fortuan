@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -67,12 +70,16 @@ std::vector<SettingTab> build() {
     // the size of everything comes first (Ilja, 24 Dec 2026: "quite an important thing, it should be easy to find"). Live's
     // first tab begins with its zoom and Bitwig's User Interface page with its scaling
     H("Size and motion"),
-    S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
+    S("look.zoom", "Interface size", 1.0, 0.5, 3.0, 0.05, " ×", "How big everything is"),
     C("look.density", "Density", "dense", {"dense|Dense", "today|Medium", "roomy|Roomy"}, "How tall the tracks are. Tracks you made taller or lower yourself keep their height", "track height compact spacing"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
+    C("look.hdr", "HDR light", "on", {"off|Off", "soft|Soft", "on|Normal", "strong|Strong"}, "On HDR screens playhead and loud peaks shine brighter than white. All else stays as it is", "hdr edr oled brightness glow"),
     T("look.systemMotion", "Follow the computer's Reduce motion and Dim flashing lights", true, "Accessibility settings of the Mac, animation effects on Windows. Off: Fortuan always moves and flashes", "accessibility animation photosensitive"),
+    H("Language"),
+    C("look.language", "Language", "en", {"en|English", "nl|Nederlands", "es|Español", "de|Deutsch", "fr|Français"}, "Most seen words. Rest stays in English", "taal idioma sprache langue translate translation dutch spanish german french"),
     H("When Fortuan starts"),
     T("general.splash", "Show Fortuan splash screen at start", !std::getenv("FORTUAN_SYSTEM")),
+    T("general.startSound", "Start-up sound", !std::getenv("FORTUAN_SYSTEM"), "A short sound each time Fortuan opens. It is in no song", "startup chime jingle boot audio splash arrival"),
     T("general.fullScreen", "Always start in full screen", false, "Off: Fortuan opens as you left it, with the same size and place", "fullscreen maximize window start-up"),
     T("general.startScreen", "Show start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.restoreSession", "Reopen last song at start", true, "As you left it, unsaved work too", "session reopen last"),
@@ -81,8 +88,11 @@ std::vector<SettingTab> build() {
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     T("general.sendSearches", "Send searches without tutorial", false, "Words typed in search of the ? menu, when no tutorial fits. No name, no songs", "privacy help search wish tutorial"),
-    T("crash.send", "Send crash reports", false, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed"),
+    T("general.dailyRunCount", "Count this Fortuan anonymously", false, "One flag on the first launch each day. No account or computer ID", "privacy anonymous daily app count"),
+    C("crash.reports", "Crash reports", "ask", {"ask|Ask after a crash", "always|Always send", "never|Never"}, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed send"),
     C("trouble.reports", "Performance reports", "ask", {"ask|Ask each time", "always|Always", "never|Never"}, "When the sound had gaps or pictures came late. Fortuan says when it sends one", "privacy report performance dropout stutter lag"),
+    C("share.how", "Share what Fortuan learns", "ask", {"ask|Ask now and then", "always|Automatically", "never|Never"}, "How you play: timing and touch. Never your music or name", "privacy learning neural lessons send"),
+    A("help.learned", "What Fortuan learned", "See it, and exactly what is shared", "", "privacy learning share"),
     H("Updates"),
     T("general.checkUpdates", "Look for new versions by itself", true, "Tells you when a new version is out", "update upgrade version"),
     T("general.autoUpdate", "Automatic updates", false, "Installs new versions when you close Fortuan", "auto update upgrade install background"),
@@ -94,20 +104,24 @@ std::vector<SettingTab> build() {
     A("settings.backups", "Settings backups…", "Restore one, compare it with now, or save it as a file"),
     A("customise.save", "Save my customisations as one file…", "To keep, or for another computer. The sound cards are never in it", "Save…", "export settings"),
     A("customise.open", "Open a customisations file…", "You see what it changes before anything happens"),
-    A("help.setup", "Set up again…", "The questions of the first start. Keep what you changed or not", "", "setup wizard first start welcome"),
+    A("help.setup", "Set up again…", "The questions of the first start. Keep your settings or not", "", "setup wizard first start welcome"),
     A("view.whatIsChanged", "What is changed", "Every customisation, each with its own way back"),
     A("help.resetAll", "Reset every setting…"),
   }});
   t.push_back({"look", "Look", {
     C("look.theme", "Theme", ui::Theme::kDefault, {}, "Colours of whole app"),
+    S("look.shade", "Theme brightness", 0, -2, 2, 1, "", "Same theme, darker or brighter", "lighter dimmer steps"),
+    C("look.trackHues", "Track colours with a theme", "full", {"full|Full colours", "theme|Theme's own"}, "Full: bright track colours in every theme. Theme's own: as soft as program it is named after", "cubase live logic fl studio vivid pastel bright deep pure"),
     T("look.follow", "Follow day and night", false, "One theme while the computer is light, another while it is dark", "automatic system appearance light dark mode"),
     C("look.dayTheme", "Theme for day", "light", {}, "Used with “Follow day and night”, while the computer is light", "light mode"),
     C("look.nightTheme", "Theme for night", ui::Theme::kDefault, {}, "Used with “Follow day and night”, while the computer is dark", "dark mode"),
     T("look.stageLive", "Stage in Live view", false, "The Live view puts on Stage, black with quiet writing. Leaving it brings your theme back", "performance black gig"),
     T("look.safe", "Safe for colour blindness", false, "Mute, Solo, Record and levels in colours everyone can tell apart", "daltonism deuteranopia protanopia accessibility"),
     T("look.accentTrack", "Accent follows track", false, "Values and lit buttons take the colour of the selected track", "highlight colour hue"),
-    T("look.recolourTracks", "Also recolour tracks in this project", false, "When you pick the colours of another DAW", "daw style colours"),
+    T("look.recolourTracks", "Also recolour tracks in this project", false, "When you pick another DAW's theme with its own track colours", "daw style colours"),
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
+    H("Screen"),
+    C("screen.kind", "Kind of screen", "auto", {"auto|Found by itself", "lcd|LCD", "qdoled|QD-OLED", "lgoled|LG OLED", "other|Something else"}, "How its red, green and blue dots stand. Every screen keeps its own", "monitor display oled lcd pixel subpixel sharp"),
     H("Glass windows"),  // one switch a window: put in below, from glassGroups()
     H("Clips"),
     C("look.clipFill", "Clip colour", "pure", {"pure|Pure light", "head|Strong header", "full|Full colour"}, "How much of its track's colour a clip has", "clips pure light strong header solid fill track"),
@@ -115,7 +129,7 @@ std::vector<SettingTab> build() {
     H("Note editor"),
     C("look.noteContrast", "Note contrast", "soft", {"soft|Soft", "medium|Medium", "strong|Strong"}, "How far notes, names and lines stand out from the ground", "piano roll eyes calm brightness readable"),
     H("Arrangement grid"),
-    S("look.gridBright", "Grid lines brightness", 30, 0, 100, 1, " %", "0 hides them", "arrangement lines"),
+    S("look.gridBright", "Grid lines brightness", 18, 0, 100, 1, " %", "0 hides them", "arrangement lines"),
     T("look.gridTicks", "Thin lines between beats", true, "", "ticks sixteenths grid"),
     T("look.grid4", "Stronger lines every 4 bars", true, "", "bar lines grid"),
     C("arrange.gridAfter", "Grid after song end", "fade", {"fade|Fade out", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|Nothing"}, "How the empty space right of the song end is drawn", "outside empty"),
@@ -145,9 +159,9 @@ std::vector<SettingTab> build() {
     C("picker.size", "Preset picker size", "full", {"full|Full", "compact|Compact"}, "Compact is smaller and shows fewer presets at once", "preset picker wheel small"),
     T("picker.bounce", "Steps glide", true, "The blue bar and the list glide to the next preset. Off: they jump", "preset picker wheel animation spring"),
     H("Night"),
-    T("comfort.night", "Night", false, "The whole picture darker and warmer. The colours stay in step, so everything stays readable", "dark evening blue light warm brightness eyes"),
-    S("comfort.brightness", "Brightness", 80, 50, 100, 5, " %", "While Night is on", "night dim"),
-    S("comfort.warmth", "Warmth", 40, 0, 100, 5, " %", "Less blue. 0 leaves the colours as they are", "night blue light orange"),
+    S("comfort.nightLevel", "Night", 0, 0, 100, 1, " %", "Whole picture darker and warmer. 0 is off", "dark evening blue light warm brightness eyes saver shift"),
+    S("comfort.brightness", "Darkest", 60, 50, 100, 5, " %", "Brightness when Night is at 100 %", "night dim brightness"),
+    S("comfort.warmth", "Warmest", 80, 0, 100, 5, " %", "Less blue when Night is at 100 %", "night blue light orange warmth"),
     C("comfort.nightWhen", "When", "always", {"always|All the time", "clock|Between two hours, every day"}, "", "night schedule time clock automatic"),
     C("comfort.nightFrom", "From", "21", hours(), "Used with “Between two hours”", "night schedule start"),
     C("comfort.nightTo", "To", "7", hours(), "Used with “Between two hours”", "night schedule end"),
@@ -188,7 +202,7 @@ std::vector<SettingTab> build() {
     T("tracks.phase", "Phase button", false, "On every track, after Effects off", "tracks header polarity invert"),
     T("tracks.devices", "Device count", false, "Under a track's number: how many devices it has", "tracks header instrument effects number"),
     T("tracks.load", "Load line", false, "Under a track's picture, while the song plays: how much processor it needs", "tracks header cpu performance impact"),
-    T("tracks.autoMode", "Automation mode letter", false, "Beside the pencil of a track that writes automation: T, L or W", "tracks header touch latch write"),
+    T("tracks.autoMode", "Automation mode letter", false, "Shows W, T, L or Tr beside an armed track", "tracks header write touch latch trim"),
     H("Track controls"),
     A("hdr.window", "Track controls", "The buttons and sliders on every track: drag them where you want them", "Customise…", "header layout mute solo pan volume picture compact"),
     A("hdr.reset", "Put track controls back", "The layout they came with. A track's own layout stays in its song", "Reset", "header layout default"),
@@ -196,6 +210,8 @@ std::vector<SettingTab> build() {
   t.push_back({"audio", "Audio", {
     H("Sound card"),
     C("audio.output", "Output device", "", {"|System default"}, "", "sound card speakers headphones"),
+    C("audio.direct", "Straight to DAC", "auto", {"auto|Automatic: on for DACs", "on|On", "mixed|On, system makes numbers", "off|Off"}, "Only Fortuan plays on it, in its own bits. Other programs are silent there. No sound? Choose the third one", "exclusive hog integer bit-perfect direct dac ifi unmixed wasapi"),
+    I("audio.directIs", "What reaches it now", "direct dac exclusive bits khz proof signal path"),
     C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
     C("audio.inputChannels", "Input channels", "1+2", {"1+2|Stereo: inputs 1 + 2", "1|Input 1 only", "2|Input 2 only"}, "A track can have its own: right-click its record button. One input = one microphone", "mono stereo left right"),
@@ -204,6 +220,7 @@ std::vector<SettingTab> build() {
     C("audio.upsample", "Upsample to sound card", "off", {"off|Off", "2|2 × the rate", "4|4 × the rate", "8|8 × the rate", "max|Sound card's highest"}, "Higher sample rate to your DAC. 1.5 to 4 dB quieter, so peaks fit", "upsampling oversampling dac converter hi-res 192 384 khz delay"),
     C("audio.upsampleFilter", "Upsampling filter", "reference", {"reference|Reference: flat, safe choice", "apodizing|Apodizing: softens converter ringing", "intermediate|Intermediate phase: little pre-ringing", "minimum|Minimum phase: no pre-ringing, punchy", "gentle|Gentle: short and soft"}, "Live playing: Gentle or Minimum phase add least delay", "upsampling dac ringing linear phase apodising"),
     T("audio.lowMonitor", "Reduced latency when monitoring", true, "The track you play or sing on answers at once, without waiting for slower tracks. With the buffer on Automatic, the sound card takes 128 samples meanwhile", "low delay live play record dual path compensation"),
+    C("audio.skipSlow", "Skip slow effects while you play", "off", {"off|Off", "3|Over 3 ms", "6|Over 6 ms", "12|Over 12 ms"}, "The track you play or sing on leaves them out, so you hear yourself sooner. Exports and other tracks keep them", "low latency monitoring record plugin delay compensation constrain bypass"),
     A("audio.refresh", "Look for devices again", "New sound cards show up by themselves. This looks again", "", "refresh find"),
     T("audio.checkDevice", "Check output device", true, "Tells you once when sound goes through Bluetooth, a program like eqMac or BlackHole, or a headset in call mode, and offers a better output"),
     A("audio.cards", "Several sound cards…", "Plays through more than one at once, in step", "Open…", "multiple outputs interfaces speakers sync together"),
@@ -215,6 +232,7 @@ std::vector<SettingTab> build() {
     A("audio.measure", "Measure delay", "", "", "round trip latency loopback offset"),
     A("audio.useMeasured", "Use what was measured", "Sets recording delay below", "", "offset latency"),
     N("audio.recOffset", "Recording delay", 0, -500, 500, 0.1, " ms", "Moves recorded audio earlier by this much, on top of what the sound card reports"),
+    A("audio.keyDelay", "Measure key to ear", "", "", "latency played note keyboard pad delay real microphone"),
     H("Listening and Recording"),
     C("audio.setup", "Setup in use", "listen", {"listen|Listening", "rec|Recording"}, "Each keeps its own output and input: choose them above while the setup is in use", "interface switch role"),
     C("audio.armSetup", "Switch to Recording when I arm", "audio", {"audio|An audio track (recommended)", "any|Any track, also instruments", "off|Never: I switch myself"}, "And back to Listening when no such track is armed any more", "automatic record enable"),
@@ -234,9 +252,10 @@ std::vector<SettingTab> build() {
     T("audio.fadeIn", "Fade in over 1.5 s for a new or returning device", true, "Instead of at once"),
     S("audio.newDeviceLevel", "A new device starts at", 20, 0, 100, 5, " %", "Fortuan's own level, until you press Normal level. 100 % is off"),
     A("audio.normalLevel", "Normal level", "Brings a device that started quietly up to the full level"),
-    C("audio.unplug", "When listening device is unplugged", "ask", {"ask|Stop and ask (recommended)", "keep|Keep playing on default output", "wait|Stop and wait for it"}),
+    C("audio.unplug", "When listening device is unplugged", "hold", {"hold|Go on silently until it is back (recommended)", "ask|Stop and ask", "keep|Keep playing on default output", "wait|Stop and wait for it"}),
     H("Running now"),
     I("audio.nowDevice", "Plays through", "output device"),
+    I("audio.path", "Signal path", "exclusive shared converted resampled format bits khz latency"),
     I("audio.nowRate", "Rate and buffer", "sample rate khz samples"),
     I("audio.nowDelay", "Delay to your ears", "latency ms"),
     I("audio.nowDrops", "Dropouts", "clicks gaps overload"),
@@ -266,9 +285,7 @@ std::vector<SettingTab> build() {
 #endif
     T("plugins.scanAtStart", "Look for new plug-ins after each start", true, "Quietly, and only new and updated ones. Never while a song plays", "scan vst rescan plugin folder"),
     T("plugins.standby", "Keep a recording of plug-in tracks", true, "Made while nothing plays, and saved in the song. It plays where a plug-in is missing. Off: smaller song files", "missing plugin standby freeze render bounce another computer"),
-#ifdef __linux__
-    T("plugins.apart", "Keep plug-ins apart from Fortuan", true, "One that crashes stops alone and is loaded again. For plug-ins loaded from now on", "crash sandbox process separate bridge"),
-#endif
+    T("plugins.apart", "Keep plug-ins apart from Fortuan", true, "One that crashes stops alone and is loaded again. Off: a little less work for the processor. For plug-ins loaded from now on", "crash sandbox process separate bridge"),
     C("copies.size", "Copies that keep dials", "small", {"small|Small", "full|Full"}, "Freeze, Keep dials. Small keeps the sound of each dial's ends, Full of every step: about four times the space, a little closer", "freeze copy size megabytes changeable dials"),
     T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: a plug-in in several formats shows once, VST3 first", "duplicate double vst au clap lv2"),
@@ -322,14 +339,27 @@ std::vector<SettingTab> build() {
     H("Live"),
     T("live.zoom", "Zoom to playing part", false, "With Live on, the view goes to the playing part, and back afterwards. Off: the view stays", "live part zoom follow stage"),
     T("live.lowLatency", "Low latency while Live is on", true, "Low latency mode goes on and off with Live", "live delay perform stage"),
+    T("live.clipDials", "Clip dials", true, "Four dials beside each track's Hold, for the clip that plays. Right-click one to choose its knob", "live performance knobs macro envelopes"),
     T("room.on", "Room correction", false, "Only what you hear, never an export. Measure the room first", "live venue acoustics speakers microphone equalizer"),
     A("room.correct", "Measure room…", "With a microphone where you listen", "Open…", "room correction venue acoustics calibrate"),
     H("How Live shows"),
-    C("live.edge", "Window edge", "runs", {"runs|Runs with part", "line|Thin line", "corners|Corners", "top|Line on top", "none|None"}, "A red line round the window while Live is on. Runs with part: once round for each part", "live sign indicator red border frame"),
+    C("live.edge", "Window edge", "bar", {"bar|Bar on top", "low|Bar below", "runs|Runs with part", "line|Thin line", "corners|Corners", "top|Line on top", "none|None"}, "Red sign that Live is on. Bar: fills once for each part, a mark at each bar. In a window, a frame too", "live sign indicator red border frame"),
     T("live.edgeThick", "Thick edge", false, "", "live sign border wide tick"),
-    T("live.black", "Black", true, "Everything goes black while Live is on. Your theme comes back afterwards", "live dark stage theme look"),
+    T("live.beat", "Beat lamps", true, "A lamp for each beat, beside Live sign", "live beat count metronome lights visual"),
+    T("live.black", "Stage colours", true, "Colours below while Live is on. Your theme comes back afterwards", "live dark stage theme look"),
+    C("live.light", "Dark or light", "dark", {"dark|Dark", "light|Light", "amber|Amber"}, "Light: for daylight. Amber: warm, for late nights", "live day sun outside bright mode night warm"),
+    C("live.ground", "How dark", "same", {"same|As your theme", "black|Black", "near|Near black", "grey|Dark grey"}, "Ground of dark mode", "live background black grey"),
+    T("live.countdown", "Large countdown", true, "Bars until next part, at top left", "live count bars next number"),
+    T("live.partSigns", "Part signs", true, "Waiting part counts down and blinks, others step back", "live waiting next blink part"),
+    T("live.clips", "Clear song", true, "Pure colours, bar lines only, playing bar marked, silent clips back", "live clips grid muted colours"),
+    T("live.tracks", "Stage tracks", true, "Name, large M and S, level. Recording and too loud show in red", "live track header mute solo meter clip"),
+    T("live.lines", "Clear automation", true, "Thick lines with dots and value now", "live automation line value"),
+    T("live.dials", "Bold dials", true, "Thicker dials and large numbers in Stage window", "live macro knob stage"),
+    T("live.warn", "Large warnings", true, "Trouble shows large, in middle", "live error warning notice alert"),
     T("live.bigParts", "Larger parts", true, "Parts over tracks are larger", "live big buttons size"),
-    T("live.stepBack", "Building tools step back", true, "Editing buttons are fainter while Live is on. They come back under the pointer", "live dim quiet tools"),
+    T("live.stepBack", "Building tools step back", false, "Editing buttons are fainter while Live is on. They come back under the pointer", "live dim quiet tools"),
+    H("Before going live"),
+    T("live.readyCheck", "Ready check at Live button", true, "Sound card, late buffers, controllers, samples and power, then Go live", "live perform stage check show"),
     // the playhead (Ilja's pick of 23 Dec 2026): Settings > Arrange > Playhead shows these beside a small playhead that
     // does what they say (frame/settings_playhead.cpp); arrange/playhead.h says what each one draws
     H("Playhead marker"),
@@ -358,6 +388,12 @@ std::vector<SettingTab> build() {
     T("arrange.phSkim", "Faint line under pointer", true, "In the ruler: where a click would put the playhead", "playhead skimmer hover"),
     T("arrange.phActions", "Quick actions on marker", true, "Rest on the marker: split, new song part, loop start and end. Right-click the playhead for their names", "playhead split loop menu"),
     T("arrange.phStreak", "Streak after a jump", true, "A short streak from the old place to the new one", "playhead jump locate"),
+    H("Transport bar"),
+    C("arrange.loopShows", "Loop shows", "song", {"song|Whole song, loop lit in it", "boxes|One box per end"}, "Right-click loop box changes it too", "transport bar locator start end song part"),
+    C("arrange.barShows", "Bar counter shows", "part", {"all|Bar, beat, sixteenth, ticks", "beat|Bar and beat", "part|Bar, beat and song part", "lights|Bar and beat lights", "inpart|Bar inside song part"}, "Right-click bar counter changes it too", "transport bar position section"),
+    C("arrange.timeShows", "Time shows", "song", {"played|Time played", "left|Time left", "both|Played and left", "next|Next song part", "song|Place in song"}, "Right-click time changes it too", "transport bar clock remaining section"),
+    C("arrange.tempoShows", "Tempo box shows", "number", {"number|Tempo", "lights|Tempo and beat lights"}, "Right-click tempo changes it too", "transport bar bpm beat"),
+    C("arrange.loudShows", "LUFS shows", "target", {"number|Number", "target|Number and target", "history|Number and last seconds"}, "Right-click LUFS changes it too", "transport bar loudness target"),
     H("Time clock"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click clock changes it too", "timecode smpte"),
   }});
@@ -371,16 +407,20 @@ std::vector<SettingTab> build() {
     A("project.openBackup", "Open a backup…", "An earlier save of this song, opened as a new tab"),
     A("project.songInfo", "Song info…", "Title, artist, key, tags, notes and cover, saved in the song"),
     A("project.checkFile", "Check file…", "Reads every part of the song file and checks it", "Check"),
+    A("project.checkSound", "Check sound", "Compares the song with how it sounded when saved", "Check", "seal fingerprint same null test"),
+    T("project.seal", "Sound seal", true, "Each save keeps a fingerprint of every device. On another computer or version Fortuan says if the song sounds the same, or what differs", "fingerprint same computer version check null"),
     A("project.collectSamples", "Collect all samples", "Everything inside the song file, so it can be sent", "Collect"),
     A("project.missingSamples", "Find missing samples…", "Samples that were moved or are on another computer", "Find"),
     H("Autosave and backups"),
-    T("project.autosave", "Save a copy by itself", true, "Never while the song plays. Closing or changing songs keeps unsaved work in any case", "autosave recover"),
+    T("project.autosave", "Save a copy by itself", true, "Each edit is kept at once, also while playing. A full copy follows after Stop. Closing songs keeps unsaved work in any case", "autosave recover"),
     T("project.askSave", "Ask to save when closing", true, "Off: songs close at once and come back at the next start", "close quit question save popup"),
     A("project.openAutosave", "Unsaved songs…", "Songs closed without saving stay 30 days", "Show", "bring back recover lost restore"),
     N("project.autosaveMin", "Every", 2, 1, 30, 1, " min"),
     N("project.backups", "Keep backups", 10, 0, 100, 1, "", "Files from earlier saves, in a “song backups” folder beside the song"),
     T("project.saveFile", "Also save the song file itself every 10 minutes", false, "Off: autosave keeps changes aside, and only you save the song file"),
     T("project.backupsInApp", "Keep backups in app's folder", false, "Off: in a “song backups” folder next to the song"),
+    X("project.backupCopy", "Backup copies to", "", "Each save is copied there too. Best on another drive"),
+    A("project.backupCopyPick", "Second folder…", "", "Choose…", "backup copy external disk drive"),
     T("project.undoInFile", "Save undo history and Time Machine versions in the song file", true, "Undo and Redo work again after you reopen it"),
     C("project.undoKeep", "Undo steps kept in file", "40", {"20|20", "40|40", "80|80"}),
     T("project.pictures", "Save a picture of the song into the file", true, "For Finder and Explorer: title, BPM, key, length, tracks and cover. Updates when you save"),
@@ -401,7 +441,7 @@ std::vector<SettingTab> build() {
     A("export.savePreset", "Save as a preset", "Keeps the export choices below under a name, on this computer", "Save"),
     A("export.deletePreset", "Delete picked preset", "Your own only", "Delete"),
     H("File"),
-    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3"}),
+    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3", "iamf|IAMF (stereo, 24-bit / 48 kHz)"}),
     C("export.bitDepth", "Bit depth", "24", {"16|16 bit (CD)", "24|24 bit (studio)", "32|32-bit float (no rounding)"}, "WAV and FLAC; FLAC goes up to 24 bit"),
     C("export.flac", "FLAC compression", "best", {"best|Best (smaller file)", "fast|Fast"}, "Sound is identical either way", "size"),
     C("export.mp3", "MP3 quality", "320", {"320|320 kbit/s", "256|256 kbit/s", "192|192 kbit/s", "128|128 kbit/s"}),
@@ -430,6 +470,7 @@ std::vector<SettingTab> build() {
     T("export.midi", "Also write the song's notes as a MIDI file", false),
     T("export.stems", "Also export stems (one file per track)", false),
     T("export.stemsByGroup", "Stems by group: a group and its tracks in one file", false),
+    C("export.returns", "Returns", "each", {"each|In each stem", "separate|Separate stems", "both|Both"}, "Reverb and delay sends, in stems"),
     X("export.fileName", "File name", "{song}", "{song} = the song's name, {date} = today"),
     A("file.export", "Export mix", "Shows wave while it renders", "Export…"),
     A("file.exportStemsOnly", "Export stems (one file per track)", "Named after tracks, in a folder", "Export…"),
@@ -446,14 +487,16 @@ std::vector<SettingTab> build() {
     S("improve.air", "New highs", 0, 0, 300, 5, " %", "New treble above file's top. Pick a higher rate"),
     S("improve.texture", "Inner detail", 0, 0, 300, 5, " %", "Brings up tails, breaths and rooms"),
     S("improve.warmth", "Warmth", 0, 0, 300, 5, " %", "Gentle even harmonics"),
+    S("improve.crunch", "Crunch", 0, 0, 300, 5, " %", "New grain above notes"),
     C("improve.bits", "Bit depth of new file", "24", {"16|16 bit", "24|24 bit", "32|32-bit float"}),
     C("improve.format", "Format of new file", "wav", {"wav|WAV", "flac|FLAC (up to 192 kHz)"}),
   }});
   t.push_back({"performance", "Performance", {
-    H("Energy saver"),  // core/energy.h, docs/native-ui/energy-saver.md
+    H("Speed and battery"),  // core/energy.h, docs/native-ui/energy-saver.md
     C("energy.mode", "Energy saver", "off", {"off|Off", "auto|Auto", "on|On"}, "Auto: on battery, or with the computer's low power mode. Sound, timing, recording and export never change",
       "battery laptop power eco low power mode plugged in saving"),
     I("energy.now", "Right now", "battery saving plugged in percent"),
+    H("Details"),  // folded on the page (settings_visual.cpp)
     T("energy.frames", "Fewer frames", true, "30 a second, 60 while you use mouse or keys. The playhead stays smooth", "fps battery"),
     T("energy.meters", "Slower meters", true, "Levels and moving pictures 15 a second", "battery"),
     T("energy.look", "Lighter look", true, "No blurred glass, no soft shadows", "battery blur frost"),
@@ -463,6 +506,8 @@ std::vector<SettingTab> build() {
     T("energy.lowBattery", "Stronger under 20 %", true, "On battery: always 30 frames, meters 10 a second, lightest look. Warns at 10 % and saves a copy", "low battery warning copy backup"),
     T("energy.sign", "Sign in top bar", true, "A leaf while it saves; a click pauses it", "battery leaf icon"),
     H("Drawing"),
+    S("performance.speed", "Quiet to Fast", 2, 0, 2, 1, "", "Quiet: slow pictures, cool computer. Fast: as your screen can. Sound never changes", "fps frames battery fan old computer"),
+    T("performance.more", "More", false, "Every small setting of this page", "advanced frames fps"),
     C("performance.frameLimit", "Frame limit", "display", {"display|As fast as screen", "none|No limit", "240|240 a second", "120|120 a second", "60|60 a second (saves battery)", "30|30 a second"}),
     C("performance.mixerRate", "Mixer motion", "display", {"display|As fast as screen", "240|240 a second", "120|120 a second", "60|60 a second", "30|30 a second"},
       "How often the Mixer's levels and pictures move. The sound is still measured 60 times a second", "mixer levels and pictures speed of the levels level speed meter updates smooth mixer frame rate fps scopes"),
@@ -552,12 +597,18 @@ std::vector<SettingTab> build() {
     A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
   }});
   t.push_back({"developer", "Developer", {
-    H("Sharpness and size"),
+    H("Labs"),
+    A("dev.picks", "Picks…", "Everything waiting for your pick, on one page", "Open"),
+    A("dev.soundLab", "Sound Lab…", "Pick sounds, straight through your sound card", "Open"),
+    A("dev.sdk", "Desktop SDK…", "Pick how Fortuan looks and works", "Open"),
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
+    A("view.nameLab", "Artist Name Lab…", "Find a stage name", "Open"),
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     A("song.rebuild", "Rebuild Song from Audio…", "A WAV becomes tracks, sections and notes that add up to it exactly", "Choose…"),
+    A("song.rebuildSwap", "Swap Drum Kit", "In a rebuilt song: hear drums from the kit or as split", "Swap"),
     H("Help and repair"),
+    T("developer.useLog", "Record what I do", false, "Every press, key and edit, to find bugs. Stays on this computer, 40 MB at most. No typed text, no names", "log recorder history trace privacy"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show settings folder"),
   }});
@@ -572,9 +623,22 @@ std::vector<SettingTab> build() {
       break;
     }
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
+  // Live has its own page (Ilja's pick of 31 Dec 2026): its rows are written with the arrangement's and move here
+  SettingTab live{"live", "Live", {}};
+  for (SettingTab& tab : t) {
+    if (tab.id != "arrange") continue;
+    bool mine = false;
+    std::vector<SettingRow> stay;
+    for (SettingRow& r : tab.rows) {
+      if (r.kind == SettingRow::Header) mine = r.label == "Live" || r.label == "How Live shows" || r.label == "Before going live";
+      (mine ? live.rows : stay).push_back(std::move(r));
+    }
+    tab.rows = std::move(stay);
+  }
+  t.push_back(std::move(live));
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "live", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }

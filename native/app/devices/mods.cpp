@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the Modulators tab (mods.h).
 #include "devices/mods.h"
 #include "core/ui/flat.h"
@@ -388,7 +391,7 @@ std::vector<std::pair<std::string, std::string>> ModulatorsView::types(bool pad)
 
 std::vector<ui::MenuItem> ModulatorsView::targets() {
   std::vector<ui::MenuItem> items, more;
-  if (fFocus && fFocus->automates()) for (auto& p : fFocus->params) items.push_back({p.label, [this, k = p.k] { addRoute(k); }});
+  if (fFocus && fFocus->automates()) for (auto& p : fFocus->params) if (fFocus->automates(p.k)) items.push_back({p.label, [this, k = p.k] { addRoute(k); }});
   if (tracks) {
     const Value T = tracks();
     int ti = -1;

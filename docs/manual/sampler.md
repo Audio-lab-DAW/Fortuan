@@ -68,7 +68,7 @@ The same values stand in the **Zones** window (**Pitch**, **dB**, **Rev**), for 
 - **`Res`** (`Resonance`, `0.1` to `20`, default `0.7`): boosts frequencies around the cutoff in `LP`/`HP` modes (creating pronounced resonant peaks at higher values) or narrows the passed frequency band in `BP` mode.
 - **`Env`** (`Env amount`, `0%` to `100%`, default `0%`): opens the filter cutoff upward at the start of every note by up to **`+5` octaves** (capped at `18 kHz` for `LP`) and lets it glide back down to **`Frequency`** over the Amp envelope's **`Decay`** time — ideal for snappy plucks and brassy swells.
 - **`Rate`** (`LFO rate`, `0.05 Hz` to `20 Hz`, default `4 Hz`): speed of the per-voice sine LFO modulating the filter. Slow values (`0.1–0.5 Hz`) make pads breathe; faster values (`3–8 Hz`) create rhythmic wobbles and vibrato-like shimmer.
-- **`LFO`** (`LFO amount`, `0%` to `100%`, default `0%`): depth of filter LFO modulation, sweeping up and down by up to **`±2` octaves**.
+- **`LFO depth`** (`0%` to `100%`, default `0%`): depth of filter LFO modulation, sweeping up and down by up to **`±2` octaves**.
 
 ### AMP (right)
 - **Interactive ADSR envelope curve** *(header shows `A · D · S · R` live)*:

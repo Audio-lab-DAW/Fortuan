@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Tutorials (see lessons.h): their texts, the runner's course and the commands. The marks and the box on the
 // screen are guide.cpp, the hand hand.cpp, where things are places.cpp, the list and the ? menu help_menu.cpp.
 #include "lessons/lessons.h"

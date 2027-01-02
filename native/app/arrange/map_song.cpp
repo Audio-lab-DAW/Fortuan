@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the song in the Map (Ilja's pick "Song first", 25 Dec 2026). From top to bottom: the row of switches with
 // what comes next at its right, the names of the parts, the clips, the sound under them, the automation in its own strip.
 // The whole song is one kept picture per song, size and selected track; the sound is a second one, so a level heard while the

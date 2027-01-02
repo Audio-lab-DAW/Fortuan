@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Map's stereo picture and levels (map_looks.h).
 #include "arrange/map_looks.h"
 
@@ -327,7 +330,9 @@ void MapLevels::paintNumber(SkCanvas* c, const Ctx& x) {
   // the digits end at a fixed place, so the number does not wander while it changes
   const float nw = textW(x, "\u221200.0", big, true);
   rightText(c, x, t, x0 + nw, y, big, col, true);
-  if (x0 + nw + 4 + textW(x, "LUFS", 9) <= e + 3) textAt(c, x, "LUFS", x0 + nw + 4, y, 9, x.th.lab);
+  bool under = false;  // no room beside it: what it measures stands on a line of its own
+  if (x0 + nw + 4 + textW(x, "LUFS-S", 9) <= e + 3) textAt(c, x, "LUFS-S", x0 + nw + 4, y, 9, x.th.lab);
+  else under = true;
   // the bar: where the loudness stands, and the target
   const float by = y + 9, w = e - x0;
   auto at = [&](float v) { return x0 + std::clamp((v - T + 18) / 24, 0.f, 1.f) * w; };
@@ -341,6 +346,7 @@ void MapLevels::paintNumber(SkCanvas* c, const Ctx& x) {
     rightText(c, x, v, e, ly, 10, k);
     ly += 14;
   };
+  if (under && ly + 28 <= H - 5) line("LUFS-S", "", x.th.lab);
   line("Song", fShownI > -60 ? numText(fShownI) : "\u2013", fShownI > -60 ? ink(x, loudColor(fShownI - T)) : x.th.lab);
   line("Peak", fPeak > -60 ? numText(fPeak) : "\u2013", fPeak >= -0.02f ? ink(x, kBad) : x.th.ink);
 }

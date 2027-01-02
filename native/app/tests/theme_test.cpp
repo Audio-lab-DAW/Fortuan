@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: every theme over the whole main window (feature audit, "Themes reach every bar").
 //   fortuan_native_theme_test --out DIR [--song FILE] [--only ID] [--scale N]   writes theme-<id>.png, theme-<id>-mixer.png (Mixer
 //   open) and theme-<id>-levels.png; --scale 2 makes the pictures twice as sharp (for a before and after)
@@ -232,6 +235,8 @@ int main(int argc, char** argv) {
         check(ui::contrastOf(SK_ColorWHITE, q) > 2.5f && ui::contrastOf(SK_ColorWHITE, q) < 4.6f && ui::contrastOf(SK_ColorWHITE, t.tone(k, -0.2025f, 0.9f)) > 5.5f, "tracks and clips: one lightness for every colour, white writing reads on it");
       }
       // less Colour puts the track colours in one band: every colour at one lightness, its hue kept, greys stay grey
+      prefs.set("look.trackHues", frame::Json("theme"));
+      frames(3);
       const ui::Theme b = ui::Theme::load("FT-22.50.0.60.262");
       auto light = [](SkColor k) { return 0.2126f * SkColorGetR(k) + 0.7152f * SkColorGetG(k) + 0.0722f * SkColorGetB(k); };
       const SkColor red = b.trackCol(0xffff0000), navy = b.trackCol(0xff000080), grey = b.trackCol(0xff555555);
@@ -239,6 +244,8 @@ int main(int argc, char** argv) {
             "Colour at 60: a loud red and a dark blue come out equally light, each in its hue");
       check(std::abs((int)SkColorGetR(grey) - (int)SkColorGetB(grey)) < 3, "Colour at 60: a grey track stays grey");
       check(b.clipCol(0x80ff0000) >> 24 == 0x80 && b.trackCol(0x80ff0000) >> 24 == 0x80, "Colour at 60: a colour keeps its alpha");
+      prefs.reset("look.trackHues");
+      frames(3);
     }
     mixer(true);
     shot("theme-" + id + "-mixer");
@@ -279,14 +286,61 @@ int main(int argc, char** argv) {
     wear("studio-reaper");
     check(sg->tracks[0].color == c0, "a look leaves the tracks' colours alone");
     prefs.set("look.recolourTracks", frame::Json(true));
+    wear("studio-protools");
+    check(sg->tracks[0].color == c0, "with full track colours, a program's look never recolours the tracks");
+    prefs.set("look.trackHues", frame::Json("theme"));
     wear("light");
     check(sg->tracks[0].color == c0, "with the setting on, a theme of Fortuan's own leaves them alone too");
     wear("studio-cubase");
     frames(5);
     check(sg->tracks[0].color == ui::Theme::load("studio-cubase").palette[0], "... and the look of another DAW brings its own colours");
     prefs.set("look.recolourTracks", frame::Json(false));
+    prefs.reset("look.trackHues");
     wear("dark");
     frames(5);
+  }
+  // full track colours, and the theme's own
+  {
+    wear("studio-cubase");
+    frames(3);
+    const ui::Theme full = app->ui().theme();
+    check(full.trackCol(0xffff0000) == 0xffff0000 && full.palette == ui::Theme::load("dark").palette, "Cubase style keeps the track colours in full, also for new tracks");
+    prefs.set("look.trackHues", frame::Json("theme"));
+    frames(3);
+    const ui::Theme own = app->ui().theme();
+    check(own.trackCol(0xffff0000) != 0xffff0000 && own.toneC < full.toneC && own.bg == full.bg, "Theme's own: its softer track colours on the same ground");
+    prefs.reset("look.trackHues");
+    wear("dark");
+    frames(3);
+  }
+  // Theme brightness: steps on top of any theme, none leaves its half or becomes unreadable
+  {
+    for (const std::string& id : ui::Theme::ids()) {
+      const ui::ThemeCode c = ui::themeCodeOf(id);
+      float last = -1;
+      bool rises = true, readable = true, half = true;
+      for (int s = -ui::ThemeFlags::kShadeSteps; s <= ui::ThemeFlags::kShadeSteps; ++s) {
+        ui::ThemeFlags f;
+        f.shade = s;
+        const ui::Theme t = ui::makeTheme(c, f);
+        const float l = lum(t.bg);
+        rises &= l >= last - 0.001f;
+        last = l;
+        half &= t.light == c.light();
+        readable &= ui::contrastOf(t.ink, t.bg) >= 7 && ui::contrastOf(t.ink, t.panel) >= 6.5f;
+      }
+      check(rises && readable && half, id + ": every brightness step is in order and readable, dark stays dark");
+    }
+    const SkColor was = app->ui().theme().bg;
+    prefs.set("look.shade", frame::Json(2.0));
+    frames(3);
+    check(lum(app->ui().theme().bg) > lum(was), "Theme brightness brighter: a lighter ground at once");
+    wear("studio-cubase");
+    check(app->ui().theme().bg != ui::makeTheme(ui::themeCodeOf("studio-cubase")).bg, "... and it stays on the next theme");
+    prefs.reset("look.shade");
+    wear("dark");
+    frames(3);
+    check(app->ui().theme().bg == was, "back at the middle the theme is as it is made");
   }
   auto id = [&] { return app->ui().theme().id; };
   // day and night: a theme for each half of the computer's appearance

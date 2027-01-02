@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Audio Units behind the AudioLab plug-in interface (plugin_api.h), on the Mac only. The C interface of version 2
 // (AudioToolbox) reaches version 3 plug-ins too: the system puts a bridge around them.
 //   - The system knows every Audio Unit and what it is, so listing them loads none and takes no scanner process.
@@ -434,7 +437,7 @@ private:
     }
     void readLatency() {
         Float64 s = 0; UInt32 n = sizeof s;
-        latency_ = AudioUnitGetProperty(unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &s, &n) == noErr ? (int)std::lround(s * rate_) : 0;
+        latency_ = AudioUnitGetProperty(unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &s, &n) == noErr ? plugLate(std::round(s * rate_)) : 0;
     }
     void everythingChanged() {
         AudioUnitParameter any{unit, kAUParameterListener_AnyParameter, 0, 0};

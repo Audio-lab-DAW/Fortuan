@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "frame/settings_backup.h"
 
 #include <cstdio>
@@ -18,6 +21,7 @@ bool soundCard(const std::string& id) { return id == "audio.output" || id == "au
 }  // namespace
 
 bool ownData(const Prefs& p, const std::string& id) {
+  if (id == "keyMagnet.learning" || id == "midi.pushBoxes") return true;  // specific to this machine's inputs
   if (id == "audio.deviceVolume") return true;  // read from the sound card: no backup or reset may make it loud
   if (id == "workshop.commands" || findSetting(id)) return false;
   // hidden and renamed controls, and choices made in a window of their own

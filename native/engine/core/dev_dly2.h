@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Bounce Delay ('bdelay') and Vector Delay ('vdelay') in the native engine (task NB FX, 3 Dec, run 42).
 //
 // Written fresh on the shared toolkit (native/dsp, streamline N1 N6) from the web versions (bdTaps / BDelay and
@@ -20,13 +23,16 @@
 //   live for a number of beats and fade. Lines are allocated the first time a particle uses them.
 // Neither looks ahead: no latency to report.
 #pragma once
+#include <array>
 #include <cmath>
 #include <string>
 #include <cstdlib>
 #include <memory>
 #include <vector>
 #include "../../dsp/al_dsp.h"
+#include "../../dsp/al_same.h"
 #include "device.h"
+#include "chord_echo.h"
 #include "flock.h"
 
 namespace al {
@@ -59,6 +65,8 @@ struct Line {
 };
 
 struct BounceDelay : Processor {
+    ChordEcho chordEcho;
+    bool followsHarmony() const override { return chordEcho.enabledAt(*this); }
     RenderContext& c; const double sr;
     std::vector<float> bl, br; size_t M = 0, w = 0;
     struct Set { int n = 0; int d[24]; double l[24], r[24]; int fd = 1; };
@@ -76,14 +84,14 @@ struct BounceDelay : Processor {
         const std::string shape = pstr(p, "shape", "faster"), sync = pstr(p, "sync", "1/4"), fit = pstr(p, "fit", "first");
         const double e = shape == "steady" ? 1 : clampd(pnum(p, "bounce", 70) / 100, .2, .97), b = sync != "free" ? sdiv(sync) : 0;
         const double T = clampd(b > 0 ? b * 60 / std::max(20.0, double(c.bpm)) : pnum(p, "time", 500) / 1000, .01, 6);
-        double d0 = T; if (fit == "round") { double sum = 0; for (int k = 0; k < n; k++) sum += std::pow(e, k); d0 = T / sum; }
-        double gaps[24]; for (int k = 0; k < n; k++) gaps[k] = d0 * std::pow(e, k);
+        double d0 = T; if (fit == "round") { double sum = 0; for (int k = 0; k < n; k++) sum += smath::pow(e, k); d0 = T / sum; }
+        double gaps[24]; for (int k = 0; k < n; k++) gaps[k] = d0 * smath::pow(e, k);
         if (shape == "slower") for (int k = 0; k < n / 2; k++) std::swap(gaps[k], gaps[n - 1 - k]);
         const double dec = clampd(pnum(p, "decay", 22), 0, 60) / 100, ps = clampd(pnum(p, "pan", 60), -100, 100) / 100;
         double t = 0; s.n = n;
         for (int k = 0; k < n; k++) {
             t += gaps[k]; const double f = n > 1 ? (double)k / (n - 1) : 0;
-            const double g = std::pow(1 - dec * .9, shape == "slower" ? n - 1 - k : k);
+            const double g = smath::pow(1 - dec * .9, shape == "slower" ? n - 1 - k : k);
             double gl, gr; panGains(ps * (f * 2 - 1), gl, gr);
             s.d[k] = (int)clampd(std::round(t * sr), 1, (double)M - 2); s.l[k] = g * gl * 1.41421356; s.r[k] = g * gr * 1.41421356;
         }
@@ -100,13 +108,14 @@ struct BounceDelay : Processor {
         if (!have) { P = s; have = true; }
         else if (!same(s, P)) { if (xf <= 0) Q = P; P = s; xf = xn; }   // a crossfade in flight keeps its old side
         const double mix = clampd(pnum(p, "mix", 35), 0, 100) / 100, fb = clampd(pnum(p, "fb", 0), 0, 80) / 100;
-        const double kd = 1 - std::exp(-kTau * clampd(pnum(p, "tone", 9000), 400, 18000) / sr);
+        const double kd = 1 - smath::exp(-kTau * clampd(pnum(p, "tone", 9000), 400, 18000) / sr);
         auto to = [&](Smoother& m, double v) { if (lastBpm == 0) m.snap(v); else m.set(v); };
         to(fbS, fb); to(dryS, mix < .5 ? 1 : 2 * (1 - mix)); to(wetS, mix < .5 ? 2 * mix : 1); to(kdS, kd);
         lastBpm = double(c.bpm);
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty || double(c.bpm) != lastBpm) { targets(); dirty = false; }
+        const bool colour = chordEcho.prepare(*this, sr, n);
         for (int i = 0; i < n; i++) {
             const double xl = L[i], xr = R ? R[i] : L[i], fb = fbS.tick(), dry = dryS.tick(), wet = wetS.tick(), kd = kdS.tick();
             double sl = 0, sr2 = 0;
@@ -120,7 +129,9 @@ struct BounceDelay : Processor {
             }
             lp[0] = flush(lp[0] + (sl - lp[0]) * kd); lp[1] = flush(lp[1] + (sr2 - lp[1]) * kd);
             bl[w] = (float)flush(xl + sat::soft(fl * fb)); br[w] = (float)flush(xr + sat::soft(fr * fb));
-            oL[i] = (float)(xl * dry + lp[0] * wet); oR[i] = (float)(xr * dry + lp[1] * wet);
+            double left = lp[0], right = lp[1];
+            if (colour) chordEcho.colourAt(*this, sr, i, left, right);
+            oL[i] = (float)(xl * dry + left * wet); oR[i] = (float)(xr * dry + right * wet);
             w = (w + 1) & M;
         }
     }
@@ -128,6 +139,8 @@ struct BounceDelay : Processor {
 };
 
 struct VectorDelay : Processor {
+    ChordEcho chordEcho;
+    bool followsHarmony() const override { return chordEcho.enabledAt(*this); }
     RenderContext& c; const double sr;
     static constexpr int NS = 16, BLK = 64;
     enum Tg { OFF, TIME, PITCH, PAN, GAIN, CUT };
@@ -151,9 +164,9 @@ struct VectorDelay : Processor {
     struct Gl { double v = 0; bool set = false; double step(double tgt, double a) { if (!set) { v = tgt; set = true; } else v += (tgt - v) * a; return v; } } gG, gP, gC, gF, gD, gW;
     double kGain = .8, kPan = 0, kCut = 7000, kFb = .45, kDry = 1, kWet = .7;
     Noise rnd; double nrm = -1, simT = 0; double lastF = -1; double nextBurst = -1; int slot = 0; bool dirty = true, first = true;
-    uint32_t seedNow = 0; std::string motKey;
+    uint32_t seedNow = 0; std::array<double, 6> motKey{-1};
     std::vector<double> wl, wr;
-    explicit VectorDelay(RenderContext& cx) : c(cx), sr(cx.sampleRate), wl(BLK), wr(BLK) {}
+    explicit VectorDelay(RenderContext& cx) : c(cx), sr(cx.sampleRate), wl(BLK), wr(BLK) { s.scl.reserve(12); }
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return 3 + (std::isfinite(s.time) ? std::min(std::max(s.time, 0.0), 4.0) : 4.0); }   // task NB 1.21: quiet 3 s past the delay time (at most 4 s)
     void ready() override { for (V& u : v) u.ln.alloc((size_t)(sr * 4.4) + 64); }   // all sixteen, so that Particles never asks the system for memory while sound plays
@@ -167,16 +180,16 @@ struct VectorDelay : Processor {
         q.time = clampd(b > 0 ? b * 60 / std::max(20.0, double(c.bpm)) : pnum(p, "time", 250) / 1000, .001, 4);
         q.glide = clampd(pnum(p, "glide", 0), 0, 500) / 1000; kFb = clampd(pnum(p, "fb", 45), 0, 100) / 100 * .98;
         q.pit = clampd(pnum(p, "pitch", 0), -24, 24) + clampd(pnum(p, "fine", 0), -100, 100) / 100;
-        kPan = clampd(pnum(p, "pan", 0), -1, 1); kGain = clampd(pnum(p, "gain", 80), 0, 100) / 100; kCut = std::log(clampd(pnum(p, "cut", 7000), 40, 18000)); q.q = clampd(pnum(p, "q", .7), .5, 12);
+        kPan = clampd(pnum(p, "pan", 0), -1, 1); kGain = clampd(pnum(p, "gain", 80), 0, 100) / 100; kCut = smath::log(clampd(pnum(p, "cut", 7000), 40, 18000)); q.q = clampd(pnum(p, "q", .7), .5, 12);
         { const std::string f = pstr(p, "ft", "lp"); const char* F[] = {"off", "lp", "bp", "hp", "no"}; q.ft = 1; for (int i = 0; i < 5; i++) if (f == F[i]) q.ft = i; }
         q.damp = p.at("damp").t == JValue::Undefined ? true : p.truthy("damp"); q.rec = p.truthy("rec"); q.rev = p.truthy("rev");
         const char* TK[5] = {"tx", "ty", "td", "ts", "tm"}, *AK[5] = {"ax", "ay", "ad", "as", "am"}; const int TD[5] = {PAN, CUT, TIME, OFF, OFF}; const double AD[5] = {100, 50, 35, 0, 0};
         for (int k = 0; k < 5; k++) { const JValue& x = p.at(TK[k]); q.tg[k] = x.t == JValue::String ? tgOf(x.s) : TD[k]; q.am[k] = clampd(pnum(p, AK[k], AD[k]), -100, 100) / 100; }
-        { const std::string ps = pstr(p, "psc", "free"); q.psc = ps == "free" ? 0 : 1; q.scl.clear();
-          static const struct { const char* k; std::vector<int> s; } SC[] = {{"major", {0, 2, 4, 5, 7, 9, 11}}, {"minor", {0, 2, 3, 5, 7, 8, 10}}, {"dorian", {0, 2, 3, 5, 7, 9, 10}},
-              {"phrygian", {0, 1, 3, 5, 7, 8, 10}}, {"lydian", {0, 2, 4, 6, 7, 9, 11}}, {"mixolydian", {0, 2, 4, 5, 7, 9, 10}}, {"harmonic minor", {0, 2, 3, 5, 7, 8, 11}},
-              {"major pentatonic", {0, 2, 4, 7, 9}}, {"minor pentatonic", {0, 3, 5, 7, 10}}, {"blues", {0, 3, 5, 6, 7, 10}}, {"whole tone", {0, 2, 4, 6, 8, 10}}};
-          for (const auto& e : SC) if (ps == e.k) q.scl = e.s; }
+        { const JValue& ps = p.at("psc"); q.psc = ps.t != JValue::String || ps.s == "free" ? 0 : 1; q.scl.clear();   // (the names are long: no copy)
+          static const struct { const char* k; int s[7]; int n; } SC[] = {{"major", {0, 2, 4, 5, 7, 9, 11}, 7}, {"minor", {0, 2, 3, 5, 7, 8, 10}, 7}, {"dorian", {0, 2, 3, 5, 7, 9, 10}, 7},
+              {"phrygian", {0, 1, 3, 5, 7, 8, 10}, 7}, {"lydian", {0, 2, 4, 6, 7, 9, 11}, 7}, {"mixolydian", {0, 2, 4, 5, 7, 9, 10}, 7}, {"harmonic minor", {0, 2, 3, 5, 7, 8, 11}, 7},
+              {"major pentatonic", {0, 2, 4, 7, 9}, 5}, {"minor pentatonic", {0, 3, 5, 7, 10}, 5}, {"blues", {0, 3, 5, 6, 7, 10}, 6}, {"whole tone", {0, 2, 4, 6, 8, 10}, 6}};
+          if (q.psc) for (const auto& e : SC) if (ps.s == e.k) q.scl.assign(e.s, e.s + e.n); }
         { const std::string mo = pstr(p, "mot", "f"); q.mot = mo == "w" ? 1 : mo == "k" ? 2 : 0; }
         q.grav = clampd(pnum(p, "grav", 30), -100, 100) / 100; q.mag = clampd(pnum(p, "mag", 0), 0, 100) / 100; q.cen = clampd(pnum(p, "cen", 40), 0, 100) / 100;
         q.drag = clampd(pnum(p, "drag", 0), 0, 100) / 100; q.flow = clampd(pnum(p, "flow", 50), 0, 100) / 100; q.det = clampd(pnum(p, "det", 30), 0, 100) / 100;
@@ -191,14 +204,14 @@ struct VectorDelay : Processor {
         q.burst = (int)std::lround(clampd(pnum(p, "burst", 1), 1, 8)); q.life = std::max(.05, pnum(p, "life", 2)); q.skip = clampd(pnum(p, "skip", 0), 0, 100) / 100;
         q.fade = clampd(pnum(p, "fade", 50), 0, 100) / 100; q.fsh = clampd(pnum(p, "fsh", 0), -100, 100) / 100;
         // what moves the particles: a change restarts them from the seed (as the web's save points do)
-        const std::string key = std::to_string(q.seed) + "," + std::to_string(q.n) + "," + std::to_string(q.em) + "," + std::to_string(q.mass) + "," + std::to_string(q.rm) + "," + std::to_string(q.kick);
+        const std::array<double, 6> key{(double)q.seed, (double)q.n, q.em ? 1. : 0., q.mass, q.rm, q.kick};
         if (key != motKey) { motKey = key; spawnAll(); }
         for (int i = 0; i < NS; i++) if (!s.em && i < s.n && !v[i].rec) openLine(v[i]);
     }
     void openLine(V& u) { if (!u.ln.ok()) u.ln.alloc((size_t)(sr * 4.4) + 64); u.rec = true; u.w = 0; }
     double rnd01() { return (rnd.next() + 1) * .5; }
     void launch(V& u, double x, double y, double ang, double spd) {
-        u.x = x; u.y = y; u.vx = std::cos(ang) * spd; u.vy = std::sin(ang) * spd;
+        u.x = x; u.y = y; u.vx = smath::cos(ang) * spd; u.vy = smath::sin(ang) * spd;
         u.m = s.mass * (1 + s.rm * (rnd01() * 2 - 1) * .8);
     }
     void spawnAll() {
@@ -206,7 +219,9 @@ struct VectorDelay : Processor {
         for (int i = 0; i < NS; i++) {
             V& u = v[i];
             const double x = s.x0 + (s.x1 - s.x0) * rnd01(), y = s.y0 + (s.y1 - s.y0) * rnd01();
-            launch(u, x, y, rnd01() * kTau, s.kick * 1.5 * (.5 + rnd01()));
+            // drawn one by one: compilers may work out a call's arguments in any order, and then the same song differs
+            const double ang = rnd01() * kTau, spd = s.kick * 1.5 * (.5 + rnd01());
+            launch(u, x, y, ang, spd);
             u.live = !s.em && i < s.n; u.age = 0; u.life = 1e9;
         }
     }
@@ -239,11 +254,11 @@ struct VectorDelay : Processor {
             const double im = 1 / std::max(.05, u.m);
             u.vx += fx * im * dt; u.vy += fy * im * dt;
             if (s.mot == 1) {   // flow: the velocity is pulled towards a slowly turning field
-                const double ax = std::sin(fq * u.y + t * .7) + .5 * std::sin(2.3 * fq * u.y - t * .4), ay = std::cos(fq * u.x - t * .5) + .5 * std::cos(1.7 * fq * u.x + t * .3);
+                const double ax = smath::sin(fq * u.y + t * .7) + .5 * smath::sin(2.3 * fq * u.y - t * .4), ay = smath::cos(fq * u.x - t * .5) + .5 * smath::cos(1.7 * fq * u.x + t * .3);
                 const double k = std::min(1.0, dt * 6); u.vx += (ax * s.flow * 1.5 - u.vx) * k; u.vy += (ay * s.flow * 1.5 - u.vy) * k;
             }
             const double dg = std::max(0.0, 1 - s.drag * 4 * dt); u.vx *= dg; u.vy *= dg;
-            const double sp = std::hypot(u.vx, u.vy); if (sp > 4) { u.vx *= 4 / sp; u.vy *= 4 / sp; }
+            const double sp = smath::hypot(u.vx, u.vy); if (sp > 4) { u.vx *= 4 / sp; u.vy *= 4 / sp; }
             u.x += u.vx * dt; u.y += u.vy * dt;
             if (u.x < s.x0) { u.x = s.x0 + (s.x0 - u.x); u.vx = std::fabs(u.vx) * .9; } if (u.x > s.x1) { u.x = s.x1 - (u.x - s.x1); u.vx = -std::fabs(u.vx) * .9; }
             if (u.y < s.y0) { u.y = s.y0 + (s.y0 - u.y); u.vy = std::fabs(u.vy) * .9; } if (u.y > s.y1) { u.y = s.y1 - (u.y - s.y1); u.vy = -std::fabs(u.vy) * .9; }
@@ -260,7 +275,8 @@ struct VectorDelay : Processor {
                 int k = -1; for (int i = 0; i < s.n; i++) if (!v[i].live) { k = i; break; }
                 if (k < 0) { k = slot % s.n; slot++; }
                 V& u = v[k]; if (!u.rec) openLine(u);
-                launch(u, s.ex, s.ey, s.ea + (rnd01() - .5) * s.ew, s.kick * 2.5 * (.6 + .4 * rnd01()));
+                const double ang = s.ea + (rnd01() - .5) * s.ew, spd = s.kick * 2.5 * (.6 + .4 * rnd01());
+                launch(u, s.ex, s.ey, ang, spd);
                 u.live = true; u.age = 0; u.life = s.life;
             }
             nextBurst += s.rate;
@@ -270,7 +286,7 @@ struct VectorDelay : Processor {
     double envOf(const V& u) const {
         if (!s.em) return 1;
         const double fr = std::max(1e-6, s.fade), x = u.age / std::max(1e-6, u.life); if (x >= 1) return 0;
-        if (x < 1 - fr) return 1; double y = (1 - x) / fr; return std::pow(y, std::exp2(s.fsh * 2));   // fade shape: concave to convex
+        if (x < 1 - fr) return 1; double y = (1 - x) / fr; return smath::pow(y, smath::exp2(s.fsh * 2));   // fade shape: concave to convex
     }
     double quant(double st) const {
         if (!s.psc) return st;
@@ -286,18 +302,18 @@ struct VectorDelay : Processor {
         if (!want && !u.on) return;
         double val[5];
         val[0] = clampd(u.x * s.sc, -1, 1); val[1] = clampd(u.y * s.sc, -1, 1);
-        val[2] = clampd(std::hypot(u.x, u.y) * s.sc / 1.41421356, 0, 1) * 2 - 1;
-        val[3] = clampd(std::hypot(u.vx, u.vy) / 2, 0, 1) * 2 - 1;
+        val[2] = clampd(smath::hypot(u.x, u.y) * s.sc / 1.41421356, 0, 1) * 2 - 1;
+        val[3] = clampd(smath::hypot(u.vx, u.vy) / 2, 0, 1) * 2 - 1;
         val[4] = clampd((u.m / s.mass - 1) / .8, -1, 1);
         double mt = 0, mp = 0, mpan = 0, mg = 0, mc = 0;
         for (int k = 0; k < 5; k++) { const double a = s.am[k] * val[k]; switch (s.tg[k]) { case TIME: mt += a; break; case PITCH: mp += a; break; case PAN: mpan += a; break; case GAIN: mg += a; break; case CUT: mc += a; break; default: break; } }
-        const double st = quant(s.pit + 12 * mp), r = std::exp2(st / 12), N = (double)(u.ln.M + 1);
-        double d = s.time * std::exp2(mt) * sr; const double dm = s.rev ? (N - 400) / (1 + r) : N * .5 - 400;
+        const double st = quant(s.pit + 12 * mp), r = smath::exp2(st / 12), N = (double)(u.ln.M + 1);
+        double d = s.time * smath::exp2(mt) * sr; const double dm = s.rev ? (N - 400) / (1 + r) : N * .5 - 400;
         u.dT = clampd(d, 8, dm); u.aT = s.rev ? 1 + r : 1 - r;
         double gl, gr; panGains(s.pan + mpan, gl, gr);
         const double g = want ? s.gain * clampd(1 + mg, 0, 2) * env : 0;
         u.tl = g * gl * 1.41421356; u.tr = g * gr * 1.41421356;
-        u.fc = clampd(s.cut * std::exp2(4 * mc), 30, sr * .45);
+        u.fc = clampd(s.cut * smath::exp2(4 * mc), 30, sr * .45);
         if (!u.on && want) {   // a line starts: its heads latch now, its gain comes up from zero
             u.on = true; u.gl = u.gr = 0; u.ds = u.dT; u.ph = (double)i * .381966; u.ph -= std::floor(u.ph);
             u.wn = s.rev ? std::max(.03 * sr, u.dT) : .05 * sr; u.bq = u.ph >= .5;
@@ -313,15 +329,15 @@ struct VectorDelay : Processor {
     }
     Svf::Mode mode() const { return s.ft == 2 ? Svf::BP : s.ft == 3 ? Svf::HP : s.ft == 4 ? Svf::Notch : Svf::LP; }
     void tap(V& u, const float* L, const float* R, int i0, int m) {
-        Line& ln = u.ln; const double fb = s.fb, kg = s.glide > 0 ? 1 - std::exp(-1 / (s.glide * sr)) : 1; const bool gm = s.glide > 0 && !s.rev;
+        Line& ln = u.ln; const double fb = s.fb, kg = s.glide > 0 ? 1 - smath::exp(-1 / (s.glide * sr)) : 1; const bool gm = s.glide > 0 && !s.rev;
         const bool needU = !s.rec && (s.rev || std::fabs(u.aT) > 1e-9), filt = s.ft != 0; const Svf::Mode md = mode();
-        const double kl = 1 - std::exp(-kTau * 6500 / sr), kh = 1 - std::exp(-kTau * 140 / sr);
+        const double kl = 1 - smath::exp(-kTau * 6500 / sr), kh = 1 - smath::exp(-kTau * 140 / sr);
         const double dgl = (u.tl - u.gl) / m, dgr = (u.tr - u.gr) / m;
         for (int j = 0; j < m; j++) {
             if (u.ph >= 1) { u.ph -= 1; u.bq = 0; u.wn = s.rev ? std::max(.03 * sr, u.dT) : .05 * sr; latch(u, 0); }
             if (!u.bq && u.ph >= .5) { u.bq = 1; latch(u, 1); }
             u.ds = gm ? u.ds + (u.dT - u.ds) * kg : u.dT;
-            const double sA = std::sin(kPi * u.ph), gA = sA * sA, gB = 1 - gA;
+            const double sA = smath::sin(kPi * u.ph), gA = sA * sA, gB = 1 - gA;
             const double dA = std::max(2.0, (gm ? u.ds : u.hd[0]) + u.hb[0] + u.ha[0] * u.t[0]);
             const double dB = std::max(2.0, (gm ? u.ds : u.hd[1]) + u.hb[1] + u.ha[1] * u.t[1]);
             double xl = ln.rd(ln.l, u.w, dA) * gA + ln.rd(ln.l, u.w, dB) * gB, xr = ln.rd(ln.r, u.w, dA) * gA + ln.rd(ln.r, u.w, dB) * gB;
@@ -350,23 +366,25 @@ struct VectorDelay : Processor {
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty || first) { if (first) { first = false; } targets(); dirty = false; }
+        const bool colour = chordEcho.prepare(*this, sr, n);
         for (int i0 = 0; i0 < n; i0 += BLK) {
             const int m = std::min(BLK, n - i0);
             const double F = (double)c.currentFrame + i0, bps = std::max(20.0, double(c.bpm)) / 60;
             if (lastF >= 0 && std::fabs(F - lastF) > .5) nextBurst = -1;   // the song jumped (loop, locate): the emitter takes the grid from there
             lastF = F + m;
             const double beat = double(c.beat0) + F / sr * bps, beats = (double)m / sr * bps;
-            const double a = 1 - std::exp(-(double)m / (.008 * sr));
+            const double a = 1 - smath::exp(-(double)m / (.008 * sr));
             const double dry0 = gD.set ? gD.v : kDry, wet0 = gW.set ? gW.v : kWet;   // task NB knob glides: Mix moves per sample inside the block
-            s.gain = gG.step(kGain, a); s.pan = gP.step(kPan, a); s.cut = std::exp(gC.step(kCut, a)); s.fb = gF.step(kFb, a); s.dry = gD.step(kDry, a); s.wet = gW.step(kWet, a);
+            s.gain = gG.step(kGain, a); s.pan = gP.step(kPan, a); s.cut = smath::exp(gC.step(kCut, a)); s.fb = gF.step(kFb, a); s.dry = gD.step(kDry, a); s.wet = gW.step(kWet, a);
             emit(beat, beats);
             sim((double)m / sr * s.spd);
             int na = 0; double d0 = 1e18, d1 = 0;
             for (int i = 0; i < NS; i++) { control(v[i], i); if (v[i].on) { na++; d0 = std::min(d0, v[i].dT); d1 = std::max(d1, v[i].dT); } }
-            double nt = 1; if (na > 1) { const double sp = std::min(1.0, (d1 - d0) / (d0 + 1) / .1); nt = std::pow((double)na, -(1 - .5 * sp)); }
+            double nt = 1; if (na > 1) { const double sp = std::min(1.0, (d1 - d0) / (d0 + 1) / .1); nt = smath::pow((double)na, -(1 - .5 * sp)); }
             nrm = nrm < 0 ? nt : nrm + (nt - nrm) * .1;
             for (int j = 0; j < m; j++) wl[j] = wr[j] = 0;
             for (int i = 0; i < NS; i++) { V& u = v[i]; if (!u.rec) continue; if (u.on) tap(u, L, R, i0, m); else feed(u, L, R, i0, m); }
+            if (colour) for (int j = 0; j < m; ++j) chordEcho.colourAt(*this, sr, i0 + j, wl[j], wr[j]);
             const double wg = s.wet * nrm;
             if (dry0 == s.dry && wet0 == s.wet) {
                 for (int j = 0; j < m; j++) {

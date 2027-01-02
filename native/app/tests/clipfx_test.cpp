@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): headless checks of the audio clip devices.
 //   fortuan_native_clipfx_test --out DIR   (exit 0 = every check passed; PNGs of the windows go to DIR)
 // DSP: WAV files, transpose, warp, the post stage, gain line, Clip FX, slices, strip silence, a registered stage.

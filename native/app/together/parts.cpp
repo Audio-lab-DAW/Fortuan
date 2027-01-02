@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song in parts, who has which, and what to take in (parts.h, docs/native-ui/together.md).
 #include "together/parts.h"
 
@@ -49,7 +52,7 @@ const char* const kSplit[] = {"pauto", "pautoL", "pautoOff", "pautoT", "pautoTri
 // what tracks play and the song holds in one list: a track takes along what it uses, by number or by id
 const char* const kNumbered[] = {"casts", "wtu"};
 const char* const kModels = "crxModels";
-const char* const kLocal[] = {"tog", "loop", "loopRange", "click", "pins", "work", "shelf", "arch", "grooves"};
+const char* const kLocal[] = {"tog", "loop", "loopRange", "click", "pins", "work", "shelf", "arch", "grooves", "tidy"};
 // of a track: what comes after its finished sound, or says nothing about it
 const char* const kMix[] = {"vol", "pan", "split", "mute", "sends", "sendPre", "vca", "grp", "out", "width", "phase", "bmono", "sp"};
 const char* const kLabels[] = {"id", "name", "color", "colour", "icon", "note", "autoArm", "ltNg"};

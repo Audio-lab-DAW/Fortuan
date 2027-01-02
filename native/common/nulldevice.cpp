@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The null device (task NB-R2): the same device layer as coreaudio.cpp, for machines without Core Audio (Linux
 // CI, a build machine with no sound card). Two pretend outputs that behave like the user's two DACs in the ways
 // the engine has to respect:
@@ -9,9 +12,10 @@
 // /path.wav.2.wav and so on.
 // nullExternal() changes a device as another program would (rate, volume, unplug, a new uid): the watcher then tells the
 // engine on its own thread, like a HAL listener. The engine's "null" command reaches it (Linux builds only).
-#ifndef __APPLE__
+#if !defined(__APPLE__) || defined(AL_NULL_CARD)   // AL_NULL_CARD: the Mac checks of a pulled-out card
 #include <cmath>
 #include "coreaudio.h"
+#include "daw_bridge_dev.h"
 #include "json.h"
 #include "nulldevice.h"
 #include "wav.h"
@@ -37,7 +41,7 @@ namespace {
 struct NullDev {
     uint32_t id; std::string name, uid; std::vector<double> rates; bool volume;
     double rate = 48000; uint32_t buffer = 256; double vol = 0.5; bool mute = false; int hogPid = -1; bool present = true;
-    int bits = 32; bool isFloat = true, mixable = true, asio = false;
+    int bits = 32; bool isFloat = true, mixable = true, asio = false, noUnmixed = false, silentUnmixed = false; int busy = 0;
 };
 std::mutex gLock;
 std::vector<NullDev>& devs() {
@@ -61,6 +65,7 @@ void post(const char* what, uint32_t dev) {
 }
 }  // namespace
 
+static std::atomic<double> gFast{1.0};   // "null" change "fast": the card asks this many times more often than its rate says
 static std::atomic<int> gClockJump{0};   // "null" change "clock-jump": frames the pretend device's clock leaves out once
 static uint32_t gDefault = 1;   // task NB N0: the system default output, changed by "null" change "default" (as the user in System Settings)
 uint32_t defaultOutputDevice() { std::lock_guard<std::mutex> g(gLock); return find(gDefault) ? gDefault : find(1) ? 1 : find(2) ? 2 : 0; }
@@ -80,13 +85,24 @@ static DeviceInfo infoOf(const NullDev& d) {
     i.isDefaultOutput = find(gDefault) ? d.id == gDefault : (d.id == 1 || !find(1));
     return i;
 }
-std::vector<DeviceInfo> listDevices() { deviceScans()++; std::lock_guard<std::mutex> g(gLock); std::vector<DeviceInfo> v; for (auto& d : devs()) if (d.present) v.push_back(infoOf(d)); return v; }
-DeviceInfo deviceInfo(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? infoOf(*d) : DeviceInfo(); }
-double deviceRate(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->rate : 0; }
-uint32_t deviceBuffer(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->buffer : 0; }
+static std::vector<DeviceInfo> listCards();
+std::vector<DeviceInfo> listDevices() {
+    std::vector<DeviceInfo> v = listCards();
+    if (daw::listed()) v.push_back(daw::info());
+    return v;
+}
+static std::vector<DeviceInfo> listCards() { deviceScans()++; std::lock_guard<std::mutex> g(gLock); std::vector<DeviceInfo> v; for (auto& d : devs()) if (d.present) v.push_back(infoOf(d)); return v; }
+DeviceInfo deviceInfo(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info(); std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? infoOf(*d) : DeviceInfo(); }
+double deviceRate(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().rate; std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->rate : 0; }
+uint32_t deviceBuffer(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().buffer; std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->buffer : 0; }
 int deviceOwner(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->hogPid : -1; }
-bool deviceThere(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); return find(dev) != nullptr; }
-uint32_t deviceByUid(const std::string& uid) { std::lock_guard<std::mutex> g(gLock); for (auto& d : devs()) if (d.present && d.uid == uid) return d.id; return 0; }
+bool deviceThere(uint32_t dev) {
+    if (daw::owns(dev)) return true; std::lock_guard<std::mutex> g(gLock); return find(dev) != nullptr; }
+uint32_t deviceByUid(const std::string& uid) {
+    if (uid == daw::UID) return daw::DEVICE; std::lock_guard<std::mutex> g(gLock); for (auto& d : devs()) if (d.present && d.uid == uid) return d.id; return 0; }
 
 std::string deviceJson(const DeviceInfo& d) {
     std::string s = "{";
@@ -125,6 +141,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     if (changed) post("buffer", dev);
     return true;
 }
+bool setCycleUsage(uint32_t dev, double use) { return getenv("AL_NULL_CYCLE") && deviceThere(dev) && use >= .1 && use <= 1; }   // tests: a card that can call later (the number alone; its calls stay as they are)
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); if (!d) { err = "no such device"; return false; }
     int me = (int)getpid();
@@ -135,7 +152,7 @@ bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
 std::vector<PhysFormat> listPhysicalFormats(uint32_t dev) {
     std::lock_guard<std::mutex> g(gLock); std::vector<PhysFormat> v; NullDev* d = find(dev); if (!d) return v;
     // task NB-N1c: like the Gryphon, integer formats the system mixes (16 and 24 bits) as well as ones it does not
-    for (double r : d->rates) { v.push_back({ r, 32, 2, true, true }); v.push_back({ r, 24, 2, false, false }); v.push_back({ r, 16, 2, false, false });
+    for (double r : d->rates) { v.push_back({ r, 32, 2, true, true }); if (!d->noUnmixed) { v.push_back({ r, 24, 2, false, false }); v.push_back({ r, 16, 2, false, false }); }
                                 v.push_back({ r, 24, 2, false, true }); v.push_back({ r, 16, 2, false, true }); }
     return v;
 }
@@ -174,6 +191,7 @@ std::string virtualFormatText(uint32_t dev) { std::lock_guard<std::mutex> g(gLoc
 bool recordInput(uint32_t, double, std::vector<float>&, double&, std::string& err) { err = "the null device has no inputs"; return false; }
 
 void Watcher::start(WatchFn f, void* u) {
+    daw::watch(f, u);
     fn = f; user = u; system = true;
     std::lock_guard<std::mutex> g(gEv.m);
     if (gEv.run) return;
@@ -215,6 +233,8 @@ struct NullTap { std::mutex m; InputStream* in = nullptr; std::vector<float> dl[
 int micAccess(bool) { return 1; }
 uint32_t defaultInputDevice() { return defaultOutputDevice(); }
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startIn(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
     if (device == kComputerAudioDevice) device = defaultOutputDevice();   // task NGP8: the computer's sound = what the output plays
     uint32_t buf = 256; double r = 48000;
@@ -234,6 +254,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     return true;
 }
 void InputStream::stop() {
+    if (daw::owns(dev)) { daw::stopIn(this); return; }
     std::lock_guard<std::mutex> g(gTap.m);
     if (gTap.in == this) gTap.in = nullptr;
     running = false;
@@ -271,8 +292,11 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
 }
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startOut(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
-    { std::lock_guard<std::mutex> g(gLock); if (!find(device)) { err = "no such device"; return false; } }
+    { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); if (!d) { err = "no such device"; return false; }
+      if (d->busy > 0) { d->busy--; err = "another program is using this sound card"; return false; } }
     dev = device; fn = f; user = u; nextSample = -1;
     { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); bool in = d && nullInt(*d);
       vFloat = !in; vBits = in ? d->bits : 32; vBytes = in ? (d->bits == 16 ? 2 : 4) : 4; vAlignedHigh = true; vBigEndian = false; }
@@ -292,9 +316,10 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
         const int chans = infoChannels(), step = micAll ? std::max(0, atoi(getenv("AL_NULL_MIC_ALL"))) : 0; const double drop = getenv("AL_NULL_MIC_DROP") ? atof(getenv("AL_NULL_MIC_DROP")) : 0;
         std::vector<std::vector<float>> wide((size_t)chans, std::vector<float>(8192, 0.f)), room((size_t)chans); std::vector<size_t> roomW((size_t)chans, 0); std::vector<float> roomG((size_t)chans, 1.f), mic(8192, 0.f);
         for (int c = 0; c < chans; c++) { room[(size_t)c].assign((size_t)(c * step), 0.f); roomG[(size_t)c] = (float)std::pow(10.0, -drop * c / 20); }
+        const bool lateHoles = getenv("AL_NULL_LATE") != nullptr;   // tests: a block that comes later than its own length is a hole, as on a real card
         while (r->run.load()) {
             double rate; uint32_t n; bool here;
-            { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(self->dev); here = d != nullptr; rate = d ? d->rate : 48000; n = d ? d->buffer : 256; }
+            { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(self->dev); here = d != nullptr && !(d->silentUnmixed && nullInt(*d)); rate = d ? d->rate : 48000; n = d ? d->buffer : 256; }
             if (!here) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); continue; }   // unplugged: the device's thread stops calling
             at += gClockJump.exchange(0); self->clock(at, n); at += n;
             auto t0 = clk::now();
@@ -303,6 +328,8 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
             self->callbacks++; self->framesTotal += made; self->sumNs += ns;
             if (ns > self->worstNs.load()) self->worstNs = ns;
+            if (ns > self->peakNs.load()) self->peakNs = ns;
+            if (lateHoles && ns > (uint64_t)(n / rate * 1e9)) for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + n, 0.f);
             if (made < self->minFrames.load()) self->minFrames = made;
             if (made > self->maxFrames.load()) self->maxFrames = made;
             if (!self->vFloat) {   // task NB-R4: an integer format: the bytes are written as for the DAC, the recording is what they decode to
@@ -341,7 +368,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (r->recording && recAll) { r->rec.sr = (int)rate; r->rec.ch = all; for (uint32_t i = 0; i < n; i++) for (int c = 0; c < all; c++) r->rec.data.push_back(wide[(size_t)c][i]); }
             else if (r->recording) { r->rec.sr = (int)rate; for (uint32_t i = 0; i < n; i++) { r->rec.data.push_back(L[i]); r->rec.data.push_back(R[i]); } }
             static const double off2 = getenv("AL_NULL_PPM2") ? atof(getenv("AL_NULL_PPM2")) * 1e-6 : 0;   // tests: the second card's crystal is this much faster
-            next += std::chrono::nanoseconds((int64_t)(1e9 * n / (rate * (self->dev == 2 ? 1 + off2 : 1))));
+            next += std::chrono::nanoseconds((int64_t)(1e9 * n / (rate * gFast.load() * (self->dev == 2 ? 1 + off2 : 1))));
             auto now = clk::now();
             if (next < now - std::chrono::milliseconds(50)) { self->overloads++; next = now; }   // fell far behind: count it, as the HAL does
             std::this_thread::sleep_until(next);
@@ -350,6 +377,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     return true;
 }
 void OutputStream::stop() {
+    if (daw::owns(dev)) { daw::stopOut(this); return; }
     StreamRun* r;
     { std::lock_guard<std::mutex> g(gStreamLock); r = runOf(this); }
     if (!r || !r->run.load()) { running = false; return; }
@@ -370,12 +398,17 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       NullDev* d = nullptr; for (auto& x : devs()) if (x.id == dev) d = &x;
       if (!d) return "no such device";
       if (what == "rate") { bool ok = false; for (double r : d->rates) if (r == value) ok = true; if (!ok) return "the device does not offer that rate"; if (d->rate == value) return ""; d->rate = value; d->buffer = std::min(d->buffer, nullMax(*d)); ev = "rate"; }
+      else if (what == "rate-quiet") { d->rate = value; return ""; }   // the rate changes and no notice comes
+      else if (what == "fast") { gFast = value > 0 ? value : 1.0; return ""; }
       else if (what == "volume") { if (!d->volume) return "this device has no volume"; d->vol = value; ev = "volume"; }
       else if (what == "unplug") { d->present = false; if (d->hogPid != -1) d->hogPid = -1; ev = "devices"; }
       else if (what == "plug") { d->present = true; ev = "devices"; }
       else if (what == "default") { gDefault = d->id; ev = "default-output"; }   // task NB N0
       else if (what == "reuid") { d->uid = "al-null-" + std::to_string(d->id) + "-port" + std::to_string((int)value); ev = "devices"; }   // task NB 1.03: plugged into another port, a new uid
       else if (what == "asio") { d->asio = value > 0; ev = "devices"; }   // it is (not) an ASIO driver's
+      else if (what == "no-unmixed") { d->noUnmixed = value > 0; return ""; }   // no format of its own without the mixer
+      else if (what == "silent-unmixed") { d->silentUnmixed = value > 0; return ""; }   // takes such a format, never asks for sound
+      else if (what == "busy") { d->busy = (int)value; return ""; }   // the next outputs opened on it fail: somebody holds the card
       else if (what == "hog") { d->hogPid = (int)value; ev = "exclusive"; }
       // task VKS: the system's repeats with nothing changed (one per channel element on a volume step; rate, buffer and
       // format again when another program, such as the volume key's feedback click, starts its own sound on the device)

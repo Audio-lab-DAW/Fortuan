@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "core/ui/glass_windows.h"
 #include "core/ui/win_tab.h"
@@ -15,6 +18,7 @@
 
 #include "devices/canvas_paper.h"
 #include "frame/store.h"
+#include "engine/core/magnet_learning.h"
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
 #include "devices/drum_pads.h"
@@ -27,6 +31,7 @@
 
 #include "devices/dev_mods.h"
 #include "devices/mods.h"
+#include "devices/vol_shape.h"
 #include "song/mod_dials.h"
 #include "devices/song_link.h"
 #include "scene.h"
@@ -42,6 +47,9 @@ namespace fn::dev {
 using namespace fn::ui;
 
 namespace {
+constexpr const char* pullIds[] = {"auto", "gentle", "firm", "strict"};
+constexpr const char* pullNames[] = {"Auto", "Gentle", "Firm", "Strict"};
+
 std::string newId(const char* p) {
   static unsigned n = 0;
   auto t = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -50,6 +58,18 @@ std::string newId(const char* p) {
 }  // namespace
 
 namespace {
+class MagnetHold : public FaceButton {
+ public:
+  explicit MagnetHold(std::function<void(bool)> hold) : FaceButton(Switch, "", "Bypass", [] {}), fHold(std::move(hold)) {}
+  bool pointer(const PointerEvent& event, SkPoint at) override {
+    if (event.kind == PointerEvent::Down && event.button == 0 && enabled()) fHold(true);
+    if (event.kind == PointerEvent::Up && event.button == 0) fHold(false);
+    return FaceButton::pointer(event, at);
+  }
+ private:
+  std::function<void(bool)> fHold;
+};
+
 // the row over the panel: only its button (and the Clip | Track switch) lie over the arrangement, the rest lets it through
 class OverBar : public View {
  public:
@@ -79,6 +99,9 @@ DevicesDock::DevicesDock() {
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
   fHost.openPluginWindow = [this](const DeviceState& s) { if (openPluginWindow) openPluginWindow(s); };
+  auto keyOf = [](const DeviceState& s) { auto it = s.s.find("key"); return it == s.s.end() ? std::string() : it->second; };
+  fHost.pluginDown = [this, keyOf](const DeviceState& s) { return pluginDown ? pluginDown(keyOf(s)) : PlugDown{}; };
+  fHost.pluginAgain = [this, keyOf](const DeviceState& s) { if (pluginAgain) pluginAgain(keyOf(s)); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
   fHost.pluginWindowOpen = [this](const DeviceState& s) { return pluginWindowOpen && pluginWindowOpen(s); };
   fHost.sidechainName = [this](const DeviceState& s) {
@@ -139,7 +162,7 @@ DevicesDock::DevicesDock() {
     if (!touch || !q) return;
     DevicePanel* p = panelOf(s.id);
     ui::Dial* dl = p ? p->dial(k) : nullptr;
-    touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
+    touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase, phase == 0 && dl);
     if (phase == 2 && s.type == "vst3" && s.s.count("key")) plugMoved(s.s.at("key"), false);  // what it answered while the dial was held
   };
   fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
@@ -156,15 +179,19 @@ DevicesDock::DevicesDock() {
   };
   fHost.castCan = [this](const std::string& what) { return castCan && castCan(what); };
   fHost.castBusy = [this](int osc) { return castBusy && fTrack >= 0 && castBusy(trackId(), osc); };
-  fHost.gridEditor = [this] { gridEditor(); };
+  fHost.gridEditor = [this](const std::string& id) { gridEditor(id); };
   fHost.openPlace = [this](int place) { openPlace(place); };
-  fHost.gridOpen = [this] { return fGridWin && fTrack >= 0 && trackId() == fGridOn; };
-  fHost.gridFrame = [this](SkRect& r) {
-    if (!fGridWin || trackId() != fGridOn) return false;
+  fHost.gridOpen = [this](const std::string& id) { return fGridWin && fTrack >= 0 && trackId() == fGridOn && id == fGridDev; };
+  fHost.gridFrame = [this](const std::string& id, SkRect& r) {
+    if (!fGridWin || trackId() != fGridOn || id != fGridDev) return false;
     r = fGridWin->shown();
     return !r.isEmpty();
   };
-  fHost.gridLook = [this] { return &fGridLooks[trackId()]; };
+  fHost.gridLook = [this](const std::string& id) { return &fGridLooks[id == "inst" ? trackId() : trackId() + ":" + id]; };
+  fHost.saveDevice = [this](const std::string& name, const std::string& text) { if (saveDevice) saveDevice(name, text); };
+  fHost.soundOut = [this](const std::string& id) { return soundOut ? soundOut(id) : std::string(); };
+  fHost.soundIn = [this](const std::string& s) { return soundIn ? soundIn(s) : std::string(); };
+  fHost.openDevice = [this](std::function<void(const std::string&)> done) { if (openDevice) openDevice(std::move(done)); };
   fHost.voice = [this](const DeviceState& s) { return voice && ((s.inst && s.pad < 0) || s.type == "sing") && fTrack >= 0 ? voice(trackId()) : nullptr; };
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
     flush();  // a dial that was just turned goes into the song first
@@ -200,7 +227,7 @@ DevicesDock::DevicesDock() {
   fHost.modLook = [this](const std::string& pid) { return look ? look(pid) : ui::DialLook(); };
   fHost.modTouch = [this](const std::string& pid, double n, int phase) {
     if (phase == 0) fHeldKnobs.push_back(pid); else if (phase == 2) fHeldKnobs.clear();
-    return touch ? touch(pid, n, phase) : 0;
+    return touch ? touch(pid, n, phase, phase == 0) : 0;
   };
   fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
   fHost.modTrack = [this](const char* label, const std::function<fm::Value(const fm::Value&, int)>& f) { flush(); if (editTrack && !onMaster()) editTrack(fTrack, label, f); };
@@ -448,6 +475,47 @@ DevicesDock::DevicesDock() {
   fMods->askName = [this](const std::string& t, const std::string& a, std::function<void(const std::string&)> f) { if (askName) askName(t, a, std::move(f)); };
   fMods->knobMenu = fHost.modMenu;
 
+  fMagnetRow = add<View>();
+  fMagnetRow->row().alignItems(1).padding(6, 0).gap(4).height(52).shrink(0);
+  fMagnetOn = fMagnetRow->add<FaceButton>(FaceButton::Tick, "", "Key Magnet", [this] {
+    magnetSet("on", fm::Value::boolean(!trackValue().get("kmag").get("on").boolean()));
+  });
+  fMagnetOptions = fMagnetRow->add<FaceButton>(FaceButton::Drop, "", "Settings", [this] { magnetMenu(); });
+  fMagnetBypass = fMagnetRow->add<MagnetHold>([this](bool on) {
+    if (!on) { endMagnetBypass(); return; }
+    fMagnetHeld = trackId();
+    if (fMagnetHeld.empty()) return;
+    if (magnetBypass) magnetBypass(fMagnetHeld, true);
+    fMagnetBypass->setOn(true);
+  });
+  fMagnetBypass->tip = "Hold to bypass Key Magnet";
+  fMagnetStrength = fMagnetRow->add<Dial>("Strength", Dial::kTrim);
+  fMagnetStrength->steps = 4;
+  fMagnetStrength->defaultValue = 0;
+  fMagnetStrength->minWidth(49);
+  fMagnetStrength->format = [](float v) { return std::string(pullNames[std::lround(3 * v)]); };
+  const auto strength = [this](float v) { magnetSet("strength", fm::Value::str(pullIds[std::lround(3 * v)])); };
+  fMagnetStrength->onPress = [this] { fMagnetDragTrack = trackId(); };
+  fMagnetStrength->onChange = [this, strength](float v) { if (!fMagnetStrength->held()) strength(v); };
+  fMagnetStrength->onRelease = [this, strength] {
+    if (std::exchange(fMagnetDragTrack, {}) == trackId()) strength(fMagnetStrength->value());
+    else refreshMagnetLearning();
+  };
+  fMagnetStrength->refresh();
+  fMagnetReject = fMagnetRow->add<FaceButton>(FaceButton::Key, "", "Reject Correction", [this] {
+    if (magnetFeedback) magnetFeedback(trackId(), false);
+  });
+  fMagnetReset = fMagnetRow->add<FaceButton>(FaceButton::Key, "", "Reset Learning", [this] {
+    if (magnetFeedback) magnetFeedback(trackId(), true);
+  });
+  auto* report = fMagnetRow->add<View>();
+  report->grow(1).shrink(1).minWidth(0);
+  fMagnetPlayer = report->add<Label>("", 1, Label::Mut);
+  fMagnetPlayer->oneLine();
+  fMagnetNotes = report->add<Label>("", 1);
+  fMagnetNotes->oneLine();
+  fMagnetRow->setHidden(true);
+
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
   fMain = add<Box>();
   fMain->row().alignItems(0).padding(1, 0).gap(0);  // the devices fill the panel from edge to edge (Ilja, 22 Dec)
@@ -596,6 +664,7 @@ void DevicesDock::showClip(bool on) {
   if (on && fChg.on) endChange(true);
   if (on && !fMods->hidden()) closeModulators();
   fClipOn = on;
+  syncMagnet();
   fClipB->setOn(on);
   fTrackB->setOn(!on);
   if (fClipRow) fClipRow->setHidden(!on);
@@ -616,6 +685,7 @@ void DevicesDock::setFolded(bool on) {
     if (!fMods->hidden()) closeModulators();
   }
   fFolded = on;
+  syncMagnet();
   syncDifference();
   syncEar();
   fMain->setHidden(on);
@@ -779,6 +849,10 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     ui::MenuItem z{"Freeze to here", [this, id] { flush(); if (fTrack >= 0) freezeUpTo(fTrack, id); }};
     z.sub = "Later effects stay live";
     items.push_back(std::move(z));
+  }
+  if (copyRows && cur() == fTrack && fTrack >= 0) for (ui::MenuItem& m : copyRows(fTrack, id)) {
+    m.run = [this, run = std::move(m.run)] { flush(); run(); };
+    items.push_back(std::move(m));
   }
   if (cur() == fTrack) foldItems(items, {id});
   items.push_back({"-"});
@@ -993,6 +1067,15 @@ void DevicesDock::plugMoved(const std::string& key, bool other) {
   if (fTrack >= 0 && plugFace(key) && !plugFace(key)->def && !plugFace(key)->why.empty()) later();  // it could not be read: its card says so
 }
 
+void DevicesDock::plugDown(const std::string& key) {
+  auto show = [&](DevicePanel& p) {
+    auto k = p.state().s.find("key");
+    if (k != p.state().s.end() && k->second == key) p.showDown();
+  };
+  if (cur() >= 0) for (DevicePanel* p : fChain->panels()) show(*p);
+  eachFloat([&](int, DevicePanel& p) { show(p); });
+}
+
 std::string DevicesDock::trackId() const {
   if (cur() < 0 || (size_t)cur() >= fTracks.size()) return "";
   return std::string(trackValue().get("id").str());
@@ -1025,6 +1108,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   syncMacros();
   syncDifference();
   syncEar();
+  syncMagnet();
   if (shape() != fShape) { later(); return; }
   syncSketch();
   if (fTrack >= 0) stripTrack();
@@ -1175,13 +1259,18 @@ bool DevicesDock::castDrop(SkPoint win, const std::string& path) {
 
 // ---- the Grid's big editor: it stays on its track while the dock shows another one
 int DevicesDock::gridTrack() const {
-  for (size_t i = 0; i < fTracks.size(); ++i)
-    if (fTracks.at(i).get("id").str() == fGridOn && fTracks.at(i).get("inst").get("preset").str() == "grid") return (int)i;
+  for (size_t i = 0; i < fTracks.size(); ++i) {
+    if (fTracks.at(i).get("id").str() != fGridOn) continue;
+    if (fGridDev == "inst") return fTracks.at(i).get("inst").get("preset").str() == "grid" ? (int)i : -1;
+    const fm::Value F = fTracks.at(i).get("fx");
+    for (size_t k = 0; k < F.size(); ++k)
+      if (F.at(k).get("id").str() == fGridDev && grid::isGrid(std::string(F.at(k).get("type").str()), false)) return (int)i;
+  }
   return -1;
 }
 
 GridView* DevicesDock::gridView() const {
-  DevicePanel* p = fChain->panel("inst");
+  DevicePanel* p = fChain->panel(fGridDev);
   return p ? p->grid() : nullptr;
 }
 
@@ -1240,26 +1329,39 @@ void DevicesDock::syncPlaces() {
 
 void DevicesDock::closeGrid() { if (fGridWin) fGridWin->close(); }
 
-void DevicesDock::gridEditor() {
+void DevicesDock::gridEditor(const std::string& dev) {
   if (!window() || fTrack < 0) return;
   const std::string id = trackId();
-  const bool again = fGridWin && fGridOn == id;
+  const bool again = fGridWin && fGridOn == id && fGridDev == dev;
   closeGrid();
   if (again) return;
   fGridOn = id;
+  fGridDev = dev;
+  const bool effect = dev != "inst";
+  // the device as the song has it now, on whichever track the editor works
+  auto state = [this](int i, DeviceState& out) {
+    for (auto& s : devicesOfTrack(fTracks.at((size_t)i)))
+      if (s.id == fGridDev) { out = s; return true; }
+    return false;
+  };
   GridHost h;
-  h.patch = [this, w = std::weak_ptr<int>(fAlive)] {
+  { DeviceState s; h.make = grid::makeOf(effect && state(fTrack, s) ? s.type : "grid", !effect); }
+  h.patch = [this, state, effect, make = h.make, w = std::weak_ptr<int>(fAlive)] {
     const int i = w.expired() ? -1 : gridTrack();
     if (i < 0) return fm::Value();
-    const fm::Value g = fTracks.at((size_t)i).get("inst").get("g");
-    return g.isObj() ? g : Catalog::get().inst("grid")->start.get("g");
+    DeviceState s;
+    if (state(i, s))
+      if (auto it = s.nest.find("g"); it != s.nest.end() && it->second.isObj()) return it->second;
+    const DeviceDef* d = effect ? Catalog::get().fx(make == grid::Make::Notes ? "grnt" : "grfx") : Catalog::get().inst("grid");
+    return effect ? DeviceState::begin(*d, fGridDev).nest["g"] : d->start.get("g");
   };
-  h.edit = [this](const fm::Value& g, const std::string& key) {
+  h.edit = [this, state](const fm::Value& g, const std::string& key) {
     const int i = gridTrack();
     if (i < 0) return;
-    DevicePanel* p = i == fTrack ? fChain->panel("inst") : nullptr;
+    DevicePanel* p = i == fTrack ? fChain->panel(fGridDev) : nullptr;
     if (p && p->grid()) { p->editGrid(g, key); return; }
-    DeviceState s = devicesOfTrack(fTracks.at((size_t)i)).at(0);  // another track shows in the dock
+    DeviceState s;  // another track shows in the dock
+    if (!state(i, s)) return;
     s.nest["g"] = g;
     const int shown = fTrack;
     fTrack = i;
@@ -1269,6 +1371,12 @@ void DevicesDock::gridEditor() {
     fTrack = shown;
   };
   h.hear = [this](int pitch, bool on) { if (hear) hear(fGridOn, pitch, on); };
+  h.saveFile = fHost.saveDevice;
+  h.openFile = fHost.openDevice;
+  h.samples = fHost.samples;
+  h.loadSample = [this](std::function<void(const std::string&)> done) { if (loadSample) loadSample(std::move(done)); };
+  h.soundOut = fHost.soundOut;
+  h.soundIn = fHost.soundIn;
   // above the devices, as large as fits
   const SkRect r = winRect();
   const SkSize W = window()->size();
@@ -1420,7 +1528,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   std::vector<ui::MenuItem> items;
   const DevicePanel* dp = panelOf(s.id);
   // a drum pad's dials and those of a Pro EQ band have no lanes
-  if (!onMaster() && s.pad < 0 && !pads::own(key) && !band && (!dp || dp->def().automates())) knobMenuMoving(items, s, pid);
+  if (!onMaster() && s.pad < 0 && !pads::own(key) && !band && (!dp || dp->def().automates(key))) knobMenuMoving(items, s, pid);
   if (const ParamDef* q = !dp || s.type == "vst3" ? nullptr : band ? &eqBandParam(key) : dp->def().param(key)) {  // (a plug-in's numbers are its own)
     std::function<void()> stop;
     if (!band) stop = [this, id = s.id, key] { if (DevicePanel* p = panelOf(id)) p->freeNote(key); };
@@ -1669,6 +1777,111 @@ void DevicesDock::dragNew(const DeviceDef& d, const std::string& preset, int pha
   fDragOn = [this, &d, preset, win] { dragNew(d, preset, 1, win); };
 }
 
+void DevicesDock::endMagnetBypass() {
+  if (fMagnetHeld.empty()) return;
+  if (magnetBypass) magnetBypass(fMagnetHeld, false);
+  fMagnetHeld.clear();
+  fMagnetBypass->setOn(false);
+}
+
+void DevicesDock::syncMagnet() {
+  const fm::Value track = trackValue();
+  const bool show = !fFolded && !fClipOn && fm::scene::magnetPitched(track.get("inst"));
+  const bool on = show && track.get("kmag").get("on").boolean();
+  const std::string id = show ? trackId() : "";
+  if (!on || id != fMagnetHeld) endMagnetBypass();
+  if (!on || id != fMagnetTrack) fMagnetNotes->setText("");
+  fMagnetTrack = id;
+  fMagnetRow->setHidden(!show);
+  fMagnetOn->setOn(on);
+  fMagnetBypass->setEnabled(on);
+  refreshMagnetLearning();
+}
+
+void DevicesDock::refreshMagnetLearning() {
+  const auto settings = trackValue().get("kmag");
+  const auto saved = settings.get("strength").str();
+  int strength = 0;
+  for (int i = 1; i < 4; ++i) if (saved == pullIds[i]) strength = i;
+  const bool on = fMagnetOn->on();
+  const auto mode = al::magnet::trackMode(settings.get("mode").str(), settings.get("role").str());
+  const bool learns = on && !strength && al::magnet::learnsIn(mode);
+  const auto learned = magnetLearned && !fMagnetTrack.empty() ? magnetLearned(fMagnetTrack) : MagnetLearned{};
+  fMagnetStrength->setEnabled(on);
+  if (!fMagnetStrength->held()) fMagnetStrength->setValue(strength / 3.f);
+  fMagnetStrength->tip = !on ? "Turn on Key Magnet" : learns ? "Auto range: Gentle to Strict" : "Choose pull strength";
+  DialLook range;
+  if (learns) {
+    range.mod = range.shown = true;
+    range.lo = 1.f / 3;
+    range.hi = 1;
+    range.now = learned.strength / 3.f;
+  }
+  fMagnetStrength->setLook(range);
+  fMagnetPlayer->setText(learns ? learned.player + " · Next phrase " + pullNames[learned.strength] : "");
+  fMagnetReject->setHidden(!learns);
+  fMagnetReject->setEnabled(learns && learned.canReject);
+  fMagnetReject->tip = learned.canReject ? "Ease Auto on later phrases" : "Play a note that Auto corrects";
+  fMagnetReset->setHidden(!learns && !learned.canReset);
+  fMagnetReset->setEnabled(learned.canReset);
+  fMagnetReset->tip = learned.canReset ? "Reset learning for this input" : "This input has no learned changes";
+}
+
+void DevicesDock::magnetSet(const char* key, fm::Value value) {
+  if (fTrack < 0 || !write) return;
+  fm::Value settings = trackValue().get("kmag");
+  if (std::string_view(key) == "strength") {
+    const auto saved = settings.get(key).str();
+    if (saved == value.str() || (saved.empty() && value.str() == "auto")) return;
+  }
+  if (!settings.isObj()) settings = fm::objWith(fm::scene::magnetDefaults(), fm::key("on"), fm::Value::boolean(false));
+  write(fTrack, "kmag", fm::objWith(settings, fm::key(key), std::move(value)), true);
+}
+
+void DevicesDock::magnetMenu() {
+  if (!window()) return;
+  const fm::Value settings = trackValue().get("kmag");
+  const std::string track = trackId();
+  using Choice = std::pair<const char*, const char*>;
+  auto menu = [this, &settings, &track](const char* label, const char* key, const char* fallback,
+                                         std::initializer_list<Choice> choices) {
+    ui::MenuItem group;
+    group.label = label;
+    for (const auto& [id, name] : choices) {
+      ui::MenuItem row;
+      row.label = name;
+      row.check = true;
+      const auto current = settings.get(key).str();
+      row.checked = current.empty() ? std::string_view(id) == fallback : current == id;
+      row.run = [this, track, key, id] { if (trackId() == track) magnetSet(key, fm::Value::str(id)); };
+      group.kids.push_back(std::move(row));
+    }
+    return group;
+  };
+  const SkRect at = fMagnetOptions->winRect();
+  openMenu(*window(), {
+    menu("Mode", "mode", "auto", {{"auto", "Auto"}, {"guide", "Guide"}, {"root", "Root"}, {"chord", "Chord"},
+                                  {"colour", "Colour"}, {"scale", "Scale"}, {"melody", "Melody"}}),
+    menu("Role", "role", "melody", {{"melody", "Melody"}, {"bass", "Bass"}, {"chords", "Chords"}}),
+    menu("Keyboard Layout", "layout", "pitches", {{"pitches", "Pitches"}, {"key", "White Keys Follow Key"},
+                                                   {"chord", "White Keys Follow Chord"}})
+  }, {at.left(), at.bottom()});
+}
+
+void DevicesDock::magnetHeard(int played, int heard, uint16_t guide) {
+  if (fMagnetRow->hidden() || !fMagnetOn->on()) return;
+  constexpr const char* names[] = {"C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"};
+  auto name = [&](int p) {
+    return std::string(names[p % 12]) + std::to_string(p / 12 - 1);
+  };
+  std::string text = "Played " + name(played) + "   Heard " + name(heard);
+  if (guide) {
+    text += "   Guide";
+    for (int p = 0; p < 12; ++p) if (guide & (1u << p)) text += std::string(" ") + names[p];
+  }
+  if (fMagnetNotes->text() != text) fMagnetNotes->setText(text);
+}
+
 // the channel panel beside the devices: the track as it is now, and whether one of its effects turns it down
 void DevicesDock::stripTrack() {
   const fm::Value t = trackValue(), fx = t.get("fx");
@@ -1685,6 +1898,7 @@ void DevicesDock::rebuild() {
   Scope here(this, -1);
   if (fGridWin) fGridWin->refresh();
   syncPlaces();
+  syncMagnet();
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
     fStrip->setTrack(fm::Value(), -1);
     fShape.clear();
@@ -2553,6 +2767,7 @@ void DevicesDock::browserHeight(float h) {
 void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (cur() < 0) return;
   if (touched) touched(trackId(), st.inst ? "inst" : st.id);
+  if (st.type == "detail" && key != "amt" && key != "on" && detailTurned) detailTurned(st.id);
   DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   if (s.type == "mlim" && key == "sty" && s.s["aus"] != "0") {  // a hand on Style: Learn leaves it alone from now on
@@ -2582,8 +2797,8 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     const DeviceDef* d = defOf(s);
     if (const ParamDef* q = d ? d->param(key) : nullptr) {
       const std::string pid = pidOf(s.id, key);
-      owned = touch(pid, q->toNorm(s.get(*d, key)), std::find(fHeldKnobs.begin(), fHeldKnobs.end(), pid) != fHeldKnobs.end() ? 1 : 3);
-      if (owned == 2) return;  // Touch / Latch: the lane takes it
+      owned = touch(pid, q->toNorm(s.get(*d, key)), std::find(fHeldKnobs.begin(), fHeldKnobs.end(), pid) != fHeldKnobs.end() ? 1 : 3, false);
+      if (owned == 2) return;  // the lane takes it
       if (DevicePanel* p = panelOf(s.id)) if (p->state().v != s.v) p->setState(s);
       t = trackValue();        // (an automation that just went off came back through setTracks)
       F = t.get("fx");
@@ -2608,6 +2823,10 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     v = fm::makeArr(std::move(xs));
   } else return;
   put(k, v, !live && key != "c:an" && key != "eqs" && key != "rc" && key != "noteLen" && key != "gpos");  // the Pro EQ's spectrum, the Remote Controls and a note length let go are no sound: no new scene
+  if (s.type == "gaia" && (key == "pull" || key == "tone")) {  // the song's tuning follows, once the dial is written
+    fEarth = std::make_shared<DeviceState>(s);
+    if (!fPending.on) turnEarth();
+  }
 }
 
 fm::Value DevicesDock::fxList(const std::string& tid, const std::string& id, const char* key) const {
@@ -2672,6 +2891,7 @@ void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
   flush();
   ++writes;
   if (write) write(cur(), key, v, reload);
+  turnEarth();
 }
 
 void DevicesDock::flush() {
@@ -2682,6 +2902,14 @@ void DevicesDock::flush() {
   ++writes;
   if (p.key == "mods") { if (mods) mods(p.track, p.v, true); return; }
   if (write) write(p.track, p.key.c_str(), p.v, p.scene);
+  turnEarth();
+}
+
+void DevicesDock::turnEarth() {
+  if (!fEarth) return;
+  const auto s = std::move(fEarth);
+  fEarth.reset();
+  if (retune) retune(*s);
 }
 
 // the track's devices as the dock shows them: a drum pad's Kick designer stands beside its kit
@@ -2818,7 +3046,9 @@ void DevicesDock::openDrawer(const std::string& name) {
 }
 
 bool DevicesDock::wantsNotes() const {
-  if (!shows() || !Heard::motion) return false;
+  if (!shows()) return false;
+  if (!fMagnetRow->hidden() && fMagnetOn->on()) return true;
+  if (!Heard::motion) return false;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) return true;
   return false;
 }
@@ -2826,7 +3056,7 @@ bool DevicesDock::wantsNotes() const {
 void DevicesDock::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) p->heard(in, level, stopped, report);
-  if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->view()->heard(in, level, stopped);
+  if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->heard(in, level, stopped);
   for (int i = 0; i < 4; ++i) if (fMeltWins[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fMeltWins[i]->heard(in, level, stopped);
 }
 
@@ -3301,6 +3531,7 @@ void DevicesDock::eachTelling(const std::function<void(const std::string&, const
     if (!p.state().on || (!p.visualShown() && !p.echoLamps())) return;
     if (p.def().type == "duck") f(p.state().id, [&p](int n, const std::vector<float>& v) { if (v.size() > 1) p.picture()->setDuck(n, v[0], v[1]); });
     else if (p.def().type == "ech") f(p.state().id, [&p](int, const std::vector<float>& v) { p.echoTold(v); });
+    else if (p.def().type == "comb" && vshape::combSongPitch(p.state())) f(p.state().id, [&p](int, const std::vector<float>& v) { p.combTold(v); });
     else if (p.picture()->inst() && p.picture()->inst()->told) f(p.state().id, [&p](int, const std::vector<float>& v) { p.picture()->told(v); if (p.listenKeys()) p.listenKeys()->told(v); });
   };
   if (!hidden()) for (DevicePanel* p : fChain->panels()) panel(*p);

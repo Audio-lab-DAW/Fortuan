@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more mouse tools (mouse_tools.h): their setting, which press has which tool, their buttons over the tracks.
 // A press with an added tool is a press of the left button with that tool: ArrTimeline::pointer takes the tool's own keys and
 // button off the event until the mouse is let go, so every tool works as it does on the left button. A modifier counts on clips
@@ -6,6 +9,10 @@
 // tool does something there, on automation lines too. The keys come from ease/holds.cpp.
 #include "arrange/range_box.h"
 #include "arrange/mouse_tools.h"
+
+#include <cctype>
+
+#include "mice/hands.h"
 
 #include <algorithm>
 #include <bit>
@@ -197,11 +204,19 @@ std::string triggerKeys(uint32_t mods) {
   return s;
 }
 
+// a button of this user's mouse by its own name, inside a sentence ("Back button" -> "back button", "DPI button" stays)
+static std::string ownButton(int button) {
+  std::string n = button > 2 ? hands::buttonName(button) : std::string();
+  if (n.size() > 1 && std::islower((unsigned char)n[1])) n[0] = (char)std::tolower((unsigned char)n[0]);
+  return n;
+}
+
 std::string triggerName(const MouseTrigger& t) {
   const std::string keys = triggerKeys(t.mods);
   if (isHoldKey(t.button)) return "Hold " + frame::Registry::shortcutText(keyOfHold(t.button), 0);
   if (isKeyButton(t.button)) return (keys.empty() ? "" : keys + " + ") + "Button that sends " + workshop::keyText(Key(t.button - kKeyButton), 0);
-  const std::string b = t.button == 0 ? "click" : t.button == 1 ? "right click" : t.button == 2 ? "middle button" : "side button " + std::to_string(t.button - 2);
+  std::string b = t.button == 0 ? "click" : t.button == 1 ? "right click" : t.button == 2 ? "middle button" : "side button " + std::to_string(t.button - 2);
+  if (const std::string own = ownButton(t.button); !own.empty()) b = own;
   if (!keys.empty()) return keys + " + " + b;
   return std::string(1, (char)(b[0] - 'a' + 'A')) + b.substr(1);
 }
@@ -381,6 +396,7 @@ Chip chipOf(const MouseTrigger& t, bool main, const TextKit* kit) {
     const std::string keys = triggerKeys(t.mods);
     std::string b = t.button == 0 ? "click" : t.button == 1 ? "right click" : t.button == 2 ? "middle" : "side " + std::to_string(t.button - 2);
     if (!t.mods && t.button < 2) b = t.button ? "Right button" : "Left button";
+    if (const std::string own = ownButton(t.button); !own.empty()) b = own;
     if (isKeyButton(t.button)) b = "sends " + workshop::keyText(Key(t.button - kKeyButton), 0);
     else c.mouse = t.button;
     c.text = keys.empty() ? b : keys + " + " + b;

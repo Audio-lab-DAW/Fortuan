@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The native instruments' interface and registry (task NB2, lane NB2: native/instruments/).
 //
 // An instrument takes notes and writes a stereo block. Notes land on the exact frame given (offset inside the next
@@ -8,6 +11,7 @@
 // Registration: REGISTER_AL_INSTRUMENT("psyb", PsyBass) puts a factory under the app's preset key
 // (t.inst.preset). The engine (task NB) looks a track's instrument up with makeInstrument(preset).
 #pragma once
+#include "../dsp/al_same.h"
 #include <cstdint>
 #include <algorithm>
 #include <atomic>
@@ -19,6 +23,7 @@
 #include <string>
 #include <vector>
 #include "../engine/core/json_value.h"
+#include "../engine/core/key_tuning.h"
 #include "../engine/core/song_notes.h"
 #include "../dsp/al_dsp_base.h"
 
@@ -40,7 +45,7 @@ public:
     // the note that sounds at `now` on the way to tgt; the end of the way is always the note played, in the key or not
     double step(double now, double tgt) const {
         if (std::fabs(now - tgt) < .5) return tgt;
-        const double q = SongNotes::snap((int)std::lround(now), notes.at(beat));
+        const double q = tuning.at(SongNotes::snap((int)std::lround(now), notes.at(beat)));
         return (now < tgt ? q >= tgt : q <= tgt) ? tgt : q;
     }
     double stepHz(double now, double tgt) const { return now == tgt ? tgt : hz(step(st(now), st(tgt)), tgt); }
@@ -61,10 +66,10 @@ public:
         n += (want - n) * soft; f = std::fabs(want - n) < 1e-3 ? hz(want, want == t ? tgt : 0) : hz(n, 0);
         p.said = f;
     }
-    SongNotes notes; double beat = 0; bool on = false;
+    SongNotes notes; double beat = 0; bool on = false; KeyTuning tuning;
 private:
-    static double st(double f) { return 69 + 12 * std::log2(f / 440); }
-    static double hz(double q, double same) { const double f = 440 * std::exp2((q - 69) / 12); return same > 0 && std::fabs(f / same - 1) < 1e-9 ? same : f; }
+    static double st(double f) { return 69 + 12 * al::smath::log2(f / 440); }
+    static double hz(double q, double same) { const double f = 440 * al::smath::exp2((q - 69) / 12); return same > 0 && std::fabs(f / same - 1) < 1e-9 ? same : f; }
 };
 
 class Instrument {
@@ -75,18 +80,26 @@ public:
 
     // ---- control side (not the audio thread unless said) ----
     virtual void prepare(double sampleRate) { sr_ = sampleRate; for (auto& c : centre_) { c.reset(); c.setCutoff(5, sr_); } reset(); }
+    // Called after the initial settings of a song-following effect, on the loading thread.
+    virtual void prepareHarmonyEffect() {}
     virtual const std::vector<ParamInfo>& params() const = 0;
     // a number in the app's units; clamped to the knob's range
     void set(const std::string& key, double v) {
         for (const ParamInfo& p : params())
-            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; quiet_ = 0; changed(key); return; }
+            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); placeOf(key) = v; quiet_ = 0; changed(key); return; }
         if (key == "og") { outDb_ = std::max(-24.0, std::min(24.0, v)); return; }   // the device's Gain fader, for an instrument with no "og" of its own
         if (key == "gkey") key_.on = v >= .5;
         else if (key == "kp") key_.notes.base = (uint16_t)(((int)v & 0xFFF) ? (int)v & 0xFFF : 0xFFF);   // the song's key moved
         quiet_ = 0; setExtra(key, v);
     }
+    // on the loading thread, once its settings are in: room for every number it has not been given yet
+    void places() { for (const ParamInfo& p : params()) if (!vals_.count(p.key)) spare_[p.key] = p.def; }
     // Glide in steps of the key: the notes it may use, from the instrument's settings (scene_load), and the song's beat
-    void keyNotes(const JValue& o) { if (o["gkey"].t == JValue::Undefined) return; Params q; q.v = o; key_.notes.read(q); }
+    void keyNotes(const JValue& o) { if (o["tun"].t == JValue::String) setTuning(o["tun"].s); if (o["gkey"].t == JValue::Undefined) return; Params q; q.v = o; key_.notes.read(q); }
+    // where the song's keys sound ("tun", engine/core/key_tuning.h; empty: as ever). Also while it plays, on the audio thread: the next
+    // note stands there. Drums, slices and the sung lines of a Vocal do not ask
+    void setTuning(const std::string& t) { if (t.empty() && !key_.tuning.on) return; key_.tuning.read(t); quiet_ = 0; for (int i = 0; i < 4; i++) if (Instrument* in = place(i)) in->setTuning(t); retuned(); }
+    void tuneAs(const Instrument& main) { if (key_.tuning.turn == main.key_.tuning.turn && key_.tuning.on == main.key_.tuning.on) return; key_.tuning = main.key_.tuning; for (int i = 0; i < 4; i++) if (Instrument* in = place(i)) in->tuneAs(main); retuned(); }   // an expression lane, as its track
     void keyBeat(double beat) { key_.beat = beat; }
     double outDb() const { return outDb_; }
     void setOutDb(double db) { outDb_ = db; }
@@ -124,6 +137,13 @@ public:
     // an expression lane takes the switches and texts that params() does not list from the track's own instrument (the same
     // class; audio thread, no allocation)
     virtual void follow(const Instrument& main) { (void)main; }
+    // command thread, the audio threads off: the same plug-in (shared()) goes on under a new graph; the keys that are down go along, or
+    // nobody would let them go
+    void takeHeld(Instrument& was) {
+        std::copy(was.held_, was.held_ + 128, held_); nHeld_ = was.nHeld_; heldFrom(was);
+        for (const Ev& e : was.ev_) queue(0, e.kind, e.pitch, e.vel, e.len);   // what it was told and has not played yet
+        was.ev_.clear();
+    }
     virtual void setSample(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) { (void)L; (void)R; }
     // task NP 2: zone i's sample of the Sampler's key and velocity zones ("npz" in the project: scene_load reads zone i's
     // file "f" the same way as "sfile" and hands it here, after setJson; built-in zones "b" the Sampler makes itself)
@@ -173,7 +193,7 @@ public:
         ev_.clear();
         if (leans()) for (int i = 0; i < n; i++) { L[i] = (float)centre_[0].tick(L[i]); R[i] = (float)centre_[1].tick(R[i]); }
         if (outDb_ != outAt_ || outG_ != 1.f || !outOn_) {
-            const float g = outDb_ == 0 ? 1.f : (float)std::pow(10.0, outDb_ / 20);
+            const float g = outDb_ == 0 ? 1.f : (float)al::smath::pow(10.0, outDb_ / 20);
             if (!outOn_) { outOn_ = true; outG_ = g; }
             if ((g != 1.f || outG_ != 1.f) && n > 0) {   // glides over the block, so a drag never clicks
                 const float d = (g - outG_) / (float)n;
@@ -195,6 +215,15 @@ public:
     bool asleep() const { return nHeld_ == 0 && quiet_ >= (long)(kRestSec * sr_); }
     void stir() { quiet_ = 0; }
     bool ctl(int kind, int num, double v) { quiet_ = 0; return control(kind, num, v); }   // how the engine sends a controller
+    // Modulation beside a knob's value (a CLAP plug-in): what the graph's modulators add is said by itself, the knob stays where it is.
+    // modKind: 0 no such thing for this key, 1 the whole instrument, 2 every note by itself. noteAges: the notes that sound, seconds since
+    // each began and since it was let go (-1: held). modulate: all = for the whole instrument; each: for those notes, in that order, what is in
+    // `all` counted in (null: no note has its own); first: what a note begins with. Audio thread, before every quantum while it is modulated.
+    struct NoteAge { double on = 0, off = -1; };
+    static constexpr int kNoteAges = 32;
+    virtual int modKind(const std::string& key) const { (void)key; return 0; }
+    virtual int noteAges(NoteAge* o) const { (void)o; return 0; }
+    virtual void modulate(const std::string& key, double all, const double* each, double first) { (void)key; (void)all; (void)each; (void)first; }
     static std::atomic<bool>& restOn() { static std::atomic<bool> on{!std::getenv("AL_REST_OFF")}; return on; }
     // task NB, live notes: a controller for the next process() call (audio thread). kind 1 a MIDI controller (num 1 the
     // mod wheel, 64 sustain; v 0..1), 2 pitch bend (v -1..1), 3 channel pressure (v 0..1). True when the instrument takes
@@ -244,8 +273,11 @@ private:
     KeyGlide key_;
 
 protected:
+    double tuned(int key) const { return key_.tuning.at(key); }   // the key in half steps, 69 = 440 Hz: what a note's pitch is worked out from
+    const KeyTuning& tuning() const { return key_.tuning; }
+    virtual void retuned() {}
     const KeyGlide* keyGlide() const { return key_.on ? &key_ : nullptr; }   // null: glide as ever
-    double keySoft(double sec) const { return 1 - std::exp(-sec / .003); }     // KeyGlide::go's soft for steps that far apart
+    double keySoft(double sec) const { return 1 - al::smath::exp(-sec / .003); }     // KeyGlide::go's soft for steps that far apart
     virtual void reset() {}
     // task NB (H20): the knobs that glide jump to their values (a whole project's settings, before it plays)
     virtual void settle() {}
@@ -255,6 +287,7 @@ protected:
     virtual void onNoteOnLen(int pitch, double vel, long lenFrames) { (void)lenFrames; onNoteOn(pitch, vel); }
     virtual void onNoteOff(int pitch) = 0;
     virtual void onAllOff() = 0;
+    virtual void heldFrom(Instrument& was) { (void)was; }   // takeHeld: the same class
     virtual void renderSpan(float* L, float* R, int n) = 0;
     // true: its waves can sit beside zero (phase modulation by whole ratios does that). The offset is taken away (5 Hz): it only
     // eats headroom and thumps when a note ends
@@ -265,20 +298,26 @@ protected:
     // alengine 0.19: the pitch factor of bend and vibrato for the next sample at rate `rate` (call once a sample; the
     // bend and the vibrato depth glide over about 5 ms, so a jump of the wheel never clicks). 1 when nothing moves.
     double pitchMod(double rate) {
-        if (pmRate_ != rate) { pmRate_ = rate; pmC_ = std::exp(-1.0 / (.005 * rate)); pmInc_ = 5.5 / rate; }
+        if (pmRate_ != rate) { pmRate_ = rate; pmC_ = al::smath::exp(-1.0 / (.005 * rate)); pmInc_ = 5.5 / rate; }
         bend_ = bendT_ + (bend_ - bendT_) * pmC_;
         const double dT = .5 * modT_ + .3 * pressT_;
         depth_ = dT + (depth_ - dT) * pmC_;
         if (std::fabs(bend_ - bendT_) < 1e-7) bend_ = bendT_;
         if (depth_ < 1e-6 && dT == 0) { depth_ = 0; lfo_ = 0; if (bend_ == 0) return 1; }
         double st = bend_;
-        if (depth_ > 0) { lfo_ += pmInc_; if (lfo_ >= 1) lfo_ -= 1; st += depth_ * std::sin(6.283185307179586 * lfo_); }
-        return std::exp2(st / 12.0);
+        if (depth_ > 0) { lfo_ += pmInc_; if (lfo_ >= 1) lfo_ -= 1; st += depth_ * al::smath::sin(6.283185307179586 * lfo_); }
+        return al::smath::exp2(st / 12.0);
     }
     void pitchModReset() { bendT_ = bend_ = modT_ = pressT_ = depth_ = lfo_ = 0; }
 
     double sr_ = 48000, bpm_ = 120;
     std::map<std::string, double> vals_;
+    std::map<std::string, double> spare_;   // a place for every number that has none yet: the first move of a knob takes no memory
+    double& placeOf(const std::string& key) {
+        auto it = vals_.find(key); if (it != vals_.end()) return it->second;
+        if (auto h = spare_.extract(key)) return vals_.insert(std::move(h)).position->second;
+        return vals_[key];
+    }
     double bendT_ = 0, bend_ = 0, modT_ = 0, pressT_ = 0, depth_ = 0, lfo_ = 0, pmRate_ = 0, pmC_ = 0, pmInc_ = 0;
 
 private:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The app's RND() (index.html, task NB-N3i): during an export, a bounce and the native engine's tests it is a seeded
 // sfc32 generator made by seedRng(string) (a hash of the project seed and the render range); otherwise
 // Math.random. Every random part of the sound comes from it (noise, grains, round robin, the reverbs' impulses,

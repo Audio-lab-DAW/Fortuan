@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): see files.h.
+#include "../../common/wav64.h"
 #include "files/files.h"
 
 #include "edits.h"
@@ -70,12 +74,18 @@ double ExportSettings::renderRate() const {
 ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
   ExportSettings e;
   std::string f = p.text("export.format");
-  e.format = f == "flac" ? Format::Flac : f == "mp3" ? Format::Mp3 : Format::Wav;
+  if (f == "flac") e.format = Format::Flac;
+  if (f == "mp3") e.format = Format::Mp3;
+  if (f == "iamf") e.format = Format::Iamf;
   e.bits = (int)choiceNum(p, "export.bitDepth", 24);
   if (e.format == Format::Flac) e.bits = std::min(e.bits, 24);
   e.mp3Kbps = (int)choiceNum(p, "export.mp3", 320);
   e.rate = choiceNum(p, "export.rate", 48000);
   if (e.format == Format::Mp3 && e.rate != 44100 && e.rate != 48000) e.rate = 48000;
+  if (e.format == Format::Iamf) {
+    e.rate = kIamfRate;
+    e.bits = kIamfBits;
+  }
   e.range = p.text("export.range");
   if (e.range.empty()) e.range = "song";
   e.tail = choiceNum(p, "export.tail", 2);
@@ -95,6 +105,7 @@ ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
   e.midi = p.flag("export.midi");
   e.stemsByGroup = p.flag("export.stemsByGroup");
   e.fileName = p.text("export.fileName");
+  if (const std::string r = p.text("export.returns"); r == "separate" || r == "both") e.returnsMode = r;
   if (e.fileName.empty()) e.fileName = "{song}";
   return e;
 }
@@ -337,6 +348,14 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
         it->second.push_back(t.id);
       }
     }
+    // the returns as stems of their own, after the tracks'
+    if (es.returnsMode != "each" && es.only.empty() && es.returns.empty())
+      for (const std::string& id : imports::returnsFor(fSong)) {
+        const int i = fSong.trackIndex(id);
+        if (i < 0) continue;
+        stems.push_back({id, {id}});
+        fJobs.push_back({fSong.tracks[i].name, "", {}, true});
+      }
     // file names (unique) and the kept tracks
     std::set<std::string> used;
     for (size_t i = 0; i < stems.size(); ++i) {
@@ -399,6 +418,16 @@ void Exporter::next() {
       p.tracks = x.only;
       p.level = p.sends = false;
       return fSong.sceneJsonPart(rate, fSong.audioDir(), p);
+    }
+    if (fES.returnsMode == "separate" && !x.only.empty()) {  // a dry stem: no return is heard
+      fm::Value S = cleaned ? clean : fSong.value();
+      const fm::Value T = S.get("tracks");
+      std::vector<fm::Value> out;
+      for (size_t i = 0; i < T.size(); ++i) {
+        const fm::Value t = T.at(i);
+        out.push_back(t.get("kind").str() == "return" ? fm::objWith(t, fm::key("mute"), fm::Value::boolean(true)) : t);
+      }
+      return fSong.sceneJsonOf(fm::objWith(S, fm::key("tracks"), fm::makeArr(std::move(out))), rate, fSong.audioDir(), x.only);
     }
     if (cleaned) return fSong.sceneJsonOf(clean, rate, fSong.audioDir(), x.only);
     return x.only.empty() ? fSong.sceneJson(rate, fSong.audioDir()) : fSong.sceneJsonOnly(rate, fSong.audioDir(), x.only);
@@ -483,6 +512,7 @@ void Exporter::bounced(bool ok, const std::string& res) {
         wo.dither = es.dither != "off";
         wo.shape = shapeFor(es.dither, es.format, es.bits);
         wo.flacBest = es.flacBest;
+        wo.madeBy = true;
         // the dither's noise: the song's own, or another one each time
         if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
         ok = writeAudio(j.out, pcm, wo, err);
@@ -548,7 +578,7 @@ bool BounceWave::read() {
   float buf[2 * 8192];
   bool any = false;
   for (int k = 0; k < 24; ++k) {  // at most 1.5 MB a call: it catches up over the next frames
-    std::fseek(fFile, (long)(kHead + fAt * 8), SEEK_SET);
+    al::wav64::seek(fFile, kHead + fAt * 8);
     const size_t n = std::fread(buf, 8, 8192, fFile);
     if (!n) break;
     for (size_t i = 0; i < n; ++i) {
@@ -821,12 +851,12 @@ class ImprovePanel : public Box {
     top->row().alignItems(1).gap(10);
     ui::addWinTab(this, top, "Upsample File", [this] { window()->closeLayer(this); }, [] { return std::vector<ui::MenuItem>{}; });
     const auto name = fs::path(fs::u8path(path)).filename().u8string();
-    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink);
+    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink)->typed();
     add<Label>("Your file stays. A new one is made beside it.", 1, Label::Lab);
     auto* sv = add<ScrollView>();
     sv->height(330);
     sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"improve.rate", "improve.filter", "improve.detail", "improve.clarity", "improve.sharpen",
-                                                             "improve.air", "improve.texture", "improve.warmth", "improve.bits", "improve.format"},
+                                                             "improve.air", "improve.texture", "improve.warmth", "improve.crunch", "improve.bits", "improve.format"},
                                                     [this](const std::string& id) { fFr.cmds.run(id); }));
     fStatus = add<Label>(fIm.busy() ? "Still making another file…" : "", 2, Label::Lab);
     View* row = add<View>();
@@ -903,7 +933,7 @@ class ExportPanel : public Box {
     sv->height(330);
     sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"export.preset", "export.format", "export.bitDepth", "export.flac", "export.mp3", "export.rate", "export.range",
                                                              "export.tail", "export.loudness", "export.normalize", "export.truePeak", "export.ceiling",
-                                                             "export.dither", "export.render", "export.filter", "export.seedOn", "export.seed", "export.midi", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"},
+                                                             "export.dither", "export.render", "export.filter", "export.seedOn", "export.seed", "export.midi", "export.stems", "export.stemsByGroup", "export.returns", "export.report", "export.fileName"},
                                                        [this](const std::string& id) { fFr.cmds.run(id); }));
     View* pre = add<View>();
     pre->row().gap(8);
@@ -1329,6 +1359,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     if (p.empty() || !fArr->song()) { if (done) done(false); return; }
     if (fs::path(p).extension() != ".421") p += ".421";
     std::string err;
+    fArr->finishAutoTrim();
     song::Song& s = *fArr->song();
     if (!s.save(p, err)) { fWin.notify("Could not save: " + err, ui::kMustSee); if (done) done(false); return; }
     s.name = fs::path(p).stem().string();

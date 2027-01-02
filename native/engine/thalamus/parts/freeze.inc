@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // ---- the automatic background freeze (22 Dec 2026): a track that costs a lot and that nobody edits plays from a recording of
 // itself. The song and its scene do not change, and neither does the graph: the track's instrument and devices stay in their place
@@ -63,6 +66,16 @@ static bool frzSameTrack(const JValue& a, const JValue& b) {   // the same track
     for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sameValue(a[kv.first], b[kv.first])) return false;
     return true;
 }
+static bool frzFollowsHarmony(const JValue& effects) {
+    for (const auto& fx : effects.a) {
+        const auto& p = fx["p"];
+        if (magnet::effectFollowsHarmony(fx["type"].str(), p["psrc"].str(), p["ksrc"].str(),
+                                        Params::toNumber(p["chordEcho"]) == 1)) return true;
+        for (const auto& branch : p["ch"].a)
+            if (frzFollowsHarmony(branch["fx"])) return true;
+    }
+    return false;
+}
 // an effect that reads notes with Chance or "Plays on": the Canon's melody ("cn"), the starts of a Volume Shaper ("tb"); also in a Rack
 static bool frzRounds(const JValue& p) {
     if (!p["cn"]["lk"].a.empty()) return true;
@@ -75,14 +88,16 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     BusGraph* g = E.graph; BusNode& nd = g->nodes[(size_t)ni]; const JValue& J = *E.doc.nodes[(size_t)ni];
     if (ni >= Eng::TBN || !nd.planSource || nd.hasSrc) return "no instrument or clips";
     if (nd.plug || nd.ara) return "a plug-in";
+    if (nd.magnetLive) return "live harmony cable";
     if (!nd.keys.empty() || !nd.keyNames.empty() || nd.head > 0) return "listens to another track";
-    if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty()) return "tied to another track";
+    if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty() || !nd.playNames.empty()) return "tied to another track";
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
     if (!nd.nx.empty()) return "slides or pressure lanes";
     for (auto& c : J["clips"].a) for (auto& n : c["notes"].a) if (n["ch"].num(1) < 1 || !n["cd"].str().empty()) return "plays differently from round to round";
     for (auto& x : J["fx"].a) if (frzRounds(x["p"])) return "plays differently from round to round";
     if ((nd.inst && nd.inst->wantsInput())) return "listens to the microphone";
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
+    for (auto& x : J["fx"].a) if (x["type"].str() == "detail") return "plays a render already";   // parts/detail.inc
     if (E.pgOn) return "modulated";
     if (ni == dfNow()) return "one of its effects is listened to";
     bool mods = false; frzLanes(lanes, nd.id, &mods); if (mods) return "modulated";
@@ -110,12 +125,14 @@ static void frzAutoNew() {   // other lanes than the ones in the recording
     for (auto& kv : E.frzTakes) { const int k = g->find(kv.first); bool mods = false; if (k >= 0 && (frzLanes(a, kv.first, &mods) != kv.second->autoSig || mods || E.pgOn)) frzSend(k, FZ_NOW); }
 }
 // the swap to a new graph (both graphs off the audio threads): what the edit left alone plays on from its recording
-static void frzCarry(BusGraph* old, BusGraph* g, const SceneDoc& was, const SceneDoc& now, bool rolling) {
-    if (!old || !g->frzSay || was.nodes.size() != old->nodes.size() || now.nodes.size() != g->nodes.size() || old->sr != g->sr) return;
+static void frzCarry(BusGraph* old, BusGraph* g, const SceneDoc& was, const SceneDoc& now, bool rolling, bool sameHarmony) {
+    if (!old || !g->frzSay || !was.head || !now.head || was.nodes.size() != old->nodes.size() ||
+        now.nodes.size() != g->nodes.size() || old->sr != g->sr) return;
     for (size_t i = 0; i < g->nodes.size(); i++) {
         const int oi = old->find(g->nodes[i].id); if (oi < 0) continue;
-        BusNode &o = old->nodes[(size_t)oi], &n = g->nodes[i]; if (!o.frzM) continue;
-        const bool same = frzSameTrack(*was.nodes[(size_t)oi], *now.nodes[i]);
+        BusNode &o = old->nodes[(size_t)oi], &n = g->nodes[i]; if (!o.frzM || n.magnetLive) continue;
+        const bool same = frzSameTrack(*was.nodes[(size_t)oi], *now.nodes[i]) &&
+                          (sameHarmony || (!n.kmag.on && !frzFollowsHarmony((*now.nodes[i])["fx"])));
         if (!same && !rolling) continue;
         n.frz = o.frz; n.frzWrap = o.frzWrap; n.frzNext = o.frzNext; n.frzLeft = o.frzLeft; n.frzFade = o.frzFade; n.frzDL = o.frzDL; n.frzDR = o.frzDR; n.frzD = o.frzD;
         g->frzSet(n, o.frzM);
@@ -228,6 +245,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
     std::pair<std::string, std::shared_ptr<FrzTake>> got; { std::lock_guard<std::mutex> l(E.frzM); std::swap(got, E.frzDone); for (auto& x : E.frzNew) E.frzNo.insert(x); E.frzNew.clear(); }
     if (got.second) E.frzTakes[got.first] = got.second;   // whether it still fits is asked below, by its signature
     std::vector<std::pair<double, int>> order; bool dirty = false; int on = 0; std::set<std::string> here;
+    std::vector<uint8_t> marks; { std::lock_guard<std::mutex> l(valM); marks = E.dirty; }
     for (size_t i = 0; i < g->nodes.size(); i++) {
         const std::string& id = g->nodes[i].id; here.insert(id); const auto c = E.frzCost.find(id);
         if (c == E.frzCost.end() || c->second < least || !frzWhy((int)i, lanes).empty()) continue;
@@ -237,7 +255,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
     std::sort(order.begin(), order.end());
     for (auto& w : order) {
         const int ni = w.second; const std::string id = g->nodes[(size_t)ni].id;
-        if ((size_t)ni < E.dirty.size() && (E.dirty[(size_t)ni] & DT_DEV)) { dirty = true; continue; }
+        if ((size_t)ni < marks.size() && (marks[(size_t)ni] & DT_DEV)) { dirty = true; continue; }
         const FrzIds S = frzIds(ni, lanes, la, lb); if (!S.ok || E.frzNo.count(S.sig)) continue;
         auto it = E.frzTakes.find(id); const bool have = it != E.frzTakes.end() && it->second->sig == S.sig;
         if (have && frzNow(ni) == BusNode::FRZ_ON && E.frzOn[id] == S.sig) { on++; continue; }

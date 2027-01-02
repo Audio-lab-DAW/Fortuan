@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Kick designer's hit (kickRender in index.html), ported for the native engine (task NB-N3j).
 //
 // The web engine renders each kick hit once into an AudioBuffer (mono, the context's rate) and plays it with an

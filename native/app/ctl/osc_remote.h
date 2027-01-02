@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Fortuan on OSC. A phone, a tablet or another program on the same network plays, mixes and turns the selected
 // device's knobs, and gets every change back; lights and visuals get the beat, the sections and the levels. Off until the user turns
 // it on. A device is heard only once the user allowed it, and there is no message that opens, saves, deletes or closes anything.
@@ -51,9 +54,13 @@ class OscRemote {
 
   // one message, as if from an allowed device; false = Fortuan has no such address
   bool apply(const osc::Msg& m, uint32_t from = 0);
+  // the same from a phone's page, which keeps its own list of what a finger holds: address -> parameter
+  bool applyFor(const osc::Msg& m, std::map<std::string, std::string>& held);
   static const std::vector<std::pair<std::string, std::string>>& help();  // address, what it does
 
  private:
+  friend class Phone;                 // says the same things to its page
+  std::string idOf(const std::string& address);  // the parameter of a fader or knob, "" = none
   struct Out {                        // one that gets the changes
     uint32_t ip = 0;
     int port = 0;

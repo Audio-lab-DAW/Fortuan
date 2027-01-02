@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12, made whole 22 Dec 2026): ctl::Model over the open song. Everything a controller does is
 // the app's own action: knobs turn through ArrangeScreen::turnKnob (automation, modulators, one undo step per turn), the
 // selection, arm button, Mixer, clip launcher, key and undo are the ones on the screen, notes also go to Capture.
@@ -57,8 +60,9 @@ class SongModel : public Model {
   void pressure(int track, int pitch, float v) override;
   void bend(int track, float v) override;
   void cc(int track, int num, float v) override;
-  void mpe(int track, const char* kind, int channel, int pitch, float v) override;
+  void mpe(int track, const song::LiveEvent& e) override;
   void mpeTracks(const std::vector<int>& tracks) override;
+  void keyboardMarks(const std::map<std::string, std::string>& byTrack) override;
   int keyRoot() override { syncKey(); return fRoot; }
   std::string scaleName() override;
   std::vector<int> scale() override;
@@ -73,6 +77,7 @@ class SongModel : public Model {
   std::vector<std::pair<std::string, std::string>> returns() override;
   void record() override { run("transport.record"); }
   double beat() override;
+  double edgeBeat() override;
   void setBeat(double b) override;
   double bpm() override;
   double tempoNow() override;
@@ -148,6 +153,7 @@ class SongModel : public Model {
  private:
   void run(const char* id) { if (app.run) app.run(id); }
   void addPressure(int track, const std::string& id);
+  std::map<std::string, std::set<std::pair<int, uint64_t>>> fPedal; // sustained original pitch and owner
   std::map<std::string, std::map<int, float>> fPress;  // each track's pressed pads and keys (-1: the whole channel)
   std::set<std::string> fPressAsked;           // tracks that were offered a Pressure modulator in this run
   void syncKey();                              // the piano roll's key, when it has one
@@ -155,7 +161,13 @@ class SongModel : public Model {
   std::string idOf(int i);
  public:
   std::string soundId(int track) override { return idOf(track); }
-  std::function<void(const std::string&, bool, int, float)> noteSink() override;
+  song::LiveSink liveSink() override;
+  void padSong(std::shared_ptr<perform::Deck> d) override;
+  bool canAhead() const override { return true; }
+  void noteIn(double in, int track, bool on, int pitch, float vel) override;
+  void key(int track, bool on, int pitch, float vel, int ch) override;
+  void noteInChannel(double in, int track, bool on, int pitch, float vel, int ch);
+  void recordKey(const std::string& id, int pitch, float vel, bool on, double age, uint64_t take, uint64_t owner);
  private:
   std::string workClip(int track);             // the clip Double and the clip page work on ("" none)
   std::string fTurned;                         // the clip whose start, length or repeats a knob is turning

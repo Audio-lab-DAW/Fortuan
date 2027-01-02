@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pictures of the Ducker and the Black Hole (24 Dec 2026). The numbers are the engine's
 // (native/engine/core/dev_nb.h, Duck; dev_blackhole.h).
 #include <algorithm>
@@ -156,7 +159,7 @@ void duckHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   la.look = PicHandle::Ring;
   la.reach = 8;
   o.push_back(la);
-  PicHandle th = handle("th", M.L + 8, M.ly(M.th), SK_ColorWHITE, fmt("Trigger level %.0f dB", M.th), {"th"}, [M](DeviceState& s, SkPoint p, SkPoint) { s.v["th"] = std::round(M.db(p.y())); });
+  PicHandle th = handle("th", M.L + 8, M.ly(M.th), SK_ColorWHITE, fmt("Threshold %.0f dB", M.th), {"th"}, [M](DeviceState& s, SkPoint p, SkPoint) { s.v["th"] = std::round(M.db(p.y())); });
   o.push_back(th);
   if (M.only || (M.fo != "all" && M.fo != "spec"))
     o.push_back(handle("ff", M.fx(M.ff), (M.fT + M.fB) / 2, kTone, "Focus " + hzText(M.ff), {"ff"}, [M](DeviceState& s, SkPoint p, SkPoint) { s.v["ff"] = std::round(clampd(M.hz(p.x()), 30, 8000)); }));

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): the basic widgets, drawn after the page's controls (button gradient and border,
 // the blue "on" state, Inter text, amber units). The final materials (light engine, glass, dial screens) are stage 5:
 // these are the shapes and behaviour those materials will dress. Every widget repaints only its own area.
@@ -10,6 +13,7 @@
 
 #include "core/ui/dial_cap.h"
 #include "core/ui/anim.h"
+#include "core/ui/sharp_hand.h"
 #include "core/ui/dial_ruler.h"
 #include "core/ui/view.h"
 
@@ -32,11 +36,14 @@ class Label : public View {
   Label& mono(bool m = true) { fMono = m; fP.reset(); relayout(); return *this; }    // a value or a number: digits of equal width
   Label& table(bool m = true) { fTable = m; fP.reset(); relayout(); return *this; }  // columns made with spaces, or code: the typewriter face
   Label& center() { fAlign = 1; fP.reset(); return *this; }
+  Label& scale(float by) { if (by != fScaled) { fScaled = by; fP.reset(); relayout(); } return *this; }  // larger than the four sizes: the stage look
+  float fScaled = 1;
   Label& lines(int n) { fMax = n; fP.reset(); relayout(); return *this; }
   // task CTX: never wraps (names, values, button and menu text): one line, and an ellipsis only when there is no room at all
   Label& oneLine() { return lines(1); }
   // one line that has to be read whole (a dial's number): where it misses a little room it is set smaller, down to 80 %
   Label& snug() { fSnug = true; return lines(1); }
+  Label& typed(bool on = true) { if (on == fTyped) return *this; fTyped = on; fP.reset(); relayout(); return *this; }  // a name someone typed: never translated
   int lineCount() const;     // lines of the last layout (tests)
   bool cut() const;          // the last layout ended in an ellipsis (tests)
   SkSize measure(float maxW, bool, float, bool) override;
@@ -53,7 +60,7 @@ class Label : public View {
   int fSize, fWeight, fAlign = 0, fMax = 0;
   Role fRole;
   SkColor fColor = 0;
-  bool fMono = false, fTable = false, fSnug = false;
+  bool fMono = false, fTable = false, fSnug = false, fTyped = false;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   float fPW = -1;  // the width fP was laid out with
 };
@@ -89,6 +96,7 @@ class Button : public View {
   // drawn here, never typed: drop() switches it on, and a text that ends in " \u25BE" switches it on by itself (the
   // sign is taken out of the shown words; describe() still gives the text as it was set).
   Button* drop();
+  Button* typed() { fLabel->typed(); return this; }  // a name someone typed: never translated
   void setOn(bool on) {
     if (on == fOn) return;
     if (on && glows) { fOutset = outset; outset = std::max(outset, 21.f); }  // room for the glow (Lit::kHalo)
@@ -109,6 +117,7 @@ class Button : public View {
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }
   std::string describe() const override { return fSaid.empty() ? fLabel->text() : fSaid; }
+  void speak(Spoken& s) const override { s.role = Role::Button; if (fToggles) s.on = fOn; else s.chosen = fOn; }
   Label* label() const { return fLabel; }
 
  protected:
@@ -119,12 +128,15 @@ class Button : public View {
   float fOutset = 3;
 };
 void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow of everything that opens a list
+// The arrow that says a right-click has more, beside a button under the pointer. One place, for every button of the bars
+void drawRightClickArrow(SkCanvas* c, SkPoint centre, SkColor ink);
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
-void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);
+// live = false: it cannot be pressed now. Then it is grey, never the blue of a live one (docs/design/clear-controls.md)
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot, bool live = true);
 // a slide switch for what changes the sound (Ilja's picks KS8 and SW1, 30 Dec 2026): blue with its square at the right when on
 constexpr float kSwitchW = 24, kSwitchH = 13;
-void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot);
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, bool live = true);
 // One option of a choice (Ilja's pick CH7, 28 Dec 2026): it lies in the dark well its row draws, with a short mark under it,
 // so a row reads as a switch and not as a screen. The chosen one is tinted in `col` and its mark is longer and in that
 // colour; the one under the pointer is a step lighter. Its words stand kChoiceLift points above the middle.
@@ -138,6 +150,7 @@ class Toggle : public View {
   bool on() const { return fOn; }
   void setOn(bool on, bool animate = true);
   std::function<void(bool)> onChange;
+  bool grey = false;  // ticked, but it has no say now (the Energy saver's rows while it is off)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
@@ -146,6 +159,7 @@ class Toggle : public View {
   bool tick(double now) override;
   static constexpr float kSide = 14;  // the box, points
   std::string describe() const override { return "switch"; }
+  void speak(Spoken& s) const override { s.role = Role::Switch; s.on = fOn; }  // its name stands beside it
 
  private:
   bool fOn;
@@ -217,6 +231,8 @@ class Dial : public ValueView {
   explicit Dial(std::string name, float size = 30);
   bool holdsPointer() const override { return true; }
   std::string hintAt(SkPoint) const override;
+  float heavy = 1;       // its ring and pointer this much thicker (the Stage window, MC1)
+  void setHeavy(bool on);  // thicker, with a large number
   bool bipolar = false;  // its rest is the middle: the arc grows from the top
   bool rev = false;      // the arc grows from the right end (a ceiling: what is cut away, not what is let through)
   SkColor color = 0;     // value arc colour (0 = the theme's accent): a device's own colour
@@ -254,6 +270,7 @@ class Dial : public ValueView {
   float shown() const { return fLook.lane && fLook.on && !fDragging ? fLook.v : fV; }
   bool held() const { return fDragging; }
   std::string describe() const override { return "dial"; }
+  void speak(Spoken& s) const override;
   SkRect numberRect() const override;
   std::string numberText() const override { return read(); }
   std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
@@ -297,6 +314,11 @@ class Dial : public ValueView {
   bool fLaid = false, fWasOn = true, fMovedFace = false;
   bool fBare = false;                                  // the read-out is a bare number ("16", "â2"): it can stand in a cap
   float fLastV = 0.5f;
+  HandRest fRest;                                      // free while it turns, on a sharp place when it stands still
+  bool fWheel = false;                                 // the wheel turns it
+  bool fBusy = false;                                  // the tick before this one moved something
+  float handDeg(float v) const { return endless ? -90 + 360 * v : 135 + 270 * v; }
+  void handMoved(bool turned);
   Glide fStep, fOn;                                    // a stepped pointer on its way to the next mark; the fade to grey when switched off
   Label *fName, *fValue;
 };
@@ -326,6 +348,7 @@ class Slider : public ValueView {
   bool quiet = false;                // Plain, Text: the empty part is a faint tint, not a dark well (quietFace)
   float numberRoom = 30;             // Blocks without options: the room of the number behind the blocks
   static float nameRoom(std::string_view name);  // about how wide a name is written, before anything is drawn
+  std::vector<SkColor> ramp;         // what its way means, as colours along its foot from nothing to all (Night: day to night), with a handle
   std::vector<float> stops;          // smooth, but it clicks in at these places (0..1)
   float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : clicked(v); }
   float clicked(float v) const { for (float s : stops) if (std::fabs(v - s) < .04f) return s; return v; }
@@ -349,6 +372,7 @@ class Slider : public ValueView {
   bool bipolar = false;  // its rest is the middle: the bar fills from there
   bool fromEnd = false;  // its rest is the right end (a high cut): the bar fills from there
   std::string describe() const override { return "Slider"; }
+  void speak(Spoken& s) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
@@ -400,6 +424,7 @@ class NumberField : public View {
   bool editing() const { return fEditing; }
   bool quiet = false;  // no dark well and no outline until the pointer is on it (quietFace)
   std::string describe() const override { return "number"; }
+  void speak(Spoken& s) const override { s.role = Role::Slider; s.value = shown() + (fUnit.empty() ? "" : " " + fUnit); }
   bool typing() const override { return fEditing; }
   void themeChanged() override { fP.reset(); }
 
@@ -442,6 +467,7 @@ class TextField : public View {
   std::string selected() const;
   bool typing() const override { return true; }
   std::string describe() const override { return fPlaceholder; }  // the field's name for tests and screen readers
+  void speak(Spoken& s) const override { s.role = Role::Field; s.value = fText; }
 
  private:
   void layoutText(const Ctx& x);
@@ -476,7 +502,7 @@ struct MenuItem {
   SkColor swatch = 0;
   std::function<void(SkColor)> pick;
   // the web app's clip menu: a row of icon buttons over their names (the kids), icons in front of entries, switches
-  bool icons = false;
+  bool icons = false;              // a kid with `side` instead of `icon` is a drawing in a small frame: the versions of a button (Ilja's pick VO 1, 30 Dec 2026)
   std::function<void(SkCanvas*, SkPoint, SkColor)> icon;  // paints it: canvas, centre, ink
   bool onOff = false;              // a switch at the right end, on when `checked`
   std::string tip;                 // what the entry does, as a tooltip
@@ -487,10 +513,17 @@ struct MenuItem {
   float sideW = 0;
   std::function<void(SkCanvas* c, const Ctx& x, const SkRect& r, bool lit)> side;
   bool soon = false;               // planned, not built yet: a dashed line, a little grey, "Soon" at its end; nothing to choose (soon.h)
+  bool typed = false;              // the label is a name someone typed (a track, a file): never translated, never recased
   bool main = false;               // the one that counts among the checked ones: its row is tinted and its words are bold
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
+// a menu whose list can change while it is open (sound cards plugged in or switched off): `again` makes its entries anew
+// where it stands each time refreshLiveMenus() is called. `menu` = what openMenu returned.
+void liveMenu(View* menu, std::function<std::vector<MenuItem>()> again);
+void refreshLiveMenus();
+// the same, standing on `foot` (the top left of its button). Every menu is held inside the window, whatever `at` says
+View* openMenuAbove(Window& w, std::vector<MenuItem> items, SkPoint foot, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
 class ScrollView : public View {
@@ -503,6 +536,7 @@ class ScrollView : public View {
   float offset() const { return -scrollOff.y(); }
   void scrollTo(float y);
   std::string describe() const override { return "scroll"; }
+  void reveal(const SkRect& win) override;
 
  private:
   View* fContent;
@@ -517,6 +551,7 @@ class Tabs : public View {
   int selected() const { return fSel; }
   std::function<void(int)> onSelect;
   int count() const { return (int)fPages.size(); }
+  std::string describe() const override { return "tabs"; }
 
  private:
   View *fBar, *fBody;
@@ -547,5 +582,6 @@ View* openAsk(Window& w, const SkRect& near_, const std::string& title, const st
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);
 std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons = {}, double seconds = 0);
+std::unique_ptr<View> makeBigNotice(const std::string& text, int kind);  // a warning on stage (Window::bigNotes)
 
 }  // namespace fn::ui

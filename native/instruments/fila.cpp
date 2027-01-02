@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Filament ('fila'), task PHY2: a digital waveguide string and tube, an instrument (and an effect: audio in as the exciter),
 // built only in 421Thalamus. Contract: docs/physical-devices.md sections 0 and 3. Exact DSP: docs/physical-dsp.md section 3
 // (task PHY1, tools/phy-lab/waveguide.py; it wins over the contract). Shared parts: phy_kit.h (Part 3 added with this file).
@@ -190,7 +193,7 @@ public:
         else if (key == "bodyr") { for (int i = 0; i < 5; i++) if (v == kBodyNames[i]) bodyA_ = i; }
         else if (key == "len") { if (v == "Real") set("len", 1); else { char* e = nullptr; const double x = std::strtod(v.c_str(), &e); if (e && e != v.c_str()) set("len", x); } }
         else if (key == "mode") effA_ = v == "Effect";
-        else if (key == "ksrc") ksrcA_ = v == "Song key" ? 1 : v == "MIDI track" ? 2 : 0;
+        else if (key == "ksrc") ksrcA_ = v == "Song harmony" ? 3 : v == "Song key" ? 1 : v == "MIDI track" ? 2 : 0;
         else if (key == "knote") { const int n = noteOfName(v.c_str()); if (n >= 0) set("knote", n); }
         dirty_ = true;
     }
@@ -231,6 +234,7 @@ public:
             case 0: return x.Dint; case 1: return x.eta; case 2: return x.c; case 3: return x.g; case 4: return x.a; case 5: return x.M;
             case 6: return x.go.nb; case 7: return x.go.nn; case 8: return x.nsy; case 9: return prePeak_; case 10: return x.on;
             case 11: return x.go.tDi + x.go.tFr;
+            case 12: return x.turn;
         }
         return 0;
     }
@@ -346,7 +350,7 @@ private:
         }
     }
     bool tube() const { return model_ == MReed || model_ == MJet; }
-    double noteHz(int note) const { return 440.0 * std::pow(2.0, (note - 69 + tune_ + fine_ / 100) / 12.0); }
+    double noteHz(int note) const { return 440.0 * std::pow(2.0, (tuned(note) - 69 + tune_ + fine_ / 100) / 12.0); }
     // the loop's design at the voice's frequency now; keeps the states (glide, bend, a knob that moves while it rings)
     // soft: a dial moved or the effect got another note, so the voice fades from its old taps to the new ones (glide and bend go in small steps)
     void design(Voice& v, bool soft = false) {
@@ -464,9 +468,10 @@ private:
         const double gk = glideMs_ > 0 ? 1 - std::exp(-kBlk / (glideMs_ * 1e-3 * sr_ / 3)) : 1;
         for (Voice& v : v_) if (v.on) {
             bool rt = pm_ != pmUsed_;
+            const bool harmonyGlide = eff_ && ksrcA_ == 3 && (v.fNow != v.fGo || v.turn);
             if (kg && v.fNow != v.fGo) { kg->goHz(v.kp, v.fNow, v.fGo, gk, keySoft(kBlk / sr_)); rt = true; }
             else if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
-            if (rt) design(v);
+            if (rt) design(v, harmonyGlide);
             if (!v.turn && v.at != v.go) { v.was = v.at; v.at = v.go; v.turn = v.turnN = std::max(1, (int)(kFadeSec * sr_)); }
             v.blkPeak *= v.pkDec;   // a peak that falls 20 dB per loop period (pulses leave gaps between them)
         }

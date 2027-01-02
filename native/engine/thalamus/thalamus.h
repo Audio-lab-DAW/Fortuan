@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // libthalamus: 421Thalamus as a library (task NUI1, C++ stage 1, 21 Dec 2026).
 //
 // One engine per process (the engine's state is one object inside the library). Two ways in:
@@ -14,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace al { struct SceneDoc; }
+namespace al { struct SceneDoc; struct JValue; }
 namespace thal {
 
 // ---- lines out ---------------------------------------------------------------------------------------------------
@@ -44,7 +47,7 @@ struct MeterFrame {
     struct Report { std::string id; bool instrument = false; int count = 1; std::vector<float> v; };   // what a device's or a track's instrument's picture shows
     std::vector<Report> reports;
     // the devices of the track that {"cmd":"levels"} names: the peak of what comes out, the energy going in and coming out (about a second)
-    struct DeviceLevel { std::string id; float v[3] = {}; };
+    struct DeviceLevel { std::string id; float v[3] = {}; std::vector<float> sound; };   // sound: the sound picture (ChainSlot::Scope::read)
     std::vector<DeviceLevel> levels;
     // the measuring devices (engine/core/dev_tap.h): Loudness and Meter one reading per 100 ms, always; Spectrum, Tuner and Meter
     // the samples since the last frame (interleaved, at most 8192 frames), only the ones asked for with {"cmd":"tap","want":"a,b"}
@@ -82,12 +85,23 @@ void runWindows();
 void pumpWindows(int ms);
 // task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).
 void pluginsOff(bool off);
-// Linux: each maker's plug-ins in a process of their own, so that one that crashes does not end the app (plug/apart.h). For plug-ins loaded from now on.
+// Plug-ins in processes of their own, so that one that crashes does not end the app (plug/apart.h). For plug-ins loaded from now on.
 void pluginsApart(bool on);
+// "path|uid": those that each have a process of their own, and the proven ones, which share one. {"ev":"plugran","list":[...]}, once a
+// minute while plug-ins run, says how long each has and how heavy it is
+void pluginsRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven);
+std::vector<unsigned long> pluginProcesses();   // their pids: the app counts as in front while a plug-in's window is
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
-// A key down or up for a track, from any thread: straight into the live queue, past the commands (which may be busy).
-void liveNote(const std::string& trackId, bool on, int pitch, float vel);
+// What is played, for a track, from any thread: straight into the live queue, past the commands (which may be busy). a: the pitch, or a
+// controller's number. Finger*: one finger of an MPE controller (channel 0..15), it moves its own note: bend in semitones, the rest 0..1.
+// at: when it sounds (steady clock, ns), 0 = now; a release that is for now also takes back what was still to come of that note.
+enum class Live { On, Off, Cc, Bend, Press, Panic, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide, MagnetBypass };
+void live(const std::string& trackId, Live kind, int a, float v, int channel = 0, int64_t at = 0, uint32_t player = 0, uint64_t take = 0);
+int recordedPitch(uint64_t attack); // before note effects; -1 pending, -2 sounded with correction off
+// Local preference for attacks from this input. 0 removes the preference.
+void magnetStrength(const std::string& trackId, uint32_t player, int strength);
+bool hasTrack(const std::string& trackId);   // the scene that plays has it
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one
 void shutdown();            // every engine thread ends, the device closes, every line said so far reaches the sink
 int selftest();             // the checks that need no sound card; says its line; 0 = all passed
@@ -99,12 +113,20 @@ std::string loadProject(const std::string& scenePath);   // as {"cmd":"project",
 // task W2-C: the song after an edit, in memory (mix/scene_load.h: SceneDoc; the nodes an edit left alone are the same pointers as in
 // the call before). The engine takes over only what differs and keeps everything else playing: "way" in the answer says how
 // (none, values, clips, part, whole; parts/edit.inc). fresh: another song.
-std::string applyScene(const al::SceneDoc& doc, bool fresh = false);
+// song, upto: see setValues; upto = the stamp of the newest value that is in this scene.
+std::string applyScene(const al::SceneDoc& doc, bool fresh = false, uint32_t song = 0, uint64_t upto = ~0ull);
 std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0,   // as {"cmd":"open"}; 0 = the device's own
-                       int upsample = 0, const std::string& filter = "");       // parts/upsample.inc: 0 = off
+                       int upsample = 0, const std::string& filter = "",        // parts/upsample.inc: 0 = off
+                       int direct = 0);   // parts/direct.inc: 0 shared, 1 the output for Fortuan alone in its own whole numbers, 2 alone, the system makes the numbers
+// The output plays what this function writes (two channels at the output's rate, on the device's thread: no locks, no memory) in place of
+// the song, unchanged but for Fortuan's own level. Another call replaces it, pullStop() gives the output back to the song.
+using PullFn = std::function<void(float* left, float* right, int frames)>;
+void pullPlay(PullFn f);
+void pullStop();
 void closeOutput();                                       // as {"cmd":"close"}
 std::string play(double beat = 0, double inMs = 0);       // as {"cmd":"play"}
 void stop(bool hush = false);                              // as {"cmd":"stop"}
+void stopAtOnce(bool hush = false);                        // the same from any thread, also while a song is loading: it waits for nothing. stop() still has to follow, for a play that is on its way
 // Energy saver (parts/rest.inc): the engine may sleep while the song stands; it wakes in the callback that finds something to do, so
 // nothing starts later. resting(): it sleeps now. Atomics: any thread, any time.
 void setRest(bool on);
@@ -119,6 +141,14 @@ int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw 
 
 // Values as they move (faders, pans, sends, knobs), by name: the list of the 'params' command. No answer line. Returns the body.
 std::string setValues(const std::string& list);
+// The same from any thread, straight to the sound: it never waits for a command or for a song that is being loaded (parts/slots.inc).
+// Every value has a slot, by name. stamp: a number that rises with every call, also over setBase, the scenes (applyScene) and the lists
+// (setAuto): whatever arrives in whatever order, the newest value of a dial stays. song: which song it is about, the number that
+// applyScene or setTake gave it; one that does not play yet gets its values when it does. places: false when "i" (an effect by its place)
+// may be about a scene that is not here yet; "d" (by its id) is always right. Returns how many reached the sound now.
+int setValues(const std::vector<al::JValue>& list, uint64_t stamp, uint32_t song, bool places = true);
+void setBase(const al::JValue& e, uint64_t stamp, uint32_t song, bool places = true);   // the 'autobase' command: the hand on a knob that modulators move
+std::string setAuto(const std::string& list, uint64_t upto);   // the 'auto' command's list; upto: the newest value from the hand that is in it
 
 // task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
@@ -130,6 +160,7 @@ uint64_t previewPlay(std::shared_ptr<const std::vector<float>> L, std::shared_pt
 // from `at` seconds, the one before stops; L null = stop. Level: which of the two is heard, and the reference's gain.
 void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at);
 void referenceLevel(bool on, float gain);
+void mixTrim(float gain);   // the mix's listening level (1 = as it is)
 void previewStop();          // every preview fades out
 // Scrubbing (mix/pv_scrub.h): a stretch of the song's own sound, whose first sample stands at `from` seconds, is played under a
 // hand that moves over it: scrubTo says where the hand is (seconds, any thread, as often as it moves), the sound runs there
@@ -137,6 +168,16 @@ void previewStop();          // every preview fades out
 void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from);
 void scrubTo(double sec);
 void scrubStop();
+// Something of the app's own that sounds beside the song, past every meter: the Push live performer (perform/deck.h). mix() adds to l and
+// r on the device's thread: no lock, no memory. ns: steady clock, now. It stays until the program ends; null = none.
+struct LiveSource {
+    virtual ~LiveSource() = default;
+    virtual bool active() const = 0;
+    // somebody is about to play it: the card then takes its small buffer, as for an armed track (parts/low_buffer.inc)
+    virtual bool wanted() const { return active(); }
+    virtual void mix(float* l, float* r, int frames, double rate, int64_t ns) = 0;
+};
+void liveSource(std::shared_ptr<LiveSource> s);
 bool previewPlaying();       // also lets go of the samples of finished previews
 // The Stage's test sound (mix/sp_test.h, docs/stage-space.md): one of the room's own sounds (dsp/al_stage_test.h: testSounds)
 // stands in the room at x, y, z (metres from the listener's ears: right, front, up) or goes round the listener, with a room
@@ -167,8 +208,22 @@ std::string renderFx(const std::string& chainJson, std::vector<float>& L, std::v
 // task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
 // made since the last call (UI thread or a MIDI thread): ns = steady-clock time the message's sample leaves for the device.
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
-void syncOut(bool on, bool clock, bool mtc, double fps);
+void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc = false);
 size_t syncDrain(std::vector<SyncEvent>& out);
+// Audio time code, LTC (parts/ltc.inc, mix/np_ltc.h): sent on one output of the device, followed from one input. Off until asked.
+struct LtcWant {
+    bool send = false; int out = 1;            // the device's output, from 0: it carries time code and nothing else
+    int rate = 2;                              // al::ltc::Rate: what is sent
+    double levelDb = -12, startSec = 0;        // startSec: the time code at the song's start, in seconds
+    double sendLateMs = 0, followLateMs = 0;
+    bool follow = false; std::string inUid; int in = 0; double freewheelMs = 500;   // inUid "": the input that is open, else the computer's own
+};
+std::string ltcSet(const LtcWant& w);          // "" or why the input could not be opened
+struct LtcNow {
+    bool sending = false, following = false, locked = false, inputOpen = false;
+    double sendSec = -1, heardSec = -1, errMs = 0; int heardRate = 2, outChannels = 0, inChannels = 0; float inPeak = 0; uint64_t slips = 0;
+};
+LtcNow ltcNow();                               // takes no lock: any thread
 // the notes of the instrument Outboard: which MIDI output (its name), what, and when it leaves (0: at once). For one thread
 struct HardwareNote { int64_t ns = 0; std::string port; uint8_t b[3] = {}; };
 size_t hardwareDrain(std::vector<HardwareNote>& out);
@@ -200,6 +255,7 @@ struct Position {
     double rate = 0;             // the device's rate
     double framesPerBeat = 0;
     int block = 0;               // frames the device takes at once (0 before the first)
+    double late = 0;             // seconds from handing a sample over to hearing it: the card, and what the song's own effects hold back
 };
 Position position();        // atomics only: any thread, any time
 // which pass of the song plays (core/rand_range.h): a new number at Play, at a jump and with every round of the loop. The picks of
@@ -223,7 +279,7 @@ struct SetNext { enum State { None, Loading, Ready, Failed, Plays, Taken } state
 void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id);
 void setDrop();
 SetNext setNext();
-std::string setTake(uint32_t id);
+std::string setTake(uint32_t id, uint32_t song = 0);
 // The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
 // played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).
@@ -233,7 +289,10 @@ double upsampleMs();         // what upsampling adds to the output's delay; 0 = 
 
 // The notes one track's instrument gets while it plays (the song's, after its MIDI devices, and keys played live), for its picture.
 // Lock-free; one reader. vel 0 = the key was let go; seconds = the note's length when it is known, else 0.
-struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };
+struct PlayedNote {
+    int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0;
+    uint32_t player = 0; bool corrected = false; uint16_t bypassGesture = 0;
+};
 void watchNotes(const std::string& track);   // "" = none; notes not yet read are dropped
 void playedNotes(std::vector<PlayedNote>& out);
 

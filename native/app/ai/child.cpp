@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a background program with two pipes (child.h).
 #include "ai/child.h"
 
@@ -137,6 +140,13 @@ void Child::say(const std::string& line) {
   WriteFile(fS->in, t.data(), (DWORD)t.size(), &n, nullptr);
 }
 
+void Child::closeInput() {
+  if (!fS) return;
+  std::lock_guard<std::mutex> l(fS->m);
+  if (fS->in) CloseHandle(fS->in);
+  fS->in = nullptr;
+}
+
 void Child::kill() {
   if (fS) TerminateProcess(fS->proc, 1);
 }
@@ -169,6 +179,7 @@ int Child::run(const std::vector<std::string>& args, const std::atomic<bool>& st
 struct Child::Sys {};
 bool Child::start(const std::vector<std::string>&, const std::string&, std::function<void(const std::string&)>, std::function<void(int)>) { return false; }
 void Child::say(const std::string&) {}
+void Child::closeInput() {}
 void Child::kill() {}
 int64_t Child::id() const { return 0; }
 Child::~Child() = default;
@@ -260,6 +271,12 @@ void Child::say(const std::string& line) {
   while (write(fS->in, t.data(), t.size()) < 0 && errno == EINTR) {}
 }
 
+void Child::closeInput() {
+  if (!fS || fS->in < 0) return;
+  close(fS->in);
+  fS->in = -1;
+}
+
 void Child::kill() {
   if (!fS) return;
   std::lock_guard<std::mutex> l(fS->m);
@@ -275,7 +292,7 @@ int64_t Child::id() const {
 Child::~Child() {
   kill();
   if (fRead.joinable()) fRead.join();
-  if (fS) { close(fS->in); close(fS->out); }
+  if (fS) { if (fS->in >= 0) close(fS->in); close(fS->out); }
 }
 
 int Child::run(const std::vector<std::string>& args, const std::atomic<bool>& stop) {

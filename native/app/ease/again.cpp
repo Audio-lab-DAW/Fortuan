@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Do that again (Ilja, 24 Dec 2026, number 47). One key runs the last edit once more, on what is selected now.
 // The last edit is the newest step of the undo history, so it does not matter how it was made:
 //   a command or an entry of the clip menu   runs again (Reverse, Quantize, Transpose +1 octave, Duplicate ...)

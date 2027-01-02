@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: when the buttons of the top row and the transport bar move (live_icons.h draws them). Ilja, 25 Dec 2026.
 #include <algorithm>
 #include <cmath>
@@ -52,9 +55,8 @@ double ArrangeScreen::nowAndThen(double clock, bool may) {
     return true;
   };
   const bool calm = latencyActive();
-  if (due(fAxolotlDue, 14, 22, false) && may && !calm) fAsk->stir();
   if (due(fMarkDue, 27, 43, false) && may && !calm) fMark->stir();
-  double next = std::min(fAxolotlDue, fMarkDue);
+  double next = fMarkDue;
   if (calm) {
     if (due(fBoltDue, 2.6, 3.4, true) && may && !stillNow) fBolt->pass();
     next = std::min(next, fBoltDue);

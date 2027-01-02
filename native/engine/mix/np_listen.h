@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NP 15b (lane V, alengine 0.62): the listening stage on what 421Brain plays.
 //
 // In the web engine every sound passes two listening stages after the master: the monitor section (mkMon/monSet: DC blocker,

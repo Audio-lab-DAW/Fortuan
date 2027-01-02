@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the way to a touch strip above the keyboard (the Touch Bar of a MacBook Pro). A Strip takes finished pictures
 // and says where fingers are; it knows nothing of what is on them. touchbar/bar.h draws the pages and knows nothing of the
 // driver, so the same pages work on every system that has a Strip:
@@ -7,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "include/core/SkPixmap.h"
@@ -46,6 +50,11 @@ class Strip {
   // An open slider. true = from now on the strip moves it itself with every report of that finger, and changes the light; false =
   // the bar does. nullptr = it closed
   virtual bool slide(const Slide*) { return false; }
+  // The buttons that light under a finger, in pixels. A strip with its own thread lights them the moment it hears of the finger,
+  // without waiting for the window; the bar's own picture of the pressed button follows.
+  virtual void pressable(const std::vector<SkIRect>&) {}
+  // what was measured on the glass, one line each (Help > Performance report)
+  virtual std::vector<std::string> report() const { return {}; }
 };
 constexpr int kEsc = 1;
 constexpr int kF[12] = {59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88};

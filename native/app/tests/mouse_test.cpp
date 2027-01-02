@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more mouse tools (arrange/mouse_tools.h), their page in the settings with the user's own mouse and keyboard
 // (frame/settings_mouse.h), the pictures of the mice (mice/mice.h) and the keyboard (frame/keyboard_pic.h).
 //   fortuan_native_mouse_test --out DIR      (exit 0 = every check passed)
@@ -24,7 +27,9 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "mice/hands.h"
 #include "mice/mice.h"
+#include "setup/items.h"
 #include "pianoroll/piano_roll.h"
 #include "picker/picker.h"
 #include "platform/fontmgr.h"
@@ -1498,6 +1503,52 @@ void testMove(const std::string& dir) {
 }
 }  // namespace
 
+// Ilja, 31 Dec 2026: every text fits the user's own mouse, or the trackpad of a laptop
+void testHands(Rig& R) {
+  R.fresh();
+  picker::clock = [] { return gClock; };
+  auto P = [&]() -> picker::System& { return *R.app->picker(); };
+  auto look = [&](std::vector<MouseDevice> d) { R.host.plugged = std::move(d); P().handsChanged(); R.settle(.1); };
+  auto opens = [&] { return P().sets().find("tools")->on; };
+
+  look({});
+  check(!hands::current().told() && ui::triggerName({0, 3}) == "Side button 1" && opens() == ui::MouseTrigger{0, 2}, "Hands: a computer that names nothing keeps the plain words");
+  look({{0x046d, 0xb034, "MX Master 3S"}});
+  const hands::Hands h = hands::current();
+  check(h.mouse && !h.pad && h.extra > 0 && !h.name.empty(), "Hands: the mouse and how many buttons it has: " + h.name);
+  check(ui::triggerName({0, 3}) == "Back button" && ui::triggerName({kShift, 4}) == "Shift + forward button", "Hands: its buttons by their own names: " + ui::triggerName({0, 3}) + " / " + ui::triggerName({kShift, 4}));
+  look({{0x05ac, 0x030a, "Apple Internal Keyboard / Trackpad"}});
+  check(hands::current().padOnly() && hands::current().extra == 0, "Hands: a laptop with a trackpad alone");
+  check(opens() == ui::holdOf(Key::Q), "Hands: there the half circle opens with Q held");
+
+  const SkPoint c{700, 420};
+  R.at(PointerEvent::Move, c.x(), c.y());
+  R.down(Key::Q);
+  R.up(Key::Q);
+  R.settle(.2);
+  check(!P().open(), "Hands: a tap of Q is its command, no picker stays");
+  R.down(Key::Q);
+  R.settle(.4);
+  check(P().held() && P().layer(), "Hands: Q held on the trackpad opens it, no button down");
+  if (P().layer()) {
+    const auto& L = P().layer()->board().L;
+    const SkRect to = L.spots[1].r;  // the Pencil
+    R.at(PointerEvent::Move, to.centerX() * R.app->ui().zoom(), to.centerY() * R.app->ui().zoom());
+  }
+  R.up(Key::Q);
+  R.settle(.3);
+  check(!P().open() && R.A->tool == ui::ArrangeScreen::Tool::Pencil, "Hands: slid there and let go: that tool is picked");
+
+  auto opensWith = [&] { std::string s; for (auto& o : setup::optionsOf(*R.app, setup::item("trigger"))) s += o.value + "=" + o.label + ";"; return s; };
+  check(opensWith() == "key=Hold Q;" && setup::defOf(setup::item("trigger")) == "key", "Hands: setup offers a laptop only Hold Q: " + opensWith());
+  look({{0x046d, 0xb034, "MX Master 3S"}});
+  check(opensWith() == "middle=Middle button;side=Back button;key=Hold Q;", "Hands: setup names the mouse's own button: " + opensWith());
+  look({{0x05ac, 0x030a, "Apple Internal Keyboard / Trackpad"}, {0x046d, 0xb034, "MX Master 3S"}});
+  check(!hands::current().padOnly() && opens() == ui::MouseTrigger{0, 2}, "Hands: a mouse plugged into the laptop: the wheel button again");
+  look({});
+  hands::set({});
+}
+
 int main(int argc, char** argv) {
   gOut = "mouse-out";
   std::string only;  // --only matrix, --only page
@@ -1515,6 +1566,7 @@ int main(int argc, char** argv) {
   {
     Rig R(gOut + "/app");
     if (only == "matrix" || only == "inclip") { testMatrix(R, only == "inclip"); std::printf("%s\n", gFails ? "FAILED" : "PASS"); return gFails ? 1 : 0; }
+    if (only == "hands") { testHands(R); std::printf("%s\n", gFails ? "FAILED" : "PASS"); return gFails ? 1 : 0; }
     if (only == "page") { testFinder(R); testPage(R); std::printf("%s\n", gFails ? "FAILED" : "PASS"); return gFails ? 1 : 0; }
     testTracks(R);
     testBar(R);
@@ -1525,6 +1577,7 @@ int main(int argc, char** argv) {
     testFinder(R);
     testPage(R);
     testMatrix(R);
+    testHands(R);
   }
   testMove(gOut + "/move");
   std::printf("%s\n", gFails ? "FAILED" : "PASS");

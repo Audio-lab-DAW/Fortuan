@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tool Picker, the gesture. AppCore gives it every press, move, key and
 // scroll before anything else in the app hears of it:
 //   down      the middle is fixed there; the picker stands around it at once (or after Picker::delay)
@@ -55,6 +58,7 @@ class System {
   bool pointer(const PointerEvent& e);  // as the platform sends it
   bool scroll(const ScrollEvent& e);
   bool key(const KeyEvent& e);
+  void handsChanged();  // another mouse, or none: the pickers of a new app follow it (mice/hands.h)
   bool ateText() const { return fAte; }  // the letter of a key that opened it is not text
   void mods(uint32_t m);                 // Shift, Cmd, Alt went down or up
   void timeUp();                         // Host::callLater
@@ -82,6 +86,7 @@ class System {
   bool draw(int i);
   void move(SkPoint p, bool hold);
   void letGo(SkPoint p);
+  void pressAsUsual(Key k, uint8_t pos);  // a tap of the picker's key goes to its command
   void press(SkPoint p, bool other);
   void pressEnd();
   void act(int slot, SkPoint p, bool other);  // a slot was chosen
@@ -121,6 +126,7 @@ class System {
   bool fByKey = false, fAte = false, fUsed = false;  // fUsed: a list was worked on with the left button
   struct Down { Key key = Key::Unknown; uint8_t pos = 0; bool is(const KeyEvent& e) const { return key != Key::Unknown && (e.key == key || e.pad == key || (e.pos && e.pos == pos)); } };
   Down fKey, fSpent;                          // the key that holds it; a key that is down still, whose picker is gone
+  bool fPassing = false;
   int fSlot = -1;                             // of the hand's Slide or Hold
   SkPoint fFrom{0, 0};                        // where a slide began
   const void* fSong = nullptr;

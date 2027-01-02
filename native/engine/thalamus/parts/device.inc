@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 static void closeDeviceLocked(bool releaseHog);
-static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); closeDeviceLocked(releaseHog); if (gUp.dev) { upLeave(); E.stream.up.off(); } NPK.place(0); }
+static void directLeave();   // parts/direct.inc
+static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); STAND.stop(); closeDeviceLocked(releaseHog); if (gUp.dev) { upLeave(); E.stream.up.off(); } NPK.place(0); }
 static void closeDeviceLocked(bool releaseHog) {
-    if (E.isOpen) { E.stream.stop(); E.isOpen = false; }
-    if (releaseHog && E.hog && E.dev) { int o; std::string e; setHog(E.dev, false, o, e); E.hog = false; }
+    if (E.isOpen) { E.stream.stop(); shieldIdle(); E.isOpen = false; }
+    if (releaseHog && E.hog && E.dev) { directLeave(); int o; std::string e; setHog(E.dev, false, o, e); E.hog = false; }
 }
 static void resetCounters() {
     E.stream.callbacks = 0; E.stream.framesTotal = 0; E.stream.overloads = 0; E.stream.clockSkips = 0; E.stream.minFrames = 0xffffffffu; E.stream.maxFrames = 0; E.stream.worstNs = 0; E.stream.sumNs = 0; E.peak = 0;
@@ -74,6 +78,7 @@ static std::string chosenBuffer(uint32_t dev, uint32_t size, uint32_t f) {
     uint32_t now = 0; std::string e; const bool ok = setDeviceBuffer(dev, take, now, e);
     return ok && take == want ? "" : "buffer not set to " + std::to_string(size) + ", the device takes " + std::to_string((d.bufferMin + f - 1) / f) + " to " + std::to_string(d.bufferMax / f) + " and runs " + std::to_string(now / f) + " frames; ";
 }
+static void latencyFresh();
 static std::string openDevice(const Msg& m) {
     auto t0 = std::chrono::steady_clock::now();
     if (!nbRetrying) { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; }   // task NB 1.03: any new open ends a wait
@@ -120,19 +125,25 @@ static std::string openDevice(const Msg& m) {
     E.dev = want; E.devGone = false; E.fallback = m.flag("fallback", true);
     DeviceInfo before = deviceInfo(want);
     if (before.outChannels < 1) return "\"ok\":false,\"error\":\"this device has no outputs\"";
-    if (m.flag("exclusive") && !E.hog) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
-    double rate = m.num("rate", 0);
+    const bool stood = STAND.stop();   // from here to the start of the stream nothing calls render(), as ever
+    const bool daw = al::daw::owns(want);   // another DAW is the card: its rate and block, nothing to take or set
+    if (daw) upWant = 0;
+    if (!daw && m.flag("exclusive") && (!E.hog || deviceOwner(want) != (int)getpid())) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
+    double rate = daw ? 0 : m.num("rate", 0);
+    if (E.recRun.load() && rate > 0 && inCard() && std::fabs(rate - deviceRate(want)) > 0.5) { notes += "the rate stays while a take is recording; "; rate = 0; }
     int ups = upOpen(want, rate, upWant, upBefore);   // 1 = as ever
     if (ups < 2 && rate > 0 && rate != (upWant || upBefore > 1 ? deviceRate(want) : before.rate)) { double now = 0; std::string e; if (!setDeviceRate(want, rate, now, e)) notes += "rate not set, the device runs " + jnum(now) + " Hz" + (e.empty() ? "" : " (" + e + ")") + "; "; }
-    E.wantDeepest = deepest; E.deepMixable = !m.flag("integer");
-    if (deepest) notes += applyDeepest(want);
+    E.wantDeepest = deepest && !daw; E.deepMixable = !m.flag("integer");
+    if (daw) {}
+    else if (deepest) notes += applyDeepest(want);
     else if (m.has("bits")) {
         double r2 = deviceInfo(want).rate; std::string now, e;
         if (!setPhysicalFormat(want, r2, (int)m.num("bits"), !m.flag("integer"), now, e)) notes += "format not set, the device runs " + now + (e.empty() ? "" : " (" + e + ")") + "; ";
     }
     E.deepBits = deepestIntegerBits(want, deviceInfo(want).rate, E.deepMixable.load());
     E.steady = !m.has("buffer");
-    if (E.steady) { if (ups > 1) upBuffer(want); else steadyBuffer(want); }
+    if (daw) {}
+    else if (E.steady) { if (ups > 1) upBuffer(want); else steadyBuffer(want); }
     else notes += chosenBuffer(want, (uint32_t)m.num("buffer"), (uint32_t)ups);
     E.stream.up.ask(ups, upFilter);
     E.rate = deviceInfo(want).rate / ups; NPQ.prepare(E.rate.load());
@@ -143,6 +154,9 @@ static std::string openDevice(const Msg& m) {
     { double v0 = -1; if (getVolume(want, v0)) { std::lock_guard<std::mutex> g(E.ceilLock); if (!E.ceiling.count(want)) E.ceiling[want] = v0; } }
     E.stream.dither16 = m.flag("dither", false);   // task NB-R4 (review C7): off unless asked for
     E.nonFinite = 0; E.clipped = 0;
+    if (E.monWant.load()) { E.monPrimed = false; lowMargin(upDown(deviceBuffer(want))); }   // a bigger buffer takes more of the input at once
+    if (stood) STAND.catchUp();
+    if (daw) al::daw::transportHook(dawAt); else gDawRolls = false;
     E.stream.each = leaderChannel; bool ok = E.stream.start(want, render, nullptr, err);
     if (ups > 1 && (!ok || !E.stream.up.on())) {   // it does not start that way: as without upsampling
         E.stream.stop(); gUp.note = "the output did not start at the higher rate" + (err.empty() ? std::string() : " (" + err + ")") + ", so nothing is upsampled"; err.clear();
@@ -151,11 +165,16 @@ static std::string openDevice(const Msg& m) {
         ok = E.stream.start(want, render, nullptr, err);
     }
     gUp.asked = ups > 1; gUp.ms = ups > 1 ? E.stream.up.latency() / (E.rate.load() * ups) * 1000 : 0.0; if (!gUp.note.empty()) notes += gUp.note + "; ";
-    E.isOpen = ok;
+    E.isOpen = ok; if (ok) latencyFresh();   // the playhead and the levels wait for the ear
+    if (!ok && (stood || E.playing.load())) { E.devGone = true; if (E.source.load() == 4) STAND.start(); }
     if (E.inOn.load() && inCard() && !E.recRun.load() && (E.input.down.on() || ups > 1 || gUp.inputToo) && (E.input.down.factor() != ups || std::fabs(deviceRate(E.input.dev) - E.input.rate * E.input.down.factor()) > 0.5)) {   // the inputs of this card run at the new rate too (an ASIO driver has set itself up again already, without the DownStage)
         std::string e; const uint32_t in = E.input.dev; inAsk(); if (!E.input.start(in, onInput, nullptr, e)) E.inOn = false;
     }
     gUp.inputToo = false;
+    if (E.inOn.load() && inCard() && !E.recRun.load() && daw != al::daw::owns(E.input.dev)) {   // the DAW's audio is the input while it is the card, the chosen one again after
+        const uint32_t in = daw ? al::daw::DEVICE : gInUid.empty() ? defaultInputDevice() : deviceByUid(gInUid);
+        std::string e; if (!in || (inAsk(), !E.input.start(in, onInput, nullptr, e))) E.inOn = false; else E.monCh = std::min(E.input.channels, (int)Eng::MONS);
+    }
     NPK.info = [](uint32_t d) { return d == E.dev ? outInfo() : deviceInfo(d); };   // the other cards keep in step with this one as it is heard, filter and all
     NPK.place(ok ? want : 0);
     E.watcher.watchDevice(want);
@@ -237,7 +256,6 @@ static void nbPendWorker() {
     }
 }
 
-static void latencyFresh();
 static void watched(const std::string& w) {
     if (w == "buffer" || w == "latency") latencyFresh();   // an ASIO driver's own window changes both while it runs
     if (w == "devices" || w == "alive" || w == "default-output") {   // task NB 1.03: the waiting open looks again (not on this thread)
@@ -285,6 +303,7 @@ static void watched(const std::string& w) {
     else if (w == "devices" || w == "alive") {
         const bool here = deviceThere(E.dev);
         E.devGone = !here && E.dev != 0;
+        if (E.devGone.load() && E.playing.load()) standIn();
         say(std::string("{\"ev\":\"devices\",\"ourDeviceStillThere\":") + tf(here || !E.dev) + "}");
     }
 }

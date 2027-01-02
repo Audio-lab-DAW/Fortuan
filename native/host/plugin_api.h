@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // AudioLab plug-in host layer: the one interface the engine talks to, whatever the plug-in format is.
 // Task NM1. Four implementations: VST3 (vst3_format.cpp), CLAP (clap_format.cpp), LV2 (lv2_format.cpp) and, on the Mac,
 // Audio Units (au_format.mm). Nothing in here names a format's own types, so the engine, the mixer, the project file and the tests do
@@ -37,7 +40,23 @@ struct ParamInfo {
 
 // task NB, live notes: kind 0 a note (on/off, pitch, velocity); 1 a MIDI controller (pitch = its number, velocity =
 // its value 0..1: 1 the mod wheel, 64 sustain, ...); 2 pitch bend (velocity -1..1); 3 channel pressure (velocity 0..1)
-struct NoteEvent { int offset = 0; bool on = true; int channel = 0, pitch = 60; float velocity = 0.8f; int kind = 0; };
+struct NoteEvent { int offset = 0; bool on = true; int channel = 0, pitch = 60; float velocity = 0.8f; int kind = 0; int32_t id = -1; };   // id: a note's own name (kind 0, on), for modulation of that note alone; -1: none
+
+// Modulation beside a parameter's value: the plug-in plays value + amount, its knob and its saved settings stay where they are (CLAP).
+struct ModVal {
+    uint32_t id = 0; int32_t note = -1; int16_t channel = -1, key = -1; double amount = 0;   // amount in 0..1 of the knob's way, up or down; note -1: the whole plug-in
+    bool same(const ModVal& o) const { return id == o.id && note == o.note; }
+};
+// Those of one block, on the audio thread: no allocation. They come in the same order every time, so each is found where the last one ended.
+template <class V, int N> struct ModList {
+    V m[N]; int n = 0, at = 0;
+    V* find(const ModVal& x) {
+        for (int k = 0; k < n; k++) { const int j = at + k < n ? at + k : at + k - n; if (m[j].same(x)) { at = j + 1 < n ? j + 1 : 0; return &m[j]; } }
+        return nullptr;
+    }
+    V* add() { if (n >= N) return nullptr; at = 0; return &m[n++]; }
+};
+constexpr int kMods = 512;
 
 struct ProcessContext {
     double sampleRate = 48000, tempo = 120;
@@ -123,6 +142,11 @@ public:
     // Audio thread, between two blocks: a lane or a modulator moves it. Never waits and never allocates; the host's own picture of
     // the value (getParam) may stay where the hand left it.
     virtual void automate(uint32_t id, double value) { setParam(id, value); }
+    // The parameters it can play an amount beside (id, 1: the whole plug-in, 2: every note by itself), by id. Not the audio thread.
+    virtual std::vector<std::pair<uint32_t, int>> modulatable() const { return {}; }
+    // Audio thread, before every block as long as something modulates: one that is not said any more goes back to nothing by itself, so
+    // nobody has to take a modulator back (another song graph, another thread, a new process after a crash).
+    virtual void modulate(const ModVal&) {}
     virtual std::string paramText(uint32_t id, double value) const = 0;
     // Sets sample rate, largest block and real time / export. May be called again when the device changes.
     virtual bool prepare(double sampleRate, int maxBlock, bool offline, std::string& err) = 0;
@@ -172,15 +196,19 @@ public:
     // setActive(false)) so the playback regions may change; araSuspend(false) switches it back on as prepare() left it.
     // Main thread only; the caller keeps the audio thread out (vst3_nodes.cpp's gate).
     virtual const void* araFactory() { return nullptr; }
+    // while somebody holds this, its code stays loaded: the ARA document and ARA itself are closed after the last instance is gone
+    virtual std::shared_ptr<void> stayLoaded() { return nullptr; }
     virtual const void* araBind(void* documentControllerRef, uint32_t knownRoles, uint32_t assignedRoles) { (void)documentControllerRef; (void)knownRoles; (void)assignedRoles; return nullptr; }
     virtual bool araSuspend(bool off) { (void)off; return false; }
-    struct RunState { bool active = false, processing = false; uint64_t blocks = 0; int64_t lastProcessNs = 0; std::string why; };
+    struct RunState { bool active = false, processing = false; uint64_t blocks = 0; int64_t lastProcessNs = 0; std::string why; bool mine = true; };   // mine: dead by its own doing (not another plug-in of its process)
     virtual RunState runState() const { return RunState(); }
     // the plug-in asked the host to reload it (VST3 restartComponent kReloadComponent): deactivate and set up again
     virtual bool takeReloadAsked() { return false; }
     // it ran in a process of its own, and that one ended (engine/plug/apart.h): silent from now on
     virtual bool dead() const { return false; }
     virtual bool stuck() const { return false; }   // dead, or not back from its last block; the audio thread asks
+    // audio thread, after process() answered false: the notes of that block are not lost, the plug-in has them or gets them (they must not come twice)
+    virtual bool tookNotes() const { return false; }
     virtual bool revive(const std::vector<uint8_t>& state, std::string& err) { (void)state; err = "it can not be loaded again"; return false; }
 };
 
@@ -218,6 +246,9 @@ std::vector<PluginFormat*> pluginFormats();        // those of this system, the 
 PluginFormat* formatOf(const std::string& path);   // by the path: ".clap", ".lv2", "au:...", else VST3
 // a plug-in may ask for a call on the main thread: how such a call gets there (returns at once)
 void setPluginMainPost(std::function<void(std::function<void()>)> post);
+// Threads that work for a plug-in inside its audio call (clap.thread-pool): `enter` makes the calling thread as urgent as the
+// audio thread, on the system's own way, and says if it is now. Without it no plug-in gets such threads.
+void setPluginHelper(std::function<bool()> enter, std::function<void()> leave);
 void postPluginMain(std::function<void()> f);      // such a call; nothing happens while nobody has said how
 bool isLv2(const std::string& path);               // a folder that ends in .lv2, or a manifest.ttl in one that does not
 std::vector<std::string> findPluginFiles(const std::vector<std::string>& folders, const std::string& extension);

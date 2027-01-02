@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the hand-made layouts of the devices (design.h).
 #include "devices/design.h"
 
@@ -20,6 +23,8 @@ struct Line {
 const Line kLines[] = {
     {"wear", false,
      "Tape & Vinyl: c:medium / wobble! + wear* | Noise and lows: hiss= bump= | ~Output: mix* + out | $Listen: c:@compare c:@diff"},
+    {"detail", false,
+     "Main > Detail: amt! + cla* sha* cru* air* | $Listen: c:@compare c:@diff || Tone > Body: tex* war*"},
     // ---- dynamics
     {"comp", false,
      "1 Catch: c:style / threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
@@ -56,20 +61,20 @@ const Line kLines[] = {
      "Main > Start with: c:@use | &Which notes: c:feed c:@throw | Echo: beat! + rep* lev* / c:@groove | Character: c:@pads / str= drive= | Room: room* | $: c:@lamps"
      " || More > Tone: lowc [] highc / dark= | Sides: c:side / width= | Groove: swing= lean= | &Chords: c:minds"},
     {"delay", false,
-     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tone: lowcut [] highcut | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tone: lowcut [] highcut / c:chordEcho | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
     {"tdelay", false,
-     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut / c:chordEcho | Stereo: width= | ~Output: mix* / duck / c:ping"},
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
      "Echo > Machine: c:mode / c:mach / c:hfb / c:empty | Echo: c:sync / c:note / rep! + time* glide / patlen= | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
-     " || Tape > Warmth: c:wtype / warm* + lheat= oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
-     " || Colour > Every echo: cl= cm= ch= | Each trip: el= em= eh= | Bands: cfl= cfm= cfh="
+     " || Tape > Warmth: c:wtype / warm* + oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
+     " || Colour > Every echo: cl= cm= ch= / c:chordEcho | Each trip: el= em= eh= | Bands: cfl= cfm= cfh="
      " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* | Cross feed: xfeed* xbias"
      " || Pattern > Rhythm: c:patshape / c:patpan / swing= lean= pulse= | Smear: c:splace / smear* + ssize | Timing: c:leanw / c:unlock"
      " || Heads > Place, 1 to 4: hp1= hp2= hp3= hp4= | Place, 5 to 8: hp5= hp6= hp7= hp8= | Level, 1 to 4: hl1= hl2= hl3= hl4= | Level, 5 to 8: hl5= hl6= hl7= hl8="
      " || Head tone > Tone, 1 to 4: ht1= ht2= ht3= ht4= | Tone, 5 to 8: ht5= ht6= ht7= ht8= | Side, 1 to 4: hs1= hs2= hs3= hs4= | Side, 5 to 8: hs5= hs6= hs7= hs8="},
     {"vdelay", false,
-     "Delay > Echo: c:sync / fb! + time* | Loop: c:rec c:rev / glide= | Voices: num* / sc spd | Each voice: pitch* gain / fine pan | Filter: c:ft / c:damp / cut* q | ~Output: mix*"
+     "Delay > Echo: c:sync / fb! + time* | Loop: c:rec c:rev / glide= | Voices: num* / sc spd | Each voice: pitch* gain / fine pan | Filter: c:ft / c:damp / cut* q | ~Output: mix* / c:chordEcho"
      " || Field > Motion: c:mot | Forces: grav* mag / cen drag | Flow: flow* det dri | Particles: mass* rm / chg kick seed"
      " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am | Pitch steps: c:psc"
      " || Emitter > Emit: c:em / c:erate | Burst: burst* life skip | Fade: fade* fsh | Aim: ea* ew"},
@@ -82,7 +87,7 @@ const Line kLines[] = {
      " || Orbit > Orbit: c:osync / c:onote / cap* oper | Loop: odec= insp= loop="
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: c:pdsync / c:pdnote / pdel | Tone: lo= hi= res= | Drift: drift drate"},
     {"voice", false,
-     "Voice > Character: c:ch / c:rg | Tune: c:key / c:scaleN / corr! + spd* | One note: c:one / note* | Shift: c:keep / pitch* fm* | ~Output: mix*"
+     "Voice > Character: c:ch / c:rg / c:live | Tune: c:key / c:scaleN / corr! + spd* | One note: c:one / note* | Shift: c:keep / pitch* fm* | ~Output: mix*"
      " || Choir > Choir: c:harm / nv* dbl* | Detail: tune= spr= det= fsp= wd="},
     {"crk", false,
      "Steps > Pattern: c:md / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
@@ -98,7 +103,7 @@ const Line kLines[] = {
     {"latt", false,
      "Surface: c:grid / c:gshape / c:edge | Pitch: c:ksrc / c:knote / c:ksrcT | Material: tens! / stiff + loss* / hiloss | Rattle: c:rtype / rattle* gap | Pick-up: c:hifi / px= py= pwid= | ~Output: mix* / gain"},
     {"rmat", false,
-     "Object > Shape: c:shape / modes= size= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / lv"
+     "Object > Shape: c:shape / modes= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / lv"
      " || Play > Exciter: c:exc / c:mode | Strike: strike* hard* / pick noise | Bow and width: bpres bspd / pwid"
      " || Ratios > Free ratios: free1= free2= free3= free4= + free5= free6= free7= free8="
      " || Keys > Voices: voices= glide= | Tune: tune= fine="},
@@ -171,6 +176,22 @@ const Line kLines[] = {
      "Keys > Keyboard: c:kind | & {kind=organ}Percussion: c:pt / perc* click* | {kind=organ}Drawbars: d1= / d2= / d3= / d4= / d5= | {kind=organ}Higher: d6= / d7= / d8= / d9= | {kind=organ}Scanner: c:vc / vdep*"
      " | {kind=epiano}Struck: c:ep / ring! bell* bark* | {kind=clav}String: c:pick / ring! mute* bite* | {kind=tape}Tape: c:reel / age! att | {kind=tape}End: c:ends | ~Output: gain*"
      " || Sound > Amplifier: drive! + tone* | Speaker: c:spin / turn* | Sway: sway* / srate | Hand: vsens rel / width | Tune: tune= fine="},
+    {"cicad", true,                                     // tools/native-lab/creative_cicada.py
+     "Swarm > Song: c:song / many! + tog* | Calls: c:turn / call* cyc / c:rate | Rhythm: c:pat / chop* notel / c:div | ~Output: gain*"
+     " || Notes > Chord: c:src / c:root c:scale c:srcT | Pitch: int! + reg* oct | Glide: glide det | Playing: c:plays / c:from | Tune: tune= fine="
+     " || Insect > Drum skin: res! + rough / pr ribs | Swarm: vary* / seed= | Filter: cut* | Envelope: att rel / vsens"
+     " || Place > Forest: depth! + width* haze* | Room: space* / pump*"},
+    {"gaia", true,                                      // tools/native-lab/creative_gaia.py
+     "Earth > Source: c:source / move* bright* | Tune the song: c:tone / pull! | ~Output: gain*"
+     " || Globe > Shows: c:body | Turning: c:spin / c:spinrate / turn! | Turn changes: tbright* tmove* / tspace* | Pulse: pulse! / c:tempo"
+     " || Day > Sun: c:clock / daybars= | Night: c:nsource / nspace! sun* | Set time: utc= date= / lat= lon= / c:@tools"
+     " || Shape > Envelope: att* rel* / ring vsens | Tune: tune= fine= cut= | Room: space! / width*"
+     " || Ceremony > Ceremony: c:cere | {cere=on}Place: c:sacred / samt* ssize | {cere=on}Drone: c:drone c:dnote / dlev* doct | {cere=on}Bell: c:bell / blev* bbars | {cere=on}Count: c:count c:cunit / clev bead | {cere=on}Drum and voices: c:drum / flev voices"},
+    {"gaia", false,
+     "Earth > Source: c:source / res! bright* | Tune the song: c:tone / pull! | ~Output: mix* / gain"
+     " || Globe > Shows: c:body | Turning: c:spin / c:spinrate / turn! | Turn changes: tbright* tspace* | Pulse: pulse! / c:tempo"
+     " || Day > Sun: c:clock / daybars= | Night: c:nsource / nspace! sun* | Set time: utc= date= / lat= lon= / c:@tools | Sound: cut* width*"
+     " || Ceremony > Ceremony: c:cere | {cere=on}Place: c:sacred / samt* ssize | {cere=on}Drone: c:drone c:dnote / dlev* doct | {cere=on}Bell: c:bell / blev* bbars | {cere=on}Count: c:count c:cunit / clev bead | {cere=on}Drum and voices: c:drum / flev voices"},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="
@@ -339,7 +360,7 @@ const Line kLines[] = {
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
-     "Bounce: c:shape / c:fit | Ball: c:sync / bounce! + time* / taps | Detail: decay= tone= fb= | ~Output: mix* pan"},
+     "Bounce: c:shape / c:fit | Ball: c:sync / bounce! + time* / taps | Detail: decay= tone= fb= / c:chordEcho | ~Output: mix* pan"},
     {"kstone", false,
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: c:side / strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
     // ---- G3 spectrum (25 Dec 2026)
@@ -395,7 +416,7 @@ const Line kLines[] = {
      "Pattern > Pattern: c:md / c:kf / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
      " || Sound > Sound: c:wv / c:oc / c:rtg | Colour: tone! + det* / sub* | Envelope: att ^ rel vs | Phaser: pha phr phf | 3D: spr* / dep"},
     {"rmat", true,
-     "Object > Shape: c:shape / modes= size= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Ratios: free1= free2= free3= free4= + free5= free6= free7= free8="
+     "Object > Shape: c:shape / modes= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Ratios: free1= free2= free3= free4= + free5= free6= free7= free8="
      " || Play > Exciter: c:exc / c:mode / hard* noise bpres bspd | Where: strike= pick= pwid= | Voice: voices= glide= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
     {"fila", true,
      "String > Model: c:body / c:len | String: loss! / nonlin + bright* / stiff | Sympathetic: c:syset / symp* | Body: c:bodyr"
@@ -467,8 +488,8 @@ const Line kLines[] = {
     {"chop", false,
      "1 Cut: c:cut / soft= / c:dir | 2 Lay: rep! + pitch* / c:after / scat= | 3 Room: room= / c:sides | ~Output: mix* | $Listen: c:@compare c:@diff"},
     {"catch", false,
-     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev oct sub | ~Output: mix*"
-     " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= | Key: c:snap / c:src c:srcT / c:root c:scale"},
+     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev oct sub | Notes go to: c:playT / c:mo | ~Output: mix*"
+     " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= floor= | Key: c:snap / c:src c:srcT / c:root c:scale"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},

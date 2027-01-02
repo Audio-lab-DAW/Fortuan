@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6/7): small drawing helpers the arrangement's files share.
 #pragma once
 #include <cmath>
@@ -7,6 +10,8 @@
 #include "core/ui/view.h"
 #include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkRRect.h"
 
 namespace fn::ui {
 inline SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
@@ -34,6 +39,38 @@ inline void hairPath(SkCanvas* c, const SkPath& p, SkColor col, int px = 1) {  /
   c->drawPath(SkPath::Polygon({to.data(), to.size()}, false), q);
 }
 inline SkPaint lineP(SkColor c, float w = 1) { SkPaint p; p.setColor(c); p.setStroke(true); p.setStrokeWidth(w); p.setAntiAlias(false); return p; }
+inline SkPaint curveP(SkColor c, float w = 1) { SkPaint p = lineP(c, w); p.setAntiAlias(true); return p; }  // a line that bends: lineP's steps show on it
+// a rounded frame, drawn as lineP's is placed (the line's middle on the shape): smooth corners, and straight sides that cover
+// whole screen pixels at every size (Ilja, 1 Jan 2027: jagged and blurry at 187 % and 200 %)
+inline void frameRR(SkCanvas* c, const SkRRect& rr, SkColor col, float w = 1) {
+  const SkMatrix m = c->getLocalToDeviceAs3x3();
+  SkPaint p = curveP(col, w);
+  const float k = m.getScaleX();
+  if (!m.isScaleTranslate() || k <= 0 || m.getScaleY() <= 0) { c->drawRRect(rr, p); return; }
+  const float d = std::max(1.f, std::floor(w * k + 0.5f));
+  SkRect o = m.mapRect(rr.rect().makeOutset(w / 2, w / 2));
+  o.setLTRB(std::round(o.left()), std::round(o.top()), std::round(o.right()), std::round(o.bottom()));
+  SkVector r[4];
+  for (int i = 0; i < 4; ++i) r[i] = rr.radii((SkRRect::Corner)i) * k;
+  SkRRect on;
+  on.setRectRadii(o.makeInset(d / 2, d / 2), r);
+  p.setStrokeWidth(d);
+  c->save();
+  c->resetMatrix();
+  c->drawRRect(on, p);
+  c->restore();
+}
+// a filled bar whose edges lie between screen pixels
+inline void barOn(SkCanvas* c, SkRect r, float rad, SkColor col) {
+  const SkMatrix m = c->getLocalToDeviceAs3x3();
+  if (m.isScaleTranslate() && m.getScaleX() > 0 && m.getScaleY() > 0) {
+    SkRect o = m.mapRect(r);
+    o.setLTRB(std::round(o.left()), std::round(o.top()), std::max(std::round(o.left()) + 1, std::round(o.right())), std::round(o.bottom()));
+    SkMatrix back;
+    if (m.invert(&back)) r = back.mapRect(o);
+  }
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(col));
+}
 
 inline void textAt(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py, float size, SkColor col, bool mono = false, bool bold = false) {
   SkFont f = mono ? x.text.mono() : x.text.ui();

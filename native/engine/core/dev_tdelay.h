@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Timeless delay ('tdelay'): a tape-like delay whose repeats wobble, darken and saturate.
 //
 // Written again on 27 Dec 2026, sample by sample. The first version copied the web app's node graph with its faults: each
@@ -13,6 +16,7 @@
 #include "../../dsp/al_fracdelay.h"
 #include "../../dsp/al_halfband.h"
 #include "device.h"
+#include "chord_echo.h"
 #include "dev_nb.h"
 #include "echo_groove.h"
 #include "filter_models.h"
@@ -21,6 +25,8 @@ namespace al {
 namespace tdl {
 
 struct TDelay : Processor {
+    ChordEcho chordEcho;
+    bool followsHarmony() const override { return chordEcho.enabledAt(*this); }
     struct Bend { dsp::Os24 os; dsp::AdState aD, aT; dsp::AdaaFlat fD, fT; };   // one rate's filters and curves
     struct Side {
         std::vector<float> line; dsp::Biquad hp, lp; nb::EchoAp ap; Bend b, was;   // was: the rate before, while it fades out
@@ -105,6 +111,7 @@ struct TDelay : Processor {
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         targets();
+        const bool colour = chordEcho.prepare(*this, sr, n);
         const double inc = dsp::clampd(p.nnNum("rate", .6), 0, 40) / sr, dT = dsp::clampd(p.nnNum("diff", 0), 0, 100) / 100, duck = dsp::clampd(p.nnNum("duck", 0), 0, 100) / 100;
         const double rDc = std::exp(-dsp::kTau * 20 / sr), cA = std::exp(-1 / (.003 * sr)), cR = std::exp(-1 / (.25 * sr)), cG = std::exp(-1 / (.002 * sr));
         if (duck == 0 && dg > .99999) { env = 0; dg = 1; }
@@ -147,6 +154,7 @@ struct TDelay : Processor {
                 env = a > env ? env * cA + a * (1 - cA) : env * cR + a * (1 - cR);
                 const double to = 1 - duck * std::min(1.0, env * 3); dg = to + (dg - to) * cG; m *= dg;
             }
+            if (colour) chordEcho.colourAt(*this, sr, i, h[0], h[1]);
             oL[i] = (float)(l + m * h[0]); oR[i] = (float)(r + m * h[1]);
         }
     }

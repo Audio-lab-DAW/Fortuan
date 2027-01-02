@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The plug-ins' own windows in alengine (task NB, VST3 part 3).
 // On the Mac the engine's main thread runs the system's window loop (NSApplication, no Dock icon, no menu bar) and the
 // command loop runs on a thread of its own. Everything a VST3 plug-in expects on its UI thread goes through plugUiSync:
@@ -70,6 +73,10 @@ bool plugUiZoom(const std::string& key, double zoom, int& width, int& height, st
 double plugUiZoomOf(const std::string& key);
 // a plug-in resized its own view (main thread): the page makes the hole that size. Set it before plugUiMain.
 void plugUiSizeSink(std::function<void(const std::string& key, int width, int height)> sink);
+// This program is a process of plug-ins that belong to the app (apart.h); before plugUiMain. No Dock icon, no sleep. The app stays the
+// one in front; menu: a shortcut with Command that the plug-in does not use, for the app's menu (the Mac).
+void plugUiGuest(std::function<void(const PlugKey&)> menu);
+void plugUiMenuKey(const PlugKey& k);               // in the app: that shortcut, as if its own window had the keyboard
 #ifdef AL_ALSA
 // Linux (plug_ui_x11.cpp): a panel is a child of the app's own X11 window, so its place (PlugFrame) is in that window's pixels.
 // wake: any thread, makes the main thread call plugUiRun() soon. Before plugUiAttach. Without a window (Wayland alone): 0.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Peak and power of a run of samples (task ONE, 22 Dec 2026), in eight lanes so the compiler uses SIMD without fast-math.
 // A NaN never becomes the peak.
 #pragma once

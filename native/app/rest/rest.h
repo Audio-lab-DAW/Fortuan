@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7): the features behind the last parity commands (docs/native-ui/last-gaps-2.md).
 //  rest_a.cpp: device A/B states and renders, the Quality switch for the whole song, timing nudge, linked clips,
 //  drag-copy / marquee hints, MIDI clips bounced onto audio tracks, note chance and slide windows, automation over a range,
@@ -7,6 +10,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -15,6 +19,7 @@
 namespace fn {
 class AppCore;
 }
+namespace fn::ctl { class MidiSystem; }
 namespace fn::song {
 class Song;
 }
@@ -103,17 +108,29 @@ fm::Value peWithFound(const fm::Value& clip, const std::vector<PeNote>& found);
 fm::Value peSetShift(const fm::Value& clip, int note, double semitones);
 std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);
 // task NGP8: MIDI clock and time code (midi_sync.cpp). The platform's MIDI layer lists its outputs here (send: bytes due at a
-// steady-clock time in ns) and passes what its inputs receive to syncInput (seconds of a steady clock)
-struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; };
+// steady-clock time in ns; early: the same a little before, the system keeps the time, false when this output cannot) and passes what its inputs receive to syncInput (seconds of a steady clock)
+struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; std::function<bool(const unsigned char* b, int n, int64_t atNs)> early = nullptr; };
 std::vector<SyncPort>& syncPorts();
 void syncHold(bool on);  // no clock, Start or time code goes out meanwhile (the performance test)
 void syncInput(const std::string& port, const unsigned char* b, int n, double tSec);
 uint64_t syncSent();  // clock and time code messages that went out so far (the MIDI Out light)
+void catchSong();                        // catch_out.cpp: the song changed: where its Catch devices send their notes
+void catchPump();                        // what Catch played since the last call, into Record and Capture
+void catchShutdown();                    // its sender thread stops (with syncShutdown)
+std::vector<std::string> midiOutNames(); // the MIDI outputs a device can send to
+// audio time code (ltc_sync.cpp)
+bool ltcParse(const std::string& s, int rate, double& seconds);   // "hh:mm:ss:ff" at al::ltc::Rate `rate`
+std::string ltcText(double seconds, int rate);
+void ltcFollowApply(AppCore& app, double nowSec);                 // one look at the time code (the window's clock does this)
 void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)
+void syncLockStep(AppCore& app, double nowSec);   // Stay locked: moves the playhead back to the followed device
 int syncFollowApply(AppCore& app);   // what the followed device did since the last call, applied (bits of SyncFollow)
 // Ableton Link (link_sync.cpp)
 void linkApply(AppCore& app);              // a link.* setting changed
 void linkTimeUp(AppCore& app, double now);  // AppCore::timeUp: the next look, when it is time
+// Fortuan Bridge (rest/daw_bridge.cpp): the system's MIDI plus the DAW's, and what to do when that DAW comes, goes, starts or changes tempo
+std::unique_ptr<ctl::MidiSystem> dawMidi(std::unique_ptr<ctl::MidiSystem> system, AppCore& app);
+void dawLook(AppCore& app);  // AppCore::engineReady
 bool linkStep(AppCore& app, double now);   // one look at the others: their tempo, Play and Stop; false = Link is off
 // task NGP8: Record computer audio (rec_computer.cpp)
 int computerTrack(const song::Song& s);   // the track marked for the computer's sound, -1 none

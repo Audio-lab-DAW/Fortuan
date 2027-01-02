@@ -1,5 +1,8 @@
-// Fortuan Native: the song overview. Real wheel, key and pointer events: zooming out past the far end opens it (a short
-// nudge does not), it closes without flicker, Esc goes back to the same place, clips are selected in it, a double-click
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+// Fortuan Native: the song overview. Real wheel, key and pointer events: zooming out past the far end opens it in the same movement (a touch
+// of it goes back), it closes without flicker, Esc goes back to the same place, clips are selected in it, a double-click
 // zooms far in, and while the song plays only the playhead and the loudness row change.
 //   fortuan_native_overview_test --out DIR [--song FILE]      (exit 0 = every check passed)
 #include <algorithm>
@@ -151,9 +154,14 @@ int main(int argc, char** argv) {
     return d;
   };
 
-  // at the far end: a pause, then the push that has to come before the overview does
+  // on past the far end until the first of the overview shows
   auto push = [&] { wheel(m0(), -1); settle(0.5); for (int i = 0; i < 28 && O->shown() == 0; ++i) { wheel(m0(), -1.6f); frame(); } };
-  // ---- zooming out: it ends where the overview begins, and only a real push opens it
+  auto pad = [&](SkPoint p, float dy, Phase ph) {  // a trackpad: it says when the fingers are on it and when they lift
+    ScrollEvent e;
+    e.x = p.x(); e.y = p.y(); e.dy = dy; e.mods = kPrimary; e.precise = true; e.phase = ph;
+    app.scroll(e);
+  };
+  // ---- zooming out goes on into the overview in the same movement
   const SkPoint m = at(A->timeline(), {500, 200});
   A->follow = false;
   A->play(0);
@@ -171,31 +179,64 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 12; ++i) { wheel(m, -1.5f); frame(); usual.push_back(change()); }
   for (int i = 0; i < 80 && A->view().ppb > O->farEnd() * 1.0001; ++i) { wheel(m, -2); settle(0.1); }
   settle(0.8);  // what went past it settles back
-  check(!O->isOpen() && std::fabs(A->view().ppb - O->farEnd()) < 1e-3, "zooming out stops at the far end first (" + std::to_string(A->view().ppb) + " points a beat)");
   settle(0.8);
   shot("1-far-end");
   const ui::ArrangeScreen::ViewState was = A->viewState();
   change();
-  wheel(m, -30);
+  wheel(m, -3);
   float most = 0;
-  for (int i = 0; i < 20; ++i) { frame(); most = std::max(most, O->shown()); }
-  check(most == 0, "a turn of the wheel there does nothing yet");
+  for (int i = 0; i < 12; ++i) { frame(); most = std::max(most, O->shown()); }
+  check(most > 0 && most < 0.15, "past the far end the picture moves on at once (" + std::to_string(most) + ")");
   settle(1.2);
-  wheel(m, -50);
-  for (int i = 0; i < 20; ++i) { frame(); most = std::max(most, O->shown()); }
-  check(most > 0 && most < 0.3, "a harder one shows a little of it (" + std::to_string(most) + ")");
-  settle(1.2);
-  check(!O->isOpen() && A->view().ppb == was.ppb && A->view().x0 == was.x0 && A->view().y0 == was.y0, "left there it settles back to the tracks");
-  {  // one long movement, however hard: it ends at the far end
+  check(!O->isOpen() && A->view().ppb <= O->farEnd() * 1.0001, "only a touch of it goes back to the tracks");
+  A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }(), 0, 0);
+  A->viewChanged();
+  {  // one long movement: straight through, no stop
     A->zoomTo(4, 0, 0, true);
     settle(0.5);
-    for (int i = 0; i < 200; ++i) { wheel(m, -20); frame(); }
-    check(!O->isOpen() && A->view().ppb <= O->farEnd() * 1.0001, "one long zoom out never goes into the overview");
-    settle(0.5);
-    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; return v; }(), 0, 0);
+    float k = 0, back = 0;
+    int stuck = 0, worst = 0;
+    double p = A->view().ppb;
+    for (int i = 0; i < 200 && (!O->isOpen() || O->shown() < 1); ++i) {
+      wheel(m, -3);
+      frame();
+      const double q = O->isOpen() ? O->ppb() : A->view().ppb;
+      stuck = q < p * 0.9999 ? 0 : stuck + 1;
+      worst = std::max(worst, stuck);
+      p = q;
+      back = std::max(back, k - O->shown());
+      k = O->shown();
+    }
+    check(O->isOpen() && O->shown() == 1 && worst <= 1 && back <= 1e-4, "one long zoom out goes into the overview without a stop (" + std::to_string(worst) + " steps stood still)");
+    esc();
+    settle(0.6);
+    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }(), 0, 0);
     A->viewChanged();
+    settle(0.6);
+  }
+  {  // a trackpad: nothing settles under resting fingers, a lift settles at once
+    for (const float want : {0.4f, 0.01f}) {
+      settle(0.3);
+      pad(m, -1, Phase::Begin);
+      for (int i = 0; i < 60 && O->shown() < want; ++i) { pad(m, -0.8f, Phase::Change); frame(); }
+      settle(0.2);
+      const float rest = O->shown();
+      settle(1);
+      check(rest > 0 && rest < 1 && O->shown() == rest, "resting fingers: it waits where it is (" + std::to_string(rest) + ")");
+      pad(m, 0, Phase::End);
+      settle(0.62);
+      if (want > 0.2f) check(O->isOpen() && O->shown() == 1, "lifted on the way in: on into the overview");
+      else check(!O->isOpen() && O->hidden(), "lifted after a touch: back to the tracks");
+      if (O->isOpen()) { esc(); settle(0.6); }
+      A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }(), 0, 0);
+      A->viewChanged();
+      settle(0.6);
+    }
+    settle(0.6);
     push();
     settle(0.6);
+    if (O->isOpen()) { esc(); settle(0.6); }
+    push();
   }
   {  // left halfway: nothing moves, the clips and lanes stay pixel for pixel where and what they are
     push();
@@ -550,8 +591,10 @@ int main(int argc, char** argv) {
     A->view().ppb = 60; A->view().x0 = 0; A->view().y0 = 0; A->setTrackScale(1);
     A->viewChanged();
     settle(0.5);
-    for (int i = 0; i < 200; ++i) { wheel(m, -6); frame(); }
-    check(!O->isOpen() && A->view().ppb < 16 && std::fabs(A->trackScale() - A->minTrackScale()) < 1e-3, "it zooms out to thin tracks and a small song first (" + std::to_string(A->view().ppb) + ")");
+    for (int i = 0; i < 200 && !O->isOpen(); ++i) { wheel(m, -2); frame(); }
+    check(O->isOpen() && A->view().ppb < 16 && std::fabs(A->trackScale() - A->minTrackScale()) < 1e-3, "it zooms out to thin tracks and a small song first (" + std::to_string(A->view().ppb) + ")");
+    esc();
+    settle(0.6);
     A->view().x0 = -4; A->view().ppb = O->farEnd(false); A->setTrackScale(1);  // only wider: tall tracks, so the places show
     A->viewChanged();
     settle(0.5);

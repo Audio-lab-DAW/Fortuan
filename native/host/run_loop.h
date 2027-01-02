@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Linux: plug-ins have no window system that calls them. They give the host their own connection to it (a file descriptor) and
 // timers, and the host calls them on the main thread when something came (VST3's Linux::IRunLoop, CLAP's posix-fd-support).
 // One thread for all plug-ins sleeps on everything at once; without a descriptor or a timer there is no such thread.

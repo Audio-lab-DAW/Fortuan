@@ -135,7 +135,17 @@ Its C headers are in third_party/lv2 (ISC); the host is our own, without lilv an
 - Lanes and modulators: the engine calls `PluginInstance::automate` on the audio thread that plays the plug-in (no lock, no
   memory). VST3 gets it as a parameter change of the next block, CLAP as an event, AU by AudioUnitSetParameter. The plug-in's
   own window does not follow a lane in VST3: its controller keeps the value of the hand.
-- A modulated knob: the plug-in only knows where it is *now*, so the face's `base` holds where the hand left it, and the song
+- **Modulators beside the value** (CLAP, a parameter that says it can be modulated): the plug-in's value stays the hand's or the
+  lane's, and the modulators' amount goes beside it (`PluginInstance::modulate`, `CLAP_EVENT_PARAM_MOD`), never past the ends of
+  the knob. So its own window, its settings and a saved song never hold a value that a modulator happened to give.
+  - *Per voice* comes by itself where the parameter allows it for each note and the modulator follows the notes of its own track
+    (Envelope; LFO, Random and Steps that begin again with a note): every sounding note has its own, computed from the note's age
+    (`ModGraph::noteVal`), from the note's first frame until the plug-in says it has ended. A Song LFO, a Sidechain or Pressure is one for all; a
+    note's own amount has the common part in it, as CLAP asks.
+  - The engine says every amount every quantum; the plug-in's side sends only what changed and takes back to 0 what nobody has said for 2048 frames.
+    So a changed graph, a taken away modulator and a plug-in loaded again need no clean-up of their own.
+  - VST3, AU, LV2 and CLAP parameters without modulation are moved themselves, as the next line says.
+- A knob that is moved itself: the plug-in only knows where it is *now*, so the face's `base` holds where the hand left it, and the song
   keeps it (`b` beside `st` in the view value `plugs`, `AppCore::plugBases`). A modulator waits until its plug-in is read.
 - The user's own presets hold all settings (`plugstate` / `plugload`), kept per plug-in class under its browser type, up to 4 MB.
 - The scale of its window is `zm` beside `st` in the view value `plugs`.
@@ -235,13 +245,59 @@ folder, the code, else the words of the name. The search finds the shown and the
 - Settings > Plug-ins: `plugins.presets`, `plugins.tidyPresets`, and the card with the count and "Read again".
 - Cost: 50,000 presets take about 10 ms for a letter in the search; nothing runs once all are read.
 
-## Kept apart (Linux; engine/plug/apart.*)
-Setting `plugins.apart`. Each maker's plug-ins run in one process of their own: this same program started with
-`--al-plug-host`. The app holds a stand-in (`PluginInstance`): calls over a socket, sound through shared memory, one round trip a
-block, the plug-in's own X11 window inside the app's. A process that ends or hangs says `{"ev":"plug","k":"crash"}`; its
-plug-ins are loaded again in place with the settings last read (`vst3Revive`) while the song plays ("back"). One that ends again
-soon stays silent until somebody asks for it ("gone"). ARA plug-ins stay inside, because they share memory by design.
-What it costs on the 2017 MacBook Pro is not measured yet.
+## Kept apart (engine/plug/apart.*, apart_sys.h)
+Setting `plugins.apart` (Mac, Windows, Linux; on). Plug-ins run in processes of their own, "rooms": this same program
+started with `--al-plug-host`. The app holds a stand-in (`PluginInstance`): calls over a socket, sound through shared memory, one
+round trip a block, so no delay is added. ARA plug-ins too, see below.
+- **Who shares a room** (Ilja's pick on the Priority Map, "Smart mix"; `roomFor` in apart.cpp, `PluginHost::tellRooms`). Proven, light
+  ones share one, whoever made them: that is the cheapest way there is. Proven = 30 minutes of playing since the last stop, kept with
+  how heavy it is in `<settings>/plug-ran.json` (the engine says once a minute what has run: `plugran`). A new one, a heavy one (15 % of a
+  block's time) and one that stopped in the last 30 days run alone. New ones only get rooms of their own up to half the number of
+  cores; the rest go by maker. A new version of a plug-in is new again. Nothing moves while the song plays: the room is chosen when a
+  plug-in is loaded, or loaded again after a crash.
+- **Not done on purpose:** plug-ins of the track being played inside the app (idea 8 of the framework ideas). One round trip adds no
+  delay, and inside, a crash would close Fortuan in the middle of playing.
+- **The Mac's sound card group** (`apartGroup`): the sound card's workgroup goes to each process as a Mach port, its sound threads join it.
+  `AL_NO_WORKGROUP=1` leaves it out.
+  Mac mini, 31 Dec 2026, three runs each way in turn: the middle does not change (7.6 us per plug-in, 32 in four processes), the worst
+  block gets shorter: 39 to 54 us with it, 45 to 104 without; for a single plug-in 98 to 216 with it, 200 to 407 without.
+- **Windows.** Linux: the plug-in's X11 window is put into the app's. Mac, Windows: a panel of the process's own lies over the
+  frame's hole (`win...()` in apart.h goes to whichever process holds the plug-in). While such a process is in front the app
+  counts as shown (`pluginProcesses`, `frontMoved` in main_mac.mm and main_win.cpp). Command shortcuts go to the app's menu.
+- **It ends or hangs** (3 s without an answer to a block): `{"ev":"plug","k":"crash"}`, then its plug-ins are loaded again in
+  place with the settings last read while the song plays (`vst3Revive`): "back". One that ends again within 30 s stays off:
+  "gone", until `plugrenew`; a change of the song does not load it. So does one that ends while it loads. `mine`: a thread was
+  inside this plug-in when the process ended; its roommates come back each time and are not counted. When no thread was inside any
+  (a plug-in's own thread crashed) nobody is counted, and each comes back alone: the next time it is known who it was.
+- **A slow one does not hold up the song** (`apartDue`, `apartDueAhead`, 31 Dec 2026). While it plays, a plug-in may take until seven tenths
+  of the block are over (tracks rendered ahead: seven tenths of what is ready, at most 25 ms), and never less than 1 ms or three times what it
+  usually takes. One that needs longer is left out of that block (an effect passes the sound on, an instrument is silent, `Seam` rounds off
+  the step), and of the next ones until its answer is there; that answer is dropped, notes in between are kept for it. Exports wait up to
+  30 s. Before, one that stopped to think held up everything for up to 25 ms.
+- **ARA plug-ins** (Melodyne; engine/plug/apart_ara.inc, for 1.873). All tracks with the same one share a room, `ara <file>`, since they
+  share a document. The document is made in that room by the same `ara_link.cpp`; the app's `FarLink` hands on clips, tempo and saved edits.
+  The sounds stay in the app: a clip names its sound by a number, and the plug-in's threads read it piece by piece (65536 frames, four at a
+  time) through shared memory, filled by the thread that reads the room's messages. So nothing is stored twice, and reading works while
+  either main thread waits. Gain and fades stay in the app. After a crash: bound, set up, clips given again, edits as last read (two
+  seconds after a change, not while playing). The last track to let go of a room saves its edits first, for an undo.
+  Linux, Celemony's test plug-in: a block 1.2 to 1.5 us in the app, 2.7 to 4.7 apart; five minutes of stereo handed over and read in 59 to
+  83 ms, 72 to 79 in the app; back 7 ms after its process ended.
+- **What is seen** (devices/plug_down.*): `PlugCover` over the device's body and in the window's frame, which stays where it is
+  and gets its view again when the plug-in is back. "Load Again" while it is off.
+- **Remembered:** `<settings>/plug-stops.json`, path|uid and when, 30 days. The plug-ins window says how often each stopped.
+- **Broken sound:** a block that is not a number or louder than 80 dB over full scale is dropped (`plugSane`), inside or apart.
+- **Cost of sharing**, Mac mini (31 Dec 2026), 32 light plug-ins, block of 128: in one room 1.2 us each, 1.4 % of the block's time and
+  8 % of a core; in four rooms 7 us, 8.4 % and 28 %; inside the app 0.4 us, 0.5 % and 0.7 %.
+- **Cost by maker**, Mac mini (30 Dec 2026), microseconds per plug-in and block of 128: 1 plug-in 21 (inside 3), 8 of one maker 4.5 (1.1), 32 of
+  four makers 10 (0.7), which is 12 % of the time a block has. A process takes about
+  12 MB (Linux). Its threads look out up to 40 us for the next block
+  before they sleep, only where that has paid off. Windows (hosted machine): 0.8, 0.8 and 5. The 2017 MacBook Pro
+  is not measured.
+- **Checked** by `.github/workflows/plugins-apart.yml` on all three systems (`al-apart-check` with the plug-in that misbehaves,
+  `testapp/badtest`: crash, hang, bad sound, on the audio and the main thread, while loading), times in its artifact. Before the first
+  block too (`FORTUAN_TROUBLE_AT`): a file that crashes, hangs or refuses while it is looked at; a plug-in that does so while it is made or
+  switched on; one that never plays; and one that answers nonsense (no numbers, ranges upside down, thousands of events, a delay of hours).
+  ARA: `al-apart-check <ARATestPlugIn.vst3> ara` (aracheck.inc): same sound and notes as in the app, edits, process ended at rest and while reading.
 
 ## Recordings that stand in (song/standby.*, rest/standby.*, engine/mix/stand_in.h)
 Setting `plugins.standby`. While nothing plays, every track with a plug-in is rendered into the song's file
@@ -251,8 +307,8 @@ notes played by hand have no recording. Groups, returns and the master have none
 sound that came with the track goes before it (together.md, section 14).
 
 ## Checks
-- `build/fortuan_native_play_test --plugins-apart build/VST3/Release` (Linux): the same sound as inside, a killed process, back,
-  gone, and the recording that takes over. `build/fortuan_native_standby_test --out DIR --plugins FOLDER`, then `--again`: a
+- `build/fortuan_native_play_test --plugins-apart FOLDER` (one instrument): the same sound as inside, a killed process, back,
+  gone, loaded by hand, and the recording that takes over. `build/fortuan_native_standby_test --out DIR --plugins FOLDER`, then `--again`: a
   recording is made, saved, and heard where the plug-in is missing.
 - `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`;
   the kinds of 50 names, every mark, the logos from a pretend web, and a browser's worth of logo tiles in `plug-logos.png`.
@@ -262,6 +318,9 @@ sound that came with the track goes before it (together.md, section 14).
   -DAL_SDK_EXAMPLES=ON`, target `al-strict-synth`): scan, load in a scene, pluglist, params, set, preset, settings
   saved, opened again and duplicated, through the linked engine. `--plugin-lanes FOLDER`: a lane on each plug-in's level, heard
   in the meters.
+- `python3 tools/native-lab/clap_mod_check.py ALENGINE FOLDER`: modulators beside a CLAP plug-in's values, per voice, live and exported,
+  inside and apart. `testapp/claptest` also holds the host to the rules of CLAP (threads, order of events, ranges, cookies, names of
+  notes) and writes down "wrong" for each it breaks (`FORTUAN_TEST_MODS`).
 
 ## Not done yet
 - Mac and Windows window code is compiled in CI only; the in-app panels need Ilja's test on a real Mac.

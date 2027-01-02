@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see track_look.h.
 #include "arrange/track_look.h"
 
@@ -9,10 +12,10 @@ namespace fn::ui {
 const Theme& trackTheme(const Theme& th, SkColor colour, bool muted, bool picked, int sounds) {
   if (!th.flat) return th;
   // the UI thread only; a song has a handful of colours, a theme's slider in the hand makes a new set each time
-  using Of = std::tuple<SkColor, SkColor, SkColor, float, float, bool, bool, bool, int, int>;
+  using Of = std::tuple<SkColor, SkColor, SkColor, float, float, bool, bool, bool, int, int, bool>;
   static Of of;
   static std::map<std::tuple<SkColor, bool, bool, int>, Theme> kept;
-  const Of now{th.bg, th.panel, th.accentFill, th.toneL, th.toneC, th.light, th.safe, TrackLook::full, TrackLook::shade, (int)TrackLook::amount};
+  const Of now{th.bg, th.panel, th.accentFill, th.toneL, th.toneC, th.light, th.safe, TrackLook::full, TrackLook::shade, (int)TrackLook::amount, th.pure};
   if (now != of) { kept.clear(); of = now; }
   auto [it, fresh] = kept.try_emplace({colour, muted, picked, TrackLook::calm() ? sounds : 0});
   Theme& t = it->second;

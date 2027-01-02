@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push 1's controls, actions and lights (see push_map.h).
 #include "ctl/push_map.h"
 
@@ -288,7 +291,7 @@ const std::vector<PushAction>& pushActions() {
       {"openmixer", "Open Mixer", "Windows", -1, false, "view.mixer"},
       {"openbrowser", "Open instrument browser", "Windows", -1, false, "view.instrumentBrowser"},
       {"openpiano", "Open clip in piano roll", "Windows", -1, false, "view.pianoRoll"},
-      {"automode", "Automation: Read, Write, Touch, Latch", "Transport", Automation},
+      {"automode", "Automation: Read, Write, Touch, Latch, Trim", "Transport", Automation},
       {"learn", "MIDI learn on / off", "Windows", -1, false, "ctl.learn"},
       {"automation", "Show automation lanes", "Windows", -1, false, "view.automation"},
       {"zoomIn", "Bigger interface", "Windows", -1, false, "view.zoomIn"},
