@@ -14,6 +14,11 @@ class Waits(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertIn('mac: build 2006', got[0])
 
+    def test_system_left_out_of_the_newest_release(self):
+        got = n.behind({'mac': 2007, 'win': 1899, 'linux': 2007}, 2007)
+        self.assertEqual(len(got), 1)
+        self.assertIn('win: people get build 1899', got[0])
+
     def test_idle_work_counts_drafts(self):
         pulls = [{'number': 1, 'draft': False, 'updated_at': '2027-01-02T08:00:00Z'},
                  {'number': 2, 'draft': True, 'updated_at': '2027-01-01T08:00:00Z'},

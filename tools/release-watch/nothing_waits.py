@@ -51,24 +51,48 @@ def get(url):
         return json.load(r)
 
 
+def asset(a):
+    return json.loads(subprocess.run(['gh', 'api', f'repos/{REPO}/releases/assets/{a["id"]}', '-H',
+                                      'Accept: application/octet-stream'], check=True, capture_output=True, text=True).stdout)
+
+
 def published_builds():
-    """The highest build each system can get: the Latest release, or the system's own list."""
+    """The highest build each system can really get, and the Latest build. A system missing from the Latest release's
+    list is not out there: it still has what an older release, or its own list, offers."""
     rel = gh('releases/latest')
-    build = int(rel['tag_name'].rsplit('build', 1)[1])
-    out = {s: build for s in SYSTEMS.values()}
+    latest = int(rel['tag_name'].rsplit('build', 1)[1])
+    out = {'mac': 0, 'win': 0, 'linux': latest if any(a['name'] == 'Fortuan-Linux.AppImage' for a in rel['assets']) else 0}
+    for r in [rel] + gh('releases?per_page=10'):
+        if out['mac'] and out['win']:
+            break
+        for a in r['assets'] if r['tag_name'].startswith('fortuan-') else []:
+            if a['name'] == 'fortuan-native-manifest.json':
+                m = asset(a)
+                for system, key in (('mac', 'url'), ('win', 'win')):
+                    if key in m and not out[system]:
+                        out[system] = m['build']
     try:
         assets = gh('releases/tags/update-lists')['assets']
     except subprocess.CalledProcessError as e:
         if 'Not Found' not in e.stderr:
             raise
-        return out
+        return out, latest
     for a in assets:
         system = a['name'].rsplit('-', 1)[-1].removesuffix('.json')
         if system in out:
-            m = json.loads(subprocess.run(['gh', 'api', f'repos/{REPO}/releases/assets/{a["id"]}', '-H',
-                                           'Accept: application/octet-stream'], check=True, capture_output=True, text=True).stdout)
-            out[system] = max(out[system], m['build'])
-    return out
+            out[system] = max(out[system], asset(a)['build'])
+    return out, latest
+
+
+def behind(published, latest):
+    """A system left out of the newest release is waiting too, whether its build failed or has not run."""
+    return [f'{s}: people get build {b}, the newest release is build {latest}: build it and publish it'
+            for s, b in sorted(published.items()) if b < latest]
+
+
+def builds(now):
+    published, latest = published_builds()
+    return unpublished(list(gitlab_jobs()), published, now) + behind(published, latest)
 
 
 def gitlab_jobs():
@@ -81,7 +105,7 @@ def gitlab_jobs():
 def look():
     now, out = datetime.now(timezone.utc), []
     # each half on its own: one source that does not answer must not hide the other
-    for name, half in (('builds', lambda: unpublished(list(gitlab_jobs()), published_builds(), now)),
+    for name, half in (('builds', lambda: builds(now)),
                        ('pull requests', lambda: idle(gh('pulls?state=open&per_page=100'), now))):
         try:
             out += half()
