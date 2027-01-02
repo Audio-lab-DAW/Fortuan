@@ -474,7 +474,7 @@ async function route(req, env) {
     const b = await input(req), a = await typed(env, str(b.id, 60), b.code);
     return json(a.ok ? { ok: true } : { error: a.error }, a.status || 200);
   }
-  const auth = /^\/auth\/(google|microsoft|discord|github)(\/back)?$/.exec(path);
+  const auth = /^\/auth\/(google|microsoft|discord)(\/back)?$/.exec(path);
   if (auth && m === 'GET' && ready(env).includes(auth[1])) return auth[2] ? back(env, req, auth[1], url) : away(env, req, auth[1], url.searchParams.get('r') || '');
   const link = /^\/l\/([\w-]{43})$/.exec(path);
   if (link && m === 'GET') return confirm(env, link[1]);
