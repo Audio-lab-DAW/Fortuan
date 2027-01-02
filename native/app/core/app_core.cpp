@@ -9,6 +9,7 @@
 #include "core/ui/anim.h"
 #include "core/ui/glass_windows.h"
 #include "core/ui/notice_heard.h"
+#include "core/ui/reader.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
@@ -24,6 +25,7 @@
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
 #include "core/templates.h"
+#include "core/head_fix.h"
 #include "core/room_fix.h"
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
@@ -91,6 +93,7 @@
 #include "feedback/feedback.h"
 #include "share/learned.h"
 #include "tips/tips_window.h"
+#include "terminal/terminal.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
@@ -114,6 +117,7 @@
 #include "video/frames.h"
 #include "video/scorer.h"
 #include "vocal/window.h"
+#include "tidy/window.h"
 
 namespace fn {
 
@@ -1293,6 +1297,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     std::snprintf(b, sizeof b, "Late buffers     %6lld", fArr->engine().dropouts());
     std::vector<std::string> l{b};
     if (fArr->engine().resting()) l.push_back("Engine           resting");
+    if (fBar) for (auto& s : fBar->report()) l.push_back(std::move(s));
     return l;
   };
   std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
@@ -1338,6 +1343,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   share::install(*this);             // what is learned from playing, and sharing it (help.learned)
   wireCloud();                       // the user's own cloud (cloud.open)
   wireTogether();                    // several people on one song (together.open)
+  tidy::install(*this);              // Clean Up Project (project.tidy)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
@@ -1413,6 +1419,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fFrame->cmds.add(std::move(d));
   }
   wireUpdates();
+  wireReader();
   {
     frame::CommandDef d;
     d.id = "view.spectrum"; d.title = "Analyser"; d.group = "View"; d.keywords = "spectrum overlay analyzer spectrogram stereo field waveform correlation eq master";
@@ -1427,6 +1434,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.checked = [this] { return fFrame->prefs.flag("look.tempoOrbit"); };
     fFrame->cmds.add(std::move(d));
   }
+  term::install(*this);              // the terminal (terminal/terminal.h)
   ease::installKeys(*this);          // task EASE: the key table, the palette's finders
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
   ease::toolKeysToHolds(*this);
@@ -2060,6 +2068,7 @@ void AppCore::screenMaybeChanged() {
   if (!fFrame) return;
   fFrame->screens.look();
   hdrLook();  // also when it is the same screen: HDR may have been switched in the system
+  if (fWall) fWall->screensChanged();
 }
 
 void AppCore::systemLookChanged() {
@@ -2508,7 +2517,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fB1) fB1->frameBegins();
   fScale = scale;
   fDrawnAt = now;
-  if (fWall && fWall->on() && fArr && fArr->playing()) fHost.wallWake();  // the transport started: the second screen moves too
+  if (fWall && fWall->on() && fArr && fArr->playing()) fWall->poke();  // the transport started: the second screen moves too
   // The frame-rate read-out asks for no frame of its own (until 24 Dec 2026 it had every display frame presented: on a
   // still screen that was 240 pictures a second for its number alone, and benchmark B1 counted them). It is drawn with
   // every frame that is presented anyway, and a frame nothing changed in is a frame kept up with.
@@ -2521,7 +2530,9 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fDesktops) fDesktops->frame(now);
   const bool hold = !fStartup && !(fDesktops && fDesktops->sliding()) && !wholeDue(now);  // Energy saver: only the playhead and other lines go on in this one
   if (!hold) fWholeAt = now;
-  if (fUi.prepare(widthPx, heightPx, scale, now, hold)) return true;
+  const bool draws = fUi.prepare(widthPx, heightPx, scale, now, hold);
+  if (fReader) fReader->frame(now);
+  if (draws) return true;
   plugCovered();
   feedDock();
   if (fVersionDue >= 0 && now >= fVersionDue) versionTick();
@@ -2710,6 +2721,7 @@ void AppCore::key(const KeyEvent& ev) {
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
   if (e.down && e.key == Key::Escape && fPlayable && fPlayable->fingers()) { fPlayable->setLayout(ctl::PlayFrom::Fingers, "off"); return; }
   touched();
+  if (fReader && fReader->listening && fReader->key(e)) return;  // a screen reader's hand is on a part of the picture
   if (fFillKey && !e.down && partKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
@@ -2787,6 +2799,7 @@ void AppCore::text(const TextEvent& e) {
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
   const bool none = fNoSong;
+  if (fWall && fWall->takesDrop(paths, x / fUi.zoom(), y / fUi.zoom())) return;  // videos onto the Visuals Setup
   if (fDevices && fAi && fDevices->trainAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // Cortex's Train page: recordings
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;

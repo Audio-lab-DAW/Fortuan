@@ -85,6 +85,7 @@ class WebButton : public Button {
   std::function<void(SkCanvas*, const Ctx&, const SkRect&)> extra;  // more drawing (the capture box, the logo)
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return fLabel->text().empty() ? tip : fLabel->text(); }
+  void speak(Spoken& s) const override { Button::speak(s); if (onFn) { s.on = onFn(); s.chosen = false; } }
   void drawPicture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const { picture(c, x, r, ink); }  // its picture somewhere else
   // takes part in the light engine: shines while on, catches the light of its neighbours. Off on the top bar, the tools over
   // the tracks and the bottom bar: flat faces only (Ilja, 22 and 23 Dec 2026)
@@ -181,6 +182,7 @@ class LocatorLcd : public View {
   bool both() const { return fBoth; }
   void setNarrow(bool on) { if (fNarrow != on) { fNarrow = on; themeChanged(); invalidate(); } }  // a narrow window: a shorter song before it is put away
   SkPoint flagAt(bool end) const;  // the middle of an end's flag, local points
+  void speak(Spoken& s) const override;
   double beat() const;
   const song::Section* part() const;  // the part of the song (section) it lies in, null = none
   std::function<void(SkPoint)> onMenu;  // right-click

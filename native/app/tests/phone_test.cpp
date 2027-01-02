@@ -279,6 +279,20 @@ int main(int argc, char** argv) {
   wait(200);
   check(rest::findSheet("phone") != nullptr, "the window opens");
   shot("phone-asks.png");
+  // the helper computer's window stands on the same kind of sheet
+  app->frame().prefs.set("helper.key", frame::Json(std::string("ABCD2345EFGH")));
+  app->frame().prefs.set("helper.on", frame::Json(std::string("on")));
+  app->frame().cmds.run("helper.panel");
+  wait(300);
+  check(rest::findSheet("helper") != nullptr, "the helper computer's window opens");
+  shot("helper.png");
+  app->frame().prefs.set("helper.on", frame::Json(std::string()));
+  app->frame().cmds.run("helper.panel");  // switched off again
+  wait(200);
+  if (rest::Sheet* sh = rest::findSheet("helper")) sh->close();
+  app->frame().cmds.run("phone.panel");
+  wait(100);
+
   P.set(key, Phone::Is::Always);
   h = hear(ph, 500);
   Json all;

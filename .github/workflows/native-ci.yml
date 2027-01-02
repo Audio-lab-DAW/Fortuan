@@ -81,6 +81,7 @@ jobs:
           build-asan/alstagecheck > out/stage-asan.txt || { cat out/stage-asan.txt; exit 1; }
           build/alringcheck > out/ring.txt || { cat out/ring.txt; exit 1; }; tail -1 out/ring.txt   # the reverbs' ring and the Space reverb on it: loudness, ring times, freeze, no clicks, any block size (docs/reverb-ring.md)
           build-asan/alringcheck > out/ring-asan.txt || { cat out/ring-asan.txt; exit 1; }
+          build/alheadfitcheck
           seq 7 | xargs -P 4 -I{} sh -c 'build/alroomfitcheck {} > out/roomfit-{}.txt' || { cat out/roomfit-*.txt; exit 1; }; tail -qn 1 out/roomfit-*.txt | sort | uniq -c   # room correction in made-up rooms, in seven parts
           build/alltccheck out > out/ltc.txt || { cat out/ltc.txt; exit 1; }; tail -1 out/ltc.txt   # audio time code (LTC): sent under the song, followed without a click
           build-asan/alltccheck out > out/ltc-asan.txt || { cat out/ltc-asan.txt; exit 1; }
@@ -222,6 +223,16 @@ jobs:
         run: |
           build/alclaimcheck | tee out/claims.txt
           build-asan/alclaimcheck | tee out/claims-asan.txt
+          build/alshutcheck | tee out/claims-shutdown.txt
+          build-asan/alshutcheck | tee out/claims-shutdown-asan.txt
+          build/alaracheck | tee out/claims-ara.txt
+          build-asan/alaracheck | tee out/claims-ara-asan.txt
+          build/alplugratecheck | tee out/claims-plugrate.txt
+          build-asan/alplugratecheck | tee out/claims-plugrate-asan.txt
+          build/alautocheck | tee out/claims-auto.txt
+          build-asan/alautocheck | tee out/claims-auto-asan.txt
+          build/alhostlimitcheck | tee out/claims-hostlimit.txt
+          build-asan/alhostlimitcheck | tee out/claims-hostlimit-asan.txt
       - name: 'Song model change signals, id index, typed views and named edits (task NUI stage 2 T3)'
         if: ${{ !cancelled() }}
         run: |
