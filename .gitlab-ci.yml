@@ -302,7 +302,7 @@ windows-fast:
     - if: '$SYSTEM == "all" || $SYSTEM == "windows"'
   script:
     - |
-      ninja -C build -f build-Release.ninja -j 2 fortuan_native fortuan_native_update_test
+      ninja -C build -f build-Release.ninja -j 2 -k 0 fortuan_native fortuan_native_update_test   # -k 0: every error in one run
       if ($LASTEXITCODE) { throw 'Build failed' }
       ccache --show-stats
       $script = @'
