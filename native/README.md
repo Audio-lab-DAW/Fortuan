@@ -28,6 +28,7 @@ gives a number that is not true.
 4. Key Magnet maps live keys together at each input sample and reads written leader harmony on the follower's song clock.
    The prepared graph indexes the written chords for seeks. Pitch groups end clip notes on Stop, and a block allowance limits
    optional moves and chase attacks.
+   At a loop seam, note effects restore live keys in Move mode at the destination chord's pitches.
    The original key or clip note still owns its release (`native/engine/mix/bus_graph.h`).
 
 ## From the window to the engine

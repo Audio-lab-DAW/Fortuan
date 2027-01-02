@@ -619,11 +619,11 @@ struct BusNode : Ears {
         nOn(off, q, v, -1, Q, sr);
         return replaced ? 0 : 1;
     }
-    void releaseVoice(const LiveKey& key, int off, int Q) {
+    void releaseVoice(const LiveKey& key, int off, int Q, bool emit = true) {
         const int q = key.heard;
         if (q < 0) return;
         if (key.played != q) --liveMapped[q];
-        if (--liveHeld[q] == 0 && !clipOwners[q] && !fingerOwners[q]) nOff(off, q, Q);
+        if (--liveHeld[q] == 0 && emit && !clipOwners[q] && !fingerOwners[q]) nOff(off, q, Q);
     }
     void endKey(size_t i, int off, int Q) {
         const auto key = liveKeys[i];
@@ -966,7 +966,7 @@ struct BusNode : Ears {
     void advanceHeld(long pos, bool rolling, bool rest, int end);
     void advanceLane(NxLane& x, long pos, int begin, int end);
     void seedHeld(long frame, bool rolling, int off);
-    void moveLiveHeld(const magnet::Source& source, int off, int Q, double sr);
+    void moveLiveHeld(const magnet::Source& source, int off, int Q, double sr, bool restoring = false);
     void moveClipHeld(ClipPhrase& phrase, magnet::Counts& owners, NxLane* lane,
                       const magnet::Source& source, long frame, int off, int Q, double sr, bool replay);
     void playNotes(NxLane* lane, long pos, int end);
@@ -1861,7 +1861,17 @@ public:
             nd.clearClips();
             nd.round = round;
             nd.notePos = firstAt(nd.notes, to);
-            if (nd.noteBus) nd.restoreLive(n, Q, sr);
+            if (nd.noteBus) {
+                // The reset ended the old voices. Update their owners before queuing the new attacks.
+                if (nd.kmag.pull.held == magnet::Held::Restrike && !nd.magnetBypass && nd.heldKeys()) {
+                    const long frame = std::max(0L, to);
+                    double beat, bpm;
+                    tempoAt(frame, beat, bpm);
+                    const auto source = magnetSource(nd, beat, frame, !nd.lowRest, n, nullptr, false, round);
+                    if (nd.heldHarmony.changed(source)) nd.moveLiveHeld(source, n, Q, sr, true);
+                }
+                nd.restoreLive(n, Q, sr);
+            }
             if (chase || rolls) nd.chaseClips(nullptr, to, n);
         } else if (nd.noteBus) {   // note effects: what they hold ends, and they stand as if the new place had been played up to here
             nd.inst->allNotesOff(0); nd.clearClips(); nd.chordClear(); nd.round = round; nd.notePos = firstAt(nd.notes, to);
@@ -3041,7 +3051,7 @@ inline int BusNode::clipRelease(const NoteEv& attack, uint64_t epoch, magnet::Co
     return last && (!main || !liveSounds(p)) ? p : -1;
 }
 
-inline void BusNode::moveLiveHeld(const magnet::Source& source, int off, int Q, double sr) {
+inline void BusNode::moveLiveHeld(const magnet::Source& source, int off, int Q, double sr, bool restoring) {
     for (size_t i = 0; i < liveKeyCount; ++i) {
         auto& key = liveKeys[i];
         if (!key.adapts || key.pedal || key.released || key.heard < 0 || key.start.at(heldBlock, off)) continue;
@@ -3049,10 +3059,10 @@ inline void BusNode::moveLiveHeld(const magnet::Source& source, int off, int Q, 
         int pitch = magnet::heldPitch(key.heard, source, kmag.pull);
         if (pitch == key.heard) continue;
         if (pitch >= 0 && !noteEditRoom()) pitch = -1;
-        releaseVoice(key, off, Q);
+        releaseVoice(key, off, Q, !restoring);
         key.heard = (int16_t)pitch;
         if (pitch < 0) continue;
-        if (!clipOwners[pitch] && !liveSounds(pitch)) nOn(off, pitch, key.velocity, -1, Q, sr);
+        if (!restoring && !clipOwners[pitch] && !liveSounds(pitch)) nOn(off, pitch, key.velocity, -1, Q, sr);
         ++liveHeld[pitch];
         if (key.played != pitch) ++liveMapped[pitch];
         NOTE_TAP.magnet(tapId, key.played, pitch, 0, key.player);
@@ -3080,10 +3090,10 @@ inline void BusNode::moveLiveHeld(const magnet::Source& source, int off, int Q, 
         int pitch = magnet::heldPitch(old, source, kmag.pull);
         if (pitch == old) continue;
         if (pitch >= 0 && !noteEditRoom()) pitch = -1;
-        if (--fingerOwners[old] == 0 && !clipOwners[old] && !liveHeld[old]) nOff(off, old, Q);
+        if (--fingerOwners[old] == 0 && !restoring && !clipOwners[old] && !liveHeld[old]) nOff(off, old, Q);
         npMainP[ch] = pitch >= 0 ? (int8_t)pitch : -2;
         if (pitch < 0) continue;
-        if (!clipOwners[pitch] && !liveSounds(pitch)) nOn(off, pitch, fingerVelocity[ch], -1, Q, sr);
+        if (!restoring && !clipOwners[pitch] && !liveSounds(pitch)) nOn(off, pitch, fingerVelocity[ch], -1, Q, sr);
         ++fingerOwners[pitch];
     }
 }

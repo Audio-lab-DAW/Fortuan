@@ -31,12 +31,15 @@ static std::vector<Ctl> CTL;
 struct Rec : inst::Instrument {
     const std::vector<inst::ParamInfo>& params() const override { static std::vector<inst::ParamInfo> none; return none; }
     long at = 0;
-    bool chase = false, log = true;
+    bool chase = false, log = true, logAllOff = false;
     std::array<bool, 128> held{};
     bool chases() const override { return chase; }
     void onNoteOn(int p, double v) override { held[p] = true; if (log) LOG.push_back({CLK + at, p, v, true}); }
     void onNoteOff(int p) override { held[p] = false; if (log) LOG.push_back({CLK + at, p, 0, false}); }
-    void onAllOff() override { held.fill(false); }
+    void onAllOff() override {
+        if (logAllOff) for (int p = 0; p < 128; ++p) if (held[p]) onNoteOff(p);
+        held.fill(false);
+    }
     bool control(int kind, int num, double v) override { CTL.push_back({CLK, kind, num, v}); return true; }   // what a Bend or a Note LFO sends
     void renderSpan(float* L, float* R, int n) override { for (int i = 0; i < n; i++) L[i] = R[i] = 0; at += n; }
 };
@@ -241,6 +244,8 @@ static void magnetToolkitSeam() {
     for (bool move : {false, true}) {
         auto g = load(fx("mutil", ""), "", 128, harmony, move ? reviewMove : reviewStop);
         auto& n = g->nodes[0];
+        auto& rec = static_cast<Rec&>(*n.inst);
+        rec.logAllOff = true;
         n.strikeKey(60, 60, 0, .8, 128, 48000, 1, 0, true);
         g->beginMagnetBlock(0);
         LOG.clear();
@@ -254,11 +259,10 @@ static void magnetToolkitSeam() {
         n.advanceHeld(n.partPos, true, false, 101);
         n.releaseKey(60, 101, 128, 1);
         play(*g, 128, 256);
-        const auto& held = static_cast<Rec&>(*n.inst).held;
-        passed &= !held[60] && !held[61] && n.liveKeyCount == 0 && !n.noteFxBusy();
+        passed &= !rec.held[60] && !rec.held[61] && n.liveKeyCount == 0 && !n.noteFxBusy();
         const std::vector<Got> stopped{{0, 60, .8, true}, {168, 60, 0, false}};
         const std::vector<Got> moved{{0, 60, .8, true}, {168, 60, 0, false}, {168, 61, .8, true},
-                                     {208, 61, .8, true}, {229, 61, 0, false}};
+                                     {208, 61, 0, false}, {208, 60, .8, true}, {229, 60, 0, false}};
         passed &= same(LOG, move ? moved : stopped, 0);
     }
     ok(passed, "MIDI Toolkit stops or moves a live key before an interior seam and releases the surviving pitch");
