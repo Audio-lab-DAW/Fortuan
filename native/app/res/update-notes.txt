@@ -1,4 +1,5 @@
 v1.874 [better Controllers] Shapeshift. Two new switches: Fortuan Leads and Speed at Bar, also in Settings. Kick and bass hit together: kick on lower pad.
+v1.874 [better Instruments] Sharing note. Freeze says to check plug-in licence before sharing song.
 v1.874 [new Plug-ins] One computer for Native Instruments. With a helper computer, all its plug-ins run there or all here, as its licence asks.
 v1.874 [better Look] Clearer transport bar. Mixer button shows your faders in silence, words are bigger, the bar stands out.
 v1.874 [new Browser] Same name, two folders. Search results say each folder, and mark the same sample kept twice.
