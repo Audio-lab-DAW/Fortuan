@@ -480,6 +480,40 @@ void inApp(const std::string& dir) {
   check(eq(n95, 4, 0.1) && eq(n96, 9, 0.1), "they are in the new one: " + n3(n95) + " " + n3(n96));
 }
 
+void retryLiveTake(const std::string& dir) {
+  Rig r(dir + "/home-retry", false);
+  r.run(0.3);
+  const std::string path = dir + "/retry-source.421";
+  if (!saveSong(path)) return;
+  if (!r.app->openSong(path)) { check(false, "open a Live take source"); return; }
+  const int sourceTab = r.app->tab();
+  if (!r.app->newSong("")) { check(false, "open a second song"); return; }
+  const int other = r.app->tab();
+  if (!r.app->switchTab(sourceTab)) { check(false, "return to the Live take source"); return; }
+  const auto autosave = fs::path(r.host.dir) / "autosave";
+  const auto held = fs::path(r.host.dir) / "autosave-held";
+  fs::create_directories(autosave);
+  fs::rename(autosave, held);
+  std::ofstream(autosave) << "temporarily block the autosave directory";
+  // The pending take must differ from its source, so a retry that saves the source fails this check.
+  const fm::Value take = parse("{\"bpm\":120,\"tracks\":[" + track("t1", clip("take", 0, 4, 99, 4)) + "]}");
+  const std::string name = r.app->fileServices().live()->onTake(take);
+  check(!name.empty() && fs::is_regular_file(autosave), "the Live take stays pending after its save fails");
+  const bool closed = r.app->switchTab(other) && r.app->closeTab(sourceTab, AppCore::Close::Keep);
+  check(closed, "close the source song while the take still needs it");
+  fs::remove(autosave);
+  fs::rename(held, autosave);
+  if (!closed) return;
+  const int takeTab = r.app->tabCount() - 1;
+  const bool reopened = r.app->tabName(takeTab) == name && r.app->switchTab(takeTab);
+  std::vector<int> pitches;
+  if (reopened)
+    for (const auto& t : r.A()->song()->tracks)
+      for (const auto& c : t.clips)
+        for (const auto& n : c.notes) pitches.push_back(n.p);
+  check(reopened && pitches == std::vector<int>{99}, "the pending Live take reopens with its own notes after its source tab is closed");
+}
+
 // layers split by play style (task PS1): a run, a chord, a pad and a slow note, each where it belongs
 void splitLayers(const std::string& dir) {
   std::printf("-- layers split by play style\n");
@@ -798,7 +832,7 @@ int main(int argc, char** argv) {
   partsLive = true;
   fs::create_directories(out);
   out = fs::absolute(out).string();
-  if (engine == "0" || engine == "1") { takes(); inApp(out); splitLayers(out); hands(out); }
+  if (engine == "0" || engine == "1") { takes(); inApp(out); retryLiveTake(out); splitLayers(out); hands(out); }
 #if defined(FN_ENGINE)
   if (engine == "1" || engine == "take") realTake(out, false);
   else if (engine == "stage") realTake(out, true);

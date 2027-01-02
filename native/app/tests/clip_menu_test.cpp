@@ -638,6 +638,35 @@ void testAudio(Rig& R) {
     const double p = peak(S, R.clip("c1")->buf), q = peak(S, "b1");
     check(std::fabs(p / q - 1) < .05, "and it sounds as loud as the recording (" + std::to_string(p / q) + ")");
   }
+  if (gEngine) {
+    R.fresh();
+    check(S->setPoints(1, "p:t:t2:pan", "", {{0, 0}, {3, 0}, {5, 1}, {8, 1}}, false, "Pan sweep"),
+          "draw a track pan lane from left to right");
+    auto& prefs = R.app->frame().prefs;
+    const frame::Json sound(prefs.text("bounce.sound"));
+    prefs.set("bounce.sound", frame::Json("fader"));
+    R.run("c2", "Bounce");
+    R.wait();
+    R.settle();
+    prefs.set("bounce.sound", sound);
+    files::Pcm pcm;
+    std::string err;
+    const auto* rendered = R.clip("c2");
+    if (rendered && rendered->front && files::readAudio(S->wavPath(rendered->buf), pcm, err)) {
+      auto peakBetween = [&](const std::vector<float>& channel, double from, double to) {
+        float level = 0;
+        const size_t end = std::min(channel.size(), (size_t)(to * pcm.sr));
+        for (size_t i = (size_t)(from * pcm.sr); i < end; ++i) level = std::max(level, std::fabs(channel[i]));
+        return level;
+      };
+      const float left = peakBetween(pcm.L, .5, 1), right = peakBetween(pcm.R, 3, 3.5);
+      check(left > .01f && right > .01f && peakBetween(pcm.R, .5, 1) < left * .1f
+            && peakBetween(pcm.L, 3, 3.5) < right * .1f,
+            "Bounce With fader renders both sides of the track's pan movement");
+    } else {
+      check(false, "read the Bounce With fader output " + err);
+    }
+  }
   R.fresh();
   R.run("c1", "Join with next clip");
   R.wait();
