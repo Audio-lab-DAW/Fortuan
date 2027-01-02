@@ -1021,7 +1021,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? rest::dawMidi(ctl::makePlatformMidi(), *this) : nullptr,
                                              [this] { fHost.wakeFromThread(); });
   auto* cableRail = fArr->trackCables();
-  fCtl->hub().pushPins = [this](const std::string& box) { return ui::TrackCableRail::playTargets(*fArr, box); };
+  fCtl->hub().cablePins = [this](const std::string& box) { return ui::TrackCableRail::playTargets(*fArr, box); };
   cableRail->keyboards = [this] {
     std::vector<ui::CableKeyboard> inputs;
     auto& hub = fCtl->hub();
@@ -1107,6 +1107,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSounds();
   browserFiles();
   browserSplice();
+  wireAccount();
   browserStash();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
@@ -2036,6 +2037,7 @@ AppCore::~AppCore() {
   dropTogether();
   dropCloud();
   dropBrowserSplice();
+  dropAccount();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
@@ -2457,6 +2459,7 @@ void AppCore::engineReady() {
   if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
+  accountPump();  // the sign-in server answered
   if (fRoom) fRoom->pump();  // a phone as microphone
   cloudPump();   // a song was sent, or one came
   togetherPump();  // what the others sent, or a drag that was refused
