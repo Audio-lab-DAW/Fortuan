@@ -1704,6 +1704,26 @@ void ArrangeScreen::buildFloats() {
     float w = utf8::width(f, n);
     utf8::draw(c, n, b.right() - 7 - w / 2, b.top() + 8, f, fillP(pageC(SK_ColorWHITE)));
   };
+  // the cables, beside the archive (Ilja, 2 Jan 2027: floating over the ruler it looked wrong). Two plugs and the cable between
+  WebGroup* cables = group(fHeadTools, 30);
+  fTrackCableButton = cables->add<WebButton>("", nullptr, [this] { showTrackCables(fTrackCables->hidden()); });
+  fTrackCableButton->grow();
+  fTrackCableButton->tip = "Cables: link keyboards and chords to tracks";
+  static_cast<WebButton*>(fTrackCableButton)->extra = [this](SkCanvas* c, const Ctx& x, const SkRect& r) {
+    const SkColor ink = !flatLook() ? pageC(0xffe6e8ec) : fTrackCableButton->on() ? pageTheme().onAccent : x.th.ink;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(ink);
+    const float cx = r.centerX(), cy = r.centerY();
+    c->drawCircle(cx - 7, cy + 3, 2.6f, p);
+    c->drawCircle(cx + 7, cy - 3, 2.6f, p);
+    p.setStroke(true);
+    p.setStrokeWidth(1.4f);
+    SkPath w;
+    w.moveTo(cx - 7, cy + 3);
+    w.cubicTo(cx, cy + 3, cx, cy - 3, cx + 7, cy - 3);
+    c->drawPath(w, p);
+  };
   // which view fills the window: exactly one of the three is on, in solid blue. A second click on Clips or Live goes back
   WebGroup* gv = group(fModeTools, kModesW);
   gv->ground = WebButton::Well;
@@ -1726,10 +1746,6 @@ void ArrangeScreen::buildFloats() {
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
   gv->setHidden(!liveParts);  // the switch is put away with its views (core/live_parts.h)
-  auto* cables = group(fModeTools, 58);
-  fTrackCableButton = cables->add<WebButton>("Cables", nullptr, [this] { showTrackCables(fTrackCables->hidden()); });
-  fTrackCableButton->grow();
-  fTrackCableButton->tip = "Show Magnet and Play cables";
   // Grid (the one snap setting)
   WebGroup* gg = group(fTools, 81);
   auto* snapB = fMagnet = gg->add<MagnetButton>("Grid");
@@ -1802,6 +1818,7 @@ void ArrangeScreen::buildFloats() {
   fol->tip = "Follow: the view goes with the playhead. Move the view and it waits; click to bring it back. Right-click: how it follows";
   fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   barControl("top.archive", "Archive button", arch, 40, false, arch, true);
+  barControl("top.cables", "Cables button", fTrackCableButton, 28, false, fTrackCableButton, true);
   if (liveParts) {
     barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
     barControl("view.clips", "Clips button", fModeBtn[1], 44, false, fModeBtn[1], true);
