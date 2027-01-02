@@ -1,4 +1,4 @@
-v1.874 [new Files] Terminal. In the Help menu: type commands, or paste a fix and read it before it runs.
+v1.874 [new Files] Terminal. Open Help and type terminal. Run commands, or paste a fix and read it before it runs.
 v1.874 [better Sound] Headphone lavalier measuring. One sweep on headphones and one on speakers, for each ear.
 v1.874 [new Sound] Headphone correction without a microphone. Pick your model, then match noises by ear. It is under Transport, Headphone Correction.
 v1.874 [new Effects] Voice pad. On Voice Effects, drag one point: tuning across, new voice up.
