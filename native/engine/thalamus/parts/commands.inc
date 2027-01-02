@@ -62,12 +62,14 @@ static std::string statusFull() {
     pl += ",\"played\":" + std::to_string(E.plN.load());
     { int low = 0; if (BusGraph* g = E.graph) for (size_t i = 0; i < g->nodes.size(); i++) low += g->isLow((int)i); pl += ",\"low\":" + std::to_string(low); }   // tracks that are heard at once now
     { const uint64_t oq = E.ovsQuanta.load(); pl += ",\"standing\":{\"quanta\":" + std::to_string(oq) + ",\"nodesAvg\":" + jnum(oq ? std::round(E.ovsNodes.load() * 10.0 / oq) / 10 : 0) + ",\"full\":" + std::to_string(E.ovsFull.load()) + ",\"off\":" + tf(E.ovsOff) + ",\"pings\":" + std::to_string(E.pings.load()) + "}"; }   // task OVS   // task NB H29: the page's played tracks found in the project
+    pl += ",\"shortLiveQuanta\":" + std::to_string(E.shortLiveQuanta.load(std::memory_order_relaxed));
     std::lock_guard<std::mutex> g(E.devLock);
     pl += ",\"costs\":" + costsJson(E.dev ? outInfo().buffer : 0);   // task NB costs (UF, FT-F37)
     return statusJson() + pl;
 }
 static void startEngine() {
     E.ovsOff = getenv("AL_OVS_OFF") != nullptr;   // task OVS: every node renders while stopped, as before (a comparison)
+    E.shortLiveOff = getenv("AL_SHORT_LIVE_OFF") != nullptr;
     SincTable::get();   // built here, not on the device's thread the first time follow mode reads (review C2)
     out::start();       // task NB-R4b: the writer thread (review C9)
     // (task NUI1: std::cin.tie(nullptr) is alengine's, alengine_main.cpp)

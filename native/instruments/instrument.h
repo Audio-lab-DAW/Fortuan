@@ -254,6 +254,9 @@ public:
     // the track ('monitor' command, mode in/auto), the bus graph hands this quantum's input (one channel, or the two
     // averaged) to input() right before process(), on the audio thread; inputEnd() once when monitoring stops.
     virtual bool wantsInput() const { return false; }
+    // Opt in if splitting the render into shorter blocks preserves the instrument's sound.
+    virtual bool shortLiveBlocks() const { return false; }
+    bool outputGainSettled() const { return !outOn_ || outDb_ == outAt_; }
     virtual void input(const float* x, int n) { (void)x; (void)n; }
     virtual void inputEnd() {}
     // an instrument that holds others (Electrum's places A and B): the i-th one, null: none. scene_load.h gives each its own samples

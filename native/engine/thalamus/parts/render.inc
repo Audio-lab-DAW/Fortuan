@@ -139,13 +139,42 @@ static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPat
         if (m <= 0) continue; drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, (uint16_t)i, Eng::DR_INST); dn++; }
     return dn;
 }
+// A short block can only render the stopped path's played instruments. Mixer glides, automation,
+// modulation and devices can depend on the 128-frame clock, so keep that clock for those cases.
+static bool canShortenStopped(const BusGraph& g, int frames, const Eng::AutoSet* values) {
+    if (g.quantum != 128 || (frames != 32 && frames != 64) || E.shortLiveOff || E.ovsOff ||
+        E.playing.load(std::memory_order_relaxed) || E.fade || !E.liveStopped || E.qRead < E.qFill ||
+        E.tbState.load(std::memory_order_acquire) > 1 || E.tbDefN || E.monLive.load(std::memory_order_relaxed) ||
+        E.hwLive || E.plugKeep.load(std::memory_order_relaxed) || E.dfCur.load(std::memory_order_relaxed) ||
+        E.dfLeft || E.dfHeard || g.spkQ[0] || g.tapQ[0] || g.nodes.size() > Eng::TBN)
+        return false;
+    // Let notes scheduled with the longer hold sound before a new release can pass them.
+    if (E.liveScheduleQ > frames && E.lvLaterN.load(std::memory_order_relaxed)) return false;
+    if (values && values->g == &g && (!values->lanes.empty() || !values->src.empty())) return false;
+    const auto hasEffects = [](const Chain* chain) { return chain && (chain->size() || !chain->leavers.empty()); };
+    if (hasEffects(g.masterChain.get()) || (!g.fresh && g.masterNow != g.master)) return false;
+    for (const auto& c : g.masterIn) if (c.send || c.aux >= 0 || c.pre) return false;
+    const int64_t now = steadyNs();
+    for (size_t i = 0; i < g.nodes.size(); i++) {
+        const auto& nd = g.nodes[i];
+        if (!nd.in.empty() || !nd.keys.empty() || !nd.kinSlots.empty() || !nd.fol.empty()) return false;
+        if (!nd.inst) {
+            if (E.tbLastNote[i] && now - E.tbLastNote[i] < 10000000000LL) return false;
+            continue;
+        }
+        if (!nd.inst->shortLiveBlocks() || !nd.inst->outputGainSettled() || hasEffects(nd.chain.get()) ||
+            nd.noteBus || !nd.nx.empty() || !nd.npLv.empty() || nd.stand || nd.kmag.on) return false;
+        if (!nd.fresh && (nd.volNow != nd.vol || nd.panNow != nd.pan || nd.panLNow != nd.panL || nd.panRNow != nd.panR)) return false;
+    }
+    return true;
+}
 // task OVS (14 Dec 2026): one quantum while the transport stands (device's thread), into E.qL/E.qR. Rendered: a node with a key
 // in the last 10 s, a held key or a live MPE lane still ringing, a monitored node, a node holding a plug-in while plug-ins are kept
 // called (keep), and everything those feed (liveClosure: groups, returns, sidechain takers, second outputs). Every other node reads
 // silence and stands still. Before, one pad hit while stopped rendered every track and device of the song here for 10 s (50 tracks
 // on the cloud runner: 8.1 ms per 5.3 ms block, the Intel MacBook's 149 %). A node is never cut while it sounds: it stays in the set
 // for 10 s after its last key, as the old whole-graph tail did.
-static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
+static void ovsQuantum(BusGraph* g, long long pf, bool keep, int frames) {
     const size_t N = g->nodes.size(); const size_t pos = (size_t)std::max(0LL, pf);
     if (E.ovsOff || N > (size_t)Eng::TBN || g->quantum > Eng::OVSZ) { g->renderQuantum(pos, E.qL.data(), E.qR.data()); E.ovsFull++; return; }
     const int64_t now = steadyNs(); const long ring = (long)g->sr;
@@ -159,15 +188,17 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
     if (E.ovsCold) {   // the master chain still holds the song's last moment (a limiter's look-ahead): one quantum of silence through it first, not heard
         E.ovsCold = false;
         for (size_t i = 0; i < N; i++) { E.ovsSrcL[i] = E.ovsZero; E.ovsSrcR[i] = E.ovsZero; }
-        g->renderLive(pos, E.ovsMask /* all zero here: no node, only the master chain */, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data());
+        g->renderLive(pos, E.ovsMask /* all zero here: no node, only the master chain */, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data(), frames);
     }
     g->liveClosure(E.ovsWant, E.ovsMask);
     uint64_t n = 0;
+    const int past = g->quantum - frames;
     for (size_t i = 0; i < N; i++) {
-        if (E.ovsMask[i]) { E.ovsSrcL[i] = g->ownL[i]; E.ovsSrcR[i] = g->ownR[i]; n++; if (E.ovsStale[i]) { E.ovsStale[i] = 0; g->nodes[i].ovsRamp = true; } }
+        if (E.ovsMask[i]) { E.ovsSrcL[i] = g->ownL[i] + past; E.ovsSrcR[i] = g->ownR[i] + past; n++; if (E.ovsStale[i]) { E.ovsStale[i] = 0; g->nodes[i].ovsRamp = 64; } }
         else { E.ovsSrcL[i] = E.ovsZero; E.ovsSrcR[i] = E.ovsZero; }
     }
-    g->renderLive(pos, E.ovsMask, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data());
+    g->renderLive(pos, E.ovsMask, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data(), frames);
+    if (frames < g->quantum) E.shortLiveQuanta.fetch_add(1, std::memory_order_relaxed);
     E.ovsQuanta++; E.ovsNodes += n;
 }
 static int64_t blockDue(int64_t askedNs, int frames);
@@ -198,15 +229,22 @@ static void renderProject(float* L, float* R, int frames) {
     NPC.begin(lead);   // task NP 29: the count-in set a 'play' handed over
     applyParams(g);
     pvApplyOwn(g, false, nullptr);   // task VE3: values by handle
-    mgTakeNext();   // task VE7: a graph the command thread handed over is the current one from this callback on, also while the song stands
+    const auto* values = mgTakeNext();   // task VE7: a graph the command thread handed over is the current one from this callback on, also while the song stands
                     // (before, a set sent while stopped was taken at the first played quantum: the playback path rendered its first slots ahead with the old one)
     monApply(g);   // task NB, input monitoring
     liveClock(frames);
     // task W1-E: a key while a background measurement runs: the measurement stops first (they may share a plug-in), the key waits
     // in the queue for that one block
     const bool liveWaits = E.bouncing.load(std::memory_order_acquire) && E.bounceBg.load(std::memory_order_relaxed) && E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire);
+    int liveQ = g ? g->quantum : frames;
+    if (g && (frames == 32 || frames == 64)) {
+        const bool liveWork = E.liveIdle > 0 || E.liveHeldN > 0 || E.lvLaterN.load(std::memory_order_relaxed) ||
+            E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire);
+        if (liveWork && canShortenStopped(*g, frames, values)) liveQ = frames;
+    }
+    E.liveScheduleQ = liveQ;
     if (liveWaits) E.bounceCancel.store(true, std::memory_order_relaxed);
-    else applyLive(g, frames);   // task NB, live notes
+    else applyLive(g, frames, liveQ);   // task NB, live notes
     if (g) {   // task NB, meters: a new period asked for: hand over the sums (no lock, no allocation)
         const uint32_t tk = E.mtTick.load(std::memory_order_acquire);
         if (tk != E.mtSeen) {
@@ -283,8 +321,18 @@ static void renderProject(float* L, float* R, int frames) {
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
-                if (E.qRead >= E.qFill) { g->beginMagnetBlock(-1); applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
-                    ovsQuantum(g, pf, keep); dfHear(g, nullptr, g->quantum); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
+                if (E.qRead >= E.qFill) {
+                    g->beginMagnetBlock(-1, liveQ);
+                    applyLiveQuantum(g, i, -1, liveQ);
+                    monFetch(g);
+                    outb::hub().quantum(i, liveQ);
+                    if (liveQ == g->quantum && applyAutoStand(g, std::max(0LL, pf))) E.modQ++;
+                    ovsQuantum(g, pf, keep, liveQ);
+                    if (liveQ == g->quantum) dfHear(g, nullptr, liveQ);
+                    else { E.dfLastL = E.qL[liveQ - 1]; E.dfLastR = E.qR[liveQ - 1]; }
+                    E.qRead = 0; E.qFill = liveQ;
+                    if (!audible) E.keepQuanta++;
+                }
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
                 L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; NPB.put(i, E.qRead, E.liveGain); LKB.put(i, E.qRead, E.liveGain); outb::hub().put(i, E.qRead, E.liveGain); E.qRead++;
             }

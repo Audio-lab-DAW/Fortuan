@@ -26,6 +26,8 @@ The order that everything follows: what is played goes to the engine first, the 
   what is drawn; `edgeBeat()` is the engine's, for what is sent to it.
 
 - Two keyboards, a track each (Ilja's pick `framework.two`): `ctl/key_tracks.h`.
+- While stopped, dry Analog, Sampler and Drum Kit tracks can play keys in 32 or 64 samples. Automation and modulation keep the
+  128-sample clock. Check: `tools/native-lab/nb_buffersizes_check.py`. Set `AL_SHORT_LIVE_OFF=1` to compare with the 128-sample render.
 
 ## Next, in this order
 1. Measure computer keys on a real Mac, Windows and Fortuan OS computer: `quickKeys().first` counts the presses that came the short way,
@@ -40,3 +42,5 @@ The order that everything follows: what is played goes to the engine first, the 
 7. MIDI 2.0 moves of single named notes still go by the app's thread.
 8. The played tracks render 128 samples at once (`scene.inc`, `quantum`), so a buffer of 32 or 64 does not make a key faster yet. A
    shorter quantum for them alone; check first that automation and modulators sound the same.
+8. Pad lights: done on Mac and Linux (31 Dec 2026, `DirectRoute::hit`, `DirectNotes::lamp`). Open: Windows (WinMM may not send from the thread that brings a message, so the light needs a sender of its own) and the Launchpad.
+9. Give played tracks a shorter quantum while the song runs. Keep 128 samples wherever a shorter block would change the sound.
