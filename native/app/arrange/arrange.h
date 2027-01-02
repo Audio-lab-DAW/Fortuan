@@ -149,6 +149,7 @@ class ShelfButton;
 class HistoryButton;
 class BellButton;
 class LeafButton;
+class WebButton;
 class MagnetButton;
 class KeysButton;
 class KeysPart;
@@ -531,6 +532,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void energyShows(bool there, bool paused, const std::string& tip);
   LeafButton* leafButton() const { return fLeaf; }
   std::function<void()> onLeaf;  // it was clicked: pause, or go on
+  // signing in (account/): the person in the top bar
+  std::function<void()> onAccount;
+  void accountShows(bool there, const std::string& tip, const std::string& initial = {});
   MagnetButton* magnetButton() const { return fMagnet; }
   KeysButton* pianoButton() const { return fKeysLit; }
   BoltButton* boltButton() const { return fBolt; }
@@ -1715,6 +1719,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ShelfButton* fShelfB = nullptr;
   HistoryButton* fHistB = nullptr;
   LeafButton* fLeaf = nullptr;
+  WebButton* fAccountBtn = nullptr;
   void leafMenu();
   BellButton* fBell = nullptr;
   WebButton* fWebBtn = nullptr;
@@ -2014,7 +2019,6 @@ class ArrangeScreen : public View, public ClipsHost {
   double fKickBeat = -1;
   void buildTopSlot();
   void buildFloats();
-  void modesScroll();                    // Arrange / Clips / Live go up with the tracks; in Clips and Live they stay
   View *fHeadTools = nullptr, *fTools = nullptr, *fModeTools = nullptr, *fLiveSpacer = nullptr;  // buildFloats()
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
