@@ -21,8 +21,8 @@ __declspec(dllexport) int __stdcall AvRevertMmThreadCharacteristics(void* a) { r
 }
 
 if (!(Test-Path "$sys\d3d10warp.dll")) {
-  # Microsoft's own package of its software graphics
-  $v = '1.0.23'; $sum = '700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5'
+  # Microsoft's own package of its software graphics. Not 1.0.23: that one refuses to load where Windows has none of its own
+  $v = '1.0.22'; $sum = 'afc058f4d1066edc4231a38f3ab3592b1930f7287d4ac700e6a056e0874bb0be'
   $zip = "$env:TEMP\warp.zip"
   Invoke-WebRequest -UseBasicParsing "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/$v/microsoft.direct3d.warp.$v.nupkg" -OutFile $zip
   if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sum) { Write-Host 'd3d10warp.dll: the download is not the expected file'; exit 1 }
