@@ -187,6 +187,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
             std::memcpy(n.sentBy, o.sentBy, sizeof n.sentBy); n.sentN = o.sentN;
             n.carryKeys(o);
+            n.heldHarmony = g->carryHeldHarmony(*old, o, n, o.heldHarmony);
             if (n.kmag.on && !o.kmag.on && !n.inst->fingers()) {
                 for (int p : n.npMainP) if (p >= 0 && !o.fingerOwners[p]) ++n.fingerOwners[p];
                 for (int p = 0; p < 128; ++p) if (!o.fingerOwners[p]) n.fingerOwners[p] += n.pedMain[p];
@@ -196,8 +197,12 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             static_cast<magnet::History&>(n.clipPhrase) = o.clipPhrase;
             n.clipPhrase.silent = {};
             n.clipPhrase.silentCount = 0;
+            n.clipPhrase.harmony = g->carryHeldHarmony(*old, o, n, o.clipPhrase.harmony);
             for (const auto& e : n.notes) { e.owned = e.replayed = 0; } // throw away the prepared graph's chase
-            if (p.lanes) { std::swap(n.nx, o.nx); n.nxTick = o.nxTick; }
+            if (p.lanes) {
+                std::swap(n.nx, o.nx); n.nxTick = o.nxTick;
+                for (auto& x : n.nx) x.phrase.harmony = g->carryHeldHarmony(*old, o, n, x.phrase.harmony);
+            }
             bool placed = false, reset = false;
             if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; if (o.sgDrums) { n.sgDrums = true; std::memcpy(n.sgEnds, o.sgEnds, sizeof n.sgEnds); } n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
             else {

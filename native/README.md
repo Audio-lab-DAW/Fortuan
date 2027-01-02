@@ -25,6 +25,8 @@ gives a number that is not true.
 2. The sound card asks for a block. Its thread hands the block to the sound thread and leaves in time with what is there
    (`native/engine/thalamus/parts/shield.inc`). The sound thread renders it (`native/engine/thalamus/parts/render.inc`).
 3. Tracks nobody plays live are rendered ahead on other processor cores (`native/engine/thalamus/parts/twobuf.inc`).
+4. Key Magnet maps live and clip attacks on the engine's note path. At a chord change, held notes can ring, move or stop.
+   The original key or clip note still owns its release (`native/engine/mix/bus_graph.h`).
 
 ## From the window to the engine
 

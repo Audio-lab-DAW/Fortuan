@@ -144,6 +144,75 @@ static void magnetLoopOrder() {
     ok(atCut(false) == 60 && atCut(true) == 60, "a pre-cut follower attack uses the old loop side in either track order");
 }
 
+static void magnetHeldClips() {
+    // Chord edge inside a quantum. The old C moves to C-sharp.
+    const std::string harmony = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281,0.0125,34742562]},)";
+    auto settings = [](const char* held, const char* mode = "chord") {
+        return std::string(R"("kmag":{"on":true,"strength":"strict","mode":")") + mode +
+               R"(","held":")" + held + R"("},)";
+    };
+    const std::vector<Got> ring{{0, 60, .8, true}, {600, 60, 0, false}};
+    const std::vector<Got> move{{0, 60, .8, true}, {300, 60, 0, false},
+                                 {300, 61, .8, true}, {600, 61, 0, false}};
+    const std::vector<Got> stop{{0, 60, .8, true}, {300, 60, 0, false}};
+    auto render = [&](const std::string& clips, const std::string& track, const char* effect = "") {
+        auto g = load(effect, clips, 128, harmony, track);
+        LOG.clear();
+        play(*g, 0, 1024);
+        return LOG;
+    };
+    const std::string note = N(60, 0, .025);
+    ok(same(render(note, settings("ring")), ring, 0) &&
+       same(render(note, R"("kmag":{"on":true,"mode":"chord","strength":"strict"},)"), ring, 0),
+       "held clips ring through the edge by default and with Keep Ringing");
+    ok(same(render(note, settings("move")), move, 0),
+       "Move to Fit restrikes a held clip at the exact chord edge and releases its new pitch");
+    ok(same(render(note, settings("stop")), stop, 0),
+       "Stop releases a held clip at the chord edge and its later off is silent");
+    ok(same(render(note, settings("stop", "guide")), ring, 0),
+       "Guide clip notes keep sounding at a chord edge");
+    const std::string express = R"({"p":60,"s":0,"l":0.025,"nex":{"pp":[[0,0.5]]}})";
+    ok(same(render(express, settings("move")), move, 0), "an expression lane owns its restruck clip pitch");
+
+    const std::string overlap = note + "," + N(61, .005, .025, .9);
+    const std::vector<Got> shared{{0, 60, .8, true}, {120, 60, 0, false}, {120, 60, .9, true},
+                                  {300, 60, 0, false}, {300, 61, .9, true}, {720, 61, 0, false}};
+    ok(same(render(overlap, settings("move")), shared, 0),
+       "two held clip notes move to one destination and only the last release ends it");
+    const std::vector<Got> endsAtEdge{{0, 60, .8, true}, {300, 60, 0, false}};
+    ok(same(render(N(60, 0, .0125), settings("move")), endsAtEdge, 0),
+       "a clip ending on the chord edge never restrikes");
+
+    auto chases = [&](const char* policy) {
+        auto g = load("", note, 128, harmony, settings(policy));
+        static_cast<Rec&>(*g->nodes[0].inst).chase = true;
+        g->fullClipReplay = true;
+        LOG.clear();
+        g->seek(512);
+        play(*g, 512, 1024);
+        return LOG;
+    };
+    const std::vector<Got> chased{{512, 61, .8, true}, {600, 61, 0, false}};
+    ok(same(chases("move"), chased, 0) && chases("stop").empty(),
+       "chasing clips after a chord edge starts the moved pitch and leaves stopped notes silent");
+
+    SceneDoc doc;
+    std::string err;
+    size_t frames = 0;
+    bool loaded = readScene(scene("", N(60, 0, .005), 16, harmony, settings("stop")), doc, err);
+    auto graph = std::make_unique<BusGraph>();
+    if (loaded) {
+        auto node = std::make_shared<JValue>(*doc.nodes.front());
+        JValue pedal;
+        loaded = parseJson(R"({"64":[{"b":0,"v":1},{"b":0.025,"v":0}]})", pedal, err);
+        for (auto& [key, value] : node->o) if (key == "clips") value.a.front().o.emplace_back("cc", pedal);
+        doc.nodes[0] = node;
+        loaded = loaded && loadScene(doc, *graph, frames, {}, err);
+    }
+    if (loaded) { LOG.clear(); play(*graph, 0, 1024); }
+    ok(loaded && same(LOG, ring, 0), "recorded clip sustain keeps the pedal tail at its original pitch");
+}
+
 static void magnetWired() {
     // C major from zero, D-flat major from beat one. The key stays C major.
     const std::string harmony = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281,1,34742562]},)";
@@ -474,6 +543,7 @@ int main() {
     inst::instrumentRegistry()["nrec"] = [] { return std::unique_ptr<inst::Instrument>(new Rec()); };
     dir = (std::filesystem::temp_directory_path() / "alnotefx").string(); std::filesystem::create_directories(dir);
     magnetWired();
+    magnetHeldClips();
     magnetLeaderClips();
     magnetLoopOrder();
     magnetLearning();

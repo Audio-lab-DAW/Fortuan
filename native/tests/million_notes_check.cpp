@@ -45,6 +45,152 @@ struct Counts {
         probe.ons[pitch] = probe.offs[pitch] = 0;
     }
 };
+
+bool magnetHeldNotes() {
+    auto head = std::make_shared<al::JValue>();
+    auto track = std::make_shared<al::JValue>();
+    std::string err;
+    if (!al::parseJson(R"({"sr":48000,"quantum":128,"bpm":120,
+        "harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281,0.0125,34742562]},
+        "inputs":{"@master":[{"from":"held"}]}})", *head, err) ||
+        !al::parseJson(R"({"id":"held","kind":"midi","inst":{"preset":"million-notes-probe"},"clips":[],
+        "kmag":{"on":true,"mode":"chord","strength":"strict","source":"auto","leader":"@push-chords"}})", *track, err)) {
+        std::fprintf(stderr, "FAIL held-note scene: %s\n", err.c_str());
+        return false;
+    }
+    al::SceneDoc doc{head, {track}, {}};
+    auto graph = std::make_unique<al::BusGraph>();
+    size_t frames = 0;
+    if (!loadScene(doc, *graph, frames, {}, err)) {
+        std::fprintf(stderr, "FAIL held-note graph: %s\n", err.c_str());
+        return false;
+    }
+    auto& node = graph->nodes.front();
+    auto& probe = static_cast<NoteProbe&>(*node.inst);
+    const auto playing = E.playing.exchange(true);
+    long frame = 0;
+    float l[quantum], r[quantum];
+    auto event = [&](int kind, int pitch, int off, uint32_t player = 1, float value = .75f) {
+        Eng::LiveEv e{};
+        e.kind = kind; e.a = pitch; e.v = value; e.player = player;
+        e.ns = frame * 20833 + off * 20833;
+        applyLiveOne(graph.get(), 0, e, e.ns, off, frame);
+    };
+    auto begin = [&] { graph->beginMagnetBlock(frame); };
+    auto render = [&] { graph->renderQuantum(frame, l, r); frame += quantum; };
+    auto soundingMatchesOwners = [&] {
+        for (int p = 0; p < pitches; ++p)
+            if (probe.held[p] != node.liveSounds(p)) return false;
+        return true;
+    };
+    auto silent = [&] {
+        return !std::any_of(probe.held.begin(), probe.held.end(), [](bool down) { return down; }) &&
+               node.heldKeys() == 0 && E.liveHeldN == 0 && soundingMatchesOwners();
+    };
+
+    using al::magnet::Held;
+    constexpr Held policies[]{Held::Hold, Held::Restrike, Held::Stop};
+    bool choices = true;
+    for (const Held policy : policies) {
+        frame = 0;
+        node.kmag.pull.held = policy;
+        begin();
+        event(LV_ON, 60, 16);
+        render();
+        begin(); render();
+        begin(); render(); // sample 44 of this block is the chord edge
+        const int expected = policy == Held::Hold ? 60 : policy == Held::Restrike ? 61 : -1;
+        choices &= node.keyPitch(60, 1) == expected && soundingMatchesOwners();
+        if (expected >= 0) choices &= probe.held[expected];
+        begin();
+        event(LV_OFF, 60, 87);
+        render();
+        choices &= silent();
+    }
+    std::printf("%s all three live held-note choices and their key-ups\n", choices ? "PASS" : "FAIL");
+
+    frame = 0;
+    node.kmag.pull.held = Held::Restrike;
+    begin();
+    event(LV_ON, 60, 16, 1);
+    event(LV_ON, 61, 32, 2);
+    event(LV_CC, 64, 40, 1, 1);
+    event(LV_OFF, 60, 50, 1);
+    render();
+    begin(); render();
+    begin(); render();
+    const bool separate = probe.held[60] && probe.held[61] &&
+                          node.keyPitch(60, 1) == 60 && node.keyPitch(61, 2) == 61;
+    node.kmag.pull.mode = al::magnet::Mode::Off;
+    begin();
+    event(LV_CC, 64, 50, 1, 0);
+    render();
+    const bool raised = !probe.held[60] && probe.held[61];
+    begin();
+    event(LV_OFF, 61, 87, 2);
+    render();
+    const bool pedal = separate && raised && silent();
+    node.kmag.pull.mode = al::magnet::Mode::Chord;
+    std::printf("%s a pedal tail stays put and a mode edit preserves the moved release\n", pedal ? "PASS" : "FAIL");
+
+    frame = 0;
+    node.kmag.pull.held = Held::Stop;
+    begin();
+    event(LV_MAGNET_BYPASS, 0, 0, 1, 1);
+    event(LV_ON, 61, 16);
+    event(LV_MAGNET_BYPASS, 0, 33, 1, 0);
+    render();
+    begin(); render();
+    begin();
+    event(LV_ON, 65, 44, 2); // a new key at the same sample as the chord change
+    render();
+    const bool untouched = probe.held[61] && probe.held[65];
+    begin();
+    event(LV_OFF, 61, 64);
+    event(LV_OFF, 65, 72, 2);
+    render();
+    const bool bypass = untouched && silent();
+    std::printf("%s a bypassed note and a new key at the edge keep sounding\n", bypass ? "PASS" : "FAIL");
+
+    const auto& push = al::magnet::pushSource;
+    const int c = al::magnet::packVoicing(std::array{60});
+    const int db = al::magnet::packVoicing(std::array{61});
+    const int d = al::magnet::packVoicing(std::array{62});
+    int drifts = 0, stuck = 0;
+    constexpr int half = notesPerBatch / 2;
+    for (int batch = 0; batch < totalNotes / notesPerBatch; ++batch) {
+        node.kmag.pull.held = policies[batch % 3];
+        const auto played = [batch](int key) { return 36 + (batch + key / 2) % 48; };
+        begin();
+        graph->pushVoicing(push, c, true, false, 0);
+        for (int key = 0; key < half; ++key) event(LV_ON, played(key), key + 1, key + 1);
+        render();
+        drifts += !soundingMatchesOwners();
+
+        begin();
+        event(LV_CC, 64, 0, 1, 1);
+        for (int key = 0; key < half / 2; ++key) event(LV_OFF, played(key), key + 1, key + 1);
+        // Change the same leader, fall back to the song, then take the leader again.
+        graph->pushVoicing(push, db, true, false, 40);
+        graph->pushVoicing(push, c, false, false, 40);
+        graph->pushVoicing(push, db, false, false, 71);
+        graph->pushVoicing(push, d, true, false, 93);
+        render();
+        drifts += !soundingMatchesOwners();
+
+        begin();
+        event(LV_CC, 64, 1, 1, 0);
+        if (batch % 2 == 0) event(LV_PANIC, 0, 9); // the live path's unplug release, with half the keys down
+        for (int key = half / 2; key < half; ++key) event(LV_OFF, played(key), key + 1, key + 1);
+        graph->pushVoicing(push, d, false, false, 120);
+        render();
+        stuck += !silent();
+    }
+    E.playing = playing;
+    std::printf("%s %d held-note events: %d instrument/owner disagreements, %d batches with stuck notes\n",
+                drifts || stuck ? "FAIL" : "PASS", totalNotes, drifts, stuck);
+    return choices && pedal && bypass && !drifts && !stuck;
+}
 }  // namespace
 
 int main() {
@@ -131,6 +277,7 @@ int main() {
                 failed ? "FAIL" : "PASS", totalNotes, counts.lostOn, counts.lostOff,
                 counts.extraOn, counts.extraOff, counts.wentSilent, counts.stillHeld, E.liveHeldN,
                 static_cast<unsigned long long>(E.liveDropped.load()));
+    const bool magnetPassed = magnetHeldNotes();
     std::fflush(stdout);
-    std::_Exit(failed ? 1 : 0);
+    std::_Exit(failed || !magnetPassed ? 1 : 0);
 }

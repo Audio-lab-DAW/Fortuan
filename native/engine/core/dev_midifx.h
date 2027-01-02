@@ -42,8 +42,9 @@ struct NoteEvt { long at = 0; int p = 60; double v = .8; long len = -1; bool on 
 // again each block for as long as it means it, and the engine sets it back to 0 when no device does (BusNode::noteFxRun).
 struct NoteList {
     static constexpr int kCap = 512;
+    static constexpr int kAttackCap = kCap - 160;
     NoteEvt e[kCap]; int n = 0;
-    void add(const NoteEvt& x) { if (n < (x.on ? kCap - 160 : kCap)) e[n++] = x; }   // the last places are kept for note ends
+    void add(const NoteEvt& x) { if (n < (x.on ? kAttackCap : kCap)) e[n++] = x; }   // the last places are kept for note ends
 };
 
 // beats of a note value; 0: not one of them

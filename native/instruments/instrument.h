@@ -173,6 +173,8 @@ public:
     void noteOn(int offset, int pitch, double vel, long lenFrames = -1) { queue(offset, 1, pitch, vel, lenFrames); }
     void noteOff(int offset, int pitch) { queue(offset, 0, pitch, 0); }
     void allNotesOff(int offset = 0) { queue(offset, 2, 0, 0); }
+    // Optional note edits stay within the attack budget, leaving room for releases.
+    bool noteEditRoom() const { return ev_.size() + 2 <= kMaxEvents; }
     // writes n frames (does not add)
     void process(float* L, float* R, int n) {
         if (ev_.empty() && nHeld_ == 0 && outDb_ == outAt_ && quiet_ >= (long)(kRestSec * sr_) && restOn().load(std::memory_order_relaxed)) {

@@ -69,7 +69,10 @@ struct NoteEv {
     mutable uint64_t replayed = 0;
     mutable int replayPitch = -1;
     mutable bool replaySilent = false;
+    mutable bool adapts = false;
+    mutable const NoteEv *heldPrev = nullptr, *heldNext = nullptr;
     int takePitch = -1;
+    long keyEnd = LONG_MAX; // clip key-up before a recorded sustain pedal extends the note
     bool always() const { return luck.always(); }
     bool plays(uint32_t round) const { return luck.plays(round); }
     bool pairedPitch() const { return pair && pitch >= 0 && pitch < 128; }
@@ -80,6 +83,7 @@ struct NoteEv {
 struct LeaderClips {
     struct Span { long start, end, latest; int pitch; NoteChance luck; };
     std::vector<Span> spans;
+    std::vector<long> edges;
 
     void add(const std::vector<NoteEv>& events) {
         for (const auto& e : events)
@@ -89,6 +93,11 @@ struct LeaderClips {
     void prepare() {
         std::sort(spans.begin(), spans.end(), [](const Span& a, const Span& b) { return a.start < b.start; });
         index(0, spans.size());
+        edges.clear();
+        edges.reserve(spans.size() * 2);
+        for (const auto& s : spans) { edges.push_back(s.start); edges.push_back(s.end); }
+        std::sort(edges.begin(), edges.end());
+        edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
     }
     void held(long frame, uint32_t round, uint16_t& notes, int& bass) const {
         held(0, spans.size(), frame, round, notes, bass);
@@ -222,9 +231,33 @@ struct BusNode : Ears {
     std::array<int, 16> leaderFingers{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     std::array<bool, 16> leaderFingerUp{};
     std::array<uint32_t, 16> fingerPlayer{};
+    std::array<bool, 16> fingerAdapts{};
+    std::array<double, 16> fingerVelocity{};
+    struct KeyStart {
+        uint64_t block = 0;
+        int sample = 0;
+        bool at(uint64_t current, int off) const { return block == current && sample >= off; }
+    };
+    std::array<KeyStart, 16> fingerStart{};
     struct ClipPhrase : magnet::History {
         magnet::Counts silent{};
         size_t silentCount = 0;
+        const NoteEv* held = nullptr;
+        magnet::HeldHarmony harmony;
+
+        void addHeld(const NoteEv& e) {
+            e.heldPrev = nullptr;
+            e.heldNext = held;
+            if (held) held->heldPrev = &e;
+            held = &e;
+        }
+        void removeHeld(const NoteEv& e) {
+            if (e.heldPrev) e.heldPrev->heldNext = e.heldNext;
+            else if (held == &e) held = e.heldNext;
+            else return;
+            if (e.heldNext) e.heldNext->heldPrev = e.heldPrev;
+            e.heldPrev = e.heldNext = nullptr;
+        }
     };
     ClipPhrase clipPhrase;
     magnet::LivePlayers livePlayers;
@@ -232,6 +265,10 @@ struct BusNode : Ears {
     magnet::Counts clipOwners{};
     bool magnetBypass = false;
     uint16_t bypassGesture = 0;
+    int heldCursor = 0; // next sample on the main instrument's input clock
+    long heldPlace = LONG_MIN; // reduced-latency position prepared before live input advances the clips
+    uint64_t heldBlock = 1;
+    magnet::HeldHarmony heldHarmony;
     // ---- task NP 3 (lane V): per-note slides and pressure (FT-F14a, note.nex). A note with a slide (ps) or a pressure shape (pp)
     // plays on an expression lane: a second copy of the track's instrument (same settings and samples) that only plays such
     // notes, so its bend (Instrument::control kind 4, semitones) and its loudness (gp: frame -> gain, straight lines between
@@ -313,7 +350,14 @@ struct BusNode : Ears {
     // true when a held key ended
     bool npOff(int ch, int Q, int off = 0) {
         ch &= 15;
-        for (auto& x : npLv) if (x.held && x.ch == ch) { if (pedal) { x.up = true; x.ch = -1; return false; } x.inst->noteOff(off, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0); x.held = false; x.ch = -1; return true; }
+        for (auto& x : npLv) if (x.held && x.ch == ch) {
+            if (x.pitch >= 0) {
+                if (pedal) { x.up = true; x.ch = -1; return false; }
+                x.inst->noteOff(off, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0);
+            }
+            x.held = false; x.ch = -1; return true;
+        }
+        if (npMainP[ch] == -2) { npMainP[ch] = -1; return true; } // stopped by harmony, key still down
         if (npMainP[ch] >= 0 && pedal && inst && !inst->fingers()) {
             const int p = npMainP[ch]; npMainP[ch] = -1;
             if (fingerOwners[p]) { ++pedMain[p]; return false; }
@@ -336,17 +380,17 @@ struct BusNode : Ears {
     void npBend(int ch, double st) { ch &= 15; if (npPlug(ch, FingerCtl::Bend, st)) return; for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->ctl(4, 0, std::max(-48.0, std::min(48.0, st))); return; } }
     void npPress(int ch, double q) { ch &= 15; if (npPlug(ch, FingerCtl::Press, q)) return; q = std::max(0.0, std::min(1.0, q)); for (auto& x : npLv) if (x.held && x.ch == ch) { x.gT = (float)(q * q); return; } }
     void npSlide(int ch, double v) { ch &= 15; if (npPlug(ch, FingerCtl::Slide, v)) return; for (auto& x : npLv) if (x.held && x.ch == ch) { x.sT = (float)std::max(0.0, std::min(1.0, v)); if (x.fresh) x.s = x.sT; return; } }
-    int npClear() {   // the held keys that ended
+    int npClear(int off = 0) {   // the held keys that ended
         int k = 0;
         for (auto& x : npLv) {
             if (x.held) k++;
-            x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.inst->ctl(1, 64, 0);
+            x.inst->allNotesOff(off); x.inst->ctl(4, 0, 0); x.inst->ctl(1, 64, 0);
             x.held = x.up = false; x.ch = -1; x.gT = 1.f;
         }
         for (auto& p : pedMain) { k += p; p = 0; }
         fingerOwners = {};
         pedalDown = pedal = false;
-        for (auto& p : npMainP) if (p >= 0) { k++; p = -1; }
+        for (auto& p : npMainP) if (p != -1) { k++; p = -1; }
         return k;
     }
     // ---- end task NP 23 (lanes) ----
@@ -390,7 +434,14 @@ struct BusNode : Ears {
     std::vector<int> playedBy; uint32_t sentBy[128] = {}; int sentN = 0;
     std::vector<uint64_t> playOk;  // as a player (Catch): the tracks of playNames that can be played
     uint16_t liveHeld[128] = {}, liveMapped[128] = {};
-    struct LiveKey { uint32_t player; uint8_t channel, played, heard; bool pedal, released; };
+    struct LiveKey {
+        uint32_t player;
+        uint8_t channel, played;
+        int16_t heard;
+        bool pedal, released, adapts;
+        double velocity;
+        KeyStart start;
+    };
     std::array<LiveKey, 256> liveKeys{};
     size_t liveKeyCount = 0;
     size_t findKey(int p, uint32_t player, int channel) const {
@@ -403,11 +454,11 @@ struct BusNode : Ears {
         const auto i = findKey(p, player, channel);
         return i < liveKeyCount ? liveKeys[i].heard : -1;
     }
-    int strikeKey(int p, int q, int off, double v, int Q, double sr, uint32_t player = 0, int channel = 0) {
+    int strikeKey(int p, int q, int off, double v, int Q, double sr, uint32_t player = 0, int channel = 0, bool adapts = false) {
         const bool replaced = releaseKey(p, off, Q, player, channel);
         if (liveKeyCount == liveKeys.size()) return 0;
         if (clipOwners[q] || liveSounds(q)) nOff(off, q, Q);
-        liveKeys[liveKeyCount++] = {player, (uint8_t)channel, (uint8_t)p, (uint8_t)q, false, false};
+        liveKeys[liveKeyCount++] = {player, (uint8_t)channel, (uint8_t)p, (int16_t)q, false, false, adapts, v, {heldBlock, off}};
         ++liveHeld[q];
         if (p != q) ++liveMapped[q];
         if (magnetPitched) leaderKeys.key(p, true);
@@ -416,6 +467,7 @@ struct BusNode : Ears {
     }
     void releaseVoice(const LiveKey& key, int off, int Q) {
         const int q = key.heard;
+        if (q < 0) return;
         if (key.played != q) --liveMapped[q];
         if (--liveHeld[q] == 0 && !clipOwners[q] && !fingerOwners[q]) nOff(off, q, Q);
     }
@@ -474,6 +526,8 @@ struct BusNode : Ears {
         leaderFingers.fill(-1);
         leaderFingerUp = {};
         fingerPlayer = {};
+        fingerAdapts = {};
+        heldHarmony = {};
         return ended;
     }
     void carryKeys(const BusNode& old) {
@@ -494,11 +548,15 @@ struct BusNode : Ears {
         leaderFingers = old.leaderFingers;
         leaderFingerUp = old.leaderFingerUp;
         fingerPlayer = old.fingerPlayer;
+        fingerAdapts = old.fingerAdapts;
+        fingerVelocity = old.fingerVelocity;
+        fingerStart = old.fingerStart;
+        heldBlock = old.heldBlock;
     }
     int heldKeys() const {
         int n = (int)liveKeyCount;
         for (auto p : pedMain) n += p;
-        for (auto p : npMainP) n += p >= 0;
+        for (auto p : npMainP) n += p != -1;
         for (const auto& x : npLv) n += x.held;
         return n;
     }
@@ -717,7 +775,11 @@ struct BusNode : Ears {
         for (long f = from; f < frame; f += step) {
             tempoAt((size_t)f); c.bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr);
             c.Q = std::min(step, frame - f); c.beat = (double)ctx.beat0 + (double)f * c.bpf;
-            for (; i < e1 && notes[i].frame < f + c.Q; i++) {
+            if (heldEnabled()) {
+                const size_t current = std::exchange(notePos, i);
+                playHeld(nullptr, f, 0, (int)c.Q, true, true, false, true);
+                i = std::exchange(notePos, current);
+            } else for (; i < e1 && notes[i].frame < f + c.Q; i++) {
                 const NoteEv& e = notes[i]; if (e.on == 2 || !plays(e)) continue;
                 if (e.on) nOnE(e.frame - f, e, e.len, Q, sr, false, replayPitch(e, clipEpoch));
                 else nOffE(e.frame - f, e, Q);
@@ -730,18 +792,35 @@ struct BusNode : Ears {
     }
     void push(long off, int pitch, double vel, long len, bool on) { midi::NoteEvt e; e.at = off; e.p = pitch; e.v = vel; e.len = len; e.on = on; noteBus->in.add(e); }
     void nOn(int off, int pitch, double vel, long len, int Q, double sr) { if (noteBus) push(off, pitch, vel, len, true); else rawOn(off, pitch, vel, len, Q, sr); }
+    bool heldEnabled() const {
+        return magnetPitched && kmag.on && kmag.pull.held != magnet::Held::Hold && magnet::adaptsHeld(kmag.pull);
+    }
     int magnetPitch(int p, double frame, double inputMs, bool rolling,
                     magnet::History& phrase, const magnet::Counts* owners = nullptr, int sample = -1,
                     magnet::Strength automatic = magnet::Strength::Gentle, int takePitch = -1);
     int liveAttack(int played, double frame, double inputMs, bool rolling, int sample = 0,
-                   uint32_t player = 0, magnet::Strength preferred = magnet::Strength::Gentle) {
+                   uint32_t player = 0, magnet::Strength preferred = magnet::Strength::Gentle, bool* adapts = nullptr) {
         if (!kmag.on) return played;
         auto state = livePlayers.attack(player, preferred, inputMs, [&](uint32_t id) { return playerHeld(id); });
         const int heard = magnetPitch(played, frame, inputMs, rolling, state.phrase, &clipOwners, sample, state.strength);
+        if (adapts) *adapts = magnetPitched && magnet::adaptsHeld(state.phrase.settings);
         const bool learns = kmag.pull.strength == magnet::Strength::Auto && magnet::learnsIn(kmag.pull.mode);
         const bool corrected = learns && !state.phrase.settings.bypass && heard != state.phrase.played;
         NOTE_TAP.magnet(tapId, played, heard, magnetGuide(state.phrase), player, corrected, learns ? bypassGesture : 0);
         return heard;
+    }
+    void advanceHeld(long pos, bool rolling, bool rest, int end);
+    void advanceLane(NxLane& x, long pos, int begin, int end);
+    void seedHeld(long frame, bool rolling, int off);
+    void moveLiveHeld(const magnet::Source& source, int off, int Q, double sr);
+    void moveClipHeld(ClipPhrase& phrase, magnet::Counts& owners, NxLane* lane,
+                      const magnet::Source& source, long frame, int off, int Q, double sr, bool replay);
+    void playNotes(NxLane* lane, long pos, int end);
+    void playNote(NxLane* lane, const NoteEv& e, int off, bool replay = false);
+    void playHeld(NxLane* lane, long pos, int begin, int end, bool rolling, bool clips, bool live,
+                  bool replay = false);
+    bool noteEditRoom() const {
+        return noteBus ? noteBus->in.n + 2 <= midi::NoteList::kAttackCap : inst->noteEditRoom();
     }
     uint16_t magnetGuide(const magnet::History& phrase) const {
         return kmag.pull.mode == magnet::Mode::Guide && !magnetBypass && phrase.leader != -2 ?
@@ -750,6 +829,8 @@ struct BusNode : Ears {
     static constexpr size_t clipReplayLimit = 256;
     void primeClipPhrase(const std::vector<NoteEv>& events, size_t end, ClipPhrase& phrase, uint64_t epoch);
     static int replayPitch(const NoteEv& e, uint64_t epoch) { return e.replayed == epoch ? e.replayPitch : e.pitch; }
+    int chasePitch(const NoteEv& e, uint64_t epoch, long frame) const;
+    void chaseNote(NxLane* lane, const NoteEv& e, long frame, int off);
     static void dropReplay(const NoteEv& e, uint64_t epoch, ClipPhrase& phrase) {
         if (e.replayed == epoch && e.replaySilent && phrase.silentCount && phrase.silent[e.replayPitch]) {
             --phrase.silent[e.replayPitch];
@@ -917,6 +998,25 @@ public:
                 input.keys = old.pushInputs.front().keys;
         }
     }
+    magnet::HeldHarmony carryHeldHarmony(const BusGraph& old, const BusNode& was, const BusNode& now,
+                                         magnet::HeldHarmony state) const {
+        if (!was.heldEnabled() || !now.heldEnabled() || was.kmag.follow != now.kmag.follow ||
+            was.kmag.leader != now.kmag.leader || was.kmag.pull.mode != now.kmag.pull.mode ||
+            was.kmag.pull.held != now.kmag.pull.held) return {};
+        if (state.leader < 0) return state;
+        const auto leader = (size_t)state.leader;
+        if (leader < old.nodes.size()) {
+            state.leader = find(old.nodes[leader].id);
+            return state.leader >= 0 ? state : magnet::HeldHarmony{};
+        }
+        const auto push = leader - old.nodes.size();
+        if (push < old.pushInputs.size()) for (size_t i = 0; i < pushInputs.size(); ++i)
+            if (pushInputs[i].id == old.pushInputs[push].id) {
+                state.leader = (int)(nodes.size() + i);
+                return state;
+            }
+        return {};
+    }
     void pushVoicing(std::string_view id, int val, bool on, bool panic, int sample) {
         auto change = [&](size_t i) {
             auto& keys = pushInputs[i].keys;
@@ -941,8 +1041,8 @@ public:
         }
     }
     void readHarmony(const JValue& h) { harmony.read(h); }
-    magnet::Source harmonyAt(double beat, double frame) const {
-        return harmony.atWithTiming(beat, [&](double next) { return (magnetFrame(next) - frame) * 1000 / sr; });
+    magnet::Source harmonyAt(double beat, double frame, double* nextBeat = nullptr) const {
+        return harmony.atWithTiming(beat, [&](double next) { return (magnetFrame(next) - frame) * 1000 / sr; }, nextBeat);
     }
     void beginMagnetBlock(long frame) {
         magnetBlockFrame = frame;
@@ -960,26 +1060,42 @@ public:
     void recogniseMagnet(magnet::HeldInput& held, magnet::HeldInput::State before, int sample) {
         held.recognise(before, magnetMs(sample));
     }
-    magnet::Source magnetSource(const BusNode& follower, double beat, double frame, bool rolling, int sample) const {
-        const auto song = harmonyAt(beat, frame);
+    magnet::Source magnetSource(const BusNode& follower, double beat, double frame, bool rolling, int sample,
+                                int* nextSample = nullptr, bool replay = false) const {
+        double nextBeat = INFINITY;
+        const auto song = harmonyAt(beat, frame, nextSample ? &nextBeat : nullptr);
+        const int fromSample = std::max(0, sample);
+        auto edge = [&](double offset) {
+            if (nextSample && offset < *nextSample - fromSample)
+                *nextSample = fromSample + (int)std::max(1., std::ceil(offset - 1e-8));
+        };
+        if (nextSample && rolling && std::isfinite(nextBeat)) edge(magnetFrame(nextBeat) - frame);
         const int push = (int)nodes.size(); // the first Push slot, after track slots
         const auto link = magnetLinks[(size_t)(&follower - nodes.data())];
         magnet::Chord played;
         auto held = [&](int leader, magnet::Follow follow) {
-            auto state = sample < 0 ? magnet::HeldInput::State{} :
+            const bool live = sample >= 0 && !replay;
+            auto state = !live ? magnet::HeldInput::State{} :
                          leader >= push ? pushInputs[leader - push].keys.state() : nodes[leader].leaderKeys.state();
-            if (sample >= 0 && sample < magnetLastSample) for (size_t i = magnetChangeCount; i-- > 0;) {
+            if (live && sample < magnetLastSample) for (size_t i = magnetChangeCount; i-- > 0;) {
                 const auto& change = magnetChanges[i];
-                if (change.leader == leader && sample < change.sample) state = change.before;
+                if (change.leader == leader && sample < change.sample) {
+                    state = change.before;
+                    if (nextSample) edge(change.sample - sample);
+                }
             }
-            const auto live = state;
+            const auto liveState = state;
+            if (nextSample && follow != magnet::Follow::Track && liveState.settled.notes) {
+                const double ms = liveState.changedMs + magnet::HeldInput::recognitionMs - magnetMs(sample);
+                if (ms > 0) edge(ms * sr / 1000);
+            }
             magnet::HeldInput::State prior;
             if (leader < push && rolling) {
                 const BusNode& from = nodes[leader];
                 long at = (long)frame;
                 bool rest = false;
                 uint32_t round = from.round;
-                if (sample >= 0 && magnetBlockFrame >= 0) {
+                if (live && magnetBlockFrame >= 0) {
                     auto clock = from.leaderClock;
                     if (clock.block != magnetBlock) {
                         if (from.partOn) clock = {magnetBlock, from.partPos, from.cutOld, from.cutN, from.round, from.cutRound, from.lowRest};
@@ -989,9 +1105,23 @@ public:
                         }
                     }
                     const bool beforeCut = clock.cut >= 0 && sample < clock.cut;
+                    if (nextSample && beforeCut) edge(clock.cut - sample);
                     rest = beforeCut ? clock.old < 0 : clock.rest;
                     at = (beforeCut ? clock.old : clock.start) + sample;
                     round = beforeCut ? clock.before : clock.round;
+                }
+                if (nextSample && !from.instByp && !rest) {
+                    const auto& edges = from.leaderClips.edges;
+                    auto next = [&](long anchor, long delay) {
+                        const auto it = std::upper_bound(edges.begin(), edges.end(), anchor);
+                        if (it != edges.end()) edge((double)*it + delay - at);
+                    };
+                    next(at, 0);
+                    if (follow != magnet::Follow::Track) {
+                        const long delay = (long)(magnet::HeldInput::recognitionMs * sr / 1000);
+                        next(at - delay, delay);
+                    }
+                    if (srcEnd > at) edge((double)srcEnd - at);
                 }
                 if (!from.instByp && !rest && at >= 0 && at < srcEnd) {
                     from.leaderClips.held(at, round, state.notes, state.low);
@@ -1002,9 +1132,9 @@ public:
             }
             played = state.chord();
             if (follow == magnet::Follow::Track) return played;
-            if ((live.notes == state.notes || magnet::pitchClasses(state.notes) < 3) &&
-                (live.notes || live.settled.notes)) {
-                if (const auto chord = live.interpreted(magnetMs(sample)); chord.notes) return chord;
+            if ((liveState.notes == state.notes || magnet::pitchClasses(state.notes) < 3) &&
+                (liveState.notes || liveState.settled.notes)) {
+                if (const auto chord = liveState.interpreted(magnetMs(sample)); chord.notes) return chord;
             }
             if (magnet::pitchClasses(prior.notes) >= 3) return prior.chord();
             if (follow == magnet::Follow::Chord && magnet::pitchClasses(state.notes) < 3 &&
@@ -1418,6 +1548,12 @@ public:
         return n.lowTail ? n.lowFrom - (n.lowTo - p) : pos;   // a loop shorter than the wait: its clips play with the graph, as early as the keys
     }
     long placeOf(int ni, long pos) const { if (nodes[(size_t)ni].partOn) return nodes[(size_t)ni].partPos; return isLow(ni) ? lowPlace(nodes[(size_t)ni], pos) : pos; }
+    long heldPlaceOf(int ni, long pos) {
+        BusNode& n = nodes[ni];
+        if (n.partOn) return n.partPos;
+        if (n.heldPlace == LONG_MIN) n.heldPlace = lowSay ? lowStep(ni, pos) : pos;
+        return n.heldPlace;
+    }
     // in mid-song: from this quantum on. What its clips hold here starts again, so nothing that sounds goes missing
     void lowEngage(int ni, long pos) {
         const int skip = lowSkip(ni); if (!skip && !isLow(ni)) return;
@@ -1429,7 +1565,10 @@ public:
     }
     void holdOn(BusNode& n, long P) {   // after placeNode: the clips' notes that sound at P (an instrument that chases has them already)
         if (n.inst && !n.instByp && !n.inst->chases()) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
-            if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P) n.nOnE(0, e, e.frame + e.len - P, quantum, sr, true, e.heard); }
+            if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P) {
+                if (n.heldEnabled()) n.chaseNote(nullptr, e, P, 0);
+                else n.nOnE(0, e, e.frame + e.len - P, quantum, sr, true, e.heard);
+            } }
     }
     // before the node's quantum at pos: whether it is on, and the place of its own song. The thread that renders the node
     long lowStep(int ni, long pos) {
@@ -1519,29 +1658,28 @@ public:
             nd.restoreLive(n, Q, sr);
         } else {
             if (!lost) {
-                while (nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < end) {
-                    const NoteEv& e = nd.notes[nd.notePos++]; const int off = (int)std::max(0L, e.frame - old); if (!nd.plays(e)) continue;
-                    if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOnE(off, e, e.len, Q, sr); else nd.nOffE(off, e, Q);
-                }
+                if (nd.heldEnabled()) nd.playHeld(nullptr, old, 0, n, true, true, false);
+                else nd.playNotes(nullptr, old, n);
                 for (size_t i = 0; i < nd.notePos; i++) { const NoteEv& e = nd.notes[i]; if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len >= end && (e.owned == nd.clipEpoch || !nd.liveHeld[e.pitch & 127])) nd.nOffE(n, e, Q); }
             }
             nd.clearClips();
             nd.round = round; nd.notePos = firstAt(nd.notes, to);
             nd.primeClipPhrase(nd.notes, nd.notePos, nd.clipPhrase, nd.clipEpoch);
             if (chase || rolls) for (size_t i = 0; i < nd.notePos; i++) { const NoteEv& e = nd.notes[i];
-                if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len > to && !nd.liveHeld[e.pitch & 127]) nd.nOnE(n, e, e.frame + e.len - to, Q, sr, true, BusNode::replayPitch(e, nd.clipEpoch)); }
+                if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len > to && !nd.liveHeld[e.pitch & 127]) nd.chaseNote(nullptr, e, to, n); }
         }
         controls(nd.notes, nd.notePos, *nd.inst, false);
         for (auto& x : nd.nx) {
             if (!lost) {
-                while (x.pos < x.notes.size() && x.notes[x.pos].frame < end) { const NoteEv& e = x.notes[x.pos++]; const int off = (int)std::max(0L, e.frame - old); if (!e.plays(before)) continue;
-                    if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nxOn(x, off, e, e.len, sr); else nd.nxOff(x, off, e); }
+                const uint32_t after = std::exchange(nd.round, before);
+                nd.advanceLane(x, old, 0, n);
+                nd.round = after;
                 for (size_t i = 0; i < x.pos; i++) { const NoteEv& e = x.notes[i]; if (e.on == 1 && e.len > 0 && e.plays(before) && e.frame + e.len >= end) nd.nxOff(x, n, e); }
             }
             x.clearNotes();
             x.pos = firstAt(x.notes, to); x.gk = x.sk = 0;
             nd.primeClipPhrase(x.notes, x.pos, x.phrase, x.epoch);
-            if (chase || rolls) for (size_t i = 0; i < x.pos; i++) { const NoteEv& e = x.notes[i]; if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len > to) nd.nxOn(x, n, e, e.frame + e.len - to, sr, BusNode::replayPitch(e, x.epoch)); }
+            if (chase || rolls) for (size_t i = 0; i < x.pos; i++) { const NoteEv& e = x.notes[i]; if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len > to) nd.chaseNote(&x, e, to, n); }
             controls(x.notes, x.pos, *x.inst, true);
         }
     }
@@ -1684,7 +1822,7 @@ public:
         else if (n.inst && !n.instByp) {
             n.primeClipPhrase(n.notes, n.notePos, n.clipPhrase, n.clipEpoch);
             if (rolling && n.inst->chases()) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
-                if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > (long)frame) n.nOnE(0, e, e.frame + e.len - (long)frame, quantum, sr, true, BusNode::replayPitch(e, n.clipEpoch)); }
+                if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > (long)frame) n.chaseNote(nullptr, e, (long)frame, 0); }
         }
     }
     // ---- the automatic background freeze ----
@@ -1724,7 +1862,7 @@ public:
             const long P = n.frzNext; long end = P;
             placeNode(n, (size_t)P);
             if (n.inst && !n.instByp) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
-                if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P) { if (!n.inst->chases()) n.nOnE(0, e, e.frame + e.len - P, quantum, sr, true, BusNode::replayPitch(e, n.clipEpoch)); end = std::max(end, e.frame + e.len); } }
+                if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P) { if (!n.inst->chases()) n.chaseNote(nullptr, e, P, 0); end = std::max(end, e.frame + e.len); } }
             n.frzLeft = std::min(end - P, (long)(17 * sr)) + (long)(3 * sr); n.frzFade = 0; frzSet(n, BusNode::FRZ_WARM);
         }
         if (now) n.frzLeft = 0;
@@ -1742,7 +1880,7 @@ public:
                 x.inst->ctl(4, 0, 0); x.inst->ctl(1, 1, 0); x.gk = x.sk = 0;
                 for (size_t j = 0; j < q; j++) { const NoteEv& e = x.notes[j];
                     if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel);
-                    else if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > (long)frame && !n.instByp && n.inst->chases()) n.nxOn(x, 0, e, e.frame + e.len - (long)frame, n.magnetGraph->sr, BusNode::replayPitch(e, x.epoch)); }
+                    else if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > (long)frame && !n.instByp && n.inst->chases()) n.chaseNote(&x, e, (long)frame, 0); }
             }
             // alengine 0.19: the clip lanes' bend and controllers as they stand at the frame (the last value of each)
             bool any = false; for (auto& e : n.notes) if (e.on == 2) { any = true; break; }
@@ -1803,6 +1941,7 @@ public:
                           long pos, int Q, bool oldOn, bool rolling) {
         int ended = 0;
         const size_t end = firstAt(old, pos);
+        n.clipPhrase.held = nullptr;
         for (size_t i = 0; i < end; ++i) {
             const NoteEv& e = old[i];
             if (e.on != 1 || e.len <= 0 || e.frame + e.len < pos) continue;
@@ -1821,6 +1960,8 @@ public:
                 match->owned = n.clipEpoch;
                 match->heard = e.heard;
                 match->plain = e.plain;
+                match->adapts = e.adapts;
+                if (match->adapts) n.clipPhrase.addHeld(*match);
                 if (e.plain && !oldOn && n.kmag.on) {
                     if (n.clipOwners[e.heard]++ || n.liveSounds(e.heard)) n.nOff(0, e.heard, Q);
                     match->plain = false;
@@ -2040,7 +2181,9 @@ public:
         const uint64_t tc0 = tc ? costNow() : 0; uint64_t tcI = 0, tcD = 0;
         bool mono = false; const bool full = nd.frzM == BusNode::FRZ_OFF;
         RenderContext::round() = nd.round;
-        const long at = nd.partOn && !liveOnly ? nd.partPos : lowSay && !liveOnly ? lowStep(ni, (long)pos) : (long)pos;   // Live with parts, reduced latency: the place of the track's own song
+        const long at = liveOnly ? (long)pos : nd.partOn ? nd.partPos : nd.heldPlace != LONG_MIN ? nd.heldPlace :
+                        lowSay ? lowStep(ni, (long)pos) : (long)pos; // the place of the track's own song
+        nd.heldPlace = LONG_MIN;
         if (liveOnly) { nd.lowRest = false; nd.cutN = -1; }
         if (at != (long)pos) songAt(at);
         const double effectFrame = std::max(0L, at);
@@ -2048,6 +2191,8 @@ public:
         if (!magnet::EffectHarmony::covers(this, effectFrame)) effects.emplace(this, effectFrame, effectHarmonyAt);
         if (nd.frzM == BusNode::FRZ_ON && !liveOnly) { frzRead(nd, (long)pos, L, R, Q); nd.srcSeam.forget(); }   // the background freeze: the recording in place of the instrument and the devices
         else nodeSound(ni, (size_t)at, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD);
+        nd.heldCursor = 0;
+        ++nd.heldBlock;
         const bool low = isLow(ni);
         const bool after = laterClips(nd, 1, w[6], w[7], Q, (size_t)at, liveOnly || nd.lowRest, low ? nd.joined[1].late - nd.head - nd.delay + nd.playedDelay : nd.joined[1].late);
         if (at != (long)pos) songAt((long)pos);
@@ -2133,11 +2278,10 @@ public:
         const int Q = quantum; float *L = w[0], *R = w[1], *sL = w[6], *sR = w[7];
         BusNode& nd = nodes[ni]; const bool rest = liveOnly || nd.lowRest;   // the track's clips stand still
         if (nd.inst) {                   // an instrument: this quantum's notes at their frames, then its block
-            while (!rest && nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < (long)(pos + Q)) {
-                const NoteEv& e = nd.notes[nd.notePos++];
-                const int off = (int)std::max(0L, e.frame - (long)pos);
-                if (nd.instByp || !nd.plays(e)) continue;
-                if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOnE(off, e, e.len, Q, sr); else nd.nOffE(off, e, Q);   // task NB FX run 48: through the Chord
+            if (nd.heldEnabled() && !nd.instByp) nd.advanceHeld((long)pos, !liveOnly, rest, Q);
+            else if (!rest) {
+                if (nd.instByp) while (nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < (long)pos + Q) ++nd.notePos;
+                else nd.playNotes(nullptr, (long)pos, Q);
             }
             if (!nd.instByp) nd.singRun(monIn, monCh, monStride, Q, sr, w[3]);   // task SNG3: the Sing device's notes
             if (!nd.playedBy.empty() || nd.sentN) sentRun(nd, Q, sr);
@@ -2167,10 +2311,7 @@ public:
                     else {
                         x.stopped = false;
                         if (!x.sp.empty()) nd.slideTo(*x.inst, BusNode::nxLine(x.sp, x.sk, (long)pos + Q - 1));   // before the notes: one that starts here starts with its own
-                        while (x.pos < x.notes.size() && x.notes[x.pos].frame < (long)(pos + Q)) {
-                            const NoteEv& e = x.notes[x.pos++]; const int off = (int)std::max(0L, e.frame - (long)pos); if (!nd.plays(e)) continue;
-                            if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nxOn(x, off, e, e.len, sr); else nd.nxOff(x, off, e);
-                        }
+                        nd.advanceLane(x, (long)pos, std::max(0, nd.cutN), Q);
                     }
                     if (sync) x.inst->setOutDb(nd.inst->outDb());
                     if (sync) nd.laneDials(*x.inst);
@@ -2515,6 +2656,40 @@ inline int BusNode::magnetPitch(int p, double frame, double inputMs, bool rollin
 
 inline double clipTimeMs(double frame, double rate) { return frame * 1000 / rate; }
 
+inline int BusNode::chasePitch(const NoteEv& e, uint64_t epoch, long frame) const {
+    int pitch = replayPitch(e, epoch);
+    if (!heldEnabled() || magnetBypass || !e.pairedPitch()) return pitch;
+    const auto& g = *magnetGraph;
+    magnet::HeldHarmony previous;
+    const long end = std::min(frame, e.keyEnd - 1);
+    // A live seek has only prepared song and clip harmony to replay. Keep the
+    // same work budget as the phrase replay. Exports can follow the whole span.
+    size_t steps = 0;
+    for (long at = e.frame; at <= end && (g.fullClipReplay || steps++ < clipReplayLimit);) {
+        double beat, bpm;
+        g.tempoAt(at, beat, bpm);
+        const long remaining = end - at;
+        int next = (int)std::min<long>(INT_MAX, remaining + 1);
+        const auto source = g.magnetSource(*this, beat, at, true, -1, &next);
+        if (previous.changed(source)) {
+            pitch = magnet::heldPitch(pitch, source, kmag.pull);
+            if (pitch < 0) return pitch;
+        }
+        if (next > remaining) break;
+        at += next;
+    }
+    return pitch;
+}
+
+inline void BusNode::chaseNote(NxLane* lane, const NoteEv& e, long frame, int off) {
+    const auto& g = *magnetGraph;
+    const auto epoch = lane ? lane->epoch : clipEpoch;
+    const int pitch = chasePitch(e, epoch, frame);
+    if (pitch < 0) dropReplay(e, epoch, lane ? lane->phrase : clipPhrase);
+    else if (lane) nxOn(*lane, off, e, e.frame + e.len - frame, g.sr, pitch);
+    else nOnE(off, e, e.frame + e.len - frame, g.quantum, g.sr, true, pitch);
+}
+
 inline void BusNode::primeClipPhrase(const std::vector<NoteEv>& events, size_t end, ClipPhrase& phrase, uint64_t epoch) {
     if (!kmag.on || !magnetGraph || !end) return;
     const double sr = magnetGraph->sr;
@@ -2552,21 +2727,28 @@ inline int BusNode::clipAttack(const NoteEv& e, uint64_t epoch, magnet::Counts& 
     if (e.owned == epoch) return -1;
     dropReplay(e, epoch, phrase);
     e.plain = !kmag.on && main && !owners[e.pitch] && !fingerOwners[e.pitch] && !mappedLiveKey(e.pitch);
+    e.adapts = false;
     int p = e.pitch;
     if (kmag.on && magnetGraph) {
         const auto choose = [&](const magnet::Counts& pitches) {
             return magnetPitch(e.pitch, e.frame, clipTimeMs(e.frame, magnetGraph->sr), true, phrase, &pitches, sample,
                                magnet::Strength::Gentle, e.takePitch);
         };
-        if (preparedPitch >= 0) p = preparedPitch;
+        if (preparedPitch >= 0) {
+            p = preparedPitch;
+            e.adapts = magnetPitched && !magnetBypass && magnet::adaptsHeld(kmag.pull);
+        }
         else if (phrase.silentCount) {
             auto pitches = owners;
             for (size_t i = 0; i < pitches.size(); ++i) pitches[i] += phrase.silent[i];
             p = choose(pitches);
         } else p = choose(owners);
+        if (preparedPitch < 0) e.adapts = magnetPitched && magnet::adaptsHeld(phrase.settings);
     }
     e.heard = p;
     e.owned = epoch;
+    e.adapts = e.adapts && e.vel > 0;
+    if (e.adapts) phrase.addHeld(e);
     if (e.plain) return p;
     const bool held = owners[p]++ != 0;
     retrigger = held || (main && liveSounds(p));
@@ -2578,10 +2760,162 @@ inline int BusNode::clipRelease(const NoteEv& attack, uint64_t epoch, magnet::Co
     dropReplay(attack, epoch, phrase);
     if (attack.owned != epoch) return -1;
     attack.owned = 0;
+    if (attack.adapts) phrase.removeHeld(attack);
     const int p = attack.heard;
+    if (p < 0) return -1;
     if (attack.plain) return p;
     const bool last = --owners[p] == 0;
     return last && (!main || !liveSounds(p)) ? p : -1;
+}
+
+inline void BusNode::moveLiveHeld(const magnet::Source& source, int off, int Q, double sr) {
+    for (size_t i = 0; i < liveKeyCount; ++i) {
+        auto& key = liveKeys[i];
+        if (!key.adapts || key.pedal || key.released || key.heard < 0 || key.start.at(heldBlock, off)) continue;
+        const int pitch = magnet::heldPitch(key.heard, source, kmag.pull);
+        if (pitch == key.heard || !noteEditRoom()) continue;
+        releaseVoice(key, off, Q);
+        key.heard = (int16_t)pitch;
+        if (pitch < 0) continue;
+        if (!clipOwners[pitch] && !liveSounds(pitch)) nOn(off, pitch, key.velocity, -1, Q, sr);
+        ++liveHeld[pitch];
+        if (key.played != pitch) ++liveMapped[pitch];
+        NOTE_TAP.magnet(tapId, key.played, pitch, 0, key.player);
+    }
+
+    for (auto& x : npLv) {
+        if (!x.held || x.up || x.ch < 0 || !fingerAdapts[x.ch] || x.pitch < 0 || fingerStart[x.ch].at(heldBlock, off)) continue;
+        const int pitch = magnet::heldPitch(x.pitch, source, kmag.pull);
+        if (pitch == x.pitch || !x.inst->noteEditRoom()) continue;
+        x.inst->noteOff(off, x.pitch);
+        NOTE_TAP.put(tapId, x.pitch, 0, 0);
+        x.pitch = pitch;
+        if (pitch >= 0) {
+            x.inst->noteOn(off, pitch, fingerVelocity[x.ch]);
+            NOTE_TAP.put(tapId, pitch, fingerVelocity[x.ch], 0);
+        }
+    }
+    if (inst->fingers()) return;
+    for (size_t ch = 0; ch < fingerAdapts.size(); ++ch) {
+        const int old = npMainP[ch];
+        if (old < 0 || leaderFingerUp[ch] || !fingerAdapts[ch] || !fingerOwners[old] || fingerStart[ch].at(heldBlock, off)) continue;
+        const int pitch = magnet::heldPitch(old, source, kmag.pull);
+        if (pitch == old || !noteEditRoom()) continue;
+        if (--fingerOwners[old] == 0 && !clipOwners[old] && !liveHeld[old]) nOff(off, old, Q);
+        npMainP[ch] = pitch >= 0 ? (int8_t)pitch : -2;
+        if (pitch < 0) continue;
+        if (!clipOwners[pitch] && !liveSounds(pitch)) nOn(off, pitch, fingerVelocity[ch], -1, Q, sr);
+        ++fingerOwners[pitch];
+    }
+}
+
+inline void BusNode::moveClipHeld(ClipPhrase& phrase, magnet::Counts& owners, NxLane* lane,
+                                 const magnet::Source& source, long frame, int off, int Q, double sr, bool replay) {
+    for (const NoteEv* e = phrase.held; e;) {
+        const NoteEv& note = *e;
+        e = note.heldNext;
+        const int old = note.heard;
+        const long left = note.frame + note.len - frame;
+        if (left <= 0 || frame >= note.keyEnd) continue;
+        const int pitch = magnet::heldPitch(old, source, kmag.pull);
+        if (pitch == old || !(lane ? lane->inst->noteEditRoom() : noteEditRoom())) continue;
+        if (--owners[old] == 0 && (lane || !liveSounds(old))) {
+            if (lane) {
+                lane->inst->noteOff(off, old);
+                NOTE_TAP.put(tapId, old, 0, 0);
+            } else {
+                if (note.finger) inst->ctl(FingerCtl::of(note.finger - 1, FingerCtl::Off), 0, old);
+                nOff(off, old, Q);
+            }
+        }
+        note.heard = pitch;
+        if (pitch < 0) { phrase.removeHeld(note); note.adapts = false; continue; }
+        if (owners[pitch]++ == 0 && (lane || !liveSounds(pitch))) {
+            if (lane) {
+                lane->inst->noteOn(off, pitch, note.vel, left);
+                NOTE_TAP.put(tapId, pitch, note.vel, left / sr);
+            } else {
+                if (note.finger) inst->ctl(FingerCtl::of(note.finger - 1, FingerCtl::On), 0, pitch);
+                nOn(off, pitch, note.vel, left, Q, sr);
+            }
+        }
+        if (!replay) NOTE_TAP.magnet(tapId, note.pitch, pitch, 0);
+    }
+}
+
+inline void BusNode::playNote(NxLane* lane, const NoteEv& e, int off, bool replay) {
+    if (!plays(e)) return;
+    const auto& g = *magnetGraph;
+    if (replay && e.on == 2) return; // the note effects warm with notes only
+    if (e.on == 2) (lane ? lane->inst : inst)->ctl(e.ctl, e.pitch, e.vel);
+    else if (lane) {
+        if (e.on) nxOn(*lane, off, e, e.len, g.sr);
+        else nxOff(*lane, off, e);
+    } else if (e.on) nOnE(off, e, e.len, g.quantum, g.sr, !replay, replay ? replayPitch(e, clipEpoch) : -1);
+    else nOffE(off, e, g.quantum);
+}
+
+inline void BusNode::playNotes(NxLane* lane, long pos, int end) {
+    const auto& events = lane ? lane->notes : notes;
+    auto& cursor = lane ? lane->pos : notePos;
+    while (cursor < events.size() && events[cursor].frame < pos + end) {
+        const auto& note = events[cursor++];
+        playNote(lane, note, (int)std::max(0L, note.frame - pos));
+    }
+}
+
+// Walk only note events and harmony edges on the destination's sample clock.
+// Releases at an edge go first. New attacks at that edge use its new harmony.
+inline void BusNode::playHeld(NxLane* lane, long pos, int begin, int end, bool rolling,
+                              bool clips, bool live, bool replay) {
+    const auto& g = *magnetGraph;
+    auto& phrase = lane ? lane->phrase : clipPhrase;
+    auto& owners = lane ? lane->owners : clipOwners;
+    const auto& events = lane ? lane->notes : notes;
+    auto& cursor = lane ? lane->pos : notePos;
+    for (int off = begin; off < end;) {
+        const long frame = rolling ? std::max(0L, pos + off) : std::max(0L, pos);
+        auto due = [&] { return clips && cursor < events.size() && events[cursor].frame <= pos + off; };
+        while (due() && events[cursor].on != 1) playNote(lane, events[cursor++], off, replay);
+        int next = end;
+        const bool liveHeldNow = live && heldKeys();
+        if (live && !liveHeldNow) heldHarmony = {};
+        if (clips && !phrase.held) phrase.harmony = {};
+        if (liveHeldNow || (clips && (phrase.held || due()))) {
+            double beat, bpm;
+            g.tempoAt(frame, beat, bpm);
+            const auto source = g.magnetSource(*this, beat, frame, rolling, off, &next, replay);
+            if (liveHeldNow && heldHarmony.changed(source) && !magnetBypass)
+                moveLiveHeld(source, off, g.quantum, g.sr);
+            if (clips && phrase.harmony.changed(source) && !magnetBypass)
+                moveClipHeld(phrase, owners, lane, source, frame, off, g.quantum, g.sr, replay);
+        }
+        while (due()) playNote(lane, events[cursor++], off, replay);
+        if (clips && cursor < events.size() && events[cursor].frame < pos + next)
+            next = (int)(events[cursor].frame - pos);
+        off = next;
+    }
+}
+
+inline void BusNode::seedHeld(long frame, bool rolling, int off) {
+    if (!heldEnabled() || heldHarmony.leader != -2 || !magnetGraph) return;
+    double beat, bpm;
+    magnetGraph->tempoAt(frame, beat, bpm);
+    heldHarmony.changed(magnetGraph->magnetSource(*this, beat, frame, rolling, off));
+}
+
+inline void BusNode::advanceHeld(long pos, bool rolling, bool rest, int end) {
+    if (!heldEnabled() || instByp || heldCursor >= end) return;
+    const int cut = rolling && partOn ? std::clamp(cutN, 0, magnetGraph->quantum) : 0;
+    if (heldCursor < cut && cutOld >= 0)
+        playHeld(nullptr, cutOld, heldCursor, std::min(end, cut), rolling, false, true);
+    playHeld(nullptr, pos, std::max(heldCursor, cut), end, rolling, !rest, true);
+    heldCursor = end;
+}
+
+inline void BusNode::advanceLane(NxLane& x, long pos, int begin, int end) {
+    if (heldEnabled()) playHeld(&x, pos, begin, end, true, true, false);
+    else playNotes(&x, pos, end);
 }
 
 }  // namespace al
