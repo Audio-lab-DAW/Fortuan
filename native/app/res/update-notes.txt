@@ -1,3 +1,4 @@
+v1.874 [new Plug-ins] One computer for Native Instruments. With a helper computer, all its plug-ins run there or all here, as its licence asks.
 v1.874 [new Instruments] Device Workshop. Build your own instrument, sound effect or note effect in one window: Window, Device Workshop.
 v1.874 [new Instruments] Own instruments can change notes too. Add a chord, chance or repeat step before the sound, in the same device.
 v1.874 [new Instruments] My Devices. Keep what you build and use it in every song. Drop a .421d file on Fortuan to open it.
