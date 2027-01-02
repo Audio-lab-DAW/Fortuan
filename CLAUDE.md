@@ -35,6 +35,17 @@
 ## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)
 - Read docs/perf/cpu-rules.md before adding anything that draws, moves, lights up or measures. A new feature joins the shared engine for its kind of work (in the native app: the one frame and dirty rectangles of the view tree, `animate()` only while something moves, no own timers or threads for drawing). The app must stay fluid for live use in front of an audience. "CPU friendly" always also means GPU friendly.
 
+## Bugs not to write again (Ilja, 31 Dec 2026; what each came from: docs/bugs/PREVENT.md)
+Read before changing notes, recording, saving, export, devices, threads or the engine. A repair carries a test that fails without it.
+1. What is started is ended where it was started (notes, pedal, pads): release goes to the owner, not to today's track or mode; it is never dropped; mode change, unplug, rebuild, lost input (queue or driver overflow) and panic all release.
+2. A new kind of thing joins every list: grep the siblings and follow them (save, undo, Time Machine, recovery, bounce/export, freeze, quit, panic, device change). A bounce or export sounds like playback: each offset once, same automation, pan law, mutes and sends.
+3. One rule lives in one function. After a repair, grep for the other paths that need it.
+4. Nothing stays frozen at the old sample rate, tempo, buffer or device: recompute, keep positions musical or in seconds, check that the device opened is the one asked for, settle once more after a cooldown. Never switch rate while recording.
+5. Every time says which clock it is on (input, output, delay-compensated) and its unit: seconds stay seconds when the tempo changes. No fixed allowance or silent cap; test with a large delay.
+6. The sound thread does not build, allocate, wait or drain without a limit. Prepare elsewhere, keep a fallback.
+7. A thread or callback has one owner: stop and join it, then free. No new detached threads. A late answer checks that its target is still the same one; flags reset on cancel.
+8. Check the ends: what is written can be read back (same limits), smallest and largest values, very fast changes. Check before replacing a good file.
+
 ## No button off the screen (Ilja, 31 Dec 2026)
 - A button that goes on, finishes or closes is always on the screen. Only the user's own drag may push it off. A window that grows ("More", devices arriving) moves up or scrolls its middle; its foot stays outside the scrolling part.
 - `fortuan_native_reach_test` (tests/reach_test.cpp) opens every window in a large, a small and a tiny app window and fails on any button that cannot be seen or scrolled to. A new window no command opens gets its own line there.
