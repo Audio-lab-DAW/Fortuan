@@ -14,7 +14,8 @@ const out = keys.map(k => {
     ${list(a.m)},
     {${a.e.map(e => `{${e.map(n).join(', ')}}`).join(', ')}},
     ${list(a.f)},
-    {${a.move.map(m => `{${m[0]}, ${m.slice(1).map(n).join(', ')}}`).join(', ')}}},`;
+    {${a.move.map(m => `{${m[0]}, ${m.slice(1).map(n).join(', ')}}`).join(', ')}},
+    ${(a.b || []).length ? '{' + a.b.map(([d, v]) => `{${JSON.stringify(d)}, ${n(v)}}`).join(',\n     ') + '}' : '{}'}},`;
 });
 fs.writeFileSync(path.join(root, 'native/app/arrange/animals_data.inc'),
   `// Made by tools/native-app/make_animals.js from docs/assistant/team/animals.js. Do not edit.\n${out.join('\n')}\n`);

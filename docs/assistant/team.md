@@ -16,8 +16,10 @@ tool; narrowing tools per job is not built.
 
 ![The drawings](team/animals.png)
 
-Original drawings, one 40 x 40 box each, in [team/animals.js](team/animals.js) (strokes, extra strokes for the big size,
-eyes, and which strokes move while it thinks). The axolotl is in the set as it is today.
+Original drawings, one 40 x 40 box each, in [team/animals.js](team/animals.js): strokes, extra strokes for the big size,
+eyes, filled marks, which strokes move while it thinks, and soft flat shapes under the strokes (`b`, the second set of
+2 Jan 2027). The file holds the eight the app uses; the whole set, with the animals not picked yet, is the SDK part
+"Assistants". After a change run `node tools/native-app/make_animals.js`.
 
 ## The team
 
