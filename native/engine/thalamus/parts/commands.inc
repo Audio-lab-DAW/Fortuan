@@ -24,6 +24,7 @@ static std::string playAt(double beat, double inMs) {
     // a measurement of the song may share a plug-in and is waited for; a picture of a clip has none, is only told to stop, and play starts at once
     if (E.bounceShares.load()) bounceYield();
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
+    paceBeforePlay();   // never at another speed than the tempo (parts/pace.inc)
     E.outPub = -1; E.stopReq = false; E.modQ = 0;   // task SLF: Free modulators start again
     { const long long wf = (long long)std::llround(inMs * E.rate.load() / 1000.0); NPC.play(wf, E.rate.load()); E.waitFrames = wf; }   // task NP 29: the count-in set first, then the head start
     E.seekReq = (long long)std::llround(beat * framesPerBeat());   // last: the device's thread, which may take it at once, sets the wait itself when it follows Ableton Link
@@ -95,12 +96,13 @@ static void startEngine() {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
 #ifdef AL_WITH_VST3
             if (E.latRun.load()) for (const std::string& l : vst3AraPump(true)) say(l);   // task ARA: analysis progress, changed edits, the plug-in's Play/Stop (nothing without an ARA plug-in)
-            if (E.latRun.load()) for (const std::string& l : vst3Revive()) say(l);   // plug-ins whose process ended
+            if (E.latRun.load()) vst3Revive();   // plug-ins whose process ended
             if (E.latRun.load()) apartGroup(E.dev.load());
             if (++ranTick % 240 == 0) if (const std::string l = apartRan(); !l.empty()) say("{\"ev\":\"plugran\",\"list\":" + l + "}");   // once a minute
 #endif
             std::lock_guard<std::mutex> g(E.cmdM);
             if (E.latRun.load()) lowTick(false);
+            if (E.latRun.load()) paceTick(steadyNs());
             if (!E.latRun.load() || !E.graph || !E.doc.head) continue;
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
                 const uint64_t sq = devLatNow();
@@ -414,6 +416,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "played") {   // reduced latency: {"ids":"[...]"} the tracks that may be played, {"now":"[...]"} those about to be (armed), {"on":bool}
         { std::lock_guard<std::mutex> l(E.plM); if (m.has("ids")) E.plIds = m.str("ids").empty() ? "[]" : m.str("ids"); if (m.has("now")) E.plNow = m.str("now").empty() ? "[]" : m.str("now"); }
         if (m.has("on")) E.lowWay = m.flag("on") ? 1 : 0;
+        if (m.has("slow")) E.lowSlow = (int)std::lround(std::max(0.0, std::min(1000.0, m.num("slow", 0))) * 10);   // ms; 0: effects are never skipped
         const int n = plResolve(); frzDeclared(); if (m.str("now").size() > 2) lowTick(true);
         say(re + "\"ok\":true,\"played\":" + std::to_string(n) + "}");
     }

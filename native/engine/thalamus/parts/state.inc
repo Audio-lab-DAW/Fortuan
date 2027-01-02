@@ -85,7 +85,7 @@ struct Eng {
     // the command thread frees what is done: no allocation or freeing on a render thread)
     struct ClipSwap { bool frz = false;   // the track's recording was made with these clips already (parts/freeze.inc)
         int node = -1; uint64_t gen = 0; long long at = -1; bool hasNotes = false, hasAc = false; int state = 0;   // 0 waiting, 1 done, 2 dropped
-        std::vector<NoteEv> notes; std::vector<AClip> ac; std::vector<ClipEnv> cenv; };   // task NB 1.25: cenv
+        std::vector<NoteEv> notes; std::vector<AClip> ac; std::vector<ClipEnv> cenv; LeaderClips leaderClips; };
     std::mutex clipM; std::vector<std::unique_ptr<ClipSwap>> clipQ; std::atomic<int> clipPend{0};
     std::atomic<uint64_t> clipIn{0}, clipApplied{0}, clipLate{0}, clipEnded{0}, clipDropped{0}, clipRefused{0};
     std::atomic<uint64_t> parDone{0}, parApplied{0}, loads{0};
@@ -149,12 +149,21 @@ struct Eng {
     // one at a time) and the device's thread applies them at the start of its next callback (lock-free, no allocation).
     // While the transport stands still the graph keeps rendering for live playing for liveIdle frames after the last key
     // (longer while keys are held), so a key sounds without Play.
-    struct LiveEv { char id[48]; int kind = 0, a = 0; float v = 0; int64_t ns = 0, at = 0; bool ahead = false; };   // at: when it sounds (0: a fixed moment after it was played, see steadyHold); ahead: handed over early (an arpeggiator, a strum)
+    struct LiveEv {
+        char id[48]; int kind = 0, a = 0; float v = 0;
+        int64_t ns = 0, at = 0; bool ahead = false; // see steadyHold for immediate attacks
+        uint32_t player = 0;
+        uint8_t channel = 0;
+        uint64_t take = 0;
+        magnet::Strength strength = magnet::Strength::Gentle;
+    };
     static constexpr size_t LIVEN = 1024;
     LiveEv liveQ[LIVEN]; std::atomic<uint64_t> lvW{0}, lvR{0};
+    std::array<std::atomic<uint64_t>, 4096> recordedPitches{}; // attack id and pitch, published in one word
     LiveEv lvLater[256]; std::atomic<int> lvLaterN{0}; std::atomic<bool> lvLost{false};   // what is to sound later, in order (device's thread)
     al::link::CallbackClock lvClock; int64_t lvT0 = 0; int lvOff = 0;   // when this callback's first sample leaves; callbacks in a row that came off that line (device's thread)
     std::mutex lvPushM;   // one writer of liveQ at a time: the commands, and liveNote (thalamus.h) from a MIDI thread
+    std::unordered_map<std::string, std::unordered_map<uint32_t, magnet::Strength>> magnetPreferences; // lvPushM, producers only
     std::atomic<uint64_t> liveIn{0}, liveApplied{0}, liveDropped{0}, liveUnknown{0}, liveWaitMaxUs{0}, liveWaitSumUs{0};
     long long liveIdle = 0; int liveHeldN = 0; bool wasLiveOnly = false, liveStopped = true;
     // task NB RL1 (the user, 1 Dec 13:09: Serum 2 added into an open song said 'Audio processing disabled' and stayed
@@ -237,6 +246,7 @@ struct Eng {
     // track); their delay drops to their own late nudge (BusGraph::played reads these flags by node index)
     std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]", plNow = "[]"; std::atomic<int> plN{0}, plArm{0};   // plArm: how many of them are armed
     std::atomic<int> lowWay{1};   // reduced latency while a track is played or sung on (BusGraph::lowStep); 0: off
+    std::atomic<int> lowSlow{0};  // "Skip slow effects while you play": the delay a played track may have, tenths of a ms; 0: any
     std::atomic<uint64_t> tbLate{0}, tbPrimes{0}, tbPrimeFrames{0}, tbHandovers{0}, tbQuanta{0}, tbDeferred{0}, tbRuns{0};
     // The playback path over all cores (mix/node_pool.h). tbThreads: the setting "Processing threads" (0 = automatic); tbPool: that many
     // threads less one, made by tbAlloc (command thread, the playback path stopped). How many of them a quantum uses follows the

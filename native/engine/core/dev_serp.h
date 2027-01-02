@@ -133,6 +133,7 @@ struct Serpent : Processor {
         apply(); lastPv = pv; inside->init(chOf(p.v)); inside->ready(); late = inside->lookAhead(); has = inside->chains() > 0 && inside->devicesIn(0) > 0;
     }
     int lookAhead() const override { return 0; }
+    bool followsHarmony() const override { return inside && inside->followsHarmony(); }
     Inner inner(size_t i) override { return inside ? inside->inner(i) : Inner{}; }
 
     double tgOf() const { return 1 - std::exp(-2 * dsp::kPi * std::min(.45 * sr, 1.9 * (step > 1 ? 18000 / step : 18000)) / sr); }
@@ -268,7 +269,7 @@ struct Serpent : Processor {
 
     void process(const float* L, const float* R_, float* oL, float* oR, int n) override {
         if (lastPv != pv) { apply(); lastPv = pv; }
-        const float* R = R_ ? R_ : L; if (inside) { inside->monoIn = false; inside->winStart = winStart; }
+        const float* R = R_ ? R_ : L; if (inside) { inside->monoIn = false; inside->winStart = winStart; inside->songBehind = songBehind; }
         const double bps = (double(ctx.bpm) > 1 ? double(ctx.bpm) : 120) / (60 * sr), beat = double(ctx.beat0) + (winStart + winOff) * bps; const bool rolling = RenderContext::rolling(); const double f0 = ctx.currentFrame;
         for (int i = 0; i < n;) {
             int m = std::min(n - i, kMost); const double room = std::min(dNow > 0 ? dNow : 1e9, std::max(8.0, wants(beat + i * bps, rolling))) - late - 10 - std::min(.018 * sr, .3 * dNow) * (step != 1 ? .8 : 0);

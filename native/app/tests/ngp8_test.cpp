@@ -16,6 +16,7 @@
 #include <thread>
 #include <vector>
 
+#include "../../engine/mix/np_ltc.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
@@ -26,6 +27,7 @@
 #include "json.h"
 #include "../../engine/jobs/aj_pitch.h"
 #include "../../engine/mix/np_sync.h"
+#include "ctl/midi.h"
 #include "../../engine/core/note_send.h"
 #include "../../instruments/catch_tell.h"
 #include "midiwin/midiwin.h"
@@ -432,6 +434,44 @@ int main(int argc, char** argv) {
     check(b.size() == 6 && !q.waiting(), "a broken time is not waited for");
   }
 
+  // ---- Machine Control, and Stay locked
+  {
+    using al::sync::Msg;
+    std::vector<Msg> ev;
+    auto emit = [&](const Msg& m) { ev.push_back(m); };
+    al::sync::SyncGen g; g.clock = false; g.mmc = true; g.fps = 25;
+    g.block(true, (long long)(10 * 48000), 24000, 48000, 128, emit);
+    check(ev.size() == 2 && ev[0].len == 13 && ev[0].b[4] == 0x44 && (ev[0].b[7] & 31) == 0 && ev[0].b[9] == 10 && ev[1].len == 6 && ev[1].b[4] == 0x03, "Machine Control on Play: Locate to 10 s, then Deferred Play");
+    al::sync::SyncFollow f;
+    for (auto& m : ev) f.bytes(m.b, m.len, 1.0);
+    int c = f.take();
+    check((c & al::sync::SyncFollow::kLocate) && (c & al::sync::SyncFollow::kPlay) && std::fabs(f.timeSec - 10) < 0.05, "and a follower reads it: there, and playing");
+    ev.clear();
+    g.block(false, -1, 24000, 48000, 128, emit);
+    check(ev.size() == 1 && ev[0].b[4] == 0x01, "Machine Control on Stop");
+    f.bytes(ev[0].b, ev[0].len, 2.0);
+    check((f.take() & al::sync::SyncFollow::kStop) && !f.running, "and the follower stops");
+    const uint8_t rec[6] = {0xF0, 0x7F, 0x7F, 0x06, 0x06, 0xF7};
+    check(!fn::ctl::isMmcTransport(rec, 6) && fn::ctl::isMmcTransport(ev[0].b, ev[0].len), "Record Strobe is left to the controllers, Stop is transport");
+
+    al::sync::DriftLock k;   // a fixed delay of 80 ms is kept, what grows away from it is taken back
+    double moved = 0, t = 0;
+    for (; t < 10; t += 0.02) moved += k.check(0.08, t);
+    check(moved == 0, "Stay locked: a steady delay is left alone");
+    double at = -1;
+    for (double d = 0.08; t < 60 && at < 0; t += 0.02) {
+      d += 0.00004;   // 2 ms a second
+      const double mv = k.check(d, t);
+      if (mv != 0) { at = t; moved = mv; }
+    }
+    check(at > 0 && moved < -0.02 && moved > -0.08, "Stay locked: drift past 30 ms is taken back (" + std::to_string(moved) + " s at " + std::to_string(at) + ")");
+    al::sync::DriftLock k2;
+    double m2 = 0;
+    for (t = 0; t < 5; t += 0.02) m2 += k2.check(0.0, t);
+    for (; t < 10; t += 0.02) m2 += k2.check(7.0, t);
+    check(m2 == 0, "Stay locked: a moved playhead is not dragged back");
+  }
+
   // ---- MIDI clock window, ports and follow
   {
     std::vector<std::vector<unsigned char>> got;
@@ -459,6 +499,38 @@ int main(int argc, char** argv) {
     settle(0.05);
     P.set("midi.sync.follow", frame::Json(false));
     rest::syncPorts().clear();
+  }
+
+  // ---- audio time code (LTC): times, the window, following (the engine's side: native/tests/ltc_check.cpp)
+  {
+    namespace ltc = al::ltc;
+    double sec = -1;
+    check(rest::ltcParse("01:00:02:12", ltc::k25, sec) && std::fabs(sec - 3602.48) < 1e-9, "time code text to seconds");
+    check(rest::ltcParse("90.00", ltc::k25, sec) == false && rest::ltcParse("1:30:00", ltc::k25, sec) && std::fabs(sec - 90) < 1e-9, "fewer parts count from the right, wrong ones are refused");
+    check(rest::ltcText(3602.48, ltc::k25) == "01:00:02:12" && rest::ltcText(60.06, ltc::k2997df) == "00:01:00;02", "seconds to time code text, drop frame with ;");
+    check(R.find("ltc.sync") != nullptr, "command ltc.sync");
+    if (A->playing()) A->stop();
+    P.set("ltc.follow", frame::Json(true)); P.set("ltc.start", frame::Json(std::string("10:00:00:00")));
+    R.run("ltc.sync");
+    settle(0.1);
+    check(rest::findSheet("ltc") != nullptr, "the audio time code window opens");
+    song::Engine& e = A->engine();
+    check(e.ltcWant.follow && std::fabs(e.ltcWant.startSec - 36000) < 1e-6, "the engine is told to follow, with the song's start");
+    e.ltcSim.inputOpen = true; e.ltcSim.locked = true; e.ltcSim.heardSec = 36000 + 4;
+    rest::ltcFollowApply(*app, 1e6);
+    check(A->playing(), "time code arrives: the song plays");
+    A->stop();
+    rest::ltcFollowApply(*app, 1e6 + 1);
+    rest::ltcFollowApply(*app, 1e6 + 2);
+    check(!A->playing(), "stopped by hand: it stays stopped while the time code runs");
+    e.ltcSim.locked = false; rest::ltcFollowApply(*app, 1e6 + 3);
+    e.ltcSim.locked = true; rest::ltcFollowApply(*app, 1e6 + 4);
+    check(A->playing(), "a new start of the time code plays again");
+    e.ltcSim.locked = false; rest::ltcFollowApply(*app, 1e6 + 5);
+    check(!A->playing(), "time code ends: the song stops");
+    P.set("ltc.follow", frame::Json(false)); P.set("ltc.start", frame::Json(std::string("00:00:00:00")));
+    R.run("ltc.sync");
+    e.ltcSim = song::Engine::LtcNow();
   }
 
   // ---- Catch: its notes to a MIDI output, and to Record and Capture of the track it plays (rest/catch_out.cpp)

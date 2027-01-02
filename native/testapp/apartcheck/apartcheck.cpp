@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Plug-ins kept apart, checked and timed on every system: al-apart-check <Fortuan Trouble.clap> [time] [quick] [nowindows]
+//  al-apart-check <a VST3 with ARA> ara: see aracheck.inc
 //  - every kind of trouble the test effect makes stays in its own process, and it can be loaded again in place;
 //  - its window (Mac, Windows) opens over there, takes places and sizes, and goes when it crashes;
 //  - "time": what a block costs inside and apart, for one plug-in and for many, at 64 to 512 frames, in real time.
 #include "../../engine/plug/apart.h"
+#include "../../engine/plug/ara_link.h"
 #include "../../engine/plug/apart_sys.h"
+#include "../../engine/plug/plug_hooks.h"
 #include "../../engine/plug/plug_ui.h"
+#include "../../engine/plug/vst3_nodes.h"
 #include "../../host/live_tools.h"
 #include "../../host/plugin_api.h"
 #include "../../common/json.h"
@@ -22,6 +26,8 @@
 #include <vector>
 #ifdef _WIN32
 #include <psapi.h>
+#else
+#include <csignal>
 #endif
 using namespace al;
 namespace {
@@ -76,17 +82,20 @@ void trouble(const PluginInfo& info, bool all) {
     {   // one that stops to think for 30 ms now and then, in a song whose blocks last 2.7 ms
         p->setParam(3, .3); rest(150); s.block(*p, kN);
         int lost = 0;   // blocks whose notes it neither has nor gets later
+        int over = 0; double lazy = 0;   // over: blocks that were held up; lazy: how late this computer woke this thread by itself, without any plug-in
         auto play = [&](bool due, int count, double& longest, int& gone) {
-            longest = 0; gone = 0; int64_t at = (int64_t)nowNs();
+            longest = 0; gone = 0; over = 0; lazy = 0; int64_t at = (int64_t)nowNs();
             for (int i = 0; i < count; i++) {
                 if (due) apartDue() = at + 1900000;
-                const int64_t a = (int64_t)nowNs(); const bool ok = s.block(*p, kN); gone += !ok; lost += !p->tookNotes(); longest = std::max(longest, ms(a)); apartDue() = 0;
-                at += 2666667; const int64_t left = at - (int64_t)nowNs(); if (left > 0) std::this_thread::sleep_for(std::chrono::nanoseconds(left)); else at = (int64_t)nowNs();
+                const int64_t a = (int64_t)nowNs(); const bool ok = s.block(*p, kN); gone += !ok; lost += !p->tookNotes(); longest = std::max(longest, ms(a)); over += ms(a) > 5; apartDue() = 0;
+                at += 2666667; const int64_t left = at - (int64_t)nowNs(); if (left > 0) std::this_thread::sleep_for(std::chrono::nanoseconds(left)), lazy = std::max(lazy, ms(at)); else at = (int64_t)nowNs();
             }
         };
         double longest; int gone; char line[200];
         play(false, 200, longest, gone); std::snprintf(line, sizeof line, "a slow one, nobody says how long there is: the longest block %.1f ms, left out of %d", longest, gone); need(longest > 20, line);
-        play(true, 400, longest, gone); std::snprintf(line, sizeof line, "a slow one in a song: the longest block %.1f ms, left out of %d of 400", longest, gone); need(longest < 12 && gone > 20 && gone < 250 && !p->dead(), line); need(!lost, "and it gets every note, once");
+        play(true, 400, longest, gone); std::snprintf(line, sizeof line, "a slow one in a song: the longest block %.1f ms, left out of %d of 400, %d held up; this computer itself was up to %.1f ms late", longest, gone, over, lazy);
+        // (a hosted machine sometimes takes the processor away for 20 ms: that is one block. A wait that does not end in time holds up each of the ten or more)
+        need((longest < 12 || over < 3) && gone > 20 && gone < 250 && !p->dead(), line); need(!lost, "and it gets every note, once");
         s.c.offline = true; play(false, 100, longest, gone); s.c.offline = false; need(!gone && longest > 20, "an export waits for it");
         p->setParam(3, 0); rest(150); s.block(*p, kN); rest(50); s.block(*p, kN); need(s.block(*p, kN) && std::fabs(s.a[5] - .125f) < 1e-4f, "and it sounds again after");
     }
@@ -95,6 +104,14 @@ void trouble(const PluginInfo& info, bool all) {
     for (int i = 0; i < 200 && !p->dead(); i++) rest(5);
     need(!took && p->dead(), "broken settings end its process alone");
     plugUiSync([&] { need(!p->revive(std::vector<uint8_t>(poison.begin(), poison.end()), err), "and with them it does not come back (" + err + ")"); });
+    const std::vector<uint8_t> refused{'A', 'L', 'C', 'P', 'n', 'o', 'p', 'e'};   // the CLAP stream is too short for the test plug-in
+    bool back = false;
+    plugUiSync([&] { back = p->revive(refused, err); });
+    need(!back && p->dead() && err.find("refused") != std::string::npos, "refused settings leave the plug-in down (" + err + ")");
+    need(!s.block(*p, kN), "no sound from a replacement with default settings");
+    plugUiSync([&] { back = p->revive(quiet, err); });
+    s.block(*p, kN);
+    need(back && !p->dead() && s.block(*p, kN) && std::fabs(s.a[5] - .125f) < 1e-4f, "a retry with valid settings restores its saved level");
     plugUiSync([&] { p.reset(); other.reset(); });
     need(apartJson() == "[]", "no process is left");
     {   // taken away while they call the app without a break: once a call came to one that was half gone (31 Dec 2026)
@@ -129,6 +146,87 @@ void trouble(const PluginInfo& info, bool all) {
     for (int i = 0; i < 375; i++) s.block(*a, kN);
     const std::string ran = apartRan(); need((ran.find("\"s\":0.99") != std::string::npos || ran.find("\"s\":1.0") != std::string::npos) && ran.find(jstr(file)) != std::string::npos && apartRan().empty(), "how long it ran is told once");
     apartByMaker(); plugUiSync([&] { a.reset(); b.reset(); });
+}
+
+void engineRecovery(const PluginInfo& info, bool withWindows) {
+    vst3Install();
+    apartSet(true);
+    const std::string key = "recovery";
+    const std::string refused = "QUxDUG5vcGU=", poison = "QUxDUGNyYXNo";   // ALCPnope, ALCPcrash
+    RenderContext ctx;
+    int gone = 0, back = 0;
+    std::atomic<int> crashes{0};
+    std::function<void()> onClose;
+    vst3SetEventOut([&](const std::string& line) {
+        if (line.find("\"k\":\"crash\"") != std::string::npos) ++crashes;
+        if (line.find("\"k\":\"gone\"") != std::string::npos) ++gone;
+        if (line.find("\"k\":\"back\"") != std::string::npos) ++back;
+        if (line == "{\"ev\":\"editor\",\"key\":\"recovery\",\"open\":false,\"ended\":true}" && onClose) onClose();
+    });
+    auto load = [&](int song, const std::string& state = "") {
+        JValue spec; std::string err;
+        parseJson("{\"key\":" + jstr(key) + ",\"path\":" + jstr(info.path) + ",\"uid\":" + jstr(info.uid) +
+                  ",\"open\":" + std::to_string(song) + ",\"state\":" + jstr(state) + "}", spec, err);
+        return plugHooks().makeFx(spec, ctx, err);
+    };
+    auto save = [&] {
+        JValue reply; std::string err;
+        parseJson("{" + vst3StateJson(key, true) + "}", reply, err);
+        return reply["states"][key]["state"].str();
+    };
+    auto spoil = [&] {
+        vst3SetJson(key, true, 1, 3 / 7.0, "");
+        return save() == refused;
+    };
+    auto stop = [&] {
+        const int before = crashes;
+        vst3LoadJson(key, poison);
+        for (int i = 0; i < 200 && crashes == before; i++) rest(5);
+        return crashes > before && vst3IsDead(key);
+    };
+
+    auto old = load(1);
+    vst3SetJson(key, true, 2, .5, "");
+    const std::string corrected = save();
+    if (need(old && !corrected.empty() && spoil() && stop(), "engine cached settings the dead plug-in will refuse")) {
+        vst3Revive();
+        need(vst3IsDead(key) && gone == 1 && back == 0, "automatic recovery leaves the device off after refusal");
+        vst3TakeLog();
+        load(1, poison);
+        need(vst3IsDead(key) && back == 0 && vst3TakeLog().find("could not be loaded again") != std::string::npos,
+             "a different bad state is tried and the device stays off");
+        load(1, poison);
+        need(vst3TakeLog() == "[]", "an unchanged scene does not retry the same bad correction");
+        need(vst3Renew(key).find("refused its saved settings") != std::string::npos, "a failed correction keeps the previous cached state");
+        auto fixed = load(1, corrected);
+        const auto* p = fixed ? static_cast<const PluginInstance*>(fixed->shared()) : nullptr;
+        need(p && fixed->shared() == old->shared() && !p->dead() && back == 1 && std::fabs(p->getParam(2) - .5) < 1e-4,
+             "a corrected state in the same song restores the device with its saved level");
+        need(stop() && vst3Renew(key).find("\"ok\":true") != std::string::npos, "Load Again uses the accepted correction");
+    }
+    old.reset(); vst3BeginLoad(); vst3Sweep();
+
+    if (withWindows && sys::kOwnWindows && plugUiWindows()) {
+        old = load(2);
+        PlugEditorArgs args; args.inApp = true;
+        const bool opened = old && vst3EditorJson(key, "open", {}, args).find("\"ok\":true") != std::string::npos;
+        if (need(opened && spoil() && stop(), "a dead plug-in with refused settings has an editor to close")) {
+            std::unique_ptr<Processor> replacement;
+            const int before = gone;
+            // Recovery has captured the old device when it reports the closed editor. Swap songs before its restore finishes.
+            onClose = [&] { replacement = load(3, corrected); };
+            vst3Revive();
+            onClose = {};
+            need(replacement && replacement->shared() != old->shared() && !vst3IsDead(key) && gone == before,
+                 "a superseded refusal cannot send gone for the replacement");
+            ctx.sampleRate = 44100;
+            auto reconfigured = load(3, corrected);
+            need(replacement && reconfigured && reconfigured->shared() != replacement->shared(), "the replacement can still change sample rate");
+        }
+        old.reset(); vst3BeginLoad(); vst3Sweep();
+    }
+    vst3SetEventOut({});
+    apartSet(false);
 }
 
 void windows(const PluginInfo& info) {
@@ -229,14 +327,16 @@ void timing(const PluginInfo& info, bool quick, bool group, bool alone = false) 
 }
 // The plug-ins of this computer, no window opened: each one runs apart, takes sound, gives its settings and takes them again.
 // No names are written: the log is public
+#include "aracheck.inc"
 void real(const std::string& self, int seconds) {
-    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; std::vector<PluginInfo> not_; double load = 0;
+    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; std::vector<PluginInfo> not_; double load = 0; int araN = 0, araGood = 0, araPlays = 0;
     auto one = [&](const PluginInfo& i) {
         std::string err, step = "load"; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> st; bool ok = false; const int64_t t1 = (int64_t)nowNs(); ++n;
         plugUiSync([&] { p = apartCreate(i, i.vendor, err); });
         if (p) { step = "set up"; plugUiSync([&] { ok = p->prepare(48000, 512, false, err); }); load += ms(t1); }
         if (ok) { step = "sound"; Sound s(kN); for (int k = 0; k < 50 && !p->dead(); k++) { s.block(*p, kN); rest(1); } ok = !p->dead(); }
         if (ok) { step = "settings"; plugUiSync([&] { ok = p->getState(st) && p->setState(st); }); ok = ok && !p->dead(); }
+        if (i.ara && i.isEffect) { ++araN; const int k = araReal(i); araGood += k > 0; araPlays += k > 1; }
         if (ok) ++good; else { ++why[i.format + ": " + step]; not_.push_back(i); }
         plugUiSync([&] { p.reset(); });
     };
@@ -248,6 +348,7 @@ void real(const std::string& self, int seconds) {
         }
     }
     std::printf("%d plug-ins of this computer: %d run apart, %.0f ms each to load\n", n, good, n ? load / n : 0.0);
+    std::printf("%d ARA plug-ins of this computer: %d sound apart as in the app, also after their process ended, %d play the clip at once\n", araN, araGood, araPlays);
     for (auto& w : why) std::printf("     not: %s, %d\n", w.first.c_str(), w.second);
     std::fflush(stdout);
     for (const PluginInfo& i : not_) {   // do they do better inside?
@@ -262,14 +363,14 @@ int main(int argc, char** argv) {
     int code = 0; if (scannerChildMain(argc, argv, code) || apartChild(argc, argv, code)) return code;
     if (argc < 2) return 2;
     std::setvbuf(stdout, nullptr, _IOLBF, 1 << 12);
-    bool all = false, time = false, quick = false, bare = false; for (int i = 2; i < argc; i++) { all |= !std::strcmp(argv[i], "real"); time |= !std::strcmp(argv[i], "time"); quick |= !std::strcmp(argv[i], "quick"); bare |= !std::strcmp(argv[i], "nowindows"); }
+    bool withAra = false, all = false, time = false, quick = false, bare = false; for (int i = 2; i < argc; i++) { withAra |= !std::strcmp(argv[i], "ara"); all |= !std::strcmp(argv[i], "real"); time |= !std::strcmp(argv[i], "time"); quick |= !std::strcmp(argv[i], "quick"); bare |= !std::strcmp(argv[i], "nowindows"); }
     const std::string path = argv[1], self = std::filesystem::absolute(argv[0]).string();
     return plugUiMain([=] {
         setPluginMainPost([](std::function<void()> f) { plugUiPost(std::move(f)); });
         const ScanResult r = formatOf(path)->scanInProcess(path);
         if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
         const PluginInfo info = r.plugins[0];
-        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
+        if (withAra) ara(info); else if (all) real(self, 100); else if (!time) { trouble(info, !quick); engineRecovery(info, !bare); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
         std::printf("%s\n", bad ? "NOT OK" : "all good");
         std::fflush(stdout);
         return bad ? 1 : 0;

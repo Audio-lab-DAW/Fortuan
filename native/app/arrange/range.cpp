@@ -100,10 +100,40 @@ void ArrangeScreen::rangeRedraw() {
   }
 }
 
+bool ArrangeScreen::toggleEditGroup(int track) {
+  if (!fSong) return false;
+  const int g = fSong->editGroupOf(track);
+  if (g < 0) {
+    if (window()) window()->notify("The selected track is not in a group", 0);
+    return false;
+  }
+  const bool on = !fSong->tracks[(size_t)g].editAll;
+  if (!fSong->setEditAll(g, on)) return false;
+  edited(false);
+  if (window()) window()->notify(on ? "Move, cut, slip or warp one clip: every track in " + fSong->tracks[(size_t)g].name + " follows" : "Each track in " + fSong->tracks[(size_t)g].name + " on its own again", 1);
+  return true;
+}
+
+// a range on a track that is edited together with others stands on all of them
+void ArrangeScreen::wholeGroup(Range& r) const {
+  if (!fSong) return;
+  int first = -1, last = -1;
+  const std::vector<RowRef> rows = rangeRows(r);
+  for (const RowRef& w : rows)
+    if (w.lane < 0 && !fSong->tracks[(size_t)w.track].editIn.empty())
+      for (int t : fSong->editTracks(w.track)) if (!fSong->tracks[(size_t)t].hidden) { first = first < 0 ? t : std::min(first, t); last = std::max(last, t); }
+  if (first < 0) return;
+  if (first < rows.front().track || (first == rows.front().track && rows.front().lane >= 0)) r.top = fSong->tracks[(size_t)first].id + "|";
+  else r.top = fSong->tracks[(size_t)rows.front().track].id + "|" + (rows.front().lane < 0 ? "" : fSong->tracks[(size_t)rows.front().track].lanes[(size_t)rows.front().lane].key);
+  if (last > rows.back().track) r.bottom = fSong->tracks[(size_t)last].id + "|";
+  else r.bottom = fSong->tracks[(size_t)rows.back().track].id + "|" + (rows.back().lane < 0 ? "" : fSong->tracks[(size_t)rows.back().track].lanes[(size_t)rows.back().lane].key);
+}
+
 void ArrangeScreen::setRange(const Range& r, bool keep) {
   rangeRedraw();
   if (!keep) more.clear();
   range = r;
+  wholeGroup(range);
   rangeRedraw();
   if (fRangeBox) fRangeBox->changed();
 }
@@ -495,7 +525,7 @@ void ArrTimeline::ghostRedraw() {
 bool ArrTimeline::slipOpen() {
   song::Song* S = fS->fSong.get();
   fSlipOpen = true;
-  if (!fSlipRange) return S->openSlip(fStretchSel ? fS->selected() : std::vector<std::string>{fClipId}, fSlip);
+  if (!fSlipRange) return S->openSlip(inHand(fClipId), fSlip);
   const song::RangeSel r = fS->rangeSel();
   S->splitRange(r);
   return S->openSlip(inRange(r), fSlip, false);
@@ -515,7 +545,7 @@ void ArrTimeline::slipDrop() {
   for (const auto& [id, v] : s.was) if (int a, b; S->findClip(id, a, b)) moved = moved || S->tracks[(size_t)a].clips[(size_t)b].off != v.get("off").num();
   if (moved) S->squashSince(fSteps0, "Slip clips");
   else while (S->history().undoSteps().size() > fSteps0 && S->canUndo()) S->undo();  // nothing moved: no cuts either
-  if (!fSlipRange && !fStretchSel) fS->select(S->chainOf(fClipId), false);
+  if (!fSlipRange && !fStretchSel) fS->select(S->tiedTo(fClipId), false);
   fS->edited(true);
   if (s.from.empty() && window())
     window()->notify(fSlipRange ? "There is nothing to slip in this range." : "This clip plays its whole recording. Shorten it or select a part, and there is room to slip.", 0);

@@ -27,7 +27,7 @@ Sustain 100, Prompt 50, Tone decay 65, Stiffness 100, Lid 65, Width 80, Soundboa
   Width, Listen from (Player / Audience / Mono).
 
 Presets (each voiced separately, levels within about 2 dB): Concert Grand, Studio Grand, Jazz Grand, Bright Pop Grand, Upright
-Piano, Felt Piano, Honky-tonk, Vintage Upright, Tack Piano, Wooden Hammers, Soft Hammers.
+Piano, Felt Piano, Honky-tonk, Vintage Upright, Tack Piano, Wooden Hammers, Soft Hammers. 14 more since 31 Dec 2026: `tools/native-lab/short_lists.py`.
 
 Code: `native/instruments/piano.cpp` and `piano_model.h` (421Thalamus only). Data and how to make it again:
 `tools/piano-lab/README.md`. Dials and presets: `native/app/devices/catalog.json` and `inst_presets.json`. Picture:

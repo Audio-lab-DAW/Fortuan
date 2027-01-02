@@ -238,7 +238,7 @@ folder, the code, else the words of the name. The search finds the shown and the
 ## Kept apart (engine/plug/apart.*, apart_sys.h)
 Setting `plugins.apart` (Mac, Windows, Linux; on). Plug-ins run in processes of their own, "rooms": this same program
 started with `--al-plug-host`. The app holds a stand-in (`PluginInstance`): calls over a socket, sound through shared memory, one
-round trip a block, so no delay is added. ARA plug-ins stay inside: they share memory with the app by design.
+round trip a block, so no delay is added. ARA plug-ins too, see below.
 - **Who shares a room** (Ilja's pick on the Priority Map, "Smart mix"; `roomFor` in apart.cpp, `PluginHost::tellRooms`). Proven, light
   ones share one, whoever made them: that is the cheapest way there is. Proven = 30 minutes of playing since the last stop, kept with
   how heavy it is in `<settings>/plug-ran.json` (the engine says once a minute what has run: `plugran`). A new one, a heavy one (15 % of a
@@ -264,6 +264,14 @@ round trip a block, so no delay is added. ARA plug-ins stay inside: they share m
   usually takes. One that needs longer is left out of that block (an effect passes the sound on, an instrument is silent, `Seam` rounds off
   the step), and of the next ones until its answer is there; that answer is dropped, notes in between are kept for it. Exports wait up to
   30 s. Before, one that stopped to think held up everything for up to 25 ms.
+- **ARA plug-ins** (Melodyne; engine/plug/apart_ara.inc, for 1.873). All tracks with the same one share a room, `ara <file>`, since they
+  share a document. The document is made in that room by the same `ara_link.cpp`; the app's `FarLink` hands on clips, tempo and saved edits.
+  The sounds stay in the app: a clip names its sound by a number, and the plug-in's threads read it piece by piece (65536 frames, four at a
+  time) through shared memory, filled by the thread that reads the room's messages. So nothing is stored twice, and reading works while
+  either main thread waits. Gain and fades stay in the app. After a crash: bound, set up, clips given again, edits as last read (two
+  seconds after a change, not while playing). The last track to let go of a room saves its edits first, for an undo.
+  Linux, Celemony's test plug-in: a block 1.2 to 1.5 us in the app, 2.7 to 4.7 apart; five minutes of stereo handed over and read in 59 to
+  83 ms, 72 to 79 in the app; back 7 ms after its process ended.
 - **What is seen** (devices/plug_down.*): `PlugCover` over the device's body and in the window's frame, which stays where it is
   and gets its view again when the plug-in is back. "Load Again" while it is off.
 - **Remembered:** `<settings>/plug-stops.json`, path|uid and when, 30 days. The plug-ins window says how often each stopped.
@@ -277,6 +285,7 @@ round trip a block, so no delay is added. ARA plug-ins stay inside: they share m
   is not measured.
 - **Checked** by `.github/workflows/plugins-apart.yml` on all three systems (`al-apart-check` with the plug-in that misbehaves,
   `testapp/badtest`: crash, hang, bad sound, on the audio and the main thread, while loading), times in its artifact.
+  ARA: `al-apart-check <ARATestPlugIn.vst3> ara` (aracheck.inc): same sound and notes as in the app, edits, process ended at rest and while reading.
 
 ## Recordings that stand in (song/standby.*, rest/standby.*, engine/mix/stand_in.h)
 Setting `plugins.standby`. While nothing plays, every track with a plug-in is rendered into the song's file

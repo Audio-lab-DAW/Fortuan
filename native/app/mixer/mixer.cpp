@@ -762,10 +762,10 @@ void MixerStrip::drawEq(SkCanvas* c, const Ctx& x) {
   if (!t && !master()) return;
   const uint32_t tint = t ? shownCol(t->color) : 0xffcfd3db;
   const fm::Value fx = t ? fP->song()->trackValue(fTrack).get("fx") : fP->song()->value().get("mfx");
-  if (!fEqPic || !fx.sameNode(fEqOf) || fEqRect != fPic || fEqTheme != x.th.id || fEqCol != tint) {
+  if (!fEqPic || !fx.sameNode(fEqOf) || fEqRect != fPic || fEqTheme != x.th.look || fEqCol != tint) {
     fEqOf = fx;
     fEqRect = fPic;
-    fEqTheme = x.th.id;
+    fEqTheme = x.th.look;
     fEqCol = tint;
     ++eqDrawn;
     std::vector<dev::Band> bands;  // every Pro EQ that is on, one after the other
@@ -881,6 +881,11 @@ void MixerStrip::knobSpots(std::vector<KnobSpot>& out) const {
   for (size_t i = 0; i < fOpenFx.size(); ++i)  // an opened channel's effect dials
     for (size_t k = 0; k < fOpenFx[i].dials.size(); ++k) if (openShows(fOpenFx[i].dials[k])) out.push_back({fOpenFx[i].pids[k], fOpenFx[i].dials[k]});
   for (int k = 0; k < VocalQuick::kDials; ++k) if (!fVoice.dials[k].isEmpty()) out.push_back({VocalQuick::pid(*S, fTrack, k), fVoice.dials[k]});
+}
+
+void MixerStrip::speak(Spoken& s) const {
+  s.role = Role::Group;
+  s.name = master() ? "Master" : trk() ? trk()->name : "";
 }
 
 void MixerStrip::actionSpots(std::vector<ActionSpot>& out) const {

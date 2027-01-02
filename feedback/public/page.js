@@ -79,7 +79,7 @@ $('again').addEventListener('click', () => { $('form').reset(); draw(); show(fal
 $('back').addEventListener('click', async () => {
   $('back').disabled = true;
   try { await call('api/answers/' + lastId, 'DELETE'); $('back').hidden = true; $('thanks').textContent = 'Taken back.'; $('backNote').textContent = 'Your answer is deleted.'; }
-  catch (err) { $('backNote').textContent = 'That did not work. Try again in a moment.'; }
+  catch (err) { $('backNote').textContent = 'Your answer is not deleted yet. Try again in a moment.'; }
   $('back').disabled = false;
 });
 

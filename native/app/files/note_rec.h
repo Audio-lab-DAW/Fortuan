@@ -18,6 +18,8 @@
 #include "pianoroll/note_ops.h"
 #include "song/song.h"
 
+namespace fn::song { class Engine; }
+
 namespace fn::files {
 
 struct RecNote {
@@ -28,6 +30,8 @@ struct RecNote {
   int pass = 0;         // the loop's pass it started in
   bool open = true;     // still held
   std::vector<std::pair<double, float>> bend, press, slide;  // of an MPE finger: song beat, semitones or 0..1
+  uint64_t attack = 0, owner = 0;
+  int magnetPitch = -1;
 };
 
 fm::Value exprOf(const RecNote& r);  // {"nex": {…}} of what a finger did, with only the points that matter; none: it did nothing
@@ -44,8 +48,11 @@ class NoteRec {
 
   void begin(double from, bool loop, double a, double b);
   void punch(double a, double b);  // after begin(): only what is played in a..b counts
-  void noteOn(const std::string& track, int p, double v, double beat, int pass);
-  void noteOff(const std::string& track, int p, double beat, int pass);
+  void noteOn(const std::string& track, int p, double v, double beat, int pass, uint64_t attack = 0,
+              int heard = -1, uint64_t owner = 0);
+  void readPitches(const song::Engine& engine);
+  bool pendingPitches() const { return !fReadPitches.empty(); }
+  void noteOff(const std::string& track, int p, double beat, int pass, uint64_t owner = 0);
   void expr(const std::string& track, int p, char kind, double v, double beat, int pass);  // the held note was bent ('b'), pressed ('p') or slid along its pad ('s')
   bool pending() const;        // finished notes that are not in the song yet
   // writes the finished notes (final: the held ones too, ended at beat/pass); returns the ids of the tracks that changed
@@ -67,6 +74,7 @@ class NoteRec {
   std::string styleTrack(song::Song& s, const std::string& from, const char* group);  // the track of a group made from `from` (made now, or found by its "styleOf" mark); "" = none
   std::string clipFor(song::Song& s, int track, double beat);
   std::vector<RecNote> fNotes;
+  std::vector<size_t> fReadPitches;
   std::map<std::string, std::string> fClip;  // track id -> the clip this recording made
   std::map<std::string, std::string> fStyleTrack;  // track id + group -> the track of that group, this recording
   double fFrom = 0, fA = 0, fB = 0;
