@@ -778,6 +778,10 @@ class ThalEngine : public Engine {
   }
   void setPluginsOff(bool off) override { thal::pluginsOff(off); }
   void setPluginsApart(bool on) override { thal::pluginsApart(on); }
+  void setHelper(const std::string& h, const std::string& k, const std::vector<std::string>& f) override { thal::pluginsHelper(h, k, f); }
+  std::vector<std::string> findHelpers() override { return thal::pluginsHelpers(); }
+  std::string newHelperKey() override { return thal::pluginsHelperKey(); }
+  bool serveHelp(bool on, const std::string& k, const std::map<std::string, std::string>& here, std::string& err) override { return thal::pluginsServe(on, k, here, err); }
   void setPluginRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) override { thal::pluginsRooms(alone, proven); }
   std::vector<unsigned long> pluginProcesses() const override { return thal::pluginProcesses(); }
 

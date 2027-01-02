@@ -492,8 +492,9 @@ static void renderBlock(float** out, int frames) {
     {   // the sound card page (np_sound.h): each a relaxed load when it is off
         const double rate = E.rate.load(std::memory_order_relaxed);
         NPW.out(out, 2, frames);
+        if (!E.playing.load(std::memory_order_relaxed)) NPHT.out(out, 2, frames, rate);   // matching headphones by ear, only while the song stands: before the corrections
         if (PUL.out(out[0], out[1], frames)) {}   // the app's own source, as it is
-        else if (!NPW.on() || NPW.corrected()) NPQ.process(out, 2, frames, rate, NPL.ceilNow());   // room correction (np_room.h): everything you hear, but not the test tone; a sweep only when it checks it
+        else if (!NPW.on() || NPW.corrected()) { NPQ.process(out, 2, frames, rate, NPL.ceilNow()); NPH.process(out, 2, frames, rate, NPL.ceilNow()); }   // room correction (np_room.h): everything you hear, but not the test tone; a sweep only when it checks it
         NPT.mix(out[0], out[1], frames, rate);
         NPO.apply(out[0], out[1], frames, rate);
         if (NPT.live.load(std::memory_order_relaxed)) {   // what leaves with the test tone, after everything (status "tonePeak")

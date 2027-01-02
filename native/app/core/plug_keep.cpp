@@ -168,6 +168,7 @@ void AppCore::wirePlugs(bool atStart) {
   fPlug->watch(this, [this] { fDevices->browser()->scanMoved(); });
   song::Song::plugPlace = [this](const std::string& path, const std::string& uid, const std::string& name) { return fPlug->place(path, uid, name); };
   fPlug->onTrouble = [this](const std::string& key, const std::string& k, const std::string& why) {
+    if (k == "here") return fUi.notify("plug-helper", "Helper computer not reached: its plug-ins run here (" + why + ")", 2, {}, 10);
     if (k == "crash") fPlugDown.insert(key); else fPlugDown.erase(key);
     std::string name = "A plug-in", vendor, type;
     bool inst = false;

@@ -97,6 +97,7 @@
       "Automation",
       "Browser",
       "Help and tutorials",
+      "Terminal (commands and pasted fixes)",
       "Fortuan links (Mac and Windows): open a view",
       "Sound Lab",
       "Artist Name Lab, with names for songs",
@@ -112,7 +113,8 @@
       "native/app/pianoroll",
       "native/app/vocal",
       "native/app/devices",
-      "native/app/lessons"
+      "native/app/lessons",
+      "native/app/terminal"
      ],
      "now": "Drawn with Skia at the screen's own rate, up to 240. Playhead and levels wait for the ear: you see what you hear, on Bluetooth too (1.872). Dropped pictures are not counted yet.",
      "goal": "240 a second, none dropped, every edge sharp at any size.",
@@ -212,7 +214,7 @@
       "native/engine/plug",
       "native/host"
      ],
-     "note": "Proven, light plug-ins share one process; new, heavy and once crashed ones each run alone. One that crashes turns grey and is loaded again. ARA plug-ins too, one process for each kind.",
+     "note": "A second computer can run heavy ones (View, Helper Computer). Proven, light plug-ins share one process; new, heavy and once crashed ones each run alone. One that crashes turns grey and is loaded again. ARA plug-ins too, one process for each kind.",
      "now": "Every system: kept apart, no added delay. ARA plug-ins (Melodyne) too.",
      "goal": "A broken plug-in never stops the music.",
      "next": "Try the ARA way with Melodyne itself.",
@@ -259,7 +261,8 @@
       "Linux: ALSA",
       "First start picks and ranks by itself",
       "Straight to DAC, nothing mixed in",
-      "Upsampling to DAC, off at start"
+      "Upsampling to DAC, off at start",
+       "Headphone correction, by ear or lavalier mic"
      ],
      "code": [
       "native/common"

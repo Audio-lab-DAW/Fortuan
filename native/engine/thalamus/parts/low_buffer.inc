@@ -64,7 +64,7 @@ static void lowSet(uint32_t want) {
     B.since = steadyNs(); B.counting = false; B.extra = 0;
     const DeviceInfo d = outInfo();
     NPK.place(E.isOpen ? E.dev.load() : 0);   // other cards wait for this one's new size
-    E.outLat = (double)d.way() + NPK.leadFrames() + NPQ.leadFrames();
+    E.outLat = (double)d.way() + NPK.leadFrames() + eqLead();
     lowMargin(d.buffer);
 }
 // a device is opened: the usual sizes come back first, so that nothing small is taken for the usual. Called with the device lock held.
@@ -79,7 +79,7 @@ static al::CycleUse gCycle; static uint32_t gCycleDev = 0; static bool gCycleCan
 static void cyclePut(double use) {
     if (use == E.cycleUse.load() || !setCycleUsage(E.dev, use)) return;
     E.cycleUse = use; SHD.share = (float)use;   // the dropout shield has that much less time
-    E.outLat = (double)outInfo().way() + NPK.leadFrames() + NPQ.leadFrames();
+    E.outLat = (double)outInfo().way() + NPK.leadFrames() + eqLead();
 }
 static void cycleTick(int64_t now) {   // with the device lock held
     if (gCycleDev != E.dev) {   // another card: the usual again, and this one is asked whether it can
