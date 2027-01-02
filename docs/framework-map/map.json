@@ -517,7 +517,7 @@
       "login",
       "native/app/account"
      ],
-     "note": "Server online at login.fortuan421.com with one-button mail. The app has its page in Settings > Account, in a test build. Google, Microsoft, Discord, GitHub and passkeys come with their keys."
+     "note": "Server online at login.fortuan421.com with one-button mail. The app has its page in Settings > Account. Google, Microsoft, Discord, GitHub and passkeys come with their keys."
     },
     {
      "id": "daily-run",

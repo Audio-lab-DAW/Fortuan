@@ -1,3 +1,4 @@
+v1.874 [new Look] Account in Settings. Sign in with one button in a mail. Never needed to make music.
 v1.874 [fixed Tracks] Scrolled tracks. Track headers now go under the time bar and the rows below it, not over them.
 v1.874 [better Updates] Taller What is new. Drag its bottom edge to set height. Column names stay in view while you scroll.
 v1.874 [fixed Mouse and keys] Qwerty button. On, it lights as one with its arrow, and its word is centred.
