@@ -8,7 +8,7 @@ workflow:
 variables:
   SYSTEM:
     value: all
-    options: [all, mac, windows, linux]
+    options: [all, mac, windows, linux, tests]
     description: Choose which release builds to run.
   CCACHE_DIR: $CI_PROJECT_DIR/.ccache
   CCACHE_BASEDIR: $CI_PROJECT_DIR
@@ -39,7 +39,9 @@ linux:
   allow_failure: true   # the Store package must stay downloadable if one system fails
   rules:
     - if: '$SYSTEM == "all" || $SYSTEM == "linux"'
-  tags: [saas-linux-medium-amd64]
+  # 16 cores. The open-source programme gives the group Ultimate, which allows the big Linux machines; until 2 Jan 2027 this
+  # ran on 4. A minute here counts 6 times, on 4 cores 2 times, so a full build costs about the same and is done sooner.
+  tags: [saas-linux-xlarge-amd64]
   image: ubuntu:22.04
   timeout: 3h
   variables:
@@ -92,6 +94,55 @@ linux:
       - build-info.txt
       - nui-out/gpu/summary.json
       - nui-out/window/window.json
+
+# The whole test suite (the list is the linux job of native-ui.yml). Nothing ran it after GitHub stopped on 1 Jan 2027.
+# It never holds up a release; tools/release-watch/build_times.py names it when it fails. A commit that passed is not
+# tested again by the timer.
+tests:
+  allow_failure: true
+  needs: []
+  rules:
+    - if: '$SYSTEM == "all" || $SYSTEM == "tests"'
+  tags: [saas-linux-xlarge-amd64]
+  image: ubuntu:24.04
+  timeout: 2h
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+    CMAKE_C_COMPILER_LAUNCHER: ccache
+    CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    RUNNER_TEMP: /tmp/runner
+  cache:
+    - key:
+        files: [native/app/skia.lock]
+        prefix: linux
+      paths: [.skia/]
+    - *ccache
+  script:
+    - if [ "$CI_PIPELINE_SOURCE" = schedule ] && [ "$(cat .ccache/passed 2>/dev/null)" = "$CI_COMMIT_SHA" ]; then echo "This commit passed already"; exit 0; fi
+    - echo '== install'
+    - apt-get update -q > /dev/null
+    - >
+      apt-get install -y -q build-essential git curl ca-certificates unzip zip cmake ninja-build pkg-config ccache python3 python3-yaml file
+      libasound2-dev libfontconfig1-dev libcurl4-openssl-dev libdbus-1-dev libgl-dev libegl-dev libxkbcommon-dev
+      libx11-dev libxext-dev libxcursor-dev libxfixes-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev
+      fonts-dejavu-core > /dev/null
+    - curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal > /dev/null
+    - export PATH="$HOME/.cargo/bin:$PATH"; mkdir -p "$RUNNER_TEMP"
+    - SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 "$PWD/.skia")
+    - git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+    - echo '== configure'
+    - cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
+    - echo '== compile'
+    - cmake --build build
+    - cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine aldacrendercheck almillionnotescheck almodel
+    - ccache --show-stats
+    - echo '== test'
+    - python3 tools/native-app/run_checks.py -j 12
+    - echo "$CI_COMMIT_SHA" > .ccache/passed
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths: [checks/]   # what each test said; its pictures are too many to keep
 
 mac:
   allow_failure: true   # the Store package must stay downloadable if one system fails
