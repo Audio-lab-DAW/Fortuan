@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Is anything ready still waiting? (Ilja, 2 Jan 2027: what is ready is released at once.)
 
-Two things are looked for, each one a line:
+Three things are looked for, each one a line:
 - a system (Mac, Windows, Linux) that GitLab built half an hour ago or more, with a higher build than people can get;
+- a build that failed, ran out of time or lost its minutes to setting up, also in a run GitLab calls passed (build_times.py);
 - work in an open pull request nobody has touched for hours (a draft counts: "waits for a builder" is still waiting).
 
 watch.py runs this too. Alone:  python3 tools/release-watch/nothing_waits.py
 Exit 1 when something waits."""
 import json, subprocess, sys, urllib.request
+
+import build_times
 from datetime import datetime, timedelta, timezone
 
 REPO = 'Fortuan421/Fortuan'
 GITLAB = 'https://gitlab.com/api/v4/projects/fortuan%2Ffortuan-app'
-SYSTEMS = {'mac': 'mac', 'windows': 'win', 'linux': 'linux'}
+SYSTEMS = {'mac': 'mac', 'windows': 'win', 'windows-fast': 'win', 'linux': 'linux'}
 BUILT_FOR = timedelta(minutes=30)
 READY_FOR, DRAFT_FOR = timedelta(hours=3), timedelta(hours=12)
 
@@ -106,6 +109,7 @@ def look():
     now, out = datetime.now(timezone.utc), []
     # each half on its own: one source that does not answer must not hide the other
     for name, half in (('builds', lambda: builds(now)),
+                       ('build times', build_times.look),
                        ('pull requests', lambda: idle(gh('pulls?state=open&per_page=100'), now))):
         try:
             out += half()
