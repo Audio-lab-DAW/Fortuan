@@ -235,7 +235,7 @@
      "kind": "notes",
      "icon": "mod",
      "name": "Modulation",
-     "sub": "moves any dial"
+     "sub": "moves any dial, and learns from your hand as you play"
     },
     {
      "id": "record",
