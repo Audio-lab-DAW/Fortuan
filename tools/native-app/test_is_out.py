@@ -17,6 +17,8 @@ class IsOut(unittest.TestCase):
         w = web({f'{BASE}/download/update-lists/fortuan-native-manifest-mac.json': json.dumps({'version': '1.873'})})
         self.assertTrue(is_out('mac', '1.873', w))
         self.assertFalse(is_out('mac', '1.874', w))
+        self.assertTrue(is_out('mac', '1.872', w))    # a newer one is out: the older is not offered again
+        self.assertFalse(is_out('mac', '1.1000', w))  # numbers, not letters
         self.assertFalse(is_out('win', '1.873', w))   # no list yet
 
     def test_broken_list(self):
@@ -26,7 +28,7 @@ class IsOut(unittest.TestCase):
     def test_linux(self):
         app = {f'{BASE}/download/fortuan-1.873-build2008/Fortuan-Linux.AppImage': ''}
         self.assertTrue(is_out('linux', '1.873', web(app)))
-        self.assertFalse(is_out('linux', '1.87', web(app)))
+        self.assertTrue(is_out('linux', '1.87', web(app)))
         self.assertFalse(is_out('linux', '1.874', web(app)))
         self.assertFalse(is_out('linux', '1.873', web({})))   # Latest without the Linux app
 
