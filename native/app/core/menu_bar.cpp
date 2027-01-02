@@ -681,6 +681,7 @@ const BarLine kBar[] = {
     item("Real Singer for Vocal…", "inst.vocal.singer"),
     item("Tempo Orbit", "view.tempoOrbit"),
     item("Phone as Controller…", "phone.panel"),
+    item("Helper Computer…", "helper.panel"),
     item("OSC Remote Control…", "osc.panel"),
     line(),
     item("Notifications…", "view.notifications"),

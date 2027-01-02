@@ -9,6 +9,7 @@
 #include "../../host/plugin_api.h"
 
 #include "apart_sys.h"
+#include "helper_net.h"
 #include "plug_snap.h"
 #include "ara_link.h"
 
@@ -105,7 +106,7 @@ class Remote;
 void winSaid(uint32_t op, In in);
 // one process, for one maker's plug-ins. The last stand-in that lets go of it ends it
 struct Proc {
-    std::string maker;
+    std::string maker; bool away = false;   // away: its plug-ins run on the helper computer
     sys::Line line; sys::Kid kid; sys::Mem doorMem; Door* door = nullptr;
     std::atomic<bool> dead{false};
     std::string why;                     // written before dead
@@ -143,8 +144,12 @@ std::atomic<int> gOn{-1};
 // path|uid. gSplit: ended, or may have, since the app started
 std::mutex& gRoomM = *new std::mutex; std::set<std::string>& gAlone = *new std::set<std::string>; std::set<std::string>& gProven = *new std::set<std::string>; std::set<std::string>& gSplit = *new std::set<std::string>; bool gMixed = false;
 std::string fileOf(const PluginInfo& i) { return i.path + "|" + i.uid; }
+// the helper computer (gRoomM): where it is, its code, and the plug-ins that run there
+HelperUse& gHelp = *new HelperUse;
+bool helped(const std::string& file) { std::lock_guard<std::mutex> g(gRoomM); return !gHelp.host.empty() && gHelp.files.count(file); }
 std::string roomFor(const PluginInfo& i, const std::string& maker) {
     const std::string me = fileOf(i), own = "new " + me;
+    if (helped(me)) return "helper " + me;
     {
         std::lock_guard<std::mutex> g(gRoomM);
         if (gAlone.count(me) || gSplit.count(me)) return "alone " + me;
@@ -165,6 +170,7 @@ struct Line {
         mem.end(sizeof(Shared));
     }
 };
+constexpr uint32_t kShow = 103;
 struct FarAra {   // the ARA side of a stand-in (FarLink)
     virtual ~FarAra() = default;
     virtual bool bindTo(Line& l, std::string& err) = 0;
@@ -359,6 +365,11 @@ public:
         return restoreState(*ln(), s);
     }
 
+    bool away() const { return ln()->proc->away; }
+    bool showAway(std::string& err) {   // its window opens on the helper's screen
+        In r; if (!ask(kShow, {}, r, 30)) { err = "the helper computer does not answer"; return false; }
+        const bool ok = r.v<bool>(); err = r.s(); return ok;
+    }
     bool hasEditor() override { In r; return ask(opHasEditor, {}, r) && r.v<bool>(); }
     bool openEditor(void* parent, int& w, int& h, std::function<void(int, int)> f, std::string& err) override {
         { std::lock_guard<std::mutex> g(cbM); onSize = std::move(f); }
@@ -433,8 +444,10 @@ void Proc::read() {
     bool some = false; for (auto& w : waits) some |= in(w.first);
     std::set<std::string> files; for (auto& kv : list) if (kv.second) files.insert(fileOf(kv.second->pinfo));
     const bool sure = some || files.size() < 2;
-    auto mine = [&](uint32_t id) { return sure && (!some || in(id)); };
-    { std::lock_guard<std::mutex> r(gRoomM); for (auto& kv : list) if (kv.second && (!sure || mine(kv.first))) gSplit.insert(fileOf(kv.second->pinfo)); }
+    const bool lost = away && why == "ended by itself";   // the network, not a plug-in: none is counted as one that crashes
+    if (lost) why = "lost the helper computer";
+    auto mine = [&](uint32_t id) { return !lost && sure && (!some || in(id)); };
+    { std::lock_guard<std::mutex> r(gRoomM); for (auto& kv : list) if (!lost && kv.second && (!sure || mine(kv.first))) gSplit.insert(fileOf(kv.second->pinfo)); }
     for (auto& kv : list) if (kv.second) { kv.second->blamed = mine(kv.first); kv.second->event(evCrashed, mine(kv.first)); }
 }
 Proc::~Proc() {
@@ -460,6 +473,11 @@ std::shared_ptr<Proc> procOf(const std::string& maker, std::string& err) {
     o.v(pass.h[0]).v(pass.h[1]).v(pass.h[2]);
 #endif
     p->send(opDoor, 0, o, &pass); p->doorMem.shared();
+    if (maker.compare(0, 7, "helper ") == 0) {
+        p->away = true;
+        std::lock_guard<std::mutex> r(gRoomM);
+        p->send(100 /* kOpHelper */, 0, Out().s(gHelp.host).v(gHelp.port).s(gHelp.key));
+    }
     gProcs[maker] = p;
     return p;
 }
@@ -541,8 +559,9 @@ struct Players {
         h->place = -1; h->sh->ack.store(h->sh->req.load()); if (h->sh->asleep.load()) h->mem.wake(h->sh->ack, 1);
     }
 };
+#include "apart_helper.inc"
 struct Child {
-    Players players;
+    Players players; std::unique_ptr<Bridge> bridge;
     sys::Line line; std::mutex sendM;
     std::map<uint32_t, std::unique_ptr<Hosted>> list; std::mutex listM; std::condition_variable listCv;   // listM: news() on its own thread
 #ifdef __linux__
@@ -563,6 +582,13 @@ Out layout(PluginInstance& p, bool ok, const std::string& err) {
     return o;
 }
 void Child::one(const Head& h, In& in, sys::Gift gift) {
+    if (bridge) return bridge->fromApp(h, in, gift);
+    if (h.op == kOpHelper) {
+        const std::string host = in.s(); const int port = in.v<int>(); const std::string key = in.s();
+        bridge = std::make_unique<Bridge>(); bridge->app = &line; bridge->appM = &sendM; bridge->door = players.door; bridge->doorMem = &players.mem;
+        bridge->open(host, port, key);   // a helper that can't be reached is told when the plug-in is made
+        return;
+    }
     if (h.op == opCreate) {
         const PluginInfo info = getInfo(in); std::string err;
 #ifdef _WIN32
@@ -699,6 +725,61 @@ bool apartOn() {
 }
 void apartSet(bool on) { gOn = on ? 1 : 0; }
 void apartRooms(std::set<std::string> alone, std::set<std::string> proven) { std::lock_guard<std::mutex> g(gRoomM); gAlone = std::move(alone); gProven = std::move(proven); gMixed = true; }
+bool apartHelped(const PluginInfo& info) { return helped(fileOf(info)); }
+void helperUse(const HelperUse& u) { std::lock_guard<std::mutex> g(gRoomM); gHelp = u; gHelp.key = net::tidyKey(u.key); }
+std::vector<std::string> helperFind(int port) { return net::findHelpers(port, 400); }
+std::string helperNewKey() { return net::newKey(); }
+void helperStop() {
+    Server& S = server();
+    {
+        std::lock_guard<std::mutex> g(S.m); if (!S.on) return; S.on = false;
+        net::shut(S.tcp); net::shut(S.udp); for (net::Sock s : S.open) net::shut(s);
+    }
+#ifdef _WIN32
+    net::close(S.tcp); net::close(S.udp);   // Windows: only closing ends a waiting accept
+#endif
+    if (S.accepts.joinable()) S.accepts.join();
+    if (S.answers.joinable()) S.answers.join();
+#ifndef _WIN32
+    net::close(S.tcp); net::close(S.udp);
+#endif
+    std::unique_lock<std::mutex> g(S.m); S.cv.wait(g, [&] { return S.live == 0; });
+}
+bool helperServe(int port, const std::string& key, std::map<std::string, std::string> here, std::string& err) {
+    Server& S = server();
+    { std::lock_guard<std::mutex> g(S.m); S.here = std::move(here); if (S.on && S.key == net::tidyKey(key)) return true; }
+    helperStop();
+    const net::Sock tcp = net::openAt(port, false), udp = net::openAt(port, true);
+    if (tcp == net::kNone || udp == net::kNone) { net::close(tcp); net::close(udp); err = "port " + std::to_string(port) + " is in use"; return false; }
+    std::lock_guard<std::mutex> g(S.m);
+    S.tcp = tcp; S.udp = udp; S.key = net::tidyKey(key); S.on = true;
+    S.accepts = std::thread([tcp] {
+        Server& S = server();
+        for (;;) {
+            sockaddr_in from{}; socklen_t len = sizeof from;
+            const net::Sock s = accept(tcp, (sockaddr*)&from, &len);
+            std::lock_guard<std::mutex> g(S.m);
+            if (!S.on) { net::close(s); return; }
+            if (s == net::kNone) continue;
+            if (!net::homeAddress(ntohl(from.sin_addr.s_addr)) || S.live >= 64) { net::close(s); continue; }
+            net::ready(s); S.open.insert(s); ++S.live;
+            std::thread([s] {
+                serveOne(s);
+                Server& S = server(); std::lock_guard<std::mutex> g(S.m); S.open.erase(s); net::close(s); --S.live; S.cv.notify_all();
+            }).detach();
+        }
+    });
+    S.answers = std::thread([udp] {
+        Server& S = server(); const std::string me = "fortuan-helper!" + net::thisName();
+        for (;;) {
+            char b[64]; sockaddr_in from{}; socklen_t len = sizeof from;
+            const auto k = recvfrom(udp, b, sizeof b, 0, (sockaddr*)&from, &len);
+            { std::lock_guard<std::mutex> g(S.m); if (!S.on) return; }
+            if (k == 15 && !std::strncmp(b, "fortuan-helper?", 15) && net::homeAddress(ntohl(from.sin_addr.s_addr))) sendto(udp, me.data(), (int)me.size(), 0, (sockaddr*)&from, len);
+        }
+    });
+    return true;
+}
 void apartByMaker() { std::lock_guard<std::mutex> g(gRoomM); gAlone.clear(); gProven.clear(); gSplit.clear(); gMixed = false; }
 int64_t& apartDue() { return tlDue; }
 void apartDueAhead(int64_t ns) { gDueAhead.store(ns, std::memory_order_relaxed); }
@@ -817,6 +898,10 @@ bool farSized(Far& f, uint32_t op, const Out& o, int& w, int& h, std::string& er
 }  // namespace
 
 bool winOpen(const std::string& key, const std::string& title, std::shared_ptr<PluginInstance> p, std::function<void()> onClosed, int& w, int& h, std::string& err, bool inApp) {
+    if (Remote* a = dynamic_cast<Remote*>(p.get()); a && a->away()) {
+        std::string why; if (a->showAway(why)) why = "its window is open on the helper computer"; else if (why.empty()) why = "its window can't open on the helper computer";
+        err = why; return false;
+    }
     Remote* r = sys::kOwnWindows && plugUiWindows() ? dynamic_cast<Remote*>(p.get()) : nullptr;
     if (!r) return plugUiOpen(key, title, std::move(p), std::move(onClosed), w, h, err, inApp);
     if (Far* f = far_(key)) { w = f->w; h = f->h; return true; }

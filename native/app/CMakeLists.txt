@@ -255,7 +255,7 @@ target_link_libraries(fn_core PUBLIC fn_shine)
 # a phone as a controller (docs/native-ui/phone.md)
 target_sources(fn_core PRIVATE devices/inst_pics_copy.cpp copies/leave.cpp)  # the pad of a changeable copy
 target_sources(fn_core PRIVATE song/copy_fx.cpp copies/effects.cpp copies/window_fx.cpp)  # copies of effects
-target_sources(fn_core PRIVATE ctl/phone.cpp ctl/phone_net.cpp rest/phone_window.cpp)
+target_sources(fn_core PRIVATE ctl/phone.cpp ctl/phone_net.cpp rest/phone_window.cpp rest/helper_window.cpp)
 # QR Code generator (MIT, native/third_party/qrcodegen): the code a phone scans to be the microphone of room correction
 if(NOT EMSCRIPTEN)  # it throws, which the web build can't
   target_sources(fn_core PRIVATE ../third_party/qrcodegen/qrcodegen.cpp)

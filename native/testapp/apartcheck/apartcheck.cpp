@@ -17,6 +17,7 @@
 #include "../../common/json.h"
 #include "../../common/coreaudio.h"
 #ifdef __APPLE__
+#include <algorithm>
 #include <CoreAudio/CoreAudio.h>
 #endif
 #include <cmath>
@@ -397,12 +398,67 @@ void real(const std::string& self, int seconds) {
         std::printf("     inside: made %d, set up %d, settings read %d, taken %d\n", made, set, got, took); std::fflush(stdout);
     }
 }
+// a second computer (apart.h, helper): this program is both, over this computer's own network
+void helper(const PluginInfo& info) {
+    const std::string key = helperNewKey(), file = info.path + "|" + info.uid;
+    const int port = 4299;
+    std::string err;
+    need(helperServe(port, key, {{info.uid + "\n" + info.path, info.path}}, err), "it helps " + err);
+    std::string low = key.substr(0, 4) + "-" + key.substr(4); for (char& c : low) c = (char)std::tolower((unsigned char)c);
+    helperUse({"127.0.0.1", low, port, {file}});
+    need(apartHelped(info), "this one runs there");
+    std::shared_ptr<PluginInstance> p;
+    plugUiSync([&] { p = apartCreate(info, "Trouble", err); });
+    if (!need(p != nullptr, "loaded over the network, the code typed with a dash and small letters " + err)) return;
+    need(p->info().path == info.path, "the song keeps this computer's path");
+    bool set = false; plugUiSync([&] { set = p->prepare(48000, 512, false, err); });
+    need(set && !p->params().empty(), "set up " + err);
+    Sound s(kN);
+    need(s.block(*p, kN) && std::fabs(s.a[5] - .25f) < 1e-6f, "sound goes there and back in one block");
+    p->setParam(2, .5); rest(100); s.block(*p, kN); s.block(*p, kN);
+    need(std::fabs(s.a[5] - .125f) < 1e-4f, "a dial works");
+    std::vector<uint8_t> quiet; plugUiSync([&] { need(p->getState(quiet) && !quiet.empty(), "its settings are read"); need(p->setState(quiet), "and written"); });
+    s.c.sampleRate = 48000;
+    std::vector<double> took;
+    for (int i = 0; i < 2000; i++) { const int64_t a = (int64_t)nowNs(); if (s.block(*p, kN)) took.push_back(ms(a)); rest(1); }
+    std::sort(took.begin(), took.end());
+    char line[200]; std::snprintf(line, sizeof line, "%zu of 2000 blocks of 2.7 ms came back: half within %.3f ms, 99 of 100 within %.3f ms", took.size(), took.empty() ? 0 : took[took.size() / 2], took.empty() ? 0 : took[took.size() * 99 / 100]);
+    need(took.size() > 1900, line);
+    std::atomic<int> told{0}, blamed{0};
+    plugUiSync([&] { p->setEventSink([&](uint32_t k, uint32_t a) { if (k == evCrashed) { blamed += (int)a; ++told; } }); });
+    p->setParam(1, 1 / 7.0);   // it crashes over there
+    for (int i = 0; i < 1000 && !p->dead(); i++) { s.block(*p, kN); rest(2); }
+    for (int i = 0; i < 100 && !told; i++) rest(5);
+    need(p->dead() && told == 1 && blamed == 1 && !s.block(*p, kN) && p->runState().why.find("crashed") == 0, "a crash over there is a crash here (" + p->runState().why + ")");
+    bool back = false; plugUiSync([&] { back = p->revive(quiet, err); });
+    need(back, "loaded again on the helper " + err);
+    plugUiSync([&] { p->setEventSink([&](uint32_t k, uint32_t a) { if (k == evCrashed) blamed += (int)a; }); });
+    blamed = 0;
+    s.block(*p, kN); need(s.block(*p, kN) && std::fabs(s.a[5] - .125f) < 1e-4f, "with its settings");
+    helperStop();
+    for (int i = 0; i < 400 && !p->dead(); i++) { s.block(*p, kN); rest(2); }
+    need(p->dead() && blamed == 0, "the helper switched off: noticed, nobody blamed (" + p->runState().why + ")");
+    plugUiSync([&] { need(!p->revive(quiet, err), "and it says why it does not come back: " + err); p.reset(); });
+    plugUiSync([&] { p = apartCreate(info, "Trouble", err); });
+    need(!p && err.find("does not answer") != std::string::npos, "no helper: " + err);
+    need(helperServe(port, key, {}, err), "it helps again " + err);
+    plugUiSync([&] { p = apartCreate(info, "Trouble", err); });
+    need(!p && err.find("not installed") != std::string::npos, "only its own plug-ins are loaded: " + err);
+    helperUse({"127.0.0.1", "WRONGWRONGWR", port, {file}});
+    plugUiSync([&] { p = apartCreate(info, "Trouble", err); });
+    need(!p && err.find("refused") != std::string::npos, "a wrong code is refused: " + err);
+    helperStop();
+    helperUse({});
+    need(apartJson() == "[]", "no process is left");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     int code = 0; if (scannerChildMain(argc, argv, code) || apartChild(argc, argv, code)) return code;
     if (argc < 2) return 2;
     std::setvbuf(stdout, nullptr, _IOLBF, 1 << 12);
+    bool net = false; for (int i = 2; i < argc; i++) net |= !std::strcmp(argv[i], "helper");
     bool withAra = false, all = false, time = false, quick = false, bare = false; for (int i = 2; i < argc; i++) { withAra |= !std::strcmp(argv[i], "ara"); all |= !std::strcmp(argv[i], "real"); time |= !std::strcmp(argv[i], "time"); quick |= !std::strcmp(argv[i], "quick"); bare |= !std::strcmp(argv[i], "nowindows"); }
     const std::string path = argv[1], self = std::filesystem::absolute(argv[0]).string();
     return plugUiMain([=] {
@@ -410,7 +466,7 @@ int main(int argc, char** argv) {
         const ScanResult r = formatOf(path)->scanInProcess(path);
         if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
         const PluginInfo info = r.plugins[0];
-        if (withAra) ara(info); else if (all) real(self, 100); else if (!time) { trouble(info, !quick); engineRecovery(info, !bare); early(info, self);   // (last: a file that ended once gets one room for all of its own)
+        if (net) helper(info); else if (withAra) ara(info); else if (all) real(self, 100); else if (!time) { trouble(info, !quick); engineRecovery(info, !bare); early(info, self);   // (last: a file that ended once gets one room for all of its own)
             if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
         std::printf("%s\n", bad ? "NOT OK" : "all good");
         std::fflush(stdout);

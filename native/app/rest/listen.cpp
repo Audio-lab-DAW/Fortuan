@@ -216,6 +216,7 @@ void installB(AppCore& app, Reg& C) {
   installRefs(app, C);
   installOsc(app, C);
   installPhone(app, C);
+  installHelper(app, C);
   C("album.page", "Mastering page (album sequence)…", "File", "album mastering sequence gap crossfade loudness cd", [ap] {
     fillAlbum(*ap, openSheet(*ap, "album", std::make_unique<Sheet>("Mastering page", 560)));
   });

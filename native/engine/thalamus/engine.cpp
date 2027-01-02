@@ -917,6 +917,35 @@ void pluginsRooms(const std::vector<std::string>& alone, const std::vector<std::
     (void)alone; (void)proven;
 #endif
 }
+void pluginsHelper(const std::string& host, const std::string& key, const std::vector<std::string>& files) {
+#ifdef AL_WITH_VST3
+    helperUse({host, key, kHelperPort, {files.begin(), files.end()}});
+#else
+    (void)host; (void)key; (void)files;
+#endif
+}
+std::vector<std::string> pluginsHelpers() {
+#ifdef AL_WITH_VST3
+    return helperFind(kHelperPort);
+#else
+    return {};
+#endif
+}
+std::string pluginsHelperKey() {
+#ifdef AL_WITH_VST3
+    return helperNewKey();
+#else
+    return {};
+#endif
+}
+bool pluginsServe(bool on, const std::string& key, const std::map<std::string, std::string>& here, std::string& err) {
+#ifdef AL_WITH_VST3
+    if (!on) { helperStop(); return true; }
+    return helperServe(kHelperPort, key, here, err);
+#else
+    (void)key; (void)here; if (on) err = "this build has no plug-ins"; return !on;
+#endif
+}
 std::vector<unsigned long> pluginProcesses() {
 #ifdef AL_WITH_VST3
     return apartPids();
