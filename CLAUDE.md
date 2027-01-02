@@ -25,6 +25,9 @@
 ## On-screen wording (Ilja, 26 Dec 2026)
 - Every text the app shows is short: no needless "the", no long sentences. Rules in docs/design/wording.md; check with tools/native-app/check_wording.py. Menus show Title Case: run tools/native-app/check_capitals.py --fix after adding or renaming a menu entry.
 
+## Before every merge (2 Jan 2027)
+- Run `python3 tools/checks/before_merge.py` and merge only when it says all passed. It takes seconds, needs Python alone and is the only check before a merge while GitHub's builders do not start. A new quick check joins its list.
+
 ## Clear controls (Ilja, 1 Jan 2027)
 - No control that can be misread and no vague error: rules in docs/design/clear-controls.md; check with tools/native-app/check_clear.py. Read them before adding a form, a tick box, a switch or an error message.
 
