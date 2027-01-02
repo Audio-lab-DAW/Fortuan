@@ -195,8 +195,8 @@ int main(int argc, char** argv) {
 
   if (part("looks")) {  // the usual look: every picture is there, in Ilja's order, with its look in colour
     check(M->order() == "OFWSL", "the song first, then the spectrum, the wave, the stereo picture and the levels");
-    check(M->wave()->style == ui::MapWave::Double && M->spectrum()->style == ui::MapSpectrum::Range && O->clipsOn && O->soundOn && O->autoOn && !M->refLine,
-          "the usual looks: double heat, the range in many colours, clips and sound with the automation, no reference line");
+    check(M->wave()->style == ui::MapWave::Line && M->wave()->whole == ui::MapWave::Strip && M->spectrum()->style == ui::MapSpectrum::Range && O->clipsOn && O->soundOn && O->autoOn && !M->refLine,
+          "the usual looks: heat line, the range in many colours, clips and sound with the automation, no reference line");
     float x = -1;
     bool sorted = true;
     for (char k : M->order()) { const SkRect r = M->pane(k)->winRect(); sorted = sorted && r.left() >= x && r.width() >= 60; x = r.right() - 1; }
@@ -222,6 +222,51 @@ int main(int argc, char** argv) {
     settle(0.4);
     shot("usual-pointer");
     for (char k : std::string("WFSL")) check(colour(k) > 0.005, std::string(M->pane(k)->name()) + " is in colour (" + std::to_string(colour(k)) + ")");
+  }
+
+  if (part("looks")) {  // the whole song's wave stays while it plays (Ilja, 2 Jan 2027)
+    ui::MapWave* w = M->wave();
+    away();
+    play(true);
+    settle(1.5);
+    const float top = w->wholeTop(), h = w->bounds().height();
+    check(w->whole == ui::MapWave::Strip && top > 0 && top < h - 8 && w->wholeDrawn > 0, "playing, the whole song stands in a strip at the foot");
+    auto lit = [&] {  // points of the strip that are not the ground
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      const SkRect r = w->winRect();
+      const SkColor ground = pm.getColor(int((r.right() - 2) * K), int((r.bottom() - 1) * K));
+      int n = 0;
+      for (int y = int((r.top() + w->wholeTop() + 2) * K); y < int(r.bottom() * K) - 1; ++y)
+        for (int x = int(r.left() * K) + 1; x < int(r.right() * K) - 1; ++x) n += pm.getColor(x, y) != ground;
+      return n;
+    };
+    const int at = lit();
+    check(at > 200, "and it has a wave in it (" + std::to_string(at) + ")");
+    const int drawn = w->wholeDrawn;
+    settle(2);
+    check(w->wholeDrawn == drawn, "playing does not draw it anew");
+    play(false);
+    settle(0.5);
+    const SkRect r = w->winRect();
+    click({r.left() + r.width() * 0.5f, r.bottom() - 5});
+    const double beats = A->master.cells() / (double)ui::MasterMap::kPerBeat;
+    check(std::fabs(A->beatNow() - beats / 2) < beats / 40, "a press in the middle of the strip goes to the middle of the song");
+    for (int whole = 0; whole < ui::MapWave::kWholes; ++whole)
+      for (int played = 0; played < ui::MapWave::kPlayed; ++played) {
+        w->whole = (ui::MapWave::Whole)whole;
+        w->played = (ui::MapWave::Played)played;
+        M->sync(false);
+        play(true);
+        settle(1.2);
+        shot("whole-" + std::to_string(whole) + "-" + std::to_string(played));
+        play(false);
+        settle(0.3);
+      }
+    M->applyState(usual);
+    A->locate(320);
+    play(true);  // the looks below are drawn while it plays
+    settle(4);
   }
 
   if (part("looks")) {  // every look draws, in colour and in black and white
@@ -898,7 +943,11 @@ int main(int argc, char** argv) {
 
   if (part("song")) {  // the choices of an earlier version, and a broken text
     M->applyState("1 111 1110 11111 1 2 2.0000");
-    check(M->wave()->zoom == 2 && M->wave()->place == ui::MapWave::Middle && M->wave()->style == ui::MapWave::Double, "an earlier version's text keeps the zoom and the place; the look is the new one");
+    check(M->wave()->zoom == 2 && M->wave()->place == ui::MapWave::Middle && M->wave()->style == ui::MapWave::Line, "an earlier version's text keeps the zoom and the place; the look is the new one");
+    M->applyState("2 wave:0,0,0111");
+    check(M->wave()->style == ui::MapWave::Line, "a double heat that was only the old standard becomes the heat line");
+    M->applyState("2 wave:0,0,0111 whole:1,2");
+    check(M->wave()->style == ui::MapWave::Double && M->wave()->whole == ui::MapWave::Full && M->wave()->played == ui::MapWave::Heat, "a double heat chosen since stays, with the whole song's choices");
     M->applyState(usual);
     M->applyState("nonsense");
     M->applyState("2 order:OOOOO wave:99,99,1 stereo:-4,1 size:nan,0,1,1,1");
