@@ -25,12 +25,31 @@
 ## On-screen wording (Ilja, 26 Dec 2026)
 - Every text the app shows is short: no needless "the", no long sentences. Rules in docs/design/wording.md; check with tools/native-app/check_wording.py. Menus show Title Case: run tools/native-app/check_capitals.py --fix after adding or renaming a menu entry.
 
+## Clear controls (Ilja, 1 Jan 2027)
+- No control that can be misread and no vague error: rules in docs/design/clear-controls.md; check with tools/native-app/check_clear.py. Read them before adding a form, a tick box, a switch or an error message.
+
 ## Heavy work on the Mac mini goes through the gate (Ilja, 30 Dec 2026)
 - Builds, test suites and anything else heavy on Ilja's Mac mini: `~/.fortuan-gate/heavy --name "what it is" -- command`, never directly. It crashed on 30 Dec from four builds at once. Exit 75 = refused or stopped: use GitHub's Mac (`machine: github`), which comes first anyway. It gives a job all cores when nobody uses the Mac and only what is free beside Ilja, second by second, so ask for no fewer jobs yourself. A watchdog holds builds that go around the gate to the same, and ends them when memory is short. tools/mac-gate/README.md.
 - Analysis, scans, music AI and any other long or big program (Python too): `heavy --analysis`. It works only while nobody uses the Mac (Ilja, 31 Dec 2026), is held or ended when Ilja is back, and never gets over 6 GB, so save after each file and carry on from there.
 
 ## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)
 - Read docs/perf/cpu-rules.md before adding anything that draws, moves, lights up or measures. A new feature joins the shared engine for its kind of work (in the native app: the one frame and dirty rectangles of the view tree, `animate()` only while something moves, no own timers or threads for drawing). The app must stay fluid for live use in front of an audience. "CPU friendly" always also means GPU friendly.
+
+## Bugs not to write again (Ilja, 31 Dec 2026; what each came from: docs/bugs/PREVENT.md)
+Read before changing notes, recording, saving, export, devices, threads or the engine. A repair carries a test that fails without it.
+1. What is started is ended where it was started (notes, pedal, pads): release goes to the owner, not to today's track or mode; it is never dropped; mode change, unplug, rebuild, lost input (queue or driver overflow) and panic all release.
+2. A new kind of thing joins every list: grep the siblings and follow them (save, undo, Time Machine, recovery, bounce/export, freeze, quit, panic, device change). A bounce or export sounds like playback: each offset once, same automation, pan law, mutes and sends.
+3. One rule lives in one function. After a repair, grep for the other paths that need it.
+4. Nothing stays frozen at the old sample rate, tempo, buffer or device: recompute, keep positions musical or in seconds, check that the device opened is the one asked for, settle once more after a cooldown. Never switch rate while recording.
+5. Every time says which clock it is on (input, output, delay-compensated) and its unit: seconds stay seconds when the tempo changes. No fixed allowance or silent cap; test with a large delay.
+6. The sound thread does not build, allocate, wait or drain without a limit. Prepare elsewhere, keep a fallback.
+7. A thread or callback has one owner: stop and join it, then free. No new detached threads. A late answer checks that its target is still the same one; flags reset on cancel.
+8. Check the ends: what is written can be read back (same limits), smallest and largest values, very fast changes. Check before replacing a good file.
+
+## No button off the screen (Ilja, 31 Dec 2026)
+- A button that goes on, finishes or closes is always on the screen. Only the user's own drag may push it off. A window that grows ("More", devices arriving) moves up or scrolls its middle; its foot stays outside the scrolling part.
+- `fortuan_native_reach_test` (tests/reach_test.cpp) opens every window in a large, a small and a tiny app window and fails on any button that cannot be seen or scrolled to. A new window no command opens gets its own line there.
+- A layer's own `laidOut()` is never called: to follow a card's size, override it on the card (setup.cpp `Card`).
 
 ## Soon (Ilja, 30 Dec 2026)
 - What Ilja asked for or picked and is not built yet shows in its place in the app with a dashed line, a little grey, and "Soon" (docs/native-ui/soon.md). The pull request that builds it takes the mark away.

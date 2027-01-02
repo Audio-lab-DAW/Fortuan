@@ -190,6 +190,7 @@ class PadSink {
   virtual void pads(const std::array<PadLook, 64>& p) = 0;   // index = y * 8 + x, y from the bottom (Push note 36 + index)
   // half 0 = chords (top track), 1 = notes (bottom track)
   virtual void note(int half, int pitch, float vel, bool on) = 0;
+  virtual void voicing(int, bool) {}
 };
 SkColor shadeColor(SkColor c, int shade);  // full, 60 %, 32 %
 
@@ -276,6 +277,7 @@ class ChordMatch {
   std::vector<int> fLastV;
   struct Due { double t; int key, m; float vel; };
   std::map<int, std::vector<int>> fDown;   // pad index -> notes it sounds (to release them)
+  int fLeadKey = -1, fLeadVoicing = 0;    // one held chord pad, including its whole strummed voicing
   std::vector<Due> fDue;                   // in time order
   void spread(int key, const std::vector<int>& ns, float vel, int ms, PadSink* out, double now);
   void stop(int key, PadSink* out);

@@ -77,7 +77,7 @@ class Tick : public ui::Button {
   bool ticked() const { return fTicked; }
   void paintOver(SkCanvas* c, const Ctx& x) override {
     const float s = ui::Toggle::kSide;
-    ui::drawTick(c, x.th, SkRect::MakeXYWH(std::round(bounds().right() - 9 - s), std::round(bounds().centerY() - s / 2), s, s), fTicked ? 1.f : 0.f, hovered() && enabled());
+    ui::drawTick(c, x.th, SkRect::MakeXYWH(std::round(bounds().right() - 9 - s), std::round(bounds().centerY() - s / 2), s, s), fTicked ? 1.f : 0.f, hovered() && enabled(), enabled());
   }
 
  private:

@@ -73,7 +73,13 @@ void AppCore::showTabs() {
   if (fSet) fSet->screenChanged();
 }
 
-void AppCore::lookBack(const SongTab& t, bool place) {
+void AppCore::parkTab(SongTab& t, std::unique_ptr<song::Song> s) {
+  t.song = std::move(s);
+  t.cableBends = fArr->trackCables()->takeBends();
+}
+
+void AppCore::lookBack(SongTab& t, bool place) {
+  fArr->trackCables()->restoreBends(std::move(t.cableBends));
   if (!t.look) return;
   ui::ArrView& v = fArr->view();
   v.ppb = std::clamp(t.view.ppb, 0.05, 2000.0);
@@ -104,7 +110,10 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   }
   if (!reuse) { versionLeave(); keepSong(*cur); noteTab(); }
   std::unique_ptr<song::Song> old;
-  fArr->onPark = [&old](std::unique_ptr<song::Song> s) { old = std::move(s); };
+  fArr->onPark = [this, reuse, &old](std::unique_ptr<song::Song> s) {
+    if (reuse) old = std::move(s);
+    else parkTab(fTabs[fTab], std::move(s));
+  };
   fTabBusy = true;
   const bool ok = open();
   fTabBusy = false;
@@ -115,7 +124,6 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   }
   leaveNoSong();
   if (!reuse) {
-    fTabs[fTab].song = std::move(old);
     fTabs.emplace_back();
     fTab = (int)fTabs.size() - 1;
   } else {
@@ -173,7 +181,7 @@ bool AppCore::switchTab(int i) {
   noteTab();
   showArrangement(true);
   const int from = fTab;
-  fArr->onPark = [this, from](std::unique_ptr<song::Song> s) { fTabs[from].song = std::move(s); };
+  fArr->onPark = [this, from](std::unique_ptr<song::Song> s) { parkTab(fTabs[from], std::move(s)); };
   fTabBusy = true;
   std::string err;
   bool ok;
@@ -206,7 +214,7 @@ void AppCore::showSetSong(std::unique_ptr<song::Song> own, const song::Song* tab
     fTabs[(size_t)to].bySet = true;
   }
   std::unique_ptr<song::Song> s = own ? std::move(own) : std::move(fTabs[(size_t)to].song);
-  fArr->onPark = [this, from](std::unique_ptr<song::Song> x) { fTabs[(size_t)from].song = std::move(x); };
+  fArr->onPark = [this, from](std::unique_ptr<song::Song> x) { parkTab(fTabs[(size_t)from], std::move(x)); };
   fTabBusy = true;
   fArr->openSong(std::move(s), now);
   fTabBusy = false;
@@ -263,6 +271,7 @@ bool AppCore::closeTab(int i, Close how) {
   if (i < 0 || i >= (int)fTabs.size()) return false;
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
+  if (i == fTab) fArr->finishAutoTrim();
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;

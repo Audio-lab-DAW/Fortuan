@@ -109,6 +109,7 @@ std::string ParamDef::format(double v) const {
     if (part < .005 || part > .995) return kNames[(int)std::lround(at)];
     return number(part * 100, 0) + " % " + kNames[(int)at + 1];
   }
+  if (u == "bars") return number(v, 0) + (v < 1.5 ? " bar" : " bars");
   if (u == "bit") return number(v, 0) + " bit";
   if (u == "bands") return number(v, 0);
   if (u == "stg") return number(v, 0) + " stages";
@@ -222,7 +223,7 @@ static SkColor css(const std::string& s, SkColor d) {
   return d;
 }
 
-bool silentEffect(const std::string& t) { return t == "cortex"; }
+bool silentEffect(const std::string& t) { (void)t; return false; }  // every effect has its processor now (Cortex: dev_cortex.h)
 
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
@@ -433,6 +434,21 @@ static DeviceDef readDef(const Json& j, bool inst) {
           }
       if (c.check || !c.opts.empty()) d.choices.push_back(c);
     }
+  if (!inst) {
+    if (d.type == "delay" || d.type == "tdelay" || d.type == "bdelay" || d.type == "etape" || d.type == "vdelay") {
+      ChoiceDef c;
+      c.k = "chordEcho";
+      c.label = "Chord-shaped repeats";
+      c.tip = "Emphasise song chord tones in repeats.";
+      c.check = true;
+      d.choices.push_back(std::move(c));
+    }
+    for (auto& c : d.choices) {
+      if (d.type == "comb" && c.k == "psrc") c.opts.emplace_back("harmony", "Song harmony");
+      if ((d.type == "fila" || d.type == "rmat" || d.type == "latt") && c.k == "ksrc")
+        c.opts.emplace_back("Song harmony", "Song harmony");
+    }
+  }
   if (auto* p = j.find("presets"))
     for (auto& x : p->a) {
       Preset q;

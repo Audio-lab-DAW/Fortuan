@@ -14,6 +14,7 @@
 #include "ai/ai.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/daily_run.h"
 #include "core/ui/text_area.h"
 #include "core/ui/widgets.h"
 #include "crash/crash.h"
@@ -65,7 +66,7 @@ int gStatus = 200;
 struct FakeHttp : ai::Http {
   ai::HttpResponse send(const ai::HttpRequest& r) override {
     std::lock_guard<std::mutex> l(gM);
-    if (r.url.rfind(feedback::server, 0) != 0) return {0, "", "not here"};
+    if (r.url.rfind(feedback::server, 0) != 0 && r.url != "https://login.fortuan421.com/api/daily-run") return {0, "", "not here"};
     gAsked.push_back(r);
     if (gStatus == 0) return {0, "", "no route"};
     if (gStatus != 200) return {gStatus, "{\"error\":\"Too many at once. Wait a minute and send again.\"}", ""};
@@ -631,6 +632,29 @@ int main(int argc, char** argv) {
     share::open(*app);
     settle(0.5);
     shot("learned");
+  }
+  {
+    const size_t at = asked().size();
+    const auto day = std::chrono::system_clock::time_point(std::chrono::hours(24 * 21000));
+    reportDailyRun(*app, day);
+    app->ai()->jobs.wait();
+    check(asked().size() == at, "anonymous daily count starts off");
+    prefs.set("general.dailyRunCount", frame::Json(true));
+    reportDailyRun(*app, day);
+    reportDailyRun(*app, day);
+    app->ai()->jobs.wait();
+    const auto requests = asked();
+    check(requests.size() == at + 1, "two starts on the same UTC day send once");
+    if (requests.size() > at) {
+      const auto& request = requests[at];
+      check(request.url == "https://login.fortuan421.com/api/daily-run" && request.method == "POST"
+                && request.body == "1" && !request.allowCookies
+                && request.headers == decltype(request.headers){{"Content-Type", "text/plain"}, {"User-Agent", "Fortuan Native"}},
+            "daily count sends only its flag, with no account or computer ID");
+    }
+    reportDailyRun(*app, day + std::chrono::hours(24));
+    app->ai()->jobs.wait();
+    check(asked().size() == at + 2, "first start on a new UTC day sends another flag");
   }
   app->frame().shutdown();
   app.reset();

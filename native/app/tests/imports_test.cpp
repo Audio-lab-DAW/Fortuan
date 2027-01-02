@@ -6,18 +6,25 @@
 //   fortuan_native_imports_test --out DIR          (exit 0 = every check passed)
 //   fortuan_native_imports_test --sets DIR [--save DIR]   reads every project under DIR and says what it found (a tool:
 //                                                  --save writes each as a .421)
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "imports/als_read.h"
+#include "imports/bitwig_read.h"
 #include "imports/build.h"
+#include "imports/flp_read.h"
+#include "imports/rpp_read.h"
+#include "imports/s1_read.h"
+#include "imports/translate.h"
 #include "json.h"
 #include "song/engine.h"
 #include "song/song.h"
@@ -320,7 +327,251 @@ void studioOneAudio(const std::string& dir) {
   check(nearly(t.vol, 0.5, 1e-9) && nearly(t.pan, 0.5, 1e-9) && nearly(t.sends[0], 0.25, 1e-9) && t.sendPre[0] && t.color == 0xff112233u, "level, pan, send and colour");
 }
 
+// ---- damaged and unfriendly files: no crash, no number that is not a number, no memory without end, nothing read
+// from beside the project by a name that should be a plain file name.
+void be32(std::string& o, uint32_t v) { for (int i = 3; i >= 0; --i) o.push_back((char)(v >> (8 * i))); }
+// Bitwig's tree: an object is its class, then (key, type, value) until the key 0
+std::string bwObj(const std::string& fields, uint32_t cls = 2) { std::string o; be32(o, cls); o += fields; be32(o, 0); return o; }
+std::string bwF(uint32_t key, int type, const std::string& v) { std::string o; be32(o, key); o.push_back((char)type); return o + v; }
+std::string bwInt(uint32_t key, int v) { return bwF(key, 0x01, std::string(1, (char)v)); }
+std::string bwDouble(uint32_t key, double v) { uint64_t x; std::memcpy(&x, &v, 8); std::string b; be32(b, (uint32_t)(x >> 32)); be32(b, (uint32_t)x); return bwF(key, 0x07, b); }
+std::string bwText(uint32_t key, const std::string& t) { std::string b; be32(b, (uint32_t)t.size()); return bwF(key, 0x08, b + t); }
+std::string bwO(uint32_t key, const std::string& fields) { return bwF(key, 0x09, bwObj(fields)); }
+std::string bwList(uint32_t key, const std::vector<std::string>& each) { std::string b; for (auto& f : each) b += bwObj(f); be32(b, 3); return bwF(key, 0x12, b); }
+// a project with one track that holds one clip
+void bwProject(const fs::path& to, const std::string& clip, const std::string& more, bool audio = false) {
+  std::string end;
+  be32(end, 3);
+  const std::string track = bwInt(2343, audio ? 1 : 0) + bwO(11256, bwO(11662, bwF(543, 0x12, clip + end)));
+  std::string d = "BtWg" + std::string(42, '0');
+  d.replace(16, 8, "0000002e");
+  d += bwObj(bwO(400, more) + bwO(1245, bwList(1246, {track})));
+  std::ofstream(to, std::ios::binary) << d;
+}
+std::string bwClip(const std::string& lines, double len, uint32_t cls) {
+  return bwObj(bwDouble(687, 0) + bwDouble(38, len) + bwO(10985, bwO(4329, bwO(1180, lines))), cls);
+}
+
+void setHome(const std::string& to) {
+#ifdef _WIN32
+  _putenv_s("HOME", to.c_str());
+#else
+  setenv("HOME", to.c_str(), 1);
+#endif
+}
+
+void damagedFiles(const std::string& out) {
+  const fs::path at = fs::u8path(out) / "damaged", proj = at / "project";
+  std::error_code ec;
+  fs::remove_all(at, ec);
+  fs::create_directories(proj / "samples", ec);
+  fs::create_directories(at / "home/Documents/Image-Line/FL Studio", ec);
+  std::ofstream(at / "secret.wav", std::ios::binary) << "RIFF";
+  const double nan = std::nan(""), inf = std::numeric_limits<double>::infinity();
+  imports::Project p;
+  std::string err;
+
+  // Bitwig: numbers that are not numbers
+  {
+    const std::string note1 = bwDouble(687, nan) + bwDouble(38, 1), note2 = bwDouble(687, 1) + bwDouble(38, inf);
+    const std::string lines = bwList(6347, {bwInt(238, 60) + bwList(543, {note1, note2})});
+    const fs::path f = proj / "nan.bwproject";
+    bwProject(f, bwClip(lines, 4, 2), bwO(529, bwDouble(712, nan)) + bwO(10972, bwList(543, {bwDouble(687, nan), bwDouble(687, inf)})));
+    const bool ok = imports::readBitwig(f.string(), p, err);
+    bool finite = std::isfinite(p.bpm);
+    for (auto& m : p.markers) finite = finite && std::isfinite(m.b);
+    size_t notes = 0;
+    for (auto& t : p.tracks) for (auto& c : t.clips) for (auto& n : c.notes) { ++notes; finite = finite && std::isfinite(n.s) && std::isfinite(n.l); }
+    check(ok && p.tracks.size() == 1 && p.tracks[0].kind == imports::FTrack::Midi &&
+              notes == 2 && p.markers.size() == 2 && finite && p.bpm == 120,
+          "a Bitwig project with NaN and infinity imports both notes and both markers with finite values " + err);
+  }
+  // Bitwig: a recording whose name walks out of the project
+  {
+    const std::string file = bwO(4766, bwText(1298, "../secret.wav"));
+    const std::string ev = bwDouble(687, 0) + bwDouble(38, 4) + bwO(648, bwO(525, bwO(1204, file)));
+    const fs::path f = proj / "walk.bwproject";
+    bwProject(f, bwClip(bwList(6347, {bwList(543, {ev})}), 4, 238), "", true);
+    const bool ok = imports::readBitwig(f.string(), p, err);
+    const bool one = ok && !p.tracks.empty() && p.tracks[0].clips.size() == 1;
+    check(one && p.tracks[0].clips[0].file.empty() && p.tracks[0].clips[0].fileName == "secret.wav", "a sound's name cannot walk out of a Bitwig project");
+  }
+  // FL Studio: a %folder% path that walks out of that folder
+  {
+    setHome((at / "home").string());
+    std::string ev;
+    auto word = [&](int id, int v) { ev.push_back((char)id); ev.push_back((char)v); ev.push_back(0); };
+    auto blob = [&](int id, const std::string& s) { ev.push_back((char)id); ev.push_back((char)s.size()); ev += s; };
+    word(64, 0);
+    blob(196, std::string("%x%/../../../../secret.wav") + '\0');
+    word(65, 1);
+    std::string note(24, '\0');
+    note[8] = 96;
+    note[12] = 60;
+    note[21] = 100;
+    blob(224, note);
+    std::string d = "FLhd";
+    d.append("\x06\0\0\0\0\0\x01\0\x60\0", 10);
+    d += "FLdt";
+    for (int i = 0; i < 4; ++i) d.push_back((char)(ev.size() >> (8 * i)));
+    d += ev;
+    const fs::path f = proj / "walk.flp";
+    std::ofstream(f, std::ios::binary) << d;
+    const bool ok = imports::readFlStudio(f.string(), p, err);
+    std::string got = "no sampler";
+    for (auto& t : p.tracks) for (auto& dev : t.devices) for (auto& s : dev.samples) got = s.file;
+    check(ok && got.empty(), "a %folder% path of FL Studio cannot walk out of that folder: '" + got + "' " + err);
+  }
+  // Studio One: a length that is not a number, and a notes file of endless tiny entries
+  {
+    auto song = [&](const std::string& musicx) {
+      fm::zip::Writer w;
+      w.add("Song/song.xml", "<?xml version=\"1.0\"?><Song><Attributes x:id=\"Root\"><List x:id=\"Tracks\"><MediaTrack mediaType=\"Music\" name=\"K\">"
+            "<List x:id=\"Events\"><MusicPart clipID=\"{M}\" start=\"0\" length=\"4\"/></List></MediaTrack></List></Attributes></Song>", true);
+      w.add("Song/mediapool.xml", "<MediaPool><MusicClip mediaID=\"{M}\"><Url x:id=\"dataPath\" url=\"media:///Performances/a.musicx\"/></MusicClip></MediaPool>", true);
+      w.add("Performances/a.musicx", musicx, true);
+      w.finish();
+      const fs::path f = proj / "bad.song";
+      std::ofstream(f, std::ios::binary) << w.take();
+      return imports::readStudioOne(f.string(), p, err);
+    };
+    const auto notes = [&] { size_t n = 0; for (auto& t : p.tracks) for (auto& c : t.clips) n += c.notes.size(); return n; };
+    const auto reportedDamage = [&] {
+      return std::find(p.notes.begin(), p.notes.end(), "part of a damaged performance") != p.notes.end();
+    };
+    const std::string real = std::string("{i\x06" "events[{i\x05" "pitchi<}");
+    check(song(real + "]}") && p.tracks.size() == 1 && notes() == 1 && !reportedDamage(),
+          "a Studio One read replaces the previous project with its own track and note");
+    const char nanLength[] = "]i\x01" "aSd\x7f\xc0\0\0}";
+    check(song(real + std::string(nanLength, sizeof nanLength - 1)) && notes() == 1 && reportedDamage(),
+          "a Studio One text whose length is NaN is reported while earlier notes are kept");
+    check(song(real + std::string(5000000, 'T') + "]}") && notes() == 0, "a Studio One notes file with millions of entries is left out");
+  }
+  // files far larger than any project of that kind: refused before they are read into memory
+  {
+    auto huge = [&](const fs::path& f, const std::string& head, uint64_t size) {
+      std::ofstream(f, std::ios::binary) << head;
+      fs::resize_file(f, size, ec);  // sparse: takes no room on disk
+    };
+    const fs::path rpp = proj / "huge.rpp";
+    huge(rpp, "<REAPER_PROJECT 0.1\n  <TRACK\n  >\n>\n", 600ull << 20);
+    check(!imports::readReaper(rpp.string(), p, err) && err == "is too big", "a 600 MB .rpp is refused: " + err);
+    const fs::path als = proj / "huge.als";
+    huge(als, "<?xml version=\"1.0\"?><Ableton/>", 600ull << 20);
+    std::string xml;
+    check(!imports::abletonXml(als.string(), xml, err) && err == "is too big", "a 600 MB .als is refused: " + err);
+    const fs::path bw = proj / "huge.bwproject";
+    bwProject(bw, bwClip("", 4, 2), "");
+    fs::resize_file(bw, 600ull << 20, ec);
+    check(!imports::readBitwig(bw.string(), p, err) && err == "is too big", "a 600 MB .bwproject is refused: " + err);
+    fs::remove(rpp, ec);
+    fs::remove(als, ec);
+    fs::remove(bw, ec);
+  }
+  // two threads turning Simplers into Samplers at once (the window and Together): run under -fsanitize=thread
+  {
+    imports::FDevice d;
+    d.kind = "ableton:OriginalSimpler";
+    d.name = "Simpler";
+    d.instrument = true;
+    imports::FSample s;
+    s.file = s.fileName = "a.wav";
+    d.samples.push_back(s);
+    size_t made[2] = {0, 0};
+    auto run = [&](int i) {
+      for (int k = 0; k < 20; ++k) {
+        std::vector<imports::Made> m;
+        imports::Report r;
+        imports::translateChain({d}, true, m, r);
+        for (auto& x : m) made[i] += x.sounds.size();
+      }
+    };
+    std::thread other(run, 1);
+    run(0);
+    other.join();
+    check(made[0] == 20 && made[1] == 20, "two threads translate at once");
+  }
+}
+
 // what was measured from the exports of the other programs
+// a Logic project made by hand (the layout in imports/logic_read.cpp), and damaged Cubase files
+int otherProjects() {
+  const fs::path dir = fs::temp_directory_path() / "fortuan-imports-logic";
+  fs::remove_all(dir);
+  const fs::path bundle = dir / "Test.logicx";
+  fs::create_directories(bundle / "Alternatives" / "000");
+  auto le = [](std::string& d, size_t at, uint64_t v, int n) { for (int i = 0; i < n; ++i) d[at + i] = (char)(v >> (8 * i)); };
+  std::string data("\x23\x47\xc0\xab", 4);
+  data.resize(24, '\0');
+  auto object = [&](const char* tag, uint32_t id, std::string body) {  // body starts 32 bytes into the object
+    std::string o(32, '\0');
+    o.replace(0, 4, std::string(tag, 4));
+    le(o, 10, id, 4);
+    le(o, 18, 0xffffffffu, 4);
+    le(o, 22, 2, 4);
+    o[26] = 2;
+    le(o, 28, body.size(), 4);
+    data += o + body;
+  };
+  auto events = [](const std::vector<std::string>& ev) { std::string b(4, '\0'); for (auto& e : ev) b += e; std::string end(16, '\0'); end[0] = (char)0xf1; return b + end; };
+  auto event = [&](int status, uint32_t tick, size_t size) {
+    std::string e(size, '\0');
+    e[0] = (char)status;
+    le(e, 4, tick, 4);
+    for (size_t u = 16; u < size; u += 16) e[u + 7] = (char)0x80;
+    return e;
+  };
+  std::string tempo = event(0x60, 38400, 32);
+  tempo[23] = (char)0x88;
+  le(tempo, 16, 1350000, 4);
+  object("qSvE", 1, events({tempo}));
+  std::string seq(400, '\0');  // MSeq: name at 52 of the object, then the content's start and length
+  le(seq, 20, 4, 2);
+  seq.replace(22, 4, "Bass");
+  le(seq, 26 + 60, 3840, 4);
+  object("qeSM", 7, seq);
+  std::string note = event(0x90, 38400 + 960, 32);
+  note[11] = 100;
+  note[12] = 45;
+  note[23] = (char)0x89;
+  le(note, 28, 480, 4);
+  object("qSvE", 8, events({note}));
+  std::string place = event(0x20, 34560 + 3840, 80);
+  le(place, 16, 3, 4);
+  place[23] = (char)0x89;
+  le(place, 28, 0x3fffffff, 4);
+  le(place, 32, 7, 4);
+  place[39] = (char)0x88;
+  object("qSvE", 4, events({place}));
+  std::ofstream(bundle / "Alternatives" / "000" / "ProjectData", std::ios::binary) << data;
+  const std::string at = bundle.string();
+  check(imports::isForeign(at) && imports::foreignApp(at) == "Logic", "a .logicx folder is a project of Logic");
+  imports::Project p;
+  std::string err;
+  check(imports::readForeign(at, p, err), "it reads" + (err.empty() ? "" : ": " + err));
+  const bool one = p.tracks.size() == 1 && p.tracks[0].clips.size() == 1 && p.tracks[0].clips[0].notes.size() == 1;
+  check(one && nearly(p.bpm, 135, 1e-9), "135 bpm, one track, one region, one note");
+  if (one) {
+    const auto& c = p.tracks[0].clips[0];
+    check(c.name == "Bass" && nearly(c.start, 4, 1e-9) && nearly(c.len, 4, 1e-9) && nearly(c.notes[0].s, 1, 1e-9) && nearly(c.notes[0].l, 0.5, 1e-9) && c.notes[0].p == 45,
+          "the region is at bar 2, its note on beat 2");
+  }
+  // damaged files say so and never run past their end
+  const fs::path cpr = dir / "Broken.cpr";
+  std::string whole("RIF2\0\0\0\0\0\0\1\0NUND", 16);
+  std::ofstream(cpr, std::ios::binary) << whole;
+  imports::Project q;
+  check(imports::foreignApp(cpr.string()) == "Cubase" && !imports::readForeign(cpr.string(), q, err), "an empty .cpr is refused");
+  for (size_t n = 24; n < data.size(); n += 97) {
+    std::ofstream(bundle / "Alternatives" / "000" / "ProjectData", std::ios::binary) << data.substr(0, n);
+    imports::Project cut;
+    imports::readForeign(at, cut, err);
+  }
+  check(true, "a cut Logic file does no harm");
+  fs::remove_all(dir);
+  return 0;
+}
+
 void measured() {
   check(nearly(al::FadeS(0.5, 0.0).at(0.5f), 0.1651, 2e-4) && nearly(al::FadeS(-0.9, 0.8).at(0.25f), 0.869, 3e-4), "a fade of Live, moved and bent");
   al::PanLaw law;
@@ -374,17 +625,51 @@ bool renderTo(song::Song& T, const fs::path& to, double beats, double rate) {
   return ok;
 }
 
+// FN_DUMP=1: what was read of a set, to hold beside what its own program shows
+void dump(const std::string& path) {
+  imports::Project p;
+  std::string err;
+  if (!imports::readForeign(path, p, err)) return;
+  struct Clean { const imports::Project& p; ~Clean() { std::error_code ec; if (!p.temp.empty()) fs::remove_all(fs::u8path(p.temp), ec); } } clean{p};
+  std::printf("  %.3f bpm %d/%d, master %.3f, pan law %d\n", p.bpm, p.sigN, p.sigD, p.masterVol, p.panLaw);
+  for (auto& t : p.tempo) std::printf("  tempo %.3f at %.3f\n", t.bpm, t.b);
+  for (auto& m : p.markers) std::printf("  marker %.3f %s\n", m.b, m.name.c_str());
+  for (size_t i = 0; i < p.tracks.size(); ++i) {
+    auto& t = p.tracks[i];
+    std::printf("  [%zu] %s \"%s\" vol %.3f pan %.2f%s%s in %d out %d", i, t.kind == imports::FTrack::Midi ? "midi" : t.kind == imports::FTrack::Audio ? "audio" : t.kind == imports::FTrack::Group ? "group" : "return",
+                t.name.c_str(), t.vol, t.pan, t.mute ? " muted" : "", t.solo ? " solo" : "", t.parent, t.out);
+    for (double v : t.sends) std::printf(" send %.3f", v);
+    std::printf("\n");
+    for (auto& d : t.devices) std::printf("      device %s%s\n", d.name.c_str(), d.on ? "" : " (off)");
+    for (auto& c : t.clips) {
+      std::printf("      clip %.3f +%.3f off %.3f%s%s \"%s\"", c.start, c.len, c.off, c.loop ? " loop" : "", c.mute ? " muted" : "", c.name.c_str());
+      if (!c.midi) std::printf(" %s%s gain %.3f fades %.3f %.3f%s", c.fileName.c_str(), c.file.empty() ? " (not found)" : "", c.gain, c.fi, c.fo, c.warped ? " warped" : "");
+      for (size_t n = 0; n < c.notes.size() && n < 5; ++n) std::printf(" (%.3f %d %d %.3f)", c.notes[n].s, c.notes[n].p, (int)std::lround(c.notes[n].v * 127), c.notes[n].l);
+      std::printf("\n");
+    }
+    for (auto& a : t.autos) {
+      std::printf("      auto %s:", a.target.c_str());
+      for (size_t k = 0; k < a.pts.size() && k < 5; ++k) std::printf(" (%.3f %.3f)", a.pts[k].b, a.conv ? a.conv(a.pts[k].v) : a.pts[k].v);
+      std::printf("\n");
+    }
+  }
+}
+
 int manySets(const std::string& dir, const std::string& save, double beats, double rate) {
   int n = 0, bad = 0;
   std::vector<fs::path> files;
-  for (auto& e : fs::recursive_directory_iterator(fs::u8path(dir), fs::directory_options::skip_permission_denied))
-    if (e.is_regular_file() && imports::isForeign(e.path().string())) files.push_back(e.path());
+  for (fs::recursive_directory_iterator it(fs::u8path(dir), fs::directory_options::skip_permission_denied), end; it != end; ++it) {
+    const bool bundle = it->is_directory() && it->path().extension() == ".logicx";  // a Logic project is a folder
+    if (bundle) it.disable_recursion_pending();
+    if (bundle || (it->is_regular_file() && imports::isForeign(it->path().string()))) files.push_back(it->path());
+  }
   std::sort(files.begin(), files.end());
   if (!save.empty()) fs::create_directories(save);
   for (auto& f : files) {
     ++n;
     imports::Report rep;
     std::string err;
+    if (std::getenv("FN_DUMP")) dump(f.string());
     auto s = imports::openForeign(f.string(), rep, err);
     if (!s) { ++bad; std::printf("FAIL %s: %s\n", f.string().c_str(), err.c_str()); continue; }
     std::printf("ok   %s\n     %s, %d tracks, %d clips, %d notes, %d sounds (%d missing), %d automation lanes\n", f.string().c_str(), rep.app.c_str(), rep.tracks, rep.clips, rep.notesN,
@@ -418,9 +703,10 @@ int main(int argc, char** argv) {
   }
   if (!sets.empty()) return manySets(sets, save, beats, rate);
   fs::create_directories(out);
-  const int r = ownSet(out) + bitwigProject() + reaperProject();
+  const int r = ownSet(out) + bitwigProject() + reaperProject() + otherProjects();
   otherPrograms();
   studioOneAudio(out);
+  damagedFiles(out);
   measured();
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return r || gFails ? 1 : 0;
