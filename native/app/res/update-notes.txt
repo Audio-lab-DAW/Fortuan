@@ -1,3 +1,4 @@
+v1.874 [better Effects] Echo Tape, two tabs in place of seven. The most used dials stand together on Main, each group with its sign and colour. Eight heads share one table.
 v1.874 [better Sound] Edits never hold up the sound. While a song plays, the new version takes over between two blocks, so nothing waits.
 v1.874 [better Speed] What you use often comes first. In the command list, and on a new page in Settings, Often used.
 v1.874 [better Playing] Metronome and count-in go straight to the sound. No text in between, also for clips, the test tone and what you listen to.
