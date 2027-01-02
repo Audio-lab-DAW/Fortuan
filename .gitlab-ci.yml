@@ -4,7 +4,7 @@ workflow:
 
 variables:
   SYSTEM:
-    value: all
+    value: mac  # test build only, put back to all
     options: [all, mac, windows, linux]
     description: Choose which release builds to run.
 
