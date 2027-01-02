@@ -459,12 +459,13 @@
      "kind": "net",
      "icon": "chat",
      "name": "Assistant",
-     "sub": "a team of animals",
+     "sub": "the axolotl and its team",
      "code": [
       "native/app/ai/team.cpp",
+      "native/app/ai/screens.cpp",
       "native/app/arrange/animals.cpp"
      ],
-     "note": "One engine, a helper per job; runs on the service you choose."
+     "note": "One engine, a helper per job, the axolotl for everything; runs on the service you choose."
     },
     {
      "id": "updates",
