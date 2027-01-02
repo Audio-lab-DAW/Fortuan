@@ -10,7 +10,7 @@ win-probe:
       foreach ($d in 'd3d12','dxgi','d3dcompiler_47','dwrite','opengl32','d3d10warp','d3d11','fontsub','usp10','imm32','winmm','winhttp','hid','cfgmgr32','avrt','dwmapi','dcomp','mf','mfplat','mfreadwrite','msvcp140','vcruntime140','vcruntime140_1','uiautomationcore','comdlg32','comctl32') {
         Write-Host ("{0,-20} {1}" -f $d, (Test-Path "$env:windir\System32\$d.dll"))
       }
-      $v = '1.846-build997'
+      $v = '1.871-build1899'
       Invoke-WebRequest -UseBasicParsing "https://github.com/Fortuan421/Fortuan/releases/download/older-versions/Fortuan-Native-$v-windows-x64.zip" -OutFile old.zip
       Expand-Archive old.zip old -Force
       $exe = (Get-ChildItem old -Recurse -Filter 'Fortuan Native.exe')[0].FullName
