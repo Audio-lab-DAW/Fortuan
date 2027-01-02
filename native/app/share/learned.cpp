@@ -74,10 +74,10 @@ void Listener::note(const std::string& track, int pitch, float vel, bool on, dou
   ++learned.notes;
   fDown[{track, pitch}] = t;
   if (std::isfinite(beat) && beat >= 0 && bpm >= 20) {
-    const double g = beat * 4, near = std::round(g);
-    const int i = (int)std::fmod(near, kSteps);
+    const double g = beat * 4, nearest = std::round(g);
+    const int i = (int)std::fmod(nearest, kSteps);
     ++learned.step[i];
-    learned.late[i] += (int)std::clamp(std::lround((g - near) / 4 * 60000 / bpm), (long)-kLateMost, (long)kLateMost);
+    learned.late[i] += (int)std::clamp(std::lround((g - nearest) / 4 * 60000 / bpm), (long)-kLateMost, (long)kLateMost);
     learned.loud[i] += (int)std::clamp(std::lround(vel * 127), 0L, 127L);
   }
   const auto last = fLast.find(track);
