@@ -4489,11 +4489,11 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
     const SkRect r = button(b);
     const bool on = b == 0 ? fS->autoZoom : b == 1 ? fS->collapsed : b == 2 && fS->sectionRowOn;
     if (b == 2) {  // sections and their list are one button in two halves
-      hdrButton(lit, c, x, pair, "", false, 0xff3b6fd8, 0xffffffff);
+      hdrButton(lit, c, x, pair, "", false, 0xff3b6fd8, 0xffffffff);  // colour: the corner's lamp blue, in every theme
       if (on) {
         SkAutoCanvasRestore keep(c, true);
         c->clipRect(SkRect::MakeLTRB(r.left(), r.top(), button(3).left(), r.bottom()));
-        hdrButton(lit, c, x, pair, "", true, 0xff3b6fd8, 0xffffffff);
+        hdrButton(lit, c, x, pair, "", true, 0xff3b6fd8, 0xffffffff);  // colour: the corner's lamp blue, in every theme
       }
       c->drawRect(SkRect::MakeXYWH(button(3).left() - 1, r.top() + 3, 1, r.height() - 6), fillP(withAlpha(x.th.ink, 0.28f)));
     } else if (b != 3) hdrButton(lit, c, x, r, "", on, 0xff3b6fd8, 0xffffffff);
