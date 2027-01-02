@@ -86,6 +86,7 @@
      "list": [
       "Knows its screen, fits size and lines to it",
       "HDR light on HDR screens (Mac, Windows)",
+      "Screen readers: VoiceOver, Narrator, NVDA",
       "Arrangement with cable bends per tab",
       "Clip launcher (Live)",
       "Clip dials beside Hold (Live)",
@@ -102,6 +103,7 @@
       "Most seen words in Dutch, Spanish, German, French"
      ],
      "code": [
+      "native/app/core/ui",
       "native/app/core/screen_find.cpp",
       "native/app/core/place_link.h",
       "native/app/core/song_tabs.cpp",
