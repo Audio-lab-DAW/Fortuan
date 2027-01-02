@@ -203,9 +203,9 @@ void BottomBar::paint(SkCanvas* c, const Ctx& x) {
     // same pane the holder paints, the theme's panel grey with one thin line
     const float rad = cardCorner(kRadius);
     for (const SkRect& r : isles()) {
-      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(cardBody(pageC(0xff1b1c20))));
+      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(flatLook() ? apartBody(x.th) : cardBody(pageC(0xff1b1c20))));
       if (!flatLook()) continue;
-      SkPaint edge = lineP(cardEdge(0), 1);
+      SkPaint edge = lineP(apartEdge(x.th), 1);
       edge.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), edge);
     }
