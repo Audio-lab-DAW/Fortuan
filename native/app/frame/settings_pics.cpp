@@ -430,6 +430,8 @@ const std::map<std::string, Entry>& table() {
       // ------------------------------------------------------------------------------------------------ Record and MIDI
       {"midi.push1", {"Push 1", [](const P& p) { p.box(-19, -12, 38, 24, p.face, 3); p.box(-15, -9.5f, 30, 4, p.dsp, 1); p.pads(-15, -3.5f, 6, 3, 3.6f, 1.5f, [&](int i, int j) { return (i + j * 2) % 5 == 0 ? p.acc : (i * 3 + j) % 7 == 0 ? p.org : p.dim(p.hi, 0.45f); }); }}},
       {"midi.pushWindow", {"Push window", [](const P& p) { p.box(-20, -13, 40, 26, p.face, 3); p.box(-20, -13, 40, 5, p.dim(p.hi, 0.35f), 2); p.pads(-9, -5, 4, 4, 3.2f, 1.2f, [&](int i, int j) { return (i + j) % 3 == 0 ? p.acc : p.dim(p.hi, 0.6f); }); }}},
+      {"push.lead", {"Song leads", [](const P& p) { p.box(-20, -13, 40, 26, p.face, 3); p.pads(-15, -5, 4, 2, 5, 1.6f, [&](int i, int j) { return i == 0 && j == 0 ? p.acc : p.dim(p.hi, 0.6f); }); }}},
+      {"push.speedAtBar", {"Speed at bar", [](const P& p) { p.box(-20, -13, 40, 26, p.face, 3); for (int i = 0; i < 4; i++) p.box(-16.f + 9 * i, i < 2 ? -9.f : -3.f, 7, i < 2 ? 18.f : 12.f, i < 2 ? p.acc : p.dim(p.hi, 0.6f), 1); }}},
       {"midi.padBrightness=low", {"Low", [](const P& p) { p.pads(-13, -9, 3, 2, 8, 1.5f, [&](int, int) { return p.dim(p.acc, 0.3f); }); }}},
       {"midi.padBrightness=medium", {"Medium", [](const P& p) { p.pads(-13, -9, 3, 2, 8, 1.5f, [&](int, int) { return p.dim(p.acc, 0.6f); }); }}},
       {"midi.padBrightness=high", {"High", [](const P& p) { p.pads(-13, -9, 3, 2, 8, 1.5f, [&](int, int) { return p.acc; }); }}},
