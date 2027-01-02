@@ -158,6 +158,14 @@ class Test(unittest.TestCase):
         self.assertIn(b'deb', page.values())
         self.assertEqual(self.gh.pages[OLD][DEB], b'deb')
 
+    def test_linux_list(self):
+        image = self.dir / (hp.LINUX + 'AppImage')
+        image.write_bytes(b'image one')
+        self.go(*self.both, '--linux', self.dir)
+        block = json.loads(self.gh.pages[hp.ps.LISTS][hp.ps.manifest_name('linux')])['linux']
+        self.assertEqual(block['sha256'], hp.sha(image))
+        self.assertIn('older-versions/Fortuan-Native-1.872-build2000-linux-x64.AppImage', block['url'])
+
     def test_install_scripts(self):
         self.gh.pages[OLD].update({hp.SETUP: b'setup', 'install.sh': b'old', 'install.ps1': b'old'})
         self.go('--mac-zip', self.mac)

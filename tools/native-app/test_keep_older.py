@@ -2,7 +2,7 @@
 """keep_older.py against a page of releases that is a folder in memory."""
 import hashlib, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keep_older import FIRST, INDEX, MAC, MANIFEST, TAG, WIN, keep_older, named
+from keep_older import FIRST, INDEX, LINUX, MAC, MANIFEST, TAG, WIN, keep_older, named
 
 NOTES = '\n'.join(f'v1.{n} Change {n}' for n in range(880, 800, -1))
 
@@ -100,5 +100,22 @@ early = named(MAC, '1.875', 560)
 g.page[TAG][early] = b'early'
 keep_older(g, 'o/r', g.app(876, 555, apart=True), 'main', 30)
 check(early in g.page[TAG], 'a newer build\'s zip is not deleted before its list names it')
+
+# Linux: the AppImage is on "Older versions" from the start, and stays with its version
+g = Fake()
+g.page[TAG] = {}
+def linux(n, build):
+    t = g.app(n, build, apart=True)
+    there, data = named(LINUX, f'1.{n}', build), b'lin%d' % build
+    g.page[TAG][there] = data
+    return t, there
+_, a = linux(873, 600)
+t, b = linux(874, 610)
+g.page['update-lists'] = {'fortuan-native-manifest-linux.json': json.dumps({'linux': {'url': f'https://github.com/o/r/releases/download/{TAG}/{b}'}}).encode()}
+keep_older(g, 'o/r', t, 'main', 30)
+v = g.list()[0]
+check(v['version'] == '1.873' and v['linux']['url'].endswith(a), 'an older version can be gone back to on Linux too')
+check(a in g.page[TAG] and b in g.page[TAG], 'both AppImages stay')
+check(v['linux']['sha256'] == hashlib.sha256(g.page[TAG][a]).hexdigest(), 'with the checksum of the file that is there')
 print(f'{fails} failed')
 sys.exit(fails > 0)

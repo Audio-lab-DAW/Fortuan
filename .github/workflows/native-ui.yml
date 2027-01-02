@@ -132,7 +132,7 @@ jobs:
           build/fortuan_native_update_test --out nui-out/update | tee update.txt
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
           python3 tools/native-app/make_manifest.py --version "$V" --build "$GITHUB_RUN_NUMBER" --base "https://github.com/$GITHUB_REPOSITORY/releases/download/check" \
-            --mac nui-out/update/package.zip --win nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
+            --mac nui-out/update/package.zip --win nui-out/update/package.zip --linux nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
           python3 tools/native-app/check_notes.py --manifest nui-out/manifest.json
           python3 tools/native-app/test_keep_older.py | tee -a update.txt
           python3 tools/native-app/test_publish_system.py | tee -a update.txt
@@ -712,6 +712,13 @@ jobs:
           try appimage env APPIMAGE_EXTRACT_AND_RUN=1 "$D/Fortuan-Native-linux-x64.AppImage"
           (cd "$RUNNER_TEMP" && "$D/Fortuan-Native-linux-x64.AppImage" --appimage-extract > /dev/null) || true
           singer appimage "$RUNNER_TEMP/squashfs-root/usr/lib/fortuan/fortuan-singer"
+          # the AppImage's own update: a downloaded one tries itself out, then takes an older file's place
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          U="$RUNNER_TEMP/update"; mkdir -p "$U/updates"; cp "$D/Fortuan-Native-linux-x64.AppImage" "$U/new"; echo old > "$U/fortuan"
+          "$U/new" --update-probe "$U/probe.txt" || true
+          "$U/new" --update-finish 999999999 "$U/new" "$U/fortuan" "$U/updates/result.json" check closed || true
+          if [ -s "$U/probe.txt" ] && cmp -s "$U/new" "$U/fortuan" && [ -x "$U/fortuan" ]; then echo "appimage update: replaced, $(cat "$U/probe.txt")" | tee -a out/packages.txt; else bad="$bad appimage-update"; fi
+          unset APPIMAGE_EXTRACT_AND_RUN
           flatpak install --user -y --noninteractive "$D/Fortuan-Native-linux-x64.flatpak" > /dev/null; try flatpak flatpak run com.fortuan.Fortuan
           singer flatpak flatpak run --command=/app/lib/fortuan/fortuan-singer com.fortuan.Fortuan
           sudo snap install --dangerous "$D/Fortuan-Native-linux-x64.snap"; try snap snap run fortuan
@@ -1411,7 +1418,7 @@ jobs:
           python3 - <<'PY'
           import json
           m = json.load(open('dist/fortuan-native-manifest.json', encoding='utf-8'))
-          open('sums.txt', 'w').write(''.join(f"{b['sha256']} {b['url']}\n" for b in (m, m['win'])))
+          open('sums.txt', 'w').write(''.join(f"{b['sha256']} {b['url']}\n" for b in (m, m['win'], m.get('linux')) if b))
           PY
           while read -r want url; do
             curl -fsSL --retry 5 --retry-all-errors "$url" | sha256sum | grep -q "^$want " || { echo "::error::$url does not give the file that was uploaded"; exit 1; }
@@ -1455,7 +1462,13 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
         with:
-          sparse-checkout: tools/native-app/linux_gate.py
+          sparse-checkout: |
+            native/app/res/daw-version.txt
+            native/app/res/update-notes.txt
+            tools/native-app/linux_gate.py
+            tools/native-app/publish_system.py
+            tools/native-app/make_manifest.py
+            tools/native-app/check_notes.py
           sparse-checkout-cone-mode: false
           path: src
       - name: The Linux test suite is not red
@@ -1468,6 +1481,15 @@ jobs:
           pattern: fortuan-native-linux-{app,store}
           merge-multiple: true
           path: dist
+      - name: Publish the update for installed Linux copies (their AppImage updates itself)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINK_REPO: Audio-lab-DAW/Fortuan421   # see the job "publish"
+        run: |
+          V=$(head -n1 src/native/app/res/daw-version.txt | tr -d '[:space:]')
+          python3 src/tools/native-app/publish_system.py --repo "$GITHUB_REPOSITORY" --link-repo "$LINK_REPO" --system linux \
+            --zip dist/Fortuan-Native-linux-x64.AppImage --version "$V" --build "${{ github.run_number }}" --sha "$GITHUB_SHA" \
+            --notes src/native/app/res/update-notes.txt
       - name: Put the Linux packages on the release
         env:
           GH_TOKEN: ${{ github.token }}
