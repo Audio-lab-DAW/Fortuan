@@ -83,6 +83,8 @@ struct Value { uint32_t id; double v; std::string text; };
 struct Loaded {  // pluglist entry: an instance of the open song
   std::string key, name, vendor;
   bool inst = false;
+  std::string path, uid;
+  bool helper = false;  // asked to run on the helper computer
 };
 
 // ---- the engine side --------------------------------------------------------------------------------------------------
