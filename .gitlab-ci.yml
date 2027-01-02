@@ -253,17 +253,25 @@ msix:
       $skiash = @'
       set -eo pipefail
       export PATH="/mingw64/bin:/usr/bin:$PATH"
-      sed -i 's/\r$//' tools/native-app/fetch_skia.sh
+      sed -i 's/\r$//' tools/native-app/fetch_skia.sh tools/native-app/fetch_fonts.sh
       SK=$(bash tools/native-app/fetch_skia.sh windows-Release-x64 skia)
       cygpath -am "$SK" > skia-dir.txt
+      # CMake itself cannot fetch the fonts here: started from PowerShell it does not find Git's bash, and the app was
+      # then built without them (2 Jan 2027, pipeline 3273026579)
+      FD=$(bash tools/native-app/fetch_fonts.sh "$PWD/fonts-dl")
+      cygpath -am "$FD" > fonts-dir.txt
       '@
       [IO.File]::WriteAllText("$PWD\skia.sh", $skiash.Replace("`r", ""))
       & $bash skia.sh
-      if ($LASTEXITCODE) { throw 'Skia download failed' }
+      if ($LASTEXITCODE) { Write-Host 'Skia or font download failed'; exit 1 }
       $skia = (Get-Content skia-dir.txt | Select-Object -Last 1).Trim()
+      $fonts = (Get-Content fonts-dir.txt | Select-Object -Last 1).Trim()
       git -c advice.detachedHead=false clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git vst3sdk
-      cmake -S native/app -B build -G "Ninja Multi-Config" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache "-DSKIA_DIR=$skia" "-DVST3_SDK_ROOT=$($PWD.Path -replace '\\','/')/vst3sdk" -DAL_SDK_EXAMPLES=OFF
-      if ($LASTEXITCODE) { throw 'CMake configure failed' }
+      cmake -S native/app -B build -G "Ninja Multi-Config" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache "-DSKIA_DIR=$skia" "-DFN_FONT_DIR=$fonts" "-DVST3_SDK_ROOT=$($PWD.Path -replace '\\','/')/vst3sdk" -DAL_SDK_EXAMPLES=OFF
+      if ($LASTEXITCODE) { Write-Host 'CMake configure failed'; exit 1 }
+      foreach ($f in 'Inter-Regular', 'Inter-SemiBold', 'Inter-Bold', 'JetBrainsMono-Regular') {
+        if (!(Select-String -Path build/fn_resources.cpp -SimpleMatch "fonts/$f.ttf" -Quiet)) { Write-Host "The app would miss its font $f"; exit 1 }
+      }
 
 windows-part:
   extends: .winfast
