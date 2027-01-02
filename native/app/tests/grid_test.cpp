@@ -1107,6 +1107,7 @@ int main(int argc, char** argv) {
     check(tracks().size() == had + 1 && A->selTrack == 1, "an instrument comes on a new track after the selected one");
     const Value g1 = tracks().at(1).get("inst").get("g");
     check(g1.get("mods").size() == 9, "with its whole patch");
+    check(D->chain()->panel("inst")->presetIndex() < 0, "and not under a preset's name that is not its own");
     check(D->gridWindow() && !D->gridWindow()->steps()->hidden(), "and its editor opens as steps");
     gone();
     png("workshop-all-in-one.png");

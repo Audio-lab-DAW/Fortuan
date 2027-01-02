@@ -148,7 +148,8 @@ std::string addDevice(AppCore& app, Make make, const Value& g) {
   if (!d || !g.isObj()) return "Could not add this device";
   std::string id = "inst";
   if (make == Make::Instrument) {
-    const Value inst = fm::objWith(fm::objWith(dev::newInst(*d), fm::key("preset"), Value::str("grid")), fm::key("g"), g);
+    Value inst = fm::objWith(fm::objWith(dev::newInst(*d), fm::key("preset"), Value::str("grid")), fm::key("g"), g);
+    inst = fm::objWith(inst, fm::key("ipk"), Value::str(""));  // not the preset a new Grid starts with
     const std::string name(g.get("front").get("name").str());
     const int t = cmds::addInstrumentTrack(app, "grid", "Add an instrument track", [&](Value& T) {
       T = fm::objWith(T, fm::key("inst"), inst);
