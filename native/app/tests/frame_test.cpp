@@ -377,6 +377,7 @@ void testUpdater(const std::string& out) {
   Json win = Json::object();
   win.set("url", "https://x/y-setup.exe").set("sha256", sha256Hex(payload)).set("size", (double)payload.size());
   m.set("win", win);
+  m.set("linux", Json::object());  // Linux reads its own block only; an empty one takes the top's file
   check(Manifest::parse(m, "mac-arm64").valid && Manifest::parse(m, "win-x64").url == "https://x/y-setup.exe", "Manifest: platform block picked (Windows reads 'win')");
   check(!Manifest::parse(m, "mac-x64").valid, "Manifest: an Intel Mac is never offered the Apple Silicon zip");
   Json bad = m; bad.set("sha256", "nothex");
@@ -386,8 +387,8 @@ void testUpdater(const std::string& out) {
   auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
   check(mac.size() == 4 && has(mac[0], "downloads.fortuan421.com/latest/") && has(mac[1], "update-lists/fortuan-native-manifest-mac.json") && has(mac[2], "github.com/Fortuan421/Fortuan/releases/latest/download/"),
         "Update lists: a Mac reads our address, then the Mac's own list, then the combined one");
-  check(pc.size() == 4 && has(pc[1], "update-lists/fortuan-native-manifest-win.json") && tux.size() == 3 && !has(tux[1], "update-lists"),
-        "Update lists: Windows reads its own, Linux only the combined ones");
+  check(pc.size() == 4 && has(pc[1], "update-lists/fortuan-native-manifest-win.json") && tux.size() == 4 && has(tux[1], "update-lists/fortuan-native-manifest-linux.json"),
+        "Update lists: Windows and Linux read their own");
 
   std::string d = dirFor("updater");
   fs::create_directories(d);
@@ -1012,7 +1013,7 @@ void testUpdateAtStart(const std::string& out) {
       std::this_thread::sleep_for(std::chrono::milliseconds(300));
       std::printf("     asked for %s\n", r.url.c_str());
       const std::string h(64, 'a');
-      return {200, "{\"version\":\"99.5\",\"build\":12,\"url\":\"https://github.com/Audio-lab-DAW/x.zip\",\"sha256\":\"" + h + "\",\"size\":1000,\"notes\":\"v99.5 New\"}", ""};
+      return {200, "{\"version\":\"99.5\",\"build\":12,\"url\":\"https://github.com/Audio-lab-DAW/x.zip\",\"sha256\":\"" + h + "\",\"size\":1000,\"linux\":{},\"notes\":\"v99.5 New\"}", ""};
     }
   };
   fn::ai::testHttp = []() -> std::unique_ptr<fn::ai::Http> { return std::make_unique<SlowHttp>(); };

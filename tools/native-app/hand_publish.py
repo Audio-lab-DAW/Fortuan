@@ -273,6 +273,10 @@ def publish(gh, a):
             if not ps.publish(gh, a, tmp):
                 raise ValueError(f'A newer {s} build is out')
             feeds[s] = json.loads((Path(tmp) / ps.manifest_name(s)).read_text(encoding='utf-8'))
+        image = a.linux / (LINUX + 'AppImage') if a.linux else None
+        if image and image.is_file():  # Linux copies update themselves from it, by their own list
+            a.system, a.zip = 'linux', str(image)
+            ps.publish(gh, a, tmp)
         if verify_errors:
             raise ValueError('\n'.join(verify_errors))
         if files and not existing:
