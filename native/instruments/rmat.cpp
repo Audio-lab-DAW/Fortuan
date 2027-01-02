@@ -109,6 +109,7 @@ public:
         for (const ParamInfo& pi : params()) vals_[pi.key] = pi.def;   // every key exists: a live set() never allocates
         std::memset(inBuf_, 0, sizeof inBuf_); std::memset(drV_, 0, sizeof drV_);
         membTab(); barBetas();
+        int m, n; plateMN(0, m, n);
     }
     const std::vector<ParamInfo>& params() const override {
         static const std::vector<ParamInfo> P = {
@@ -130,7 +131,7 @@ public:
         if (key == "shape") { for (int i = 0; i < kShapes; i++) if (v == kShapeNames[i]) shapeA_ = i; }
         else if (key == "exc") { static const char* const E[] = {"Mallet", "Pluck", "Bow", "Audio"}; for (int i = 0; i < 4; i++) if (v == E[i]) excA_ = i; }
         else if (key == "mode") effA_ = v == "Effect";
-        else if (key == "ksrc") { ksrcA_ = v == "Song key" ? 1 : v == "MIDI track" ? 2 : 0; }
+        else if (key == "ksrc") { ksrcA_ = v == "Song harmony" ? 3 : v == "Song key" ? 1 : v == "MIDI track" ? 2 : 0; }
         else if (key == "knote") { const int n = noteOfName(v.c_str()); if (n >= 0) set("knote", n); }
         dirty_ = true;
     }
@@ -142,8 +143,15 @@ public:
         else if (key == "ksrc") ksrcA_ = (int)clampd(i, 0, 2);
         dirty_ = true;
     }
-    void changed(const std::string&) override { dirty_ = true; }
+    void changed(const std::string& key) override {
+        if (effA_ && ksrcA_ == 3 && key == "knote") {
+            knote_ = (int)std::lround(p("knote"));
+            return;   // the note event retunes the voice using the current mode tables
+        }
+        dirty_ = true;
+    }
     void settle() override { dirty_ = true; }
+    void prepareHarmonyEffect() override { update(true); }
     bool wantsInput() const override { return effA_ || excA_ == 3; }
     void input(const float* x, int n) override {   // the engine hands the block's input right before the block
         for (int i = 0; i < n; i++) { inBuf_[inW_ & (kIn - 1)] = x[i]; inW_++; }
@@ -163,6 +171,7 @@ public:
     double probeRatio(int k) const { return ratio_[k]; }
     double bloomImbalance() const { return bloomErr_; }
     double peakPreLimit() const { return prePeak_; }
+    unsigned tableBuilds() const { return tableBuilds_; }
 
 protected:
     void reset() override {
@@ -222,6 +231,7 @@ private:
     double size_ = 1, mat_ = 50, damp_ = 1.5, inh_ = 0, bloom_ = 0, mute_ = 0, bright_ = 50, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90, noiseG_ = 0;
     double strike_ = 36, pick_ = 50, pwid_ = 50, glideMs_ = 0, tune_ = 0, fine_ = 0, mix_ = 1, mixNow_ = -1, press_ = 0;
     int knote_ = 60;
+    unsigned tableBuilds_ = 0;
     // note-independent tables: ratio (with Inharmonic), shapes at Strike and at the pick-ups, the tilt
     double ratio_[kM], gS_[kM], gL_[kM], gR_[kM];
     // state
@@ -280,6 +290,7 @@ private:
         }
     }
     void tables() {
+        ++tableBuilds_;
         const double s = inh_ / 100, w = 0.4 * pwid_ / 100, pk = pick_ / 100;
         const double pl = clampd(pk - w / 2, 0, 1), pr = clampd(pk + w / 2, 0, 1), st = strike_ / 100;
         for (int k = 0; k < nModes_; k++) {
@@ -289,11 +300,11 @@ private:
         }
     }
     // the per-note part: frequencies, decays, gains; keeps the states (a knob that moves while a voice rings)
-    void design(Voice& v, bool keepStates) {
+    void design(Voice& v, bool keepStates, double bend = 1) {
         const double c = std::pow(10.0, -2.4 * mat_ / 100), mu = std::max(mute_, press_ * 100) / 100 / 0.0115;
         int N = 0; double f1 = 0;
         for (int k = 0; k < nModes_; k++) {
-            const double f = v.fNow * size_ * ratio_[k];
+            const double f = v.fNow * size_ * ratio_[k] * bend;
             if (f >= 0.45 * sr_) break;
             if (k == 0) f1 = f;
             double T = damp_ / (1 + c * std::pow(f / f1, 1.5)); T = 1 / (1 / T + mu);
@@ -323,12 +334,12 @@ private:
     // the same for a voice that rings while a dial turns or its shape changes: it keeps its states, its pick-up fades over.
     // Brightness, Strike and the shape change how hard the exciter hits and make up for it in the output gain: what rings was hit
     // the old way, so its states take that gain on them. Without it a bright new hit was heard through the old, high gain (a burst).
-    void redesign(Voice& v) {
+    void redesign(Voice& v, double bend = 1) {
         const double to = 1 - (double)v.turn / v.turnN, from = 1 - to; const int n = v.N;
         for (int k = 0; k < n; k++) { v.wl[k] = v.s * v.gl[k] * to + (v.turn ? v.wl[k] * from : 0); v.wr[k] = v.s * v.gr[k] * to + (v.turn ? v.wr[k] * from : 0); }
         double was[kM], cw[kM], sw[kM]; std::copy(v.gs, v.gs + n, was); std::copy(v.cth, v.cth + n, cw); std::copy(v.sn, v.sn + n, sw);
         const double before = v.bow ? heard(v, n) : 0;
-        design(v, true); v.Nto = v.N;
+        design(v, true, bend); v.Nto = v.N;
         // a mode that jumps to another pitch goes on as loud and in the same phase: the state's second half belongs to the pitch
         for (int k = 0; k < std::min(n, v.N); k++) if (v.cth[k] != cw[k] && sw[k] > 1e-6) v.y2[k] = v.y1[k] * v.cth[k] - (v.y1[k] * cw[k] - v.y2[k]) / sw[k] * v.sn[k];
         if (!v.bow) {
@@ -395,7 +406,16 @@ private:
             bool rt = pm_ != pmUsed_;
             if (kg && v.fNow != v.fGo) { kg->goHz(v.kp, v.fNow, v.fGo, gk, keySoft(kBlk / sr_)); rt = true; }
             else if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
-            if (rt) retune(v);
+            if (rt) {
+                if (eff_ && ksrcA_ == 3) {
+                    const int modes = v.turn ? v.Nto : v.N;
+                    const double f = v.fNow * pm_ * size_, limit = .45 * sr_;
+                    int count = 0;
+                    while (count < nModes_ && f * ratio_[count] < limit) ++count;
+                    if (count != modes) redesign(v, pm_);
+                    else retune(v);
+                } else retune(v);
+            }
         }
         pmUsed_ = pm_;
     }
@@ -488,6 +508,7 @@ double phy2RmatProbe(Instrument* I, int what, int v, int k) {
         case 0: return R->probeN(v); case 1: return R->probeF(v, k); case 2: return R->probeT60(v, k);
         case 3: return R->probeGs(k); case 4: return R->probeGl(k); case 5: return R->probeGr(k); case 6: return R->probeRatio(k);
         case 7: return R->bloomImbalance(); case 8: return R->peakPreLimit();
+        case 9: return R->tableBuilds();
     }
     return 0;
 }

@@ -25,6 +25,22 @@ inline bool readBytes(const std::string& path, std::string& out, uint64_t most =
   return (bool)in.seekg(0).read(out.data(), (std::streamsize)n);
 }
 
+// The most a project file of one program may hold: a larger one is damaged or made to fill the memory
+constexpr uint64_t kMostProject = 512u << 20;
+inline bool readProject(const std::string& path, std::string& out, std::string& err, uint64_t most = kMostProject) {
+  std::error_code ec;
+  const auto n = std::filesystem::file_size(std::filesystem::u8path(path), ec);
+  if (!ec && n > most) { err = "is too big"; return false; }
+  if (ec || !readBytes(path, out, most)) { err = "cannot be read"; return false; }
+  return true;
+}
+// a name a file gives for a sound, as a plain file name: never a way to another folder
+inline std::string bareName(std::string n) {
+  std::replace(n.begin(), n.end(), '\\', '/');
+  n = n.substr(n.rfind('/') + 1);
+  return n == "." || n == ".." ? std::string() : n;
+}
+
 // A sound a project names: where it says, beside the project, in the usual folders, else by its name anywhere under the
 // project's folder (a moved project still finds them). "" = not here.
 inline std::string findSound(const std::string& folder, std::string file, std::string& name) {

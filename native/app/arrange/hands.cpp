@@ -235,7 +235,7 @@ void ArrTimeline::drawGhost(SkCanvas* c, const Ctx& x) {
     const song::Clip& q = fS->fSong->tracks[a].clips[b];
     const SkRect r = SkRect::MakeXYWH(xOf(q.start), y + 22, float(q.len * fS->fV.ppb), h - 26);
     c->drawRoundRect(r, 3, 3, fillP(withAlpha(t.color, 0.55f)));
-    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, lineP(SK_ColorWHITE, 1));
+    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, ui::curveP(SK_ColorWHITE, 1));
     c->save();
     c->clipRect(r);
     textAt(c, x, q.name, r.left() + 6, r.top() + 13, 11, SK_ColorWHITE, false);

@@ -61,6 +61,14 @@ struct AppHost : Host {
   std::vector<MouseDevice> mice() override { return plugged; }
   std::vector<MouseDevice> keyboards() override { return typed; }
   std::vector<MouseDevice> gamepads() override { return sticks; }
+  int owned = 0;
+  bool padsRead = false, fingersRead = false;
+  bool canOwnKeypad(const MouseDevice& d) override { return d.vendor == 0x1532; }
+  void ownKeypad(const MouseDevice&, bool own) override { owned = own; }
+  bool canPlayPads() override { return true; }
+  void watchPads(bool on) override { padsRead = on; }
+  bool canPlayFingers() override { return true; }
+  void watchFingers(bool on) override { fingersRead = on; }
 };
 using Bytes = std::vector<uint8_t>;
 }  // namespace
@@ -405,9 +413,39 @@ int surfacesAppChecks(const std::string& out) {
   list->wake(0);
   check(list->choose("MPK mini 3", "Instrument") && hub.maps().of("@dev:0") && hub.maps().of("@pad:0"), "and back to Instrument");
   list->wake(0);
-  check(list->choose("Razer Tartarus V2", "Note keys") && app->keyPiano()->active(), "the keypad's keys play notes");
+  Playable& play = app->playable();
+  using From = PlayFrom;
+  check(play.layout(From::Keypad) == "keys" && !host.owned, "a keypad types until it is made its own");
+  check(list->choose("Razer Tartarus V2", "Drum Pads") && host.owned == 1, "Drum Pads: the keypad's buttons are its own");
+  app->playButton(From::Keypad, 15, true);
+  app->playButton(From::Keypad, 0, true);
+  check(play.held() == std::vector<int>({12, 0}), "key 16 is the first pad, key 01 the top row");
+  app->playButton(From::Keypad, 15, false);
+  app->playButton(From::Keypad, 0, false);
+  check(play.held().empty(), "and they end when let go");
   list->wake(0);
-  check(list->choose("Computer keyboard", "Shortcuts") && !app->keyPiano()->active(), "and are shortcuts again");
+  check(list->choose("Razer Tartarus V2", "As Keyboard") && !host.owned, "As Keyboard: it types again");
+  list->wake(0);
+  check(host.padsRead, "a game controller is read by itself");
+  app->playButton(From::GamePad, 0, true);
+  check(play.held() == std::vector<int>({0}), "its A button plays the first pad");
+  app->keysLost();
+  check(play.held().empty(), "nothing hangs when the window loses the keys");
+  check(list->choose("DualSense Wireless Controller", "Off") && !host.padsRead, "and it can be off");
+  app->playButton(From::GamePad, 0, true);
+  check(play.held().empty(), "off is silent");
+  list->wake(0);
+  list->choose("DualSense Wireless Controller", "Drum Pads");
+  list->wake(0);
+  app->playFinger(1, 0.9f, 0.9f, true);
+  check(play.held().empty() && !host.fingersRead, "a touch is silent until the finger pads are on");
+  check(list->choose("Apple Internal Keyboard / Trackpad", "Finger Drum Pads") && host.fingersRead, "finger pads on");
+  app->playFinger(1, 0.9f, 0.9f, true);
+  check(play.held() == std::vector<int>({15}), "top right of the trackpad is the last pad");
+  app->playFinger(1, 0.9f, 0.9f, false);
+  app->key({true, false, Key::Escape, 0});
+  check(!play.fingers() && !host.fingersRead, "Esc ends the finger pads");
+  list->wake(0);
   for (const decks::Model& dm : decks::models()) {
     for (auto& r : deckLayouts(dm))
       if (decks::writeLayout(deckLayout(dm, r.id)).empty()) check(false, dm.id + ": empty layout " + r.id);

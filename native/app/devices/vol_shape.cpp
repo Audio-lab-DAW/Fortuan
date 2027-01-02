@@ -61,6 +61,15 @@ double cycle(const DeviceState& s) {
   return 1;
 }
 
+bool combSongPitch(const DeviceState& s) { return text(s, "psrc") == "harmony"; }
+
+bool combChoiceEnabled(const DeviceState& s, const std::string& key, const std::array<float, 5>& report) {
+  if (!combSongPitch(s)) return true;
+  if (key == "ptrk") return false;
+  if (key == "chord") return report[1] > 0 && report[0] == 0;  // the manual voicing is the fallback
+  return true;
+}
+
 bool idle(const std::string& type, const DeviceState& s, const std::string& key) {
   if (type == "ftvs") {
     if (key == "nf") return start(s) != Start::Notes;
@@ -299,7 +308,7 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "knote") return !rings || followed;  // in the song's key it still says in which octave
     if (key == "ksrcT") return !rings || from != "MIDI track";
     if (key == "voices") return rings;
-    if (key == "glide") return rings && !followed;
+    if (key == "glide") return rings && !followed && from != "Song harmony";
     if (!s.inst && (key == "exc" || key == "mode")) return true;  // the track's sound excites it
     if (key == "gap" || key == "rtype") return value(s, "rattle", 0) <= 0;
     if (tube) return key == "stiff" || key == "len" || key == "nonlin" || key == "symp" || key == "syset" || key == "bspd" || key == "strike" || key == "pick" || key == "pwid";
