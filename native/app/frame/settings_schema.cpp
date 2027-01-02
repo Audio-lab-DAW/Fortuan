@@ -310,6 +310,8 @@ std::vector<SettingTab> build() {
     H("Controllers"),
     T("midi.push1", "Use a Push 1 when it is connected", true, "", "ableton controller"),
     T("midi.pushWindow", "Push window opens when a Push is switched on", true, "", "ableton controller show"),
+    T("push.lead", "Shapeshift: Fortuan leads", false, "Off: Fortuan follows your speed", "live stage push follow lead tempo"),
+    T("push.speedAtBar", "Shapeshift: new speed at next bar", false, "Off: song slows or speeds up at once", "live stage push tempo slow follow bar"),
     C("midi.padBrightness", "Push pads brightness", "high", {"low|Low", "medium|Medium", "high|High"},
       "Played pads and Chord Match shades keep their own brightness"),
     C("midi.pushHold", "Push hold time (Repeat, Scales, Quantize)", "180", {"100|100 ms", "140|140 ms", "180|180 ms", "250|250 ms", "350|350 ms"},

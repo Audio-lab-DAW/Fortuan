@@ -385,7 +385,16 @@ int main(int argc, char** argv) {
     check(M->columns() == std::min(n, 28) && M->columnStep(col(n - 1)) == 20 && M->columnStep(col(1)) == 31, "a column for every track while there is room, as high as it is loud (" + std::to_string(M->columns()) + " for " + std::to_string(n) + ")");
     r.frames(2);
     levels(0);
-    check(M->columnStep(col(1)) == 0, "silence is an empty button");
+    check(M->columnStep(col(1)) == 0, "silence: no levels");
+    check((int)M->marked().size() == std::min(n, ui::MixerButton::kMarks), "but the tracks' faders stand in it (" + std::to_string(M->marked().size()) + ")");
+    r.frames(2);
+    r.png(out + "/skyline-rest.png", shot);
+    r.png(out + "/window-rest.png");
+    r.app->showDevices(false);  // the devices' arrow stands over the bar then
+    r.frames(10);
+    r.png(out + "/window-folded.png");
+    r.app->showDevices(true);
+    r.frames(10);
     r.frames(2);
     check(r.frames(60) == 0, "and it draws nothing");
     // red over 0 dB, for two seconds, fading

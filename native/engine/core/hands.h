@@ -26,25 +26,25 @@ constexpr double SAME = .1;                 // a new moment this near an old one
 
 struct Moment { double f[N] = {}; double v = 0; };   // v: where the knob stood, 0..1
 
-inline double far(const double* a, const double* b) { double s = 0; for (int i = 0; i < N; i++) s += (a[i] - b[i]) * (a[i] - b[i]); return s; }
+inline double apart(const double* a, const double* b) { double s = 0; for (int i = 0; i < N; i++) s += (a[i] - b[i]) * (a[i] - b[i]); return s; }
 inline double clip(double x) { return x > 0 ? std::min(1.0, x) : 0; }   // (also takes a number that is none)
 inline double lively(const double* f) { return clip(.5 * f[MANY] + .5 * f[HARD]); }
 
 // what it adds to a knob that stands at `base`; depth: how far playing at full strength moves it where nothing was learned
 inline double read(const std::vector<Moment>& L, const double* f, double base, double depth) {
     double w = DOUBT, s = DOUBT * depth * lively(f);
-    for (const Moment& m : L) { const double k = std::exp(-far(m.f, f) / (2 * WIDE * WIDE)); w += k; s += k * (m.v - base); }
+    for (const Moment& m : L) { const double k = std::exp(-apart(m.f, f) / (2 * WIDE * WIDE)); w += k; s += k * (m.v - base); }
     return s / w;
 }
 // one more moment. Near an old one it takes its place, and a full list gives up the two that stand closest together
 inline void learn(std::vector<Moment>& L, const Moment& m) {
     size_t at = L.size(); double best = SAME * SAME;
-    for (size_t i = 0; i < L.size(); i++) if (const double d = far(L[i].f, m.f); d < best) { best = d; at = i; }
+    for (size_t i = 0; i < L.size(); i++) if (const double d = apart(L[i].f, m.f); d < best) { best = d; at = i; }
     if (at < L.size()) { Moment q = m; for (int i = 0; i < N; i++) q.f[i] = .5 * (m.f[i] + L[at].f[i]); L.erase(L.begin() + (long)at); L.push_back(q); return; }
     L.push_back(m);
     if (L.size() <= (size_t)MOST) return;
     size_t a = 0; best = 1e9;   // the older one of the closest two goes
-    for (size_t i = 0; i < L.size(); i++) for (size_t k = i + 1; k < L.size(); k++) if (const double d = far(L[i].f, L[k].f); d < best) { best = d; a = i; }
+    for (size_t i = 0; i < L.size(); i++) for (size_t k = i + 1; k < L.size(); k++) if (const double d = apart(L[i].f, L[k].f); d < best) { best = d; a = i; }
     L.erase(L.begin() + (long)a);
 }
 

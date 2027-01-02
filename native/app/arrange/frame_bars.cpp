@@ -1291,7 +1291,7 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
     c->drawPath(p.detach(), q);
   }
   const std::string v = fV < 0 ? "\u2013" : std::to_string(fV) + "%";  // – = no sound engine to measure
-  const SkFont f = x.text.inter(600, kWordSize);  // capitals exactly 6 pixels high, like every word on the bar
+  const SkFont f = x.text.inter(600, kWordSize);  // capitals exactly kWordCap high, like every word on the bar
   const float gap = 3, room = utf8::digitsWidth(f, "00%"), at = std::round(box.centerX() - (utf8::width(f, "CPU") + gap + room) / 2);  // it stands still while the digits change
   utf8::draw(c, "CPU", at, base, f, fillP(flat ? x.th.lab : quiet));
   utf8::drawDigits(c, v, at + utf8::width(f, "CPU") + gap, base, f, fillP(col));
@@ -1886,7 +1886,7 @@ void ArrangeScreen::buildBottom() {
     const float s = bar->fitScale();
     const bool own = glassPart("bar");  // Settings > Look > Theme > Glass windows: the bar's own glass
     for (const SkRect& r : bar->isles())
-      panels.push_back({SkRect::MakeXYWH(f.left() + r.left() * s, f.top() + r.top() * s, r.width() * s, r.height() * s), BottomBar::kRadius * s, own ? 0 : pageC(0xff07080a), own ? 1 : 0.42f, !own, true});
+      panels.push_back({SkRect::MakeXYWH(f.left() + r.left() * s, f.top() + r.top() * s, r.width() * s, r.height() * s), BottomBar::kRadius * s, own ? 0 : pageC(0xff07080a), own ? 1 : 0.42f, !own, true, 0, 0, true});
   });
   h->keeps(bar);
   bar->setGlass("bar", true);
@@ -1899,7 +1899,7 @@ void ArrangeScreen::buildBottom() {
   };
   // The Browser (devices/dock.h: instruments, effects, presets, samples, favourites and tags): its books float on the bar, right
   // under the arrow that folds the devices
-  WebGroup* gb = group(42);
+  WebGroup* gb = group(54);
   auto* smp = fShelfB = gb->add<ShelfButton>("Browser", [this] { if (onSamples) onSamples(); });
   smp->onFn = smp->isOpen = [this] { return cmdOn && cmdOn("view.browser"); };
   smp->heard = [this] { return fEngine && fEngine->previewing(); };
@@ -2277,7 +2277,7 @@ void ArrangeScreen::buildBottom() {
   bar->groups = {{gb, gx, gl}, {gk, gc}, {gt}, {ga}, {tbox, fClock}, {fLocL, fLocR}, {ai, fLinkSign, fMidiLights, mini, gs, fCpu}, {gv}};
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
-  barControl("top.samples", "Browser button", smp, 40, false, smp, true);
+  barControl("top.samples", "Browser button", smp, 52, false, smp, true);
   barControl("transport.assistant", "Assistant button", ai, AskButton::kW, false, ai);
   barControl("transport.locatorLeft", "left locator", fLocL, LocatorLcd::kFlatW);
   barControl("transport.locatorRight", "right locator", fLocR, LocatorLcd::kFlatW);
@@ -2415,7 +2415,18 @@ void ArrangeScreen::mixerFadersSync() {
     const song::Track& k = fSong->tracks[(size_t)t];
     pos[i] = faderPos(live(t, mixValue("t:" + k.id + ":vol", k.vol)) * master);
   }
-  static_cast<MixerButton*>(fMixerBtn)->faders(pos);
+  auto* button = static_cast<MixerButton*>(fMixerBtn);
+  button->faders(pos);
+  // the Skyline's quiet faders, in the tracks' order
+  const int cols = std::min(n, MixerButton::kMarks);
+  std::vector<MixerButton::Mark> marks;
+  marks.reserve((size_t)cols);
+  for (int i = 0; i < cols; ++i) {
+    const int t = (i * n + cols - 1) / cols;
+    const song::Track& k = fSong->tracks[(size_t)t];
+    marks.push_back({faderPos(live(t, mixValue("t:" + k.id + ":vol", k.vol))), k.color});
+  }
+  button->marks(std::move(marks), faderPos(master));
 }
 
 void ArrangeScreen::captureChanged() {
