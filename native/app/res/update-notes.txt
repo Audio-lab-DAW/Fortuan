@@ -1,3 +1,4 @@
+v1.874 [better Effects] One Limiter. It opens as Standard. Its switch in the lower corner has Light and Classic. Old songs sound as before.
 v1.874 [fixed Look] Even icons. Greyed Undo and Redo arrows no longer have a bright point; no icon gets brighter where its lines cross.
 v1.874 [better Look] Sign in brings Fortuan forward. After the mail's button, Fortuan comes to the front by itself.
 v1.874 [new Sound] Output guard. A very loud blast, a feedback howl or a stuck signal is muted; one button brings sound back.

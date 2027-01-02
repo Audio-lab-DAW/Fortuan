@@ -645,7 +645,9 @@ void Catalog::setShared(std::function<bool(const DeviceDef&)> has) {
   ++plugs().version;  // the lists are made again
 }
 
-std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) const {
+bool Catalog::inner(const DeviceDef& d) { return !d.inst && (d.type == "slim" || d.type == "limit"); }
+
+std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon, bool inside) const {
   std::vector<Group> g;
   const auto& has = plugs().shared;
   auto hidden = [&](const DeviceDef& d) { return !all && has && !has(d); };
@@ -654,6 +656,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) cons
   for (auto& d : inst ? fInst : fFx) {
     if ((!d.offered && !soon) || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
     if (!inst && (d.type == "spec" || d.type == "loud")) continue;  // Meter has both as a view: one entry, and older songs keep theirs
+    if (!inside && inner(d)) continue;
     if (inst) {
       static const char* kReady[] = {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys"};
       if (std::any_of(std::begin(kReady), std::end(kReady), [&](const char* t) { return d.type == t; })) { ready.items.push_back(&d); continue; }
