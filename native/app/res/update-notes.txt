@@ -2,6 +2,8 @@ v1.874 [fixed Tracks] Cables stay when let go. Drop one on a track or beside it 
 v1.874 [fixed Controllers] Play cables play. A keyboard or the computer keys now play the track they are cabled to.
 v1.874 [better Tracks] Clearer cable strip. It has a key for both colours, full keyboard names and a close button.
 v1.874 [better Tracks] Buttons over tracks. Clearer signs, names on hover, and Cables sits beside the archive.
+v1.874 [better Tracks] Group lanes use their height. In a tall group, each track's bar grows to fill the lane.
+v1.874 [better Export] Stems carry the song's name. Each file is named by song, number and track, like Fractals 1 Kick.
 v1.874 [new Look] QD-OLED fringe filter. Settings, Look: less green above and purple below edges. Off until you switch it on.
 v1.874 [better Map] Darker view box. What you see is darker in the box. Six other fills under Settings, Arrange, Map box fill.
 v1.874 [fixed Look] Loop and metronome edges. Their straight edges sit on whole pixels.
