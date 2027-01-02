@@ -148,7 +148,8 @@ struct Rig {
   std::string out;
   double now = 0;
   int W = 1280, H = 820;
-  Rig(const std::string& dir, const std::string& o) : out(o) {
+  float zoom = 1;  // pixels per point in the pictures
+  Rig(const std::string& dir, const std::string& o, int w = 1280, int h = 820, float z = 1) : out(o), W(w), H(h), zoom(z) {
     fs::create_directories(dir);
     host.dir = dir;
     app = std::make_unique<AppCore>(host, 50, false);
@@ -158,7 +159,7 @@ struct Rig {
   void frame(double dt = 1 / 60.0) {
     now += dt;
     if (!app->needsFrame(now)) return;
-    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->draw(surf->getCanvas(), W, H, zoom, now);
   }
   void settle(double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
   void waitJobs(double maxS = 60) {
@@ -171,7 +172,7 @@ struct Rig {
   void shot(const std::string& name) {
     settle(0.3);
     auto t0 = std::chrono::steady_clock::now();
-    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    app->draw(surf->getCanvas(), W, H, zoom, now, true);
     std::printf("%s: full redraw %.2f ms (CPU raster)\n", name.c_str(), ms(t0));
     SkPixmap pm;
     surf->peekPixels(&pm);
@@ -377,7 +378,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
   auto* tab = static_cast<ui::Button*>(r.find(ai->assistantView, "Commands"));
   const size_t layers = r.win().layers().size();
   if (tab) tab->onClick();
-  check(tab && r.win().layers().size() == layers + 1 && r.find(ai->assistantView, "Teach me"), "the commands open from their one button and the helper's own buttons are still there");
+  check(tab && r.win().layers().size() == layers + 1, "the commands open from their one button");
   check(!r.find(ai->assistantView, "Dynamics") && !r.find(ai->assistantView, "Sound"), "no second row of tabs under the chat: the team is the one way to choose");
   r.shot("assistant-list");
   if (r.win().layers().size() > layers) r.win().closeLayer(r.win().layers().back());
@@ -1070,6 +1071,58 @@ void connectTest(const std::string& dir, const std::string& out) {
   ai->disconnectClaude();
   check(!ai->claude && !fs::exists(folder + "/link.json"), "connect: disconnect closes the line");
 }
+// --window: pictures of the Assistant window alone, for looking at its design (2 pixels per point): empty, with a chat,
+// with a fix-it list, another helper, its settings, and in a small app window
+static void windowPictures(const fs::path& root, const std::string& out, const std::string& songPath) {
+  for (const bool small : {false, true}) {
+    const int w = small ? 760 : 1280, h = small ? 520 : 820;
+    Rig r((root / (small ? "window-small" : "window")).string(), out, w * 2, h * 2, 2);
+    AiServices* ai = r.app->ai();
+    if (!songPath.empty()) { r.app->openSong(songPath); r.settle(1); }
+    r.app->frame().cmds.run("help.assistant");
+    r.settle(1);
+    const std::string tag = small ? "small-" : "";
+    r.shot(tag + "1-empty");
+    if (small) {
+      ai->assistant.send("Write a techno beat");
+      r.settle(3);
+      r.shot(tag + "2-chat");
+      continue;
+    }
+    ai->assistant.hold(1);
+    r.settle(1);
+    r.shot("5-mix-helper");
+    ai->assistant.hold(1);
+    ai->assistant.send("Write a techno beat");
+    r.settle(3);
+    r.shot("2-chat");
+    ai->assistant.send("Check my mix");
+    r.waitJobs(120);
+    r.settle(3);
+    r.shot("3-mix-check");
+    ai->assistant.send("Fix-it list for my mix");
+    r.waitJobs(120);
+    r.settle(3);
+    r.shot("4-fix-list");
+    ai->assistant.clear();
+    r.settle(3);
+    ai->assistant.hold(1);
+    ai->assistant.send("Check my mix");
+    r.waitJobs(120);
+    r.settle(3);
+    r.shot("6-mix-helper-chat");
+    ai->assistant.clear();
+    ai->assistant.hold(1);
+    r.settle(3);
+    ai->assistant.send("Teach me");
+    r.settle(3);
+    r.shot("7-axolotl-chat");
+    static_cast<ui::Button*>(r.find(ai->assistantView, "Commands"))->onClick();
+    r.settle(1);
+    r.shot("8-commands");
+  }
+}
+
 int main(int argc, char** argv) {
   if (int code = 0; splitChild(argc, argv, code)) return code;
   if (int code = 0; mcpChild(argc, argv, code)) return code;
@@ -1086,6 +1139,10 @@ int main(int argc, char** argv) {
     connectTest((root / "connect").string(), out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
+  }
+  if (argc > 1 && !std::strcmp(argv[argc - 1], "--window")) {
+    windowPictures(root, out, songPath);
+    return 0;
   }
   if (argc > 1 && !std::strcmp(argv[argc - 1], "--skills")) {  // only the assistant's skills (a few seconds)
     talkTest();
@@ -1530,24 +1587,31 @@ int main(int argc, char** argv) {
     std::printf("mix answer: %s\n", ai->assistant.messages()[3].text.c_str());
     r.settle(2);
     r.shot("assistant-chat");
-    check(spot().top() > home.top() + 60 && spot().height() > 40 && spot().height() < home.height(), "assistant: once the chat talks the animal is out of the way, its head looks out from behind the buttons");
-    if (ui::View* b = r.find(ai->assistantView, "Commands")) {  // a button in front of it hides it
-      const SkRect at = b->winRect().makeInset(3, 3);
-      const auto with = pixels(at);
-      pic->alpha = 0;
-      r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
-      const bool same = pixels(at) == with;
-      pic->alpha = 1;
-      check(same, "assistant: it never shows over a button");
+    {  // the question was the mixing helper's: its picture stands where the axolotl stood, out of the way now
+      ui::View* bat = r.find(ai->assistantView, "animal behind the chat");
+      check(bat && !r.find(ai->assistantView, "axolotl behind the chat") && ai->assistant.helper() == 1, "assistant: Check my mix is answered by the mixing helper, with its own picture");
+      if (!bat) return 1;
+      const SkRect at = bat->overlayArea().makeOffset(chat.left(), chat.top());
+      check(at.top() > home.top() + 60 && at.height() > 40 && at.height() < home.height(), "assistant: once the chat talks the animal is out of the way, its head looks out from behind the buttons");
+      if (ui::View* b = r.find(ai->assistantView, "Commands")) {  // a button in front of it hides it
+        const SkRect on = b->winRect().makeInset(3, 3);
+        const auto with = pixels(on);
+        bat->alpha = 0;
+        r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+        const bool same = pixels(on) == with;
+        bat->alpha = 1;
+        check(same, "assistant: it never shows over a button");
+      }
     }
     {
       ai->assistant.clear();
       r.frame();
       for (int i = 0; i < 20; ++i) r.frame();
       const float mid = spot().top();
-      check(mid > home.top() + 2 && mid < chat.bottom() - 60, "assistant: Clear, and it glides back, not in one jump");
+      check(r.find(ai->assistantView, "axolotl behind the chat") && ai->assistant.helper() == 0, "assistant: Clear, and the axolotl is back");
+      check(mid > home.top() + 2 && mid < chat.bottom() - 60, "assistant: it glides back, not in one jump");
       r.settle(2);
-      check(std::fabs(spot().top() - home.top()) < 2, "assistant: after Clear it stands where it was");
+      check(std::fabs(spot().top() - home.top()) < 2, "assistant: after Clear it stands where it was (" + std::to_string(spot().top()) + " / " + std::to_string(home.top()) + ")");
       r.shot("assistant-cleared");
     }
     {  // another helper: its own drawing takes the axolotl's place, and the buttons under the chat are its own
@@ -1556,7 +1620,7 @@ int main(int argc, char** argv) {
       ui::View* bat = r.find(ai->assistantView, "animal behind the chat");
       check(bat && !r.find(ai->assistantView, "axolotl behind the chat") && r.find(ai->assistantView, "Hi, I'm Nox."), "assistant: a press on Mix, and Nox greets with its own picture");
       check(bat && bat->overlayArea().height() < 140, "assistant: another helper's picture is small, it does not fill the window");
-      check(!r.find(ai->assistantView, "Teach me") && r.find(ai->assistantView, "Check my mix"), "assistant: the buttons under the chat are the helper's own");
+      check(!r.find(ai->assistantView, "Teach me") && r.find(ai->assistantView, "Fix-it list for my mix"), "assistant: the buttons under the chat are the helper's own");
       r.shot("assistant-mix-helper");
       ai->assistant.hold(1);
       r.settle();

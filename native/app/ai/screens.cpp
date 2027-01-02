@@ -433,7 +433,7 @@ class AnimalBehind : public View {
     const SkRect r = in.chat(this);
     const float t = in.aside.at(now());
     const SkPoint free{b.centerX(), r.centerY()};
-    const SkPoint away{b.centerX(), r.bottom() + kSize / 2 - 46};
+    const SkPoint away{b.centerX(), r.bottom() + kSize / 2 - 62};
     return {{free.x() + (away.x() - free.x()) * t, free.y() + (away.y() - free.y()) * t}, 0.6f + (0.32f - 0.6f) * t};
   }
   ui::Animal fAnimal = ui::Animal::Bat;
@@ -592,6 +592,7 @@ class AssistantView : public Panel {
     };
     fAxo = add<AxoBehind>();  // first, so that everything else covers them
     fPic = add<AnimalBehind>();
+    fPic->setHidden(true);
     View* row = add<Through>();
     row->row().gap(2);
     for (int i = 0; i < (int)team().size(); ++i)
@@ -655,7 +656,7 @@ class AssistantView : public Panel {
     const auto& m = fAi.assistant.messages();
     const int now = fAi.assistant.helper();
     const Helper& h = team()[(size_t)now];
-    for (size_t i = 0; i < fTeam.size(); ++i) fTeam[i]->set((int)i == now, (int)i == fAi.assistant.held());
+    for (size_t i = 0; i < fTeam.size(); ++i) fTeam[i]->set((int)i == now, i > 0 && (int)i == fAi.assistant.held());
     const bool axo = h.animal == ui::Animal::Axolotl;
     if (!axo) fPic->show(h.animal);
     if (axo == fAxo->hidden()) {  // the other one takes the place, where this one stood
@@ -700,7 +701,7 @@ class AssistantView : public Panel {
     showVersions();
     showFixes();
     relayout();
-    fScroll->scrollTo(1e6f);
+    fScroll->scrollTo(m.empty() ? 0 : 1e6f);  // the greeting from its first line; a chat at its newest
   }
   bool axolotlShows() const { return !fAxo->hidden(); }
   std::string describe() const override { return "assistant"; }
@@ -792,7 +793,7 @@ class AssistantView : public Panel {
       std::vector<std::string> seen;
       for (auto& sk : fAi.skills.list())
         for (auto& m : sk.menu) {
-          if (chips.size() >= 5 || !helperLists(h, m.tab, m.section) || m.phrase.size() > 30) continue;
+          if (chips.size() >= 4 || !helperLists(h, m.tab, m.section) || m.phrase.size() > 24) continue;
           if (std::find(seen.begin(), seen.end(), m.section) != seen.end()) continue;
           seen.push_back(m.section);
           chips.push_back(fit(m.phrase));
@@ -801,12 +802,20 @@ class AssistantView : public Panel {
     for (auto& c : chips) fChips->add<Button>(c, [this, c] { sendText(c); });
     fCmds->tip = std::string("Everything ") + h.name + " does without AI";
   }
+  // what a row of buttons under the chat is, in quiet writing in front of it
+  static void rowName(View* row, const std::string& name) {
+    row->alignItems(1);
+    auto* l = row->add<Label>(name, 1, Label::Custom, 600);
+    l->colorFn = [](const ui::Theme&) { return (SkColor)0xff9aa0b0; };   // colour: the assistant is the same dark panel in every theme
+    l->margin(3);
+  }
   void showVersions() {
     fVersions->clearChildren();
     VariantSet* vs = fAi.studio->set();
     fVersions->setHidden(!vs);
     if (!vs) return;
     auto say = [this](const std::string& t) { return [this, t] { fAi.assistant.send(t); }; };
+    rowName(fVersions, "Compare");
     for (size_t i = 0; i < vs->v.size(); ++i) {
       const std::string l(1, (char)('A' + i));
       auto* b = fVersions->add<Button>(l + "  " + vs->v[i].name, say("Switch to " + l));
@@ -829,6 +838,7 @@ class AssistantView : public Panel {
     fFixes->setHidden(!l);
     if (!l) return;
     auto say = [this](const std::string& t) { return [this, t] { sendText(t); }; };
+    rowName(fFixes, can ? "Fix item" : "Fix list");
     for (size_t i = 0; i < l->items.size(); ++i) {
       const FixItem& it = l->items[i];
       if (!it.move && !it.run) continue;
