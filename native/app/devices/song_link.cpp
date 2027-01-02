@@ -272,7 +272,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     if (const bool fila = s.type == "fila", rmat = s.type == "rmat"; (fila || rmat || s.type == "latt") && !p.get("kv").isNum()) {
       if (s.s["ksrc"] == "Song key" || (fila && s.s["ksrc"] == "MIDI track")) s.s["ksrc"] = "Fixed";
       if (fila && s.s["syset"] == "Song key") s.v.erase("kv");
-      if (rmat) s.v["mix"] = 0;
+      if (rmat && s.s["ksrc"] != "Song harmony") s.v["mix"] = 0;
     }
     if ((s.type == "fila" || s.type == "latt") && !p.get("sd").isNum()) s.v.erase("sd");  // its dry sound stays in mono, as it was saved
     // a Keystone from before its key reached the engine (no "kv": 1) kept the notes of C major whatever it said, and still
@@ -414,7 +414,8 @@ Value newFx(const DeviceDef& d, const std::string& id) {
     o.set(fm::key("p"), newPlug(d));
     return o.build();
   }
-  return fxValue(Value(), DeviceState::begin(d, id));
+  DeviceState s = DeviceState::begin(d, id);
+  return fxValue(Value(), s);
 }
 Value newInst(const DeviceDef& d) {
   if (d.plug()) {
@@ -483,7 +484,7 @@ int sceneFxIndex(const Value& F, int slot, bool byp) {
 // a knob of a Grid module: its value lies in the patch
 static bool gridNumber(const DeviceState& s, const std::string& key, std::string& name, double& v) {
   auto it = s.nest.find("g");
-  return (s.inst ? s.type == "grid" : s.type == "grfx") && it != s.nest.end() && grid::liveNumber(it->second, key, name, v);
+  return grid::isGrid(s.type, s.inst) && it != s.nest.end() && grid::liveNumber(it->second, key, name, v);
 }
 
 bool liveText(const DeviceState& s, const std::string& key) {
@@ -521,6 +522,10 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
     // a drum pad's dials and its Kick designer's: the kit's "p3.tune", "p3.k.start"
     std::string knob;
     double value;
+    if (s.inst && gridNumber(s, key, knob, value) && fm::scene::Builder::notesInside(s.nest.at("g"))) {  // its note steps listen too
+      const std::string to = jstr(trackId), p = ",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
+      return "{\"n\":" + to + ",\"k\":\"inst\"" + p + ",{\"n\":" + to + ",\"k\":\"fx\",\"d\":" + jstr(fm::scene::kNotesFx) + p;
+    }
     if ((s.inst && gridNumber(s, key, knob, value)) || melts::liveNumber(s, key, knob, value)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
     if (key == "c:abd" && liveText(s, key)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{\"abd\":" + (s.s.count("abd") && s.s.at("abd") == "1" ? "1" : "0") + "}}";
     if (!s.inst && gridNumber(s, key, knob, value))   // a Grid FX knob: the effect's own entry

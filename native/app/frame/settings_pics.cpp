@@ -494,7 +494,11 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
       {"live.zoom", {"Zoom to part", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
       {"live.lowLatency", {"Low latency", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-19 + i * 8, -5, 6, 10, i == 1 ? p.org : p.lo); p.poly({{13, -9}, {8, 1}, {12, 1}, {10, 9}, {17, -2}, {13, -2}, {15, -9}}, p.acc, 1, true, true); }}},
+      {"head.on", {"Headphone correction", [](const P& p) { p.arc(0, 2, 14, 180, 180, p.hi); p.box(-17, 1, 7, 12, p.acc); p.box(10, 1, 7, 12, p.acc); }}},
+      {"live.clipDials", {"Clip dials", [](const P& p) { for (int i = 0; i < 3; ++i) { p.arc(-13 + i * 9.f, 0, 3.4f, 135, 270, p.trk); p.arc(-13 + i * 9.f, 0, 3.4f, 135, 90 + i * 70.f, p.acc); } p.box(12, -8, 8, 16, p.org, 1); }}},
       {"room.on", {"Room correction", [](const P& p) { p.line(-19, 9, 19, 9, p.lo); p.line(-19, 9, -19, -9, p.lo); p.line(19, 9, 19, -9, p.lo); p.box(-14, -9, 6, 8, p.acc); p.box(8, -9, 6, 8, p.acc); p.arc(-11, 0, 5, 30, 100, p.acc); p.arc(11, 0, 5, 50, 100, p.acc); p.dot(0, 3, 2.6f, p.hi); p.line(0, 5, 0, 9, p.hi); }}},
+      {"live.edge=bar", {"Bar on top", [](const P& p) { liveEdge(p, 3, 3.4f); }}},
+      {"live.edge=low", {"Bar below", [](const P& p) { p.box(-18, 8, 36, 4, p.org, 1); }}},
       {"live.edge=runs", {"Runs with part", [](const P& p) { liveEdge(p, 1, 1.6f); }}},
       {"live.edge=line", {"Thin line", [](const P& p) { liveEdge(p, 0, 1.6f); }}},
       {"live.edge=corners", {"Corners", [](const P& p) { liveEdge(p, 2, 1.6f); }}},
@@ -506,6 +510,7 @@ const std::map<std::string, Entry>& table() {
       {"live.light=dark", {"Dark", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-11, -3, 22, 5, p.org, 1); }}},
       {"live.light=light", {"Light", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorWHITE, 2); p.box(-11, -3, 22, 5, p.org, 1); }}},
       {"live.light=amber", {"Amber", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1d150a, 2); p.box(-11, -3, 22, 5, 0xffe0a92e, 1); }}},  // colour: the picture shows that very ground, whatever the theme
+      {"live.ground=same", {"As your theme", [](const P& p) { p.box(-17, -11, 34, 22, p.lo, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},
       {"live.ground=black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},
       {"live.ground=near", {"Near black", [](const P& p) { p.box(-17, -11, 34, 22, 0xff0e0f11, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},  // colour: the picture shows that very ground, whatever the theme
       {"live.ground=grey", {"Dark grey", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1b1c1f, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},  // colour: the picture shows that very ground, whatever the theme
@@ -621,6 +626,7 @@ const std::map<std::string, Entry>& table() {
       {"export.format=wav", {"WAV", [](const P& p) { p.sheet(-10, -11, 20, 22); p.text("WAV", 0, 5, 8, p.t.bg, true); }}},
       {"export.format=flac", {"FLAC", [](const P& p) { p.sheet(-10, -11, 20, 22); p.text("FLAC", 0, 5, 7, p.t.bg, true); }}},
       {"export.format=mp3", {"MP3", [](const P& p) { p.sheet(-8, -9, 16, 18); p.text("MP3", 0, 5, 6.5f, p.t.bg, true); }}},
+      {"export.format=iamf", {"IAMF", [](const P& p) { p.sheet(-10, -11, 20, 22); p.text("IAMF", 0, 5, 7, p.t.bg, true); }}},
       {"export.bitDepth=16", {"", [](const P& p) { p.num("16", "bit · CD"); }}},
       {"export.bitDepth=24", {"", [](const P& p) { p.num("24", "bit · studio"); }}},
       {"export.bitDepth=32", {"", [](const P& p) { p.num("32", "bit float"); }}},
@@ -727,6 +733,7 @@ const std::map<std::string, Entry>& table() {
       {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
       {"view.commandsTab", {"Macros, my toolbar", [](const P& p) { p.box(-18, -10, 36, 20, p.dsp, 3); p.poly({{-13, -4}, {-8, 0}, {-13, 4}}, p.ok, 1.6f); p.line(-4, 4, 6, 4, p.hi, 1.6f); }}},
       {"view.scaleLab", {"Scaling Lab…", [](const P& p) { p.box(-17, -6, 34, 12, p.face, 1.5f); for (int i = 0; i < 9; ++i) p.line(-14 + i * 3.5f, -6, -14 + i * 3.5f, i % 4 == 0 ? 2 : -2, i % 4 == 0 ? p.hi : p.lo, 1.3f); }}},
+      {"dev.picks", {"Picks…", [](const P& p) { p.box(-15, -12, 30, 24, p.face, 2.5f); for (int i = 0; i < 3; ++i) { const float y = -6.f + i * 6; p.line(-11, y, -8, y + 2.5f, p.acc, 1.4f); p.line(-8, y + 2.5f, -4, y - 2, p.acc, 1.4f); p.line(0, y, 11, y, p.lo, 1.6f); } }}},
       {"dev.soundLab", {"Sound Lab…", [](const P& p) { for (int s : {-1, 1}) { p.box(s * 10 - 8, -9, 16, 18, s < 0 ? p.dsp : p.face, 2.5f); p.noise(s * 10 - 5, s * 10 + 5, 0, 5, 3, s < 0 ? p.acc : p.lo); } }}},
       {"dev.sdk", {"Desktop SDK…", [](const P& p) { p.box(-18, -11, 36, 22, p.dsp, 3); p.pads(-14, -7, 3, 2, 7.5f, 2.2f, [&](int i, int j) { return i == 1 && j == 0 ? p.acc : p.dim(p.lo, 0.6f); }); }}},
       {"view.nameLab", {"Artist Name Lab…", [](const P& p) { p.box(-17, -8, 34, 16, p.face, 2.5f); p.text("DJ", 0, 4, 10, p.hi, true); }}},

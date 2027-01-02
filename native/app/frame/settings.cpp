@@ -3,6 +3,7 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "core/lang.h"
 #include "frame/settings.h"
+#include "frame/often.h"
 #include "core/ui/win_tab.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
@@ -24,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <utility>
 
 #include "include/core/SkCanvas.h"
@@ -391,8 +393,9 @@ class RowView : public View {
     const std::string f = fPrefs.text("export.format");
     if (id == "export.flac") return f != "flac";
     if (id == "export.mp3") return f != "mp3";
-    if (id == "export.bitDepth") return f == "mp3";
-    if (id == "export.dither") return f == "mp3" || fPrefs.text("export.bitDepth") == "32";
+    if (id == "export.bitDepth") return f == "mp3" || f == "iamf";
+    if (id == "export.rate") return f == "iamf";
+    if (id == "export.dither") return f == "mp3" || (f != "iamf" && fPrefs.text("export.bitDepth") == "32");
     if (id == "export.normalize") return fPrefs.text("export.loudness") != "off";
     if (id == "export.ceiling") return !fPrefs.flag("export.truePeak") && fPrefs.text("export.loudness") == "off";
     if (id == "export.seed") return !fPrefs.flag("export.seedOn");
@@ -402,7 +405,8 @@ class RowView : public View {
   bool onlyUsed = false;  // the pages and the Export window; a search finds every row
   void sync() {
     Json v = fPrefs.get(fRow.id);
-    if (fCompact || onlyUsed) setHidden((fCompact && small_() && !fPrefs.flag("performance.more")) || noUse());
+    // only the rows this decides about: a row in a closed fold (Details, More) stays hidden when a setting changes
+    if ((fCompact && small_()) || ((fCompact || onlyUsed) && fRow.id.rfind("export.", 0) == 0)) setHidden((fCompact && !linked && small_() && !fPrefs.flag("performance.more")) || noUse());
     if (fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode") {
       alpha = saverOff() ? 0.4f : 1;
       if (fToggle) fToggle->grey = saverOff();
@@ -441,9 +445,9 @@ class RowView : public View {
   }
   // "as fast as the screen" names the rate of the screen the window is on, and the window can go to another one
   bool ofScreen() const { return fChoice && fRow.kind == SettingRow::Choice && fRow.def.str() == "display"; }
-  bool live() const { return fLive || ofScreen(); }
+  bool live() const { return fLive || ofScreen() || (fChoice && ofSound()); }
   void syncLive() {
-    if (ofScreen()) syncChoice(fPrefs.get(fRow.id));
+    if (ofScreen() || (fChoice && ofSound())) syncChoice(fPrefs.get(fRow.id));  // the chosen card went or came back
     if (!fLive) return;
     auto put = [](Label* l, const std::string& s) { if (l && l->text() != s) l->setText(s); };
     if (fRow.kind == SettingRow::Info && fLive->value) put(fValue, fLive->value());
@@ -451,6 +455,7 @@ class RowView : public View {
     if (fAction && fLive->button) { std::string t = fLive->button(); if (t != fButton) fAction->setText(fButton = t); }
   }
   const SettingRow& setting() const { return fRow; }
+  bool linked = false;
   std::string describe() const override { return fRow.label; }
   // compact: what the foot of the window says about this row, and its option when the pointer is on one
   std::string hintAt(SkPoint) const override {
@@ -487,6 +492,10 @@ class RowView : public View {
     if (fCompact) {  // the row under the pointer, picture and all (as a part of the channel in Settings > Mixer)
       SkPaint p;
       p.setAntiAlias(true);
+      if (linked) {
+        p.setColor(x.th.accent);
+        c->drawRect(SkRect::MakeXYWH(1, 2, 3, bounds().height() - 4), p);
+      }
       if (fHot) {
         p.setColor(withAlpha(x.th.ink, 0.05f));  // a veil: the picture and a quiet button still show on it
         c->drawRect(bounds().makeInset(1, 0.5f), p);  // from line to line, all of the row
@@ -543,7 +552,27 @@ class RowView : public View {
     double x = fRow.lo + v * (fRow.hi - fRow.lo);
     return std::clamp(std::round(x / fRow.step) * fRow.step, fRow.lo, fRow.hi);
   }
+  // a sound card list can change while it is open (a card plugged in): it is filled again where it stands
+  bool ofSound() const { return fRow.id.rfind("audio.", 0) == 0 && settingChoices().count(fRow.id); }
   void openChoices() {
+    if (ofSound()) {
+      auto list = [prefs = &fPrefs, row = &fRow] {
+        std::vector<ui::MenuItem> items;
+        const std::string cur = prefs->get(row->id).str();
+        for (auto& c : choices(*row)) {
+          ui::MenuItem m;
+          m.label = c.second;
+          m.check = true;
+          m.checked = c.first == cur;
+          m.run = [prefs, id = row->id, v = c.first] { prefs->set(id, Json(v)); };
+          items.push_back(std::move(m));
+        }
+        return items;
+      };
+      const SkRect r = fChoice->winRect();
+      ui::liveMenu(openMenu(*window(), list(), {r.x(), r.bottom() + 2}), list);
+      return;
+    }
     std::vector<ui::MenuItem> items;
     std::string cur = fPrefs.get(fRow.id).str();
     for (auto& c : choices(fRow)) {
@@ -617,6 +646,8 @@ class TabItem : public View {
     fL = add<Label>(std::move(title), 3, Label::Lab);
     row().alignItems(1);
     fL->grow().shrink(1);
+    if (fId == "developer") fL->colorFn = [this](const Theme& t) { return ink(t); };
+    if (fL->colorFn) fL->setRole(Label::Custom);
     fN = add<Label>("", 1, Label::Accent);
     fN->setHidden(true);
     clips = false;
@@ -628,7 +659,7 @@ class TabItem : public View {
     fN->setHidden(!n);
     tip = n ? t + (n == 1 ? " setting on this page differs" : " settings on this page differ") + " from the default" : "";
   }
-  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
+  void setOn(bool on) { if (on != fOn) { fOn = on; if (fL->colorFn) fL->refresh(); else fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fOn || hovered()) {
       SkPaint p;
@@ -636,19 +667,34 @@ class TabItem : public View {
       p.setColor(fOn ? x.th.accentFill : ui::faceBody(withAlpha(x.th.accentFill, 0.35f)));
       c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
     }
-    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), fOn ? x.th.onAccent : tabColor(fId, x.th));
+    const bool quiet = fL->colorFn != nullptr;
+    if (quiet && hovered() != fLit) { fLit = hovered(); fL->refresh(); }
+    const SkColor icon = quiet ? ink(x.th) : fOn ? x.th.onAccent : tabColor(fId, x.th);
+    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), icon);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && e.button == 0) { fClick(); return true; }
     return e.kind == PointerEvent::Down;
   }
+  void speak(ui::Spoken& s) const override { s.role = ui::Role::Button; s.chosen = fOn; }
   std::string describe() const override { return fL->text(); }
 
  private:
+  // Developer sits almost in the background (Ilja, 1 Jan 2027: "barely readable, but still readable"): a grey worked
+  // out from each theme's own window colour, the plain label colour under the pointer, the usual one when open.
+  SkColor ink(const Theme& t) const {
+    if (fOn) return t.onAccent;
+    if (hovered()) return t.lab;
+    const SkColor ground = t.flat ? t.panel : t.panel2;  // what the Settings window is filled with
+    float share = 0.2f;
+    while (share < 1 && ui::contrast(ui::mix(t.lab, ground, share), ground) < 2.2f) share += 0.02f;
+    return ui::mix(t.lab, ground, share);
+  }
+
   std::function<void()> fClick;
   std::string fId;
   Label *fL, *fN;
-  bool fOn = false;
+  bool fOn = false, fLit = false;
 };
 
 // The foot of the window says in words what the row under the pointer does: its name and default at the left, the
@@ -711,7 +757,7 @@ class InfoLine : public View {
 // the page last looked at, for as long as the app runs: Settings opens where you left it (the system settings of the Mac
 // and Windows do the same). It is kept with the settings themselves (Prefs::run), never under their address: a second
 // set of settings at the address of an earlier one would open on that one's page
-const char* const kLastTab = "settings.tab";
+const char* const kLastTab = "settings.tab";  // -1: Often used
 std::string lastSubKey(int tab) { return "settings.page." + std::to_string(tab); }
 
 class SettingsView : public Box {
@@ -719,6 +765,7 @@ class SettingsView : public Box {
   SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, kWindowCorner, true), fPrefs(p) {
     // after a command (Save) the rows show what is true now
     fRun = [this, run = std::move(run), alive = std::weak_ptr<int>(fAlive)](const std::string& id) {
+      if (findSetting(id)) count(id);
       if (run) run(id);
       if (!alive.expired()) for (RowView* r : fRows) r->sync();
     };
@@ -728,6 +775,9 @@ class SettingsView : public Box {
     top->row().alignItems(1).gap(10);
     fSearch = top->add<TextField>("", "Search settings", 240.f);
     fSearch->onChange = [this](const std::string&) { fill(); };
+    fOften = top->add<Button>("Often used", [this] { selectOften(); });  // beside the search, not over the tabs: there it would push the card out of a low window
+    fOften->tip = "Settings you change most";
+    fOften->setHidden(oftenIds().size() < 3);
     addWinTab(this, top, "Settings")->canFill()->noGear();
     View* body = add<View>();
     body->row().gap(14).grow();
@@ -775,8 +825,11 @@ class SettingsView : public Box {
     fPage->tip = "Puts the settings on this page back to the default. Other pages are untouched; you can undo it for 10 seconds";
     fPage->shrink(0);
     foot->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
-    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); marks(); if (fAbout) point(fAbout, fAboutOpt); });
+    fObs = fPrefs.observe([this](const std::string& id) {
+      if (!fPutsBack && std::any_of(fRows.begin(), fRows.end(), [&](RowView* r) { return r->setting().id == id; })) count(id);
+      for (RowView* r : fRows) r->sync(); marks(); if (fAbout) point(fAbout, fAboutOpt); });
     if (const auto it = fPrefs.run.find(kLastTab); it != fPrefs.run.end() && it->second >= 0 && it->second < (int)settingsSchema().size()) fTab = it->second;
+    else if (!fOften->hidden()) fOftenOn = true;
     fSub = subOf(fTab);
     fill();
   }
@@ -792,7 +845,15 @@ class SettingsView : public Box {
     liveRows();
     if (fPlaced) std::exchange(fPlaced, nullptr)();
   }
+  void selectOften() {
+    fOftenOn = true;
+    fPrefs.run[kLastTab] = -1;
+    fSearch->setValue("");
+    fill();
+  }
+  bool often() const { return fOftenOn; }
   void select(int i) {
+    fOftenOn = false;
     fTab = i;
     fSub = subOf(i);
     fPrefs.run[kLastTab] = i;
@@ -809,6 +870,33 @@ class SettingsView : public Box {
   }
   int sub() const { return fSub; }
   void setSearch(const std::string& q) { fSearch->setValue(q); fill(); }
+  bool reveal(int tab, const SettingRow& row) {
+    fTab = tab;
+    const SettingTab& page = settingsSchema()[tab];
+    fSub = settingSubPage(page.id, row.id);
+    fSearch->setValue("");
+    fill();
+    RowView* target = nullptr;
+    for (RowView* r : fRows) if (&r->setting() == &row) { target = r; break; }
+    if (!target) {  // Some custom pages display only part of the schema.
+      addStripSection(fScroll->content(), page.id, "", {row.id.c_str()}, fPrefs,
+                      [this, &target](View* to, const SettingRow& r) -> View* {
+        target = to->add<RowView>(r, fPrefs, fRun, PointFn([this](const SettingRow* setting, const std::string& option) { point(setting, option); }));
+        fRows.push_back(target);
+        return target;
+      });
+    }
+    if (!target) return false;
+    if (target->hidden()) revealInSettingSection(target);
+    target->linked = true;
+    target->sync();
+    if (target->hidden()) return false;
+    point(&row, "");
+    window()->layoutNow();
+    const float top = fScroll->content()->toLocal({target->winRect().left(), target->winRect().top()}).y();
+    fScroll->scrollTo(top - 8);
+    return true;
+  }
   bool key(const KeyEvent& e) override {
     if (fKeys && fKeys->key(e)) return true;  // a line of the Shortcuts page waits for its new keys, Esc too
     if (View* f = window()->focused(); f && f != this && window()->keyCapture && f->key(e)) return true;  // a field waits for a key (Tool Picker)
@@ -835,6 +923,39 @@ class SettingsView : public Box {
   TextField* search() const { return fSearch; }
 
  private:
+  static std::vector<std::string> oftenIds() {
+    std::vector<std::string> r;
+    for (auto& id : oftenSettings().top(20)) if (findSetting(id) && r.size() < 12) r.push_back(id);
+    return r;
+  }
+  void count(const std::string& id) {  // once each time the window is open: a slider that is dragged is one use
+    if (fCounted.insert(id).second) oftenSettings().used(id);
+  }
+  // the most used settings, a section for each page they come from, with its name over it as in the search
+  void fillOften(View* c) {
+    for (auto* tb : fTabs) tb->setOn(false);
+    fTitle->setTab("often", "Often used");
+    fSubs->setHidden(true);
+    const std::function<View*(View*, const SettingRow&)> line = [this](View* to, const SettingRow& r) -> View* {
+      fRows.push_back(to->add<RowView>(r, fPrefs, fRun, PointFn([this](const SettingRow* row, const std::string& o) { point(row, o); })));
+      return fRows.back();
+    };
+    std::vector<std::pair<std::string, std::vector<const char*>>> parts;  // the page of the most used one first
+    std::map<std::string, std::string> tabOf;
+    for (auto& id : oftenIds())
+      for (auto& t : settingsSchema())
+        for (auto& r : t.rows) {
+          if (r.id != id || r.kind == SettingRow::Header) continue;
+          const auto subs = settingSubPages(t.id);
+          const int sub = settingSubPage(t.id, id);
+          const std::string name = t.title + (sub < (int)subs.size() ? " › " + subs[sub] : "");
+          auto it = std::find_if(parts.begin(), parts.end(), [&](auto& p) { return p.first == name; });
+          if (it == parts.end()) it = parts.insert(parts.end(), {name, {}});
+          it->second.push_back(r.id.c_str());
+          tabOf[name] = t.id;
+        }
+    for (auto& p : parts) addStripSection(c, tabOf[p.first], p.first, p.second, fPrefs, line);
+  }
   void liveRows() {  // the rows that say what is going on now; no wake while none is on the page
     bool any = false;
     for (RowView* r : fRows) if (r->live()) { r->syncLive(); any = true; }
@@ -850,12 +971,13 @@ class SettingsView : public Box {
     fAbout = r;
     fAboutOpt = option;
     if (auto& watch = settingPointWatch()) watch(r, option);
+    if (!r && fOftenOn && fSearch->value().empty()) { fInfo->set("Often used", "", "Settings you change most. Every setting is in its own tab, too"); return; }
     if (!r) {
       const SettingTab& t = settingsSchema()[fTab];
       const auto subs = settingSubPages(t.id);
       if (!fSearch->value().empty()) fInfo->set("Search", "", "Every setting and every shortcut that matches, from all tabs. Clear the field to go back to the tabs");
       else if (!subs.empty() && subs[std::min<size_t>(fSub, subs.size() - 1)] == "Tool Picker") fInfo->set(t.title + " › Tool Picker", "", "Hold its button: your tools stand around the pointer. Let go on one to take it");
-      else fInfo->set(t.title + (subs.empty() ? "" : " › " + subs[std::min<size_t>(fSub, subs.size() - 1)]), "", tabAbout(t.id) + (t.id == "mixer" || t.id == "plugins" || t.id == "chords" ? "" : ". Point at a row to read about it; right-click resets it"));
+      else fInfo->set(t.title + (subs.empty() ? "" : " › " + subs[std::min<size_t>(fSub, subs.size() - 1)]), "", tabAbout(t.id) + (t.id == "account" || t.id == "mixer" || t.id == "plugins" || t.id == "chords" ? "" : ". Point at a row to read about it; right-click resets it"));
       return;
     }
     std::string name = r->label, sub, text = r->hint;
@@ -881,7 +1003,9 @@ class SettingsView : public Box {
     fRows.clear();
     fCard = nullptr;
     std::string q = fSearch->value();
-    if (q.empty()) {
+    fOften->setOn(fOftenOn && q.empty());
+    if (q.empty() && fOftenOn) fillOften(c);
+    else if (q.empty()) {
       const SettingTab& t = settingsSchema()[fTab];
       for (size_t i = 0; i < fTabs.size(); ++i) fTabs[i]->setOn((int)i == fTab);
       fTitle->setTab(t.id, t.title);  // task VMN: the page's picture and colour
@@ -982,7 +1106,7 @@ class SettingsView : public Box {
       fTabs[i]->setCount(n);
     }
     for (auto& r : sch[fTab].rows) here += onPage(r) && hasValue(r) && !fPrefs.isDefault(r.id);
-    if (!fSearch->value().empty()) { fPage->setHidden(true); return; }
+    if (!fSearch->value().empty() || fOftenOn) { fPage->setHidden(true); return; }
     const bool undo = fUndoTab == fTab && fUndoSub == fSub && !fUndo.empty();
     const std::string t = undo ? "Undo reset" : here ? "Reset this page (" + std::to_string(here) + ")" : "Reset this page";
     if (fPage->label()->text() != t) fPage->setText(t);
@@ -994,6 +1118,7 @@ class SettingsView : public Box {
     return r.kind != SettingRow::Header && (settingSubPages(tab).empty() || settingSubPage(tab, r.id) == fSub);
   }
   void resetPage() {
+    struct Back { bool& b; ~Back() { b = false; } } back{fPutsBack = true};
     if (fUndoTab == fTab && fUndoSub == fSub && !fUndo.empty()) {
       const auto was = std::move(fUndo);
       fUndo.clear();
@@ -1031,6 +1156,9 @@ class SettingsView : public Box {
   std::string fAboutOpt;
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
+  Button* fOften = nullptr;  // there once three settings were changed more than once
+  bool fOftenOn = false, fPutsBack = false;
+  std::set<std::string> fCounted;
   std::vector<RowView*> fRows;
   int fTab = 0, fSub = 0, fSubsOf = -1, fObs = 0, fUndoTab = -1, fUndoSub = 0;
   Button* fPage = nullptr;
@@ -1066,6 +1194,11 @@ std::unique_ptr<View> makeSettingsList(Prefs& p, const std::vector<std::string>&
   return std::make_unique<SettingsList>(p, ids, std::move(run), withIds);
 }
 
+Often& oftenSettings() {
+  static Often o;
+  return o;
+}
+
 View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> run, const std::string& tab,
                    const std::string& search) {
   auto v = std::make_unique<SettingsView>(p, std::move(run));
@@ -1079,6 +1212,25 @@ View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> 
   View* l = w.openLayer(std::move(v), {0, 0}, true);
   l->wakeAt(w.now());  // the live rows start
   return l;
+}
+
+bool revealSetting(Window& w, Prefs& p, std::function<void(const std::string&)> run, std::string_view id) {
+  const auto& schema = settingsSchema();
+  for (size_t tab = 0; tab < schema.size(); ++tab) {
+    for (const SettingRow& row : schema[tab].rows) {
+      if (row.id != id || row.kind == SettingRow::Header) continue;
+      SettingsView* settings = nullptr;
+      for (View* layer : w.layers()) {
+        if (layer->winId != "settings") continue;
+        settings = static_cast<SettingsView*>(layer);
+        w.raise(settings, true);
+        break;
+      }
+      if (!settings) settings = static_cast<SettingsView*>(openSettings(w, p, std::move(run)));
+      return settings->reveal(static_cast<int>(tab), row);
+    }
+  }
+  return false;
 }
 
 }  // namespace fn::frame

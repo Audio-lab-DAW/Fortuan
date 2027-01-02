@@ -47,6 +47,7 @@ struct Theme {
   SkColor fill = 0, box = 0;     // onTrack, calm colours: a silent track's volume, from its left end to the handle (white: its own colours, 0 = no fill); a grey box
   bool flat = false;             // the flat design language: true in every theme but Classic
   bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (litColor too)
+  bool pure = false;             // Live: a track's colour is shown pure and bright (ThemeFlags::pure)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
   SkColor meter[4] = {0xff1d7a45, 0xff2fd06a, 0xfff2c94c, 0xffef4b4b};  // level colours: bottom, 70 %, 90 %, top
   SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it on its header, clips and notes: the tone
@@ -84,12 +85,17 @@ SkColor litColor(const Theme& t, SkColor own);
 // level amber, a time blue, a frequency or pitch violet, any other amount grey. None = the control's own colour (a lead).
 enum class ValueKind : unsigned char { None, Level, Time, Freq, Amount };
 SkColor kindColor(const Theme& t, ValueKind k);
+float contrast(SkColor a, SkColor b);         // how far apart two solid colours read, 1 to 21 (WCAG)
 SkColor inkOn(SkColor face);                  // white or black writing on a solid colour, whichever can be read there
 
 // The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:
 // greys keep their step between surface and text, the page's blue becomes the accent, alpha stays. Orbit night: unchanged.
 // Call it while painting, never for a stored colour. Lamps with their own ink on them (M, S, record) stay as they are.
 // what a sunk-in surface is mixed towards: black, on light themes a light grey of the theme
+// A bar that stands apart from what is over it (the transport bar and the devices' arrow on it): darker than the panels, with
+// a clear edge, so that the Master row and Add track over it are not grey on grey (Ilja, 2 Jan 2027).
+inline SkColor apartBody(const Theme& t) { return mix(SK_ColorBLACK, t.panel, t.light ? 0.1f : 0.45f); }
+inline SkColor apartEdge(const Theme& t) { return mix(t.ink, t.line, 0.28f); }
 inline SkColor deep(const Theme& t) {
   return t.light ? mix(t.line, SK_ColorWHITE, 0.35f) : SK_ColorBLACK;
 }

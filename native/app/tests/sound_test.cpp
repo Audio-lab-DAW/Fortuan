@@ -416,6 +416,24 @@ int main(int argc, char** argv) {
   r.run(2);
   check(drawn() - d0 <= rest + 8, "The page rests between its read-outs (" + std::to_string(drawn() - d0) + " drawn frames in 2 s, " + std::to_string(rest) + " without it)");
 
+  // an open list follows the cards: one pulled goes, one plugged in (or a virtual one starting) shows, the choice stays
+  {
+    const std::string two = settingChoices()["audio.output"][2];
+    const std::string name = two.substr(two.find('|') + 1);
+    const std::string chosen = r.app->frame().prefs.text("audio.output");
+    const auto card = [&](const char* what) { r.ask("{\"cmd\":\"null\",\"change\":\"" + std::string(what) + "\",\"id\":2}"); };
+    r.click(r.rowButton("Output device"));
+    check(r.until(2, [&] { return r.named(name) != nullptr; }), "Open list: both outputs are in it");
+    const size_t layers = r.app->ui().layers().size();
+    card("unplug");
+    check(r.until(4, [&] { return !r.named(name); }) && r.named("System default"), "Open list: a pulled card leaves it, without Look");
+    card("plug");
+    check(r.until(4, [&] { return r.named(name) != nullptr; }), "Open list: plugged in again, it is there at once");
+    check(r.app->ui().layers().size() == layers && r.app->frame().prefs.text("audio.output") == chosen, "Open list: it stayed open and the output did not change");
+    r.shot(out + "/audio-list-live.png");
+    r.app->ui().closeLayersAbove(r.app->ui().layers()[r.app->ui().layers().size() - 2]);
+  }
+
   // the test tone: a click plays it, its rows change it, closing the window ends it
   check(r.click(r.rowButton("Test tone")) && r.app->sound()->tone(), "Test tone: a click on Play plays it");
   r.run(0.4);
@@ -450,7 +468,7 @@ int main(int argc, char** argv) {
   P.set("audio.balance", Json(-50.0)); P.set("audio.dcBlock", Json(true)); P.set("audio.ceiling", Json("-6"));
   s = r.ask("{\"cmd\":\"listen\",\"mode\":\"stereo\",\"bal\":-50,\"dc\":true,\"ceil\":-6}");
   const double want = s.getNum("word");
-  A->engine().send("{\"cmd\":\"listen\"}", nullptr);
+  r.ask("{\"cmd\":\"listen\"}");  // (answered: a line of text goes its own way, the app's call does not wait for it)
   P.set("audio.balance", Json(-49.0)); P.set("audio.balance", Json(-50.0));
   s = r.ask("{\"cmd\":\"listenstate\"}");
   check(s.getNum("word") == want && s.getNum("ceil") == -600, "Balance, DC and the limiter's level reach the listening stage");

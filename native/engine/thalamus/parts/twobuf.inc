@@ -62,11 +62,11 @@ static void tbWorker() {
         }
         const auto busy0 = std::chrono::steady_clock::now();
         AL_RT_SCOPE;   // to the end of this turn
-        const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
+        const long long la = gDawRolls ? -1 : E.loopA.load(std::memory_order_relaxed), lb = gDawRolls ? -1 : E.loopB.load(std::memory_order_relaxed);
         partsTake(E.lvTbCfg); pn.pos = pos; partClock(pn, E.lvTbCfg, Q, la, lb);   // Live with parts, or the loop
         pos = pn.pos; if (pn.cut >= 0) pass = ++E.passGen;
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));
-        g->liveClosure(want.data(), clo.data());
+        g->liveClosure(want.data(), clo.data(), true);
         {   // a modulator that reads another track's sound or notes: both on one path (ModGraph::ties)
             Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
             if (S && S == E.autoW.load(std::memory_order_acquire) && S->g == g)
@@ -74,7 +74,7 @@ static void tbWorker() {
                     bool more = false;
                     for (auto& t : S->ties) if (t.first < (int)N && t.second < (int)N && (clo[t.first] || live[t.first]) && !clo[t.second]) { want[t.second] = 1; more = true; }
                     if (!more) break;
-                    g->liveClosure(want.data(), clo.data());
+                    g->liveClosure(want.data(), clo.data(), true);
                 }
         }
         for (size_t k = 0; k < N; k++) live[k] |= clo[k];   // grows only, except a node the device's thread hands back here:
@@ -191,6 +191,25 @@ static int plResolve() {
     for (int i = 0; i < Eng::TBN; i++) E.plFlag[i].store(want[i], std::memory_order_relaxed);
     E.plN = n; { int a = 0; for (uint8_t w : want) a += w == 2; E.plArm = a; }
     return n;
+}
+
+// An edited song takes over between two blocks of the card (Ilja, 31 Dec 2026: the sound never stands still and waits). The old song
+// plays until the new one is ready; then the command thread waits here for a block that has just ended and leaves room for the swap
+// (0.07 ms as a rule, E.swapNs says what it took) before the next one. A song so heavy that its blocks leave no such room: right after
+// one ends. A swap that is still not done when the next block comes is a block that the shield fills (renderBlock); nothing waits for it.
+static void swapMoment() {
+    if (shieldPatient()) return;
+    const int64_t t0 = steadyNs();
+    for (;;) {
+        const double period = E.cbFrames.load(std::memory_order_relaxed) / std::max(8000.0, E.rate.load(std::memory_order_relaxed)) * 1e9;
+        const int64_t last = E.cbAtNs.load(std::memory_order_relaxed), now = steadyNs();
+        if (!E.isOpen.load() || !last || now - last > 3 * period + 5e6 || now - t0 > 12 * period) return;   // no card is running, or it never fits
+        if (!E.inRender.load()) {
+            if (last + period - now >= std::min(0.6 * period, std::max(150e3, 3.0 * E.swapNs))) return;
+            if (now - t0 > 4 * period && now - E.cbOutNs.load(std::memory_order_relaxed) < 40000) return;
+        }
+        std::this_thread::yield();
+    }
 }
 
 // Takes the device's thread off every source and waits until it has left render (review C1). Sequentially

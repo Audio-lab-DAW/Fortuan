@@ -36,9 +36,10 @@ struct Shield {
     std::atomic<float> share{1.f};                                  // how much of a block's time the card leaves us (1 = all of it)
     // ---- the block on its way. posted belongs to the card's thread, done to the sound thread
     std::atomic<uint64_t> posted{0}, done{0}; struct Ask { int64_t ns = 0; int frames = 0; } ask[LATE];
-    std::vector<float> bL, bR; int bGap = -1; al::DueGate go, back; std::thread t; std::atomic<bool> run{false};
+    std::vector<float> bL, bR; int bGap = -1; LtcStamp bLtc; al::DueGate go, back; std::thread t; std::atomic<bool> run{false};
     // ---- what renderBlock says at its end (sideband of the block: the thread that has it)
-    struct Side { bool fits = false, band = false, monitorCeiling = false; uint64_t runNo = 0; long long end = 0; int n = 0, quantum = 128; struct { int node, late; } in[Eng::TBN]; } side;
+    struct Side { bool fits = false, sounds = false, band = false, monitorCeiling = false;   // sounds: also in a block that was carried on
+        uint64_t runNo = 0; long long end = 0; int n = 0, quantum = 128; struct { int node, late; } in[Eng::TBN]; } side;
     // ---- the card's thread
     al::howl::PeakCeiling monitorLimiter;
     std::vector<float> hL, hR, xL, xR, pL, pR, cL, cR; uint64_t hN = 0, steady = 0;   // steady: frames since the sound last jumped (then the band is not in line with it)
@@ -59,18 +60,20 @@ static int64_t blockDue(int64_t askedNs, int frames) {
     return askedNs + (int64_t)(period * (SHD.easedNow.load(std::memory_order_relaxed) ? 1.7 : 0.7));   // eased: a block more
 }
 static bool shieldBusy() { return SHD.done.load(std::memory_order_acquire) != SHD.posted.load(std::memory_order_acquire); }   // the sound thread has a block in hand
+static bool shieldWaits() { return shieldPatient(); }   // on the pretend card a block waits for whatever it needs
+static bool shieldSounds() { return SHD.side.sounds; }   // something sounded in the block before: worth carrying on
 static uint64_t shieldLate() { return SHD.holes.load(std::memory_order_relaxed); }
 
 // the end of renderBlock, while the graph is still ours: whether the next block may go to the sound thread, and where the tracks that
 // are rendered ahead stand
-static void shieldSide(int src) {
+static void shieldSide(int src, bool cut) {
     Shield::Side& s = SHD.side; const bool plays = E.playing.load(std::memory_order_relaxed);
     s.monitorCeiling = src == 4 && HG.ceilingBlock;
-    s.fits = src == 4 && (plays || E.fade > 0 || E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed)) && !E.hwLive;
+    s.fits = src == 4 && (plays || E.fade > 0 || E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed)) && !E.hwLive; s.sounds = s.fits || cut;
     s.band = false; BusGraph* g = E.graph;
     if (!s.fits || !plays || !g || E.fade > 0 || PUL.on() || E.tbPrime || g->liveOnly || E.waitFrames.load(std::memory_order_relaxed) > 0 || E.tbState.load(std::memory_order_acquire) != 2) return;
     s.runNo = E.tbRuns.load(std::memory_order_relaxed); s.quantum = g->quantum; s.end = (long long)E.tbR.load(std::memory_order_relaxed) * g->quantum - (E.qFill - E.qRead); s.n = 0;
-    const int lead = g->masterLat + (int)NPQ.leadFrames();
+    const int lead = g->masterLat + (int)eqLead();
     for (auto& c : g->masterIn) {
         if (c.send || c.pre || c.aux >= 0 || s.n >= Eng::TBN || c.from >= (int)E.cbLive.size() || E.cbLive[(size_t)c.from] || g->nodes[(size_t)c.from].spk >= 0) continue;
         s.in[s.n].node = c.from; s.in[s.n++].late = lead + (c.dl.cap() ? g->waitOf(c.late, c.from) : 0);
@@ -162,7 +165,7 @@ static void shieldThread() {
         }
         if (wj.joined && (d & 255) == 0 && workgroupCancelled(wj)) in = 0;   // (joined again when this block is out)
         const Shield::Ask a = H.ask[d % Shield::LATE]; float* out[2] = {H.bL.data(), H.bR.data()};
-        const int64_t t0 = steadyNs(); tlBlockNs = a.ns; shieldStall(); renderBlock(out, a.frames); tlBlockNs = 0; H.bGap = E.gapAt; { const uint64_t took = (uint64_t)(steadyNs() - t0); H.tookNs.store(took, std::memory_order_relaxed); if (took > H.tookPeak.load(std::memory_order_relaxed)) H.tookPeak.store(took, std::memory_order_relaxed); }
+        const int64_t t0 = steadyNs(); tlBlockNs = a.ns; shieldStall(); renderBlock(out, a.frames); tlBlockNs = 0; H.bGap = E.gapAt; H.bLtc = gLtcStamp; { const uint64_t took = (uint64_t)(steadyNs() - t0); H.tookNs.store(took, std::memory_order_relaxed); if (took > H.tookPeak.load(std::memory_order_relaxed)) H.tookPeak.store(took, std::memory_order_relaxed); }
         H.done.store(d + 1, std::memory_order_release); H.back.open();
     }
     if (wj.joined) leaveDeviceWorkgroup(wj);
@@ -180,23 +183,25 @@ static std::string shieldJson() {
            ",\"gaps\":" + std::to_string(H.gaps.load()) + ",\"withBand\":" + std::to_string(H.withBand.load()) + ",\"eased\":" + std::to_string(H.easedN.load()) + ",\"easedNow\":" + tf(H.easedNow.load()) + ",\"missed\":" + std::to_string(H.missed.load()) + ",\"workUs\":" + std::to_string(H.workNs.load() / 1000) + "}";
 }
 
-static bool renderShielded(float** out, int frames) {
+// what the sound card calls (render, below); ltc: the block it got, for the time code, when it came in time
+static bool renderShielded(float** out, int frames, LtcStamp& ltc, bool& have) {
     Shield& H = SHD; const int64_t t0 = steadyNs();
+    auto direct = [&] { renderBlock(out, frames); ltc = gLtcStamp; have = true; };
     if (!H.run.load(std::memory_order_acquire) || frames > Shield::MOST) {   // no sound thread (the command line, the browser), or a block larger than any
         if (H.run.load() && H.done.load(std::memory_order_acquire) != H.posted.load(std::memory_order_relaxed)) { for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + frames, 0.f); return false; }
-        renderBlock(out, frames); return H.side.monitorCeiling;
+        direct(); return H.side.monitorCeiling;
     }
     const uint64_t p = H.posted.load(std::memory_order_relaxed); const bool idle = H.done.load(std::memory_order_acquire) == p;
     const double period = frames / std::max(8000.0, E.rate.load(std::memory_order_relaxed)) * 1e9;
     auto post = [&] { H.ask[p % Shield::LATE] = {t0, frames}; H.posted.store(p + 1, std::memory_order_release); H.go.open(); };
-    auto take = [&] { std::copy(H.bL.begin(), H.bL.begin() + frames, out[0]); std::copy(H.bR.begin(), H.bR.begin() + frames, out[1]); shieldTidy(out[0], out[1], frames, H.bGap, H.from); shieldTook(); };
+    auto take = [&] { std::copy(H.bL.begin(), H.bL.begin() + frames, out[0]); std::copy(H.bR.begin(), H.bR.begin() + frames, out[1]); shieldTidy(out[0], out[1], frames, H.bGap, H.from); shieldTook(); ltc = H.bLtc; have = true; };
     bool fits = true;
     if (idle) {
         fits = H.on.load(std::memory_order_relaxed) && H.side.fits && frames >= 16 && !LNK.on.load(std::memory_order_relaxed) && !LNK.s && !NPK.speaks();
         const int want = fits ? (int)E.dev.load(std::memory_order_relaxed) + 1 : 0;
         if (H.want.load(std::memory_order_relaxed) != want) { H.want.store(want, std::memory_order_release); H.go.open(); }
         fits = want && H.ready.load(std::memory_order_acquire) == want;
-        if (!fits && !H.eased) { const Shield::Side was = H.side; shieldStall(); renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, was); shieldTook(); return H.side.monitorCeiling; }
+        if (!fits && !H.eased) { const Shield::Side was = H.side; shieldStall(); direct(); shieldTidy(out[0], out[1], frames, E.gapAt, was); shieldTook(); return H.side.monitorCeiling; }
     }
     H.shielded.fetch_add(1, std::memory_order_relaxed);
     if (H.eased && idle) {   // the block asked for last time is there
@@ -206,7 +211,7 @@ static bool renderShielded(float** out, int frames) {
         if (same) take(); else H.steady = 0;
         H.often = 0; if (on) { post(); return H.from.monitorCeiling; }
         H.eased = false; H.easedNow = false; if (same) return H.from.monitorCeiling;
-        if (!fits) { renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, H.from); shieldTook(); return H.side.monitorCeiling; }
+        if (!fits) { direct(); shieldTidy(out[0], out[1], frames, E.gapAt, H.from); shieldTook(); return H.side.monitorCeiling; }
     }
     {
         // the card's thread needs a moment for its own work after this: a tenth of the block, more while it upsamples, and as long as
@@ -235,7 +240,9 @@ static bool renderShielded(float** out, int frames) {
 // The sound card gets the ceiling after listening, room correction and any
 // dropout repair. Capture, network feeds and offline renders are upstream.
 static void render(void*, float** out, int, int frames) {
-    const bool monitored = renderShielded(out, frames);
-    const bool active = monitored && HG.outputEligible();
-    SHD.monitorLimiter.process(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed), active);
+    LtcStamp ltc; bool have = false;
+    const bool monitored = renderShielded(out, frames, ltc, have);
+    const double rate = E.rate.load(std::memory_order_relaxed);
+    SHD.monitorLimiter.process(out[0], out[1], frames, rate, monitored && HG.outputEligible());
+    ltcMake(have ? &ltc : nullptr, frames, rate, NPQ.leadFrames() + NPK.leadFrames());
 }

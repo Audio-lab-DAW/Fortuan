@@ -20,6 +20,7 @@
 #include "devices/catalog.h"
 #include "devices/corner.h"
 #include "devices/eq.h"
+#include "devices/grid_steps.h"
 #include "devices/grid_view.h"
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
@@ -85,6 +86,7 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key, const std::string& id)> useModel;
   // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
   std::function<void()> zones, tablesEditor, vocal;
+  std::function<std::string()> learnPart;  // Voice Effects: the notes of the track's take, "beat,length,note;..." ("" = none; it says why)
   std::function<void(const std::string& id)> rackWindow;  // the Rack window of this Rack
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;
   // Ballistic's casts (cast.h): the song's, the newest last (number, name); what the list asks for oscillator osc:
@@ -102,6 +104,7 @@ struct DeviceHost {
   std::function<GridLook*(const std::string& id)> gridLook;
   std::function<void(const std::string& name, const std::string& text)> saveDevice;  // a device file (grid_front.h)
   std::function<void(std::function<void(const std::string& text)>)> openDevice;
+  std::function<std::string(const std::string&)> soundOut, soundIn;  // a device file's sounds (grid_view.h)
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   // a modulator's own dials (song/mod_dials.h ids): the same three
   std::function<ui::DialLook(const std::string& pid)> modLook;
@@ -321,6 +324,11 @@ class IconButton : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return tip; }
+  void speak(ui::Spoken& s) const override {
+    s.role = ui::Role::Button;
+    if (fIcon == Power) s.name = "Device on";
+    if (fIcon == Power || on) s.on = on;
+  }
   std::function<void()> onClick;
   std::function<void()> onAlt;  // Alt + click (none: the same as a click)
   std::function<void()> onRight;  // right click (none: nothing)
@@ -419,6 +427,7 @@ class DevicePanel : public ui::View {
   void showParams(bool on);
   bool visualShown() const { return fShowVis; }
   void echoTold(const std::vector<float>& report);  // the Echo's lamps
+  void combTold(const std::vector<float>& report);
   void echoLook();                                  // its picture reads the song again
   class EchoLamps* echoLamps() const { return fEchoLamps; }
   bool paramsShown() const { return fShowPar; }
@@ -470,8 +479,9 @@ class DevicePanel : public ui::View {
   void mapRemote(int slot);              // the next dial clicked in this device goes there; the same slot again or -1 = stop
   int mappingRemote() const { return fRcMap; }
   View* remotesView() const { return fRc; }
+  StepsView* gridSteps() const { return fSteps; }
   GridView* grid() const { return fGrid; }                       // the Grid's patch in the picture (null: another device)
-  bool isGrid() const { return fD.inst ? fD.type == "grid" : fD.type == "grfx"; }  // the instrument or the effect
+  bool isGrid() const { return grid::isGrid(fD.type, fD.inst); }  // the instrument, the effect or the note effect
   void editGrid(const fm::Value& g, const std::string& key);     // from the patch here or in the big editor
   void editPlace(int place, const DeviceState& in, const std::string& key);  // Electrum: the instrument in A or B, from its window ("cut", "preset")
   void placeMenu(int place, bool presets, SkPoint at);           // Electrum: the instruments that can stand there, or their presets
@@ -505,6 +515,7 @@ class DevicePanel : public ui::View {
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;  // a bypassed device: dimmed beside its rail
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
+  void speak(ui::Spoken& s) const override { s.role = ui::Role::Group; s.name = fD.name; }
 
  public:
   void ownSave(const std::string& name);  // all it is set to, as a preset of the user's own
@@ -566,6 +577,7 @@ class DevicePanel : public ui::View {
   void soundsMenu(const ChoiceDef* ch, SkPoint at);
   void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
   void volShaped(const std::string& key);              // the Volume Shaper: what a new Start, Bands or Follow brings with it
+  void syncCombChoices();
   // Ballistic's Source: a table or one of the song's casts
   bool castChoice(const std::string& k) const { return fD.inst && fD.type == "venom" && (k == "acn" || k == "bcn"); }
   std::string castName(const std::string& k) const;    // "" = it plays its table
@@ -634,6 +646,7 @@ class DevicePanel : public ui::View {
   float picHeight() const;
   bool fBig = false;  // the Pro EQ in its own window: a large graph, the controls under it
   GridView* fGrid = nullptr;
+  StepsView* fSteps = nullptr;   // the patch as steps
   FrontView* fFront = nullptr;   // the device's own front, over the patch once it has a dial
   void frontShows();
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;

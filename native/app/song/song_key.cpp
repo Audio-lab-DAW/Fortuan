@@ -225,14 +225,20 @@ Value moveAway(Value R, const std::map<std::string, std::pair<int, bool>>& by, S
   return R;
 }
 
-bool sliced(const Value& inst) {  // the Slice window's sampler: each slice its own sound on one key
-  const Value z = inst.get("zones");
-  size_t n = 0;
-  for (size_t i = 0; i < z.size(); ++i)
-    n += text(z.at(i).get("name")).rfind("Slice ", 0) == 0 && z.at(i).get("lo").isNum() && z.at(i).get("lo").num() == num(z.at(i).get("hi"), -1);
-  return n > 1 && n * 2 > z.size();
-}
 }  // namespace
+
+ChosenKey chosenKey(const Value& song) {
+  ChosenKey k;
+  const Value K = song.get("prKey");
+  if (!K.isObj()) return k;
+  const std::string scale = text(K.get("scale"));
+  const int bits = fm::scene::scaleBits(scale);
+  if (!bits) return k;  // "none" and "chromatic": every note, so no key
+  k.root = pc((int)std::lround(num(K.get("root"))));
+  k.minor = (bits & 0x18) == 0x08;
+  k.scale = scale;
+  return k;
+}
 
 int keyMoved(const Value& v) { return (int)std::lround(num(v.get("kmv"))); }
 
@@ -248,7 +254,7 @@ KeyStay keyStay(const Value& t) {
   const Value I = t.get("inst");
   if (!pr::padsOf(I).empty()) return {"drum kit", true};
   if (text(I.get("preset")) == "venom" && (num(I.get("acn")) != 0 || num(I.get("bcn")) != 0)) return {"cast", true};
-  if (sliced(I)) return {"slices", true};
+  if (fm::scene::sliceInstrument(I)) return {"slices", true};
   if (ai::isDrumRole(ai::roleOf(t))) return {"drums", true};
   return {};
 }

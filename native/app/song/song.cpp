@@ -33,6 +33,7 @@
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
 #include "devices/note_lengths.h"
+#include "edits.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
@@ -269,9 +270,15 @@ class Edges {
 }  // namespace
 std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
-Song::Song() {
+Song::Song() : magnetSession(fm::pf::uuid()) {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
   fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); settleKinds(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
+}
+
+std::string Song::magnetProject() const {
+  if (path.empty()) return "unsaved:" + magnetSession;
+  const auto file = std::filesystem::u8path(path).lexically_normal().generic_u8string();
+  return "file:" + std::string(fFile.manifest.get("fileId").str()) + ":" + std::string(file.begin(), file.end());
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -414,8 +421,9 @@ void Song::settleKinds(fm::Tx& tx) const {
   if (T.sameNode(was)) return;
   for (size_t i = 0; i < T.size(); ++i) {
     const Value t = T.at(i);
-    if ((i < was.size() && t.sameNode(was.at(i))) || !t.get("inst").isObj() || t.get("kind").str() != "audio") continue;
-    tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
+    if (i < was.size() && t.sameNode(was.at(i))) continue;
+    if (t.get("kind").str() == "audio" && t.get("inst").isObj())
+      tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
   }
 }
 
@@ -433,6 +441,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
 
 bool Song::undoInFile = true;
 int Song::undoKeep = 40;
+std::function<void(Song&)> Song::atSave;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
 std::function<void(const Song&)> Song::beforeWrite;
@@ -512,12 +521,34 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
   return fm::pf::save(p, v, fFile.view, old, info, fPieces, err, 0);
 }
 
+Song::CopyJob Song::copyJob() const {
+  CopyJob j;
+  j.song = value();
+  j.file = fFile;
+  j.hasFile = !fFile.bytes.empty() && !fFile.isAudiolab;
+  if (undoInFile) j.history = history4File(), j.withHistory = true;  // (the Time Machine's versions: those of the old file stay in it, the others are in the settings folder)
+  else j.info.noHistory = true;
+  j.info.name = name;
+  j.info.version = "native";
+  j.info.parts = fNewParts;
+  j.info.drop = standbyDropped();
+  sealForSave(j.info);
+  addCover(j.info.parts);
+  return j;
+}
+
+bool Song::CopyJob::pack(std::string& bytes, fm::pf::PieceCache& pieces, std::string& err) {
+  if (withHistory) info.history = &history;
+  return fm::pf::pack(song, file.view, hasFile ? &file : nullptr, info, pieces, bytes, err);
+}
+
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
   if (fFile.isAudiolab)  // never a new file without the sounds of the old one
     for (size_t i = 0; i < fFile.manifest.get("audio").size(); ++i)
       if (!audio.count(text(fFile.manifest.get("audio").at(i).get("id")))) { err = "a recording in the old file could not be read, so the song is not saved without it"; return false; }
+  if (atSave && beforeSave) atSave(*this);  // (without beforeSave: a save the app makes by itself)
   if (beforeWrite) beforeWrite(*this);
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;
@@ -1758,6 +1789,22 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             if (const std::string f = gCortex(id, own.get(id)); !f.empty()) inst = fm::objWith(inst, fm::key(std::string(k) + "file"), Value::str(f));
         n = fm::objWith(n, fm::key("inst"), inst);
       }
+      if (const Value fx = n.get("fx"); fx.size() > 0) {  // Cortex as an effect: the same files, in its settings (engine dev_cortex.h)
+        std::vector<Value> L;
+        bool any = false;
+        for (size_t j = 0; j < fx.size(); ++j) {
+          Value f = fx.at(j);
+          if (text(f.get("type")) == "cortex" && f.get("p").isObj()) {
+            Value p = f.get("p");
+            for (const char* k : {"ma", "mb", "mc", "md"})
+              if (const std::string id = text(p.get(k)); !id.empty())
+                if (const std::string fl = gCortex(id, own.get(id)); !fl.empty()) { p = fm::objWith(p, fm::key(std::string(k) + "file"), Value::str(fl)); any = true; }
+            f = fm::objWith(f, fm::key("p"), p);
+          }
+          L.push_back(f);
+        }
+        if (any) n = fm::objWith(n, fm::key("fx"), fm::makeArr(std::move(L)));
+      }
       out.push_back(n);
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
@@ -1856,6 +1903,18 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       }
       return any ? fm::objWith(inst, fm::key(list), fm::makeArr(std::move(o))) : inst;
     };
+    auto gridFiles = [&](Value at) {  // the Grid's Sample modules, in an instrument's "g" or an effect's
+      const Value M = at.get("g").get("mods");
+      std::vector<Value> o;
+      bool any = false;
+      for (size_t i = 0; i < M.size(); ++i) {
+        Value m = M.at(i);
+        if (text(m.get("type")) == "samp")
+          if (const std::string f = fileOf(text(m.get("p").get("buf"))); !f.empty()) { m = fm::objWith(m, fm::key("p"), fm::objWith(m.get("p"), fm::key("file"), Value::str(f))); any = true; }
+        o.push_back(m);
+      }
+      return any ? fm::objWith(at, fm::key("g"), fm::objWith(at.get("g"), fm::key("mods"), fm::makeArr(std::move(o)))) : at;
+    };
     auto ownSounds = [&](Value at, const char* list) {  // Talavera's My sounds: ids with commas between (engine: p.sfiles, scene_load.h)
       const Value L = at.get(list);
       std::vector<Value> o;
@@ -1872,6 +1931,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           }
           if (!files.empty()) { f = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("sfiles"), fm::makeArr(std::move(files)))); any = true; }
         }
+        if (text(f.get("type")) == "grfx") if (const Value q = gridFiles(p); !q.sameNode(p)) { f = fm::objWith(f, fm::key("p"), q); any = true; }
         if (dev::isFxCopy(text(f.get("type")))) {  // a copy of an effect (song/copy_fx.cpp): what it learned or recorded
           f = fm::objWith(fm::objWith(f, fm::key("type"), Value::str("fcopy")), fm::key("p"), fm::objWith(p, fm::key("fc"), withFiles(p.get("fc"), "runs", "buf")));
           f = fm::objWithout(f, fm::key("orig"));
@@ -1887,6 +1947,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
         const std::string kind = text(inst.get("preset"));
         if (kind == "sampler" || kind == "emit" || kind == "vgrain" || kind == "canvs")
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));
+        if (kind == "grid") inst = gridFiles(inst);
         if (kind == "sampler") inst = withFiles(inst, "npz", "f");
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");
         if (dev::isCopy(kind)) {  // a changeable copy (song/copy_track.cpp): its recorded runs and its map; the engine needs nothing of the original

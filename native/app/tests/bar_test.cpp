@@ -385,7 +385,16 @@ int main(int argc, char** argv) {
     check(M->columns() == std::min(n, 28) && M->columnStep(col(n - 1)) == 20 && M->columnStep(col(1)) == 31, "a column for every track while there is room, as high as it is loud (" + std::to_string(M->columns()) + " for " + std::to_string(n) + ")");
     r.frames(2);
     levels(0);
-    check(M->columnStep(col(1)) == 0, "silence is an empty button");
+    check(M->columnStep(col(1)) == 0, "silence: no levels");
+    check((int)M->marked().size() == std::min(n, ui::MixerButton::kMarks), "but the tracks' faders stand in it (" + std::to_string(M->marked().size()) + ")");
+    r.frames(2);
+    r.png(out + "/skyline-rest.png", shot);
+    r.png(out + "/window-rest.png");
+    r.app->showDevices(false);  // the devices' arrow stands over the bar then
+    r.frames(10);
+    r.png(out + "/window-folded.png");
+    r.app->showDevices(true);
+    r.frames(10);
     r.frames(2);
     check(r.frames(60) == 0, "and it draws nothing");
     // red over 0 dB, for two seconds, fading
@@ -564,6 +573,40 @@ int main(int argc, char** argv) {
     A->keysNamed(true);
     r.frames(3);
     check(K->label()->text() == "Qwerty", "with the computer's own keys it says Qwerty");
+    // on, the button and its arrow are one blue face, not half a button (Ilja, 2 Jan 2027)
+    ui::KeysPart* P = A->keysPart();
+    const SkRect part = P->win->winRect().makeOutset(48, 4);
+    auto at = [&](const ui::View* v) {  // the face just inside a corner, clear of pictures and words
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      const SkRect q = v->winRect();
+      return m.getColor(int((q.right() - 6) * kScale), int((q.top() + 6) * kScale));
+    };
+    auto shot = [&](const char* name) { r.png(out + "/" + name + ".png", part); };
+    r.away();
+    shot("keys-off");
+    const SkColor rest = at(P->win);
+    r.press(mid(K));
+    r.away();
+    shot("keys-on");
+    const SkColor blue = at(P->win);
+    auto alike = [](SkColor a, SkColor b) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) < 12; };
+    std::printf("     rest %08x, on: arrow %08x, button %08x\n", rest, blue, at(K));
+    check(K->onFn() && !alike(blue, rest) && alike(blue, at(K)), "keyboard on: the arrow stands in the same blue as the button");
+    r.rest(mid(P->win));
+    shot("keys-on-arrow-hovered");
+    r.rest(mid(K));
+    shot("keys-on-hovered");
+    r.press(mid(K));
+    r.away();
+    check(!K->onFn() && at(P->win) == rest, "keyboard off: the blue is gone from the arrow too");
+    A->runCmd("keyboard.play");
+    A->frameStateChanged();
+    r.away();
+    check(at(P->win) == blue, "keyboard on by its command (a key): the whole part turns blue");
+    A->runCmd("keyboard.play");
+    A->frameStateChanged();
+    r.away();
   }
   {  // the CPU's last seconds as a wave, and the MIDI arrows (Ilja's picks, 30 Dec 2026)
     auto* cpu = A->cpuMeter();
@@ -1005,10 +1048,15 @@ int main(int argc, char** argv) {
     const std::vector<SkRect> was = B->isles();
     r.png(out + "/ask-rest.png", around(K, 8));
     r.rest(mid(K), 20);
-    check(K->stirs() && B->isles() == was, "under the pointer the axolotl moves, and no part does");
+    check(!K->stirs() && B->isles() == was, "under the pointer the fennec stands, and no part moves");
     r.png(out + "/ask-hover.png", around(K, 8));
     r.away();
-    r.frames(200);
+    K->think(true);
+    r.frames(60);
+    check(K->stirs() && B->isles() == was, "while the assistant thinks its ears move, and no part does");
+    r.png(out + "/ask-thinks.png", around(K, 8));
+    K->think(false);
+    r.frames(2);
     check(!K->stirs(), "and stands again");
   }
   {  // the tempo: big at rest, its buttons and ruler come under the pointer; the metronome is in the box
@@ -1202,18 +1250,19 @@ int main(int argc, char** argv) {
     ui::AskButton* X = A->askButton();
     ui::SettingsMark* Q = A->settingsMark();
     double clock = 3e7;  // later than anything the app itself has waited for
-    int looks = 0, waves = 0;
+    int waves = 0;
     for (const double end = clock + 300; clock < end;) {
       clock += A->nowAndThen(clock, true);
       r.frames(1);
-      looks += X->stirs();
       waves += Q->waves();
       secs(4);
-      if (X->stirs() || Q->waves()) check(false, "now and then: it ends");
+      if (Q->waves()) check(false, "now and then: it ends");
+      check(!X->stirs(), "now and then: the fennec moves only while the assistant thinks");
     }
-    check(looks >= 13 && looks <= 22 && waves >= 6 && waves <= 12, "in five minutes the axolotl moves " + std::to_string(looks) + " times and the logo's wave " + std::to_string(waves));
-    X->stir();
-    for (int i = 0; i < 6; ++i) { r.frames(24); shot(("axolotl-" + std::to_string(i)).c_str(), X, 2); }
+    check(waves >= 6 && waves <= 12, "in five minutes the logo's wave moves " + std::to_string(waves) + " times");
+    X->think(true);
+    for (int i = 0; i < 6; ++i) { r.frames(24); shot(("fennec-" + std::to_string(i)).c_str(), X, 2); }
+    X->think(false);
     secs(3);
     Q->stir();
     secs(1.1);
@@ -1238,7 +1287,7 @@ int main(int argc, char** argv) {
     secs(2);
     check(!Z->running(), "Low latency: a short pass, then it stands");
     int passes = 0;
-    looks = 0;
+    int looks = 0;
     for (const double end = clock + 60; clock < end;) { clock += A->nowAndThen(clock, true); r.frames(1); passes += Z->running(); looks += X->stirs(); secs(1.5); }
     check(passes > 10 && looks == 0, "Low latency: the bolt moves, the decoration does not");
     A->setLatency(0);
@@ -1251,7 +1300,7 @@ int main(int argc, char** argv) {
     check(P->shown() == 0, "Fewer animations: and up at once");
     K->ring();
     H->turn();
-    X->stir();
+    X->think(true);
     Q->stir();
     check(!K->running() && H->left() == 0 && !X->stirs() && !Q->waves(), "Fewer animations: nothing moves");
     ui::Tween::instant = false;

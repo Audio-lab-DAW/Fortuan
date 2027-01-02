@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14, connected in task IAU): the native app's updater.
-// Feed = fortuan-native-manifest.json of the newest release (tools/native-app/make_manifest.py): version, build, notes, and
-// url, size, sha256 per platform (top level = Apple Silicon, blocks `macx64` and `win`). The network, the worker thread and
+// Feed (tools/native-app/make_manifest.py): version, build, notes, and url, size, sha256 per platform (top level = Apple
+// Silicon, blocks `macx64`, `win` and `linux`, the AppImage). Mac, Windows and Linux each read a list of their own, written as soon as that system's build
+// is out (tools/native-app/publish_system.py, release "update-lists"); after it the combined list of the newest release,
+// which holds Mac and Windows only. The network, the worker thread and
 // the file work are injected (core/app_update.cpp connects them), so everything here runs headless:
 // check -> available -> download -> checked (size, sha256), unpacked, tried out -> ready -> install.
 // One click does it all (Ilja, 26 Dec 2026): "Update and restart" downloads, and the app closes as soon as it may
@@ -22,6 +24,8 @@
 namespace fn::frame {
 
 int compareVersions(const std::string& a, const std::string& b);  // -1, 0, 1 ("1.12" > "1.9")
+// where a copy of this platform looks for a new version, tried in order
+std::vector<std::string> updateFeeds(const std::string& platform);
 std::string sha256Hex(const std::string& bytes);
 bool sha256File(const std::string& path, std::string* hex);
 
@@ -32,7 +36,7 @@ struct Manifest {
   int build = 0;
   bool valid = false;
   std::string label() const { return version + (build ? " (build " + std::to_string(build) + ")" : ""); }
-  // platform = "mac-arm64" | "mac-x64" | "win-x64": picks the matching block of the manifest (like forPlat in native-update.js)
+  // platform = "mac-arm64" | "mac-x64" | "win-x64" | "linux-x64": picks the matching block of the manifest (like forPlat in native-update.js)
   static Manifest parse(const Json& j, const std::string& platform);
 };
 
@@ -47,6 +51,7 @@ struct UpdateIO {
   std::function<bool(const std::string& zip, const Manifest& m, std::string* payload, std::string* err)> prepare;
   std::function<double()> appSize;                       // worker thread: bytes of this copy of the app
   std::function<std::string()> whyNot;                   // "" = this copy of the app can be replaced
+  bool tellOnly = false;                                 // a Linux package: a new version is only a line, never a window by itself
   std::function<std::string()> notNow;                   // "" = the app may close now ("Stop the recording first")
   std::function<std::string()> waitFor;                  // "" = it may close by itself now; else what it waits for ("Restarts when song stops.")
   std::function<void()> beforeInstall;                   // keeps a version of the song
@@ -62,7 +67,12 @@ class Updater {
   void setIO(UpdateIO io) { fIO = std::move(io); }
   bool hasIO() const { return bool(fIO.fetch); }
   void setFeeds(std::vector<std::string> urls) { fFeeds = std::move(urls); }  // tried in order (the repo's old names)
-  void setOrigin(std::string prefix, std::string other = {}, std::string third = {}) { fOrigin = std::move(prefix); fOtherOrigin = std::move(other); fThirdOrigin = std::move(third); }  // downloads come only from these
+  void setOrigin(std::string prefix, std::string other = {}, std::string third = {}, std::string server = {}) {
+    fOrigin = std::move(prefix);
+    fOtherOrigin = std::move(other);
+    fThirdOrigin = std::move(third);
+    fServer = std::move(server);
+  }
   void setBuild(int n) { fBuild = n; }
   bool fromCI() const { return fBuild > 0; }  // a copy built by hand does not look by itself
   // quiet = the app looks by itself: a failure says nothing, and onFound runs when there is something new
@@ -77,6 +87,9 @@ class Updater {
   std::function<void()> onRefused; // what it fetched by itself did not pass the checks: not again by itself
   std::function<bool()> automatic; // the setting
   std::function<void(bool)> setAutomatic;
+  // how tall the user dragged the update window (0 = never: it takes what its news need, up to its own limit)
+  std::function<float()> windowHeight;
+  std::function<void(float)> keepWindowHeight;
   bool installsOnClose() const { return fState == Ready && !fBack && automatic && automatic(); }
   void takeOver(const Manifest& m, const std::string& payload);  // Ready with what the last run had fetched and checked
   bool going() const { return fGoing; }  // the user asked for the restart already
@@ -92,7 +105,10 @@ class Updater {
   void closing(bool bySelf = false, bool systemEnds = false);
   // Revert to older version: the list (newest first, only what is older than this copy), then one of it instead of the newest
   enum OlderState { NotAsked, Asking, Listed, NoAnswer };
-  void setOlderFeed(std::string url) { fOlderFeed = std::move(url); }
+  void setOlderFeed(std::string url, std::string fallback = {}) {
+    fOlderFeed = std::move(url);
+    fOlderFallback = std::move(fallback);
+  }
   void findOlder();
   OlderState olderState() const { return fOlderState; }
   const std::vector<Manifest>& older() const { return fOlder; }
@@ -107,6 +123,7 @@ class Updater {
   const std::string& file() const { return fFile; }
   const std::string& current() const { return fCur; }
   std::string whyNot() const { return fIO.whyNot ? fIO.whyNot() : ""; }
+  bool tellOnly() const { return fIO.tellOnly; }
   double progress() const { return fShare; }  // of the download, 0..1
   bool newer(const Manifest& m) const;
   // what the window's boxes show
@@ -137,14 +154,19 @@ class Updater {
     set(Failed);
     if (asked && onFail) onFail();
   }
-  void tryFeed(size_t i);
+  void tryFeed(size_t i, Manifest candidate = {});
+  void acceptFeed(const Manifest& m);
+  void tryOlder(bool fallback);
   void start();
+  void downloadFrom(const std::string& url);
+  bool retryDownload();
   void verify();
   bool fromOrigin(const std::string& url) const {
     return url.rfind(fOrigin, 0) == 0 || (!fOtherOrigin.empty() && url.rfind(fOtherOrigin, 0) == 0) ||
-           (!fThirdOrigin.empty() && url.rfind(fThirdOrigin, 0) == 0);
+           (!fThirdOrigin.empty() && url.rfind(fThirdOrigin, 0) == 0) || (!fServer.empty() && url.rfind(fServer, 0) == 0);
   }
   std::string fCur, fPlat, fDir, fError, fFile, fPayload, fWait, fOrigin, fOtherOrigin, fThirdOrigin, fOlderFeed, fNewest;
+  std::string fServer, fOlderFallback, fRetryUrl;
   UpdateIO fIO;
   std::vector<std::string> fFeeds;
   Manifest fMan, fTop;

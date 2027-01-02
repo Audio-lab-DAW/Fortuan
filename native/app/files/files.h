@@ -21,6 +21,7 @@
 #include "files/audio.h"
 #include "files/live_rec.h"
 #include "files/note_rec.h"
+#include "files/edit_safe.h"
 #include "files/take_safe.h"
 #include "files/voice_in.h"
 #include "midiwin/sound.h"
@@ -67,6 +68,7 @@ struct ExportSettings {
   std::vector<std::string> returns;  // also these returns, each as it sounds, before the Master
   std::string returnsMode = "each";  // stems: the returns in each stem | separate (dry stems, a stem per return) | both
   std::string stemDir;         // where the stems go, "" = "<name> stems/" beside the file
+  bool songInStemName = true;  // "Fractals 1 Kick.wav" (false = "1 Kick.wav", for renders the app takes in again)
   static ExportSettings fromPrefs(const frame::Prefs& p);
 };
 // presets of your own, kept in this computer's settings: under a name, deleted (false = none of yours is picked)
@@ -211,6 +213,7 @@ class FileServices {
   std::string earlyLine() const { return fEarlySent; }  // tests
   // ---- a crash or a power cut leaves nothing behind (take_safe.h)
   TakeSafe safe;
+  EditSafe edits;  // every edit on the disk a moment after it was made
   int putBack(const LostTakes& l, std::string& err);         // take_back.cpp
   std::string takesFolder();                                 // where a recording that begins now is written
   std::function<void(song::Song&)> nameSong;                 // gives the song its name in the autosave folder
@@ -280,6 +283,7 @@ class FileServices {
   double fHearDue = 0;                  // when the next look is, 0 = nobody looks
   float fHeard = -1;
   void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
+  void finishRecordWhenReady();
   void writePass(bool final);
   void endRecord(int audioTakes, int firstTrack, const std::string& err);
   void placeTakes(const frame::Json& takes, int& n, int& first, std::string& err);
@@ -294,6 +298,8 @@ class FileServices {
   std::unique_ptr<ui::View> fTick;
   std::unique_ptr<VoiceIn> fVoice;
   NoteRec fNotes;
+  std::function<void()> fFinishRecord;
+  double fFinishRecordBy = 0;
   bool fSound = false;                            // a take holds more than exact silence
   song::Song* fRecSong = nullptr;                 // the song it goes into
   bool fWasPlaying = false, fHeardPlay = false;   // it played before Record; playback has begun since

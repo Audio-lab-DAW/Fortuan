@@ -63,7 +63,10 @@ struct LiveSpectrum {
   float col[6] = {0, 0, 0, 0, 0, 0};  // lowest, highest sample of the time since the last report, in three parts
 };
 
-struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };  // vel 0 = the key was let go; seconds: its length when known, else 0
+struct PlayedNote { // original >= 0 is a Key Magnet report
+  int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0;
+  uint32_t player = 0; bool corrected = false; uint16_t bypassGesture = 0;
+};
 // Live with parts (song/live_play.h decides, native/engine/thalamus/parts/live.inc plays): what goes round, what takes over and
 // which tracks go on round their own part. Beats of the song. Numbers of parts only rise: a new one for every start of the
 // transport and for every waiting part; once the engine says that `next` has taken over, its number is the playing part's.
@@ -181,6 +184,7 @@ class Engine {
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
   // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not
   // there: the default plays instead and ok is false.
+  bool outputPlays = true;  // after setOutput() answered: the chosen output or the default one is open
   virtual void setOutput(const std::string& uid, double rate, int buffer, std::function<void(bool, std::string)> done) {
     outputUid = uid; outputRate = rate; outputBuffer = buffer;
     if (done) done(true, "");
@@ -225,10 +229,23 @@ class Engine {
   // poll()). Plug-in events ({"ev":"editor"}, {"ev":"plug"}) reach onEvent on the UI thread. Builds without a plug-in
   // host answer {"ok":false,"error":...} at once.
   virtual void send(const std::string& line, std::function<void(const std::string& answer)> done) {
-    if (line.rfind("{\"cmd\":\"click\"", 0) == 0) lastClick = line;  // the test clock keeps the metronome's last line
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
-  std::string lastClick;
+  // ---- what sounds, as plain calls (thalamus.h has the numbers). The engine keeps up with them in the order they are made; the ones
+  // marked * reach the sound at once, also while a song is loading. Here: kept for the checks.
+  struct Clicks { std::vector<float> sound[4]; std::vector<double> at; std::vector<uint8_t> level; double gain = 0.5; };
+  virtual void click(Clicks c) { lastClick = std::move(c); lastClickNew = true; }           // the metronome; no beats = off
+  virtual void clickGain(double gain) { lastClick.gain = gain; lastClickNew = false; }      // *
+  virtual void countIn(Clicks c) { lastCountIn = std::move(c); }                             // before playIn; at: seconds before the start
+  struct Listening { std::string mode = "stereo"; bool mono = false, swap = false, dim = false, dc = false; int balance = 0; double ceil = 0, trim = 0; bool hasCeil = false; };
+  virtual void listen(const Listening& l) { lastListen = l; }                                // *
+  virtual void outLevel(double level, double sec, double from = -1) { (void)level; (void)sec; (void)from; }  // *
+  virtual void testTone(bool on, const std::string& type, double hz, double db) { (void)on; (void)type; (void)hz; (void)db; }  // *
+  // done on the UI thread, from poll(): whether that effect is there
+  virtual void difference(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool)> done) { (void)track; (void)at; (void)fx; (void)on; if (done) done(false); }
+  Clicks lastClick, lastCountIn;
+  bool lastClickNew = false;  // the last word about the metronome was a set of clicks, not its level alone
+  Listening lastListen;
   std::function<void(const std::string& line)> onEvent;
   // The UI thread waits for answers (a song is being saved and wants its plug-ins' settings): poll() until ready() says so, at
   // most `seconds`. The plug-in calls that need this thread go on meanwhile, nothing else of the window does. False = too long.
@@ -255,6 +272,11 @@ class Engine {
   virtual PresetNames presetNames() const { return {}; }
   virtual void setPluginsApart(bool) {}                 // plug-ins in processes of their own (engine/plug/apart.h)
   virtual void setPluginRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) { (void)alone; (void)proven; }  // "path|uid": each in one of its own; all together in one
+  // the helper computer (docs/native-ui/helper.md), as thalamus.h says
+  virtual void setHelper(const std::string&, const std::string&, const std::vector<std::string>&) {}
+  virtual std::vector<std::string> findHelpers() { return {}; }
+  virtual std::string newHelperKey() { return {}; }
+  virtual bool serveHelp(bool on, const std::string&, const std::map<std::string, std::string>&, std::string& err) { if (on) err = "no engine"; return !on; }
   virtual std::vector<unsigned long> pluginProcesses() const { return {}; }  // the pids of those processes
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
@@ -388,16 +410,20 @@ class Engine {
   bool scopesOn = false;
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
   // Counted here so the headless tests see what would sound.
-  void note(const std::string& track, bool on, int pitch, float vel) {
+  uint64_t note(const std::string& track, bool on, int pitch, float vel, bool record = false) {
     (on ? notesOn : notesOff)++;
     if (on && onSound) onSound();
-    liveNote(track, on, pitch, vel);
+    uint64_t attack = 0;
+    if (record) attack = liveRecorded(track, {on ? LiveEvent::On : LiveEvent::Off, pitch, vel});
+    else liveNote(track, on, pitch, vel);
     if (onNote) onNote();
+    return attack;
   }
   std::function<void()> onNote;  // a note was played live: the pictures should look (frames may be standing)
   // the notes the shown track's instrument gets (the song's and live ones), for its picture; "" = none
   virtual void watchNotes(const std::string& track) { (void)track; }
   virtual void playedNotes(std::vector<PlayedNote>& out) { (void)out; }
+  virtual void magnetStrength(const std::string&, uint32_t, int) {}
   // what that instrument last told of its own state (Instrument::drRead, up to 64 numbers); false: nothing new
   virtual bool playedReport(std::vector<float>& out) { (void)out; return false; }
   int notesOn = 0, notesOff = 0;
@@ -475,8 +501,13 @@ class Engine {
   // task NGP8: MIDI clock and time code out (421Thalamus times them to the sample, np_sync.h); syncDrain: the messages made
   // since the last call, each with the steady-clock time (ns) its sample left for the device. Any thread.
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
-  virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
+  virtual void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc = false) { (void)on; (void)clock; (void)mtc; (void)fps; (void)mmc; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // audio time code, LTC (thalamus.h: LtcWant, LtcNow). Without a sound engine: tests read `ltcWant` and put what arrives into `ltcSim`
+  struct LtcWant { bool send = false; int out = 1, rate = 2; double levelDb = -12, startSec = 0, sendLateMs = 0, followLateMs = 0; bool follow = false; std::string inUid; int in = 0; double freewheelMs = 500; } ltcWant;
+  struct LtcNow { bool sending = false, following = false, locked = false, inputOpen = false; double sendSec = -1, heardSec = -1, errMs = 0; int heardRate = 2, outChannels = 0, inChannels = 0; float inPeak = 0; std::string why; } ltcSim;
+  virtual void ltcSet(const LtcWant& w) { ltcWant = w; }
+  virtual LtcNow ltcNow() { return ltcSim; }
   // the notes of the instrument Outboard for the synths on the desk: `port` the name of the MIDI output, ns 0 = at once. One thread
   struct HardwareNote { int64_t ns = 0; std::string port; unsigned char b[3] = {}; };
   virtual size_t hardwareDrain(std::vector<HardwareNote>& out) { (void)out; return 0; }
@@ -490,6 +521,13 @@ class Engine {
   virtual void linkFollowed(double bpm) { (void)bpm; }                    // before the song gets the session's tempo
   virtual void linkFresh() {}                                             // another song was opened
   virtual void linkJoinStart() { ++linkJoins; }                           // before a Play that somebody else pressed
+  // Fortuan Bridge (common/daw_bridge_dev.h): another DAW that Fortuan sits in. Tests put what it does into `dawSim`
+  struct DawNow { bool there = false, playing = false; double bpm = 0; } dawSim;
+  virtual DawNow dawNow() { return dawSim; }
+  virtual const char* dawUid() { return "fortuan-bridge"; }                // the output that is the DAW
+  virtual void dawListen(void (*wake)(void*), void* user) { (void)wake; (void)user; }  // called on a thread of the bridge
+  virtual void dawHear(void (*heard)(void*, const uint8_t*, int), void* user) { (void)heard; (void)user; }  // its MIDI, on the sound thread
+  virtual void dawSend(const uint8_t* b, int n) { (void)b; (void)n; }      // MIDI to it
   virtual void linkTempo(double bpm) { if (linkSim.on) linkSim.bpm = bpm; }  // the song's tempo, to the others
   // sound over the network with it (native/engine/mix/np_link_audio.h): the mix and copies of tracks go out, others' channels are the input
   // "link", a stereo pair for each of `from`
@@ -557,6 +595,8 @@ class Engine {
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // What is played live, the app's thread: a finger's note moves alone on a track of Song::mpeTracks, on any other it plays without the bend.
   virtual void live(const std::string& trackId, const LiveEvent& e) { (void)trackId; (void)e; }
+  virtual uint64_t liveRecorded(const std::string& trackId, const LiveEvent& e) { live(trackId, e); return 0; }
+  virtual int recordedPitch(uint64_t attack) const { (void)attack; return -1; }
   // The same from any thread, before the app's thread hears of it (a MIDI system's own); empty = there is none.
   virtual LiveSink liveSink() { return {}; }
 

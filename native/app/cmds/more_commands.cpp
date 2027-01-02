@@ -33,6 +33,7 @@
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/seal.h"
+#include "scene.h"
 #include "song/shape.h"
 #include "song/song.h"
 
@@ -136,6 +137,8 @@ int insertTrack(AppCore& app, Value track, int after, const char* label, bool jo
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = anySong(app);
   if (!S) return -1;
+  if (!track.find("kmag") && fm::scene::magnetPitched(track.get("inst")))
+    track = fm::objWith(track, fm::key("kmag"), fm::scene::magnetDefaults());
   fm::Tx tx = S->store().begin(label);
   Value T = tx.root().get("tracks");
   std::vector<Value> out;
@@ -202,20 +205,20 @@ int addInstrumentTrack(AppCore& app, const std::string& type, const Value& inst)
   return addInstrumentTrack(app, type, "Add an instrument track", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), inst); });
 }
 
-bool addEffect(AppCore& app, int track, const std::string& type) {
+bool addEffect(AppCore& app, int track, const std::string& type, const Value* set) {
   const dev::DeviceDef* d = dev::Catalog::get().fx(type);
   song::Song* S = songOf(app);
   if (d && d->offered && S && app.arrangement()->masterSelected() && track == app.arrangement()->selTrack) {  // the Master is the one selected
     const Value F = S->value().get("mfx");
     std::vector<Value> xs;
     for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i));
-    xs.push_back(dev::newFx(*d, "fx" + fm::edits::newId()));
+    xs.push_back(set ? *set : dev::newFx(*d, "fx" + fm::edits::newId()));
     if (!S->setTrackDevices(-1, "fx", fm::makeArr(std::move(xs)), false)) return false;
     app.arrangement()->edited(true);
     return true;
   }
   if (!d || !d->offered || !S || track < 0 || track >= (int)S->tracks.size()) return false;
-  Value fx = dev::newFx(*d, "fx" + fm::edits::newId());
+  Value fx = set ? *set : dev::newFx(*d, "fx" + fm::edits::newId());
   bool ok = S->editTrack(track, "Add effect", [&](Value& t) {
     std::vector<Value> xs;
     Value F = t.get("fx");
@@ -240,8 +243,8 @@ const std::vector<std::string>& moreCommandIds() {
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
-    "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add", "inst.keybd.add", "inst.cicad.add",
-    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.grfx.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
+    "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add", "inst.keybd.add", "inst.cicad.add", "inst.gaia.add", "fx.gaia.add",
+    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.grfx.add", "fx.grnt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
@@ -319,8 +322,8 @@ void installMoreCommands(AppCore& app) {
     if (p.text("midi.countWhen") == "rec" && !ap->fileServices().recording()) return 0;  // only before a recording
     const int bars = std::clamp(std::atoi(p.text("midi.countBars").c_str()), 1, 4);
     const song::SigPt& sig = a->song()->sigs.at(a->cursor());  // the bar and the tempo where it starts
-    const CountIn c = countInLine(metroFrom(p), bars, sig.n, sig.d, a->song()->tempo.bpmAt(a->cursor()), p.flag("midi.clickCount"));
-    if (!c.line.empty()) a->engine().send(c.line, nullptr);
+    const CountIn c = countInOf(metroFrom(p), bars, sig.n, sig.d, a->song()->tempo.bpmAt(a->cursor()), p.flag("midi.clickCount"));
+    if (!c.clicks.at.empty()) a->engine().countIn(c.clicks);
     return c.ms;
   };
   // Tap tempo: the menu of the metronome and of the tempo, the key, a controller. Every tap after the first sets the tempo;
@@ -699,6 +702,7 @@ void installMoreCommands(AppCore& app) {
   C("inst.etrum.add", "Add an Electrum track (melts any two instruments into one)", "Insert", "electrum melt morph merge combine layer stack split two instruments container meld", instAdd("etrum"));
   C("inst.keybd.add", "Add a Keys track (organ, electric piano, clav and tape strings)", "Insert", "keys organ drawbar electric piano rhodes wurlitzer clavinet mellotron tape strings choir leslie rotary", instAdd("keybd"));
   C("inst.cicad.add", "Add a Cicadas track (a swarm that sings along with the song)", "Insert", "cicadas cicada insects crickets bugs summer night nature ambience background swarm chorus", instAdd("cicad"));
+  C("inst.gaia.add", "Add a Gaia track (the Earth as an instrument)", "Insert", "gaia earth planet om 432 schumann whistlers singing bowls hydrogen space cosmos tuning moon sun planets mars jupiter saturn pluto oumuamua ceremony ritual drone tanpura bells count cathedral temple cave desert frame drum choir", instAdd("gaia"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
   C("inst.thrt.add", "Add a Vocal track (a voice built from a real throat)", "Insert", "vocal throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
   C("inst.canvs.add", "Add a Canvas track (paint sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
@@ -710,10 +714,12 @@ void installMoreCommands(AppCore& app) {
     };
   };
   C("fx.thrt.add", "Add Talk Box to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
+  C("fx.gaia.add", "Add Gaia to selected track (the Earth as an effect)", "Insert", "gaia earth planet om 432 schumann whistlers singing bowls hydrogen space cosmos tuning moon sun planets mars jupiter saturn pluto oumuamua ceremony ritual drone tanpura bells count cathedral temple cave desert frame drum choir resonator", fxAdd("gaia"));
   C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));
   C("fx.grfx.add", "Add Grid FX to selected track", "Insert", "grid fx own effect device builder patch modules make your own", fxAdd("grfx"));
+  C("fx.grnt.add", "Add Grid Notes to selected track", "Insert", "grid notes own note effect midi device builder patch chance repeat make your own", fxAdd("grnt"));
   C("fx.prism.add", "Add Prism to selected track", "Insert", "prism", fxAdd("prism"));
   C("fx.tide.add", "Add Tide to selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time
@@ -954,21 +960,23 @@ void installMoreCommands(AppCore& app) {
     song::Song* s = a->song();
     const bool rec = ap->fileServices().recording();
     const bool on = ap->frame().prefs.flag("midi.metronome") && ap->frame().prefs.flag(rec ? "midi.clickRec" : "midi.clickPlay");
-    if (!on) { if (force) a->engine().send("{\"cmd\":\"click\",\"on\":false}", nullptr); st->clickEnd = -1; return; }
+    if (!on) { if (force) a->engine().click({}); st->clickEnd = -1; return; }
     const double end = s ? std::ceil((std::max(s->allEnd, s->loopB) + 64) / 64) * 64 : 256;
     const Metro m = metroFrom(ap->frame().prefs);
-    std::string line = clickLine(end, m.gain(), s ? &s->tempo : nullptr, s ? &s->sigs : nullptr, &m);
-    const size_t key = std::hash<std::string>()(line);  // the song's length, tempo changes, time signatures and the click's own settings
+    song::Engine::Clicks c = clicksOf(end, m.gain(), s ? &s->tempo : nullptr, s ? &s->sigs : nullptr, &m);
+    size_t key = std::hash<double>()(c.gain);  // the song's length, tempo changes, time signatures and the click's own settings
+    auto mix = [&key](size_t h) { key ^= h + 0x9e3779b97f4a7c15ull + (key << 6) + (key >> 2); };
+    for (double x : c.at) mix(std::hash<double>()(x));
+    for (uint8_t x : c.level) mix(x);
+    for (auto& x : c.sound) mix(std::hash<std::string_view>()(std::string_view((const char*)x.data(), x.size() * sizeof(float))));
     if (!force && end == st->clickEnd && key == st->clickKey) return;
     st->clickEnd = end;
     st->clickKey = key;
-    a->engine().send(line, nullptr);
+    a->engine().click(std::move(c));
   };
   F.prefs.observe([sendClick, ap](const std::string& id) {
     if (id == "midi.clickVolume") {  // the level alone: no new set of clicks
-      char g[64];
-      std::snprintf(g, sizeof g, "{\"cmd\":\"click\",\"gain\":%.3f}", metroFrom(ap->frame().prefs).gain());
-      ap->arrangement()->engine().send(g, nullptr);
+      ap->arrangement()->engine().clickGain(metroFrom(ap->frame().prefs).gain());
     } else if (id == "midi.metronome" || (id.rfind("midi.click", 0) == 0 && id != "midi.clickAdvanced")) sendClick(true);
     if (id.rfind("midi.", 0) == 0) if (ui::ArrangeScreen* a = ap->arrangement()) a->metroSync();
   });

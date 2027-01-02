@@ -23,8 +23,8 @@ Run over the whole collection (143,283 readouts), 92 % get a kind, 8 % stay unkn
 ## What follows from it (`frame/screens.cpp`, `core/ui/screen_profile.h`)
 - **Size**: each screen keeps its own `look.zoom` (`screen.own`). A new one gets the same real size as the screen picked last, 8 %
   smaller on a laptop, in steps of 1/8 device pixel a point.
-- **Never tiny** (Ilja, 31 Dec 2026): without a pick elsewhere the usual size leaves the screen's height 1150 points (4K pixel by
-  pixel: 187.5 %). No size goes under the one that leaves 1800 (4K: 125 %). Every reset (Default in Set up again, the arrow, reset
+- **Never tiny** (Ilja, 31 Dec 2026): without a pick elsewhere the usual size leaves the screen's height 1080 points (4K pixel by
+  pixel: 200 %). No size goes under the one that leaves 1800 (4K: 125 %). Every reset (Default in Set up again, the arrow, reset
   all, Cmd/Ctrl + 0) gives the usual size, not 100 %, and a smaller size saved before is replaced by it.
 - **While the slider is dragged** everything behind is sized at once; Settings keeps its size until the mouse lets go
   (`Window::holdSize`).
@@ -36,3 +36,10 @@ Run over the whole collection (143,283 readouts), 92 % get a kind, 8 % stay unkn
 Simulated (S-CIELAB, geometry assumed): on QD-OLED, separate places for red, green and blue halve the colour fringe of white text and
 take three quarters off white rings. On LG's OLED white text gets worse, on an LCD there is nothing to gain. So only QD-OLED will get
 it, after its real dot places are read from a close-up photo. Until then everything is drawn plainly on every screen.
+
+## The fringe filter (Ilja, 2 Jan 2027)
+Settings > Look > Screen > QD-OLED colour fringe filter: Off (always the start), Soft, Medium, Strong. Finding a QD-OLED never
+switches it on. It works on the finished picture (`Window::present`, `core/ui/dot_filter.h`): green is dimmed where the pixel
+above is darker, red and blue where the pixel below is darker. Flat areas are untouched and nothing gets brighter. It does
+nothing on other screens, on a rescaled picture or in HDR. It costs one small shader pass a presented frame while on; not yet
+timed on a Mac or seen on a real QD-OLED.

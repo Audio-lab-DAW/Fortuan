@@ -508,7 +508,7 @@ void PianoRoll::pushToArrange(const PrCanvas* from) {
 }
 
 void PianoRoll::keyPlayed(int p, bool on) {
-  preview(p, on ? 0.8f : 0, on);
+  const song::TakingAttack recording(preview(p, on ? 0.8f : 0, on, true), song::keyOwner(song::livePlayer));
   if (!trackId.empty()) fS->played(trackId, p, on ? 0.8f : 0, on, 0);  // Capture, Record
 }
 
@@ -683,13 +683,14 @@ void PianoRoll::quantShown() {
   if (fQWin && fQRefresh && window() && window()->hasLayer(fQWin)) fQRefresh(QuantEdit::Same);
 }
 
-void PianoRoll::preview(int p, float v, bool on) {
-  if (trackId.empty()) return;
+uint64_t PianoRoll::preview(int p, float v, bool on, bool record) {
+  if (trackId.empty()) return 0;
   ++stats.previews;
   std::string& at = fSound[(size_t)std::clamp(p, 0, 127)];  // a key ends on the track it began on
   if (on || at.empty()) at = partAt(into).trackId;
-  fS->engine().note(at, on, p, v);
+  const auto attack = fS->engine().note(at, on, p, v, record);
   if (!on) at.clear();
+  return attack;
 }
 
 std::vector<MenuItem> PianoRoll::keyItems() {

@@ -7,6 +7,7 @@
 // saved .421, the Export window driven with pointer clicks (test clock: the engine's bounce writes a tone), stems, Save
 // As, recording (test clock takes), the Electron hand-over folder. Builds with FN_ENGINE also render Fractals through
 // the linked 421Thalamus (--engine).
+#include "files/alac.h"
 #include "imports/unbuild.h"
 #include <algorithm>
 #include <chrono>
@@ -100,6 +101,67 @@ double rms(const files::Pcm& p) {
 std::string fmt(double v) { char b[32]; std::snprintf(b, sizeof b, "%.2f", v); return b; }
 }  // namespace
 
+
+// ---- damaged Apple Lossless: never a read outside the packet's sound, a crash or frames without end
+struct BitsOut {
+  std::string b;
+  int n = 0;
+  void put(uint64_t v, int bits) {
+    for (int i = bits - 1; i >= 0; --i, ++n) {
+      if (!(n & 7)) b += '\0';
+      b.back() = (char)((uint8_t)b.back() | (((i < 64 ? v >> i : 0) & 1) << (7 - (n & 7))));
+    }
+  }
+};
+std::string be(uint64_t v, int n) { std::string o; for (int i = n - 1; i >= 0; --i) o += (char)(v >> (8 * i)); return o; }
+std::string mbox(const char* type, const std::string& in) { return be(8 + in.size(), 4) + type + in; }
+std::string alacSetup(uint32_t frames) { return be(frames, 4) + be(0, 1) + be(16, 1) + be(40, 1) + be(10, 1) + be(14, 1) + be(2, 1) + be(255, 2) + be(0, 8) + be(44100, 4); }
+void plainElement(BitsOut& w, uint32_t n) {  // one channel, its samples as they are
+  w.put(0, 3);
+  w.put(0, 16);
+  w.put(9, 4);
+  w.put(n, 32);
+  for (uint32_t i = 0; i < n; ++i) w.put(1000, 16);
+}
+// an .m4a whose table names the same byte over and over: chunks x each packets out of a file of a few kB
+std::string repeatingM4a(uint32_t chunks, uint32_t each, const std::string& elst) {
+  const std::string entry = mbox("alac", be(0, 6) + be(1, 2) + be(0, 8) + be(2, 2) + be(16, 2) + be(0, 4) + be(44100u << 16, 4) + mbox("alac", be(0, 4) + alacSetup(16)));
+  std::string stco = be(0, 4) + be(chunks, 4);
+  for (uint32_t i = 0; i < chunks; ++i) stco += be(0, 4);
+  const std::string stbl = mbox("stsd", be(0, 4) + be(1, 4) + entry) + mbox("stsz", be(0, 4) + be(1, 4) + be((uint64_t)chunks * each, 4)) +
+                           mbox("stsc", be(0, 4) + be(1, 4) + be(1, 4) + be(each, 4) + be(1, 4)) + mbox("stco", stco);
+  const std::string mdia = mbox("mdhd", be(0, 12) + be(1, 4) + be(0, 8)) + mbox("hdlr", be(0, 8) + "soun" + be(0, 12)) + mbox("minf", mbox("stbl", stbl));
+  return mbox("ftyp", "M4A " + be(0, 4)) + mbox("moov", mbox("trak", mbox("mdia", mdia) + (elst.empty() ? "" : mbox("edts", mbox("elst", elst)))));
+}
+void damagedSound() {
+  files::Pcm p;
+  std::string err;
+  int64_t total = 0;
+  BitsOut w;
+  plainElement(w, 1);
+  plainElement(w, 4096);
+  w.put(7, 3);
+  const std::vector<std::string_view> two{w.b};
+  const bool ok = files::decodeAlac(alacSetup(4096), two, 0, -1, INT64_MAX, p.L, p.R, p.sr, total, err);
+  const float sample = 1000.f / 32768.f;
+  check(ok && p.L == std::vector<float>{sample} && p.R == std::vector<float>{sample},
+        "Apple Lossless with two channels of unlike length keeps the first channel's frame count and both samples");
+  BitsOut mono;
+  plainElement(mono, 1);
+  mono.put(7, 3);
+  const bool missingRight = files::decodeAlac(alacSetup(4096), {w.b, mono.b}, 0, -1, INT64_MAX, p.L, p.R, p.sr, total, err);
+  check(missingRight && p.L == std::vector<float>{sample, sample} && p.R == std::vector<float>{sample, 0.f},
+        "an Apple Lossless packet missing its right channel keeps that frame silent on the right");
+  files::decodeAlac(alacSetup(4096), two, 1e300, -1, INT64_MAX, p.L, p.R, p.sr, total, err);
+  check(p.L.empty(), "a start far past the sound leaves nothing, without a crash");
+  const bool many = files::readAudioBytes(repeatingM4a(200, 1000, ""), p, err);
+  check(many && p.frames() < 100000, "an .m4a that names one byte 200000 times: no more packets than its size holds, " + std::to_string(p.frames()) + " frames");
+  const std::string elst = be(1u << 24, 4) + be(1, 4) + be(0, 8) + be(0x7000000000000000ull, 8) + be(1, 4);  // starts 8e18 seconds in
+  check(!files::readAudioBytes(repeatingM4a(1, 4, elst), p, err), "an .m4a whose sound starts at an impossible time is refused: " + err);
+  check(!files::readAudioBytes(repeatingM4a(200, 1000, elst), p, err),
+        "an .m4a whose packet table is cut short still respects its start time");
+}
+
 int main(int argc, char** argv) {
   std::string out = "files-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   bool engine = false;
@@ -112,6 +174,41 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(out);
   fs::create_directories(out + "/state");
+
+  {  // The Linux check decodes this with libiamf and compares it with the PCM WAV.
+    files::Pcm p = sine(441, 0.4, 0.2);
+    p.R = sine(917, 0.2, 0.2).L;
+    p.L.resize(9503);  // the last IAMF frame must be trimmed, and both channels must survive it
+    p.R.resize(p.L.size());
+    files::WriteOpts wo;
+    wo.dither = false;
+    std::string err;
+    check(files::writeAudio(out + "/iamf-reference.wav", p, wo, err), "write the IAMF reference PCM");
+    wo.format = files::Format::Iamf;
+    wo.madeBy = true;
+    check(files::writeAudio(out + "/iamf-roundtrip.iamf", p, wo, err), "export the stereo IAMF decoder fixture");
+  }
+  {  // A player normalizes using the loudness of the stored samples.
+    files::WriteOpts wo;
+    wo.format = files::Format::Iamf;
+    wo.dither = false;
+    files::Pcm p = sine(1000, 0, 0.5);
+    for (size_t i = 0; i < p.frames(); ++i) p.L[i] = i % 48 < 24 ? 2.f : -2.f;
+    std::string over, fullScale, err;
+    const bool encodedOver = files::encodeAudio(p, wo, over, err);
+    for (float& sample : p.L) sample *= 0.5f;
+    check(encodedOver && files::encodeAudio(p, wo, fullScale, err) && over == fullScale,
+          "IAMF clipping leaves identical samples and loudness metadata for identical encoded PCM");
+
+    std::string fractionalLsb, wholeLsb;
+    constexpr float lsb = 1.f / (1 << 23);
+    for (float& sample : p.L) sample = std::copysign(4.25f * lsb, sample);
+    const bool encodedFractional = files::encodeAudio(p, wo, fractionalLsb, err);
+    for (float& sample : p.L) sample = std::copysign(4.f * lsb, sample);
+    check(encodedFractional && files::encodeAudio(p, wo, wholeLsb, err) && fractionalLsb == wholeLsb,
+          "IAMF digital peak reflects PCM after rounding to whole samples");
+  }
+  damagedSound();
 
   // ---- codecs
   {
@@ -559,6 +656,19 @@ int main(int argc, char** argv) {
     fr.prefs.set("export.midi", frame::Json(false));
     fr.prefs.set("export.preset", frame::Json("custom"));
 
+    const auto previousRate = fr.prefs.get("export.rate"), previousBits = fr.prefs.get("export.bitDepth");
+    fr.prefs.set("export.format", frame::Json("iamf"));
+    fr.prefs.set("export.rate", frame::Json("96000"));
+    fr.prefs.set("export.bitDepth", frame::Json("32"));
+    host.nextSave = out + "/Fractals IAMF.wav";  // the selected format supplies the extension
+    check(fr.cmds.run("file.quickMix"), "Quick Export Mixdown accepts the IAMF preference");
+    ex = FS.exporter();
+    check(ex && until([&] { return !ex->busy(); }, 30) && ex->ok() && fs::exists(out + "/Fractals IAMF.iamf"),
+          "IAMF export uses its own rate, bit depth and extension");
+    fr.prefs.set("export.format", frame::Json("mp3"));
+    fr.prefs.set("export.rate", previousRate);
+    fr.prefs.set("export.bitDepth", previousBits);
+
     song::Song q;
     fm::Value v;
     std::string e;
@@ -671,6 +781,13 @@ int main(int argc, char** argv) {
   std::error_code ec;
   for (auto& e : fs::directory_iterator(out + "/Stems stems", ec)) stems += e.path().extension() == ".wav";
   check(stems == playing && ex && (int)ex->written().size() == playing + 1, "one stem per playing track (" + std::to_string(stems) + " of " + std::to_string(playing) + ")");
+  int named = 0;
+  const std::string first = files::exportFileName("{song}", S->name) + " ";
+  for (auto& e : fs::directory_iterator(out + "/Stems stems", ec)) {
+    const std::string f = e.path().filename().string();
+    named += f.rfind(first, 0) == 0 && f.size() > first.size() && std::isdigit((unsigned char)f[first.size()]);
+  }
+  check(!S->name.empty() && named == playing, "a stem is named by song, number and track (" + std::to_string(named) + " start with “" + first + "”)");
   {
     // the stem scene mutes every other track
     std::vector<std::string> only;

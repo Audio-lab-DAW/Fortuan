@@ -97,7 +97,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
 - Add automation (`arrange/lane_list.cpp`): the + on a track's first lane, or the menu; suggested controls first, search, Shift adds more.
 - The buttons' right-click menus (`arrange/auto_menus.cpp`): `lanesMenuItems` (a track's pencil and lanes buttons), `autoMenuItems` (Record
-  automation, transport bar; the arrow beside it opens the same). Write / Touch / Latch is `autoMode`; the button turns recording on and off. Clip write puts volume and pan
+  automation, transport bar; the arrow beside it opens the same). Write, Touch, Latch and Trim are the record modes. The button arms automation. Clip write puts volume and pan
   moves into the playing clip's envelopes. `Track::read` off: the track's lanes and envelopes are kept, not played.
 - Lanes open and close with a slide of 0.18 s (`ArrHeaders::rowsLaid`, `track_drag.cpp`, the same glide as folding a group): the
   layout is new at once, only `rowShift` and `masterShift` are drawn behind it; closed lanes stay in `lanesLeaving` until they are
@@ -385,11 +385,10 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     and the archive there on the left (`fHeadTools`), and at the right end Grid, Overlap, the two mouse tools and Follow (`fTools`).
     Those at the right end stay under the ruler, always in reach, and the tracks scroll beneath them. Use `rowTop()`, never 0, for
     the first row.
-  - The time ruler lies behind the left column (Ilja, 23 Dec 2026, evening): scrolled up, the track headers and their buttons go over the
-    ruler and the rows under it, up to the top bar (the `over` of `View::setUnder`, set in `setFoot`; in Live they end under its bar).
-    So y < 0 in `ArrHeaders` is in view: use `area().top()`, never 0. Over the clips the ruler stays.
+  - The time ruler lies behind the left column too. Scrolled up, the track headers and their buttons stop at the ruler and the rows
+    under it and go under them (Ilja, 2 Jan 2027; before that, 23 Dec, they went over them).
   - Arrange / Clips / Live float over the ruler's left end, in the same place in the window in all three views (`fModeTools`, a layer
-    over all of them; the Clips bar leaves the place free). They go up with the tracks (`modesScroll()`). Commands `view.clips` (Tab)
+    over all of them; the Clips bar leaves the place free). They stay there while the tracks scroll. Commands `view.clips` (Tab)
     and `view.live` (Shift + Tab).
     Put away for now, see "The live parts are put away for now".
   - Follow rests while you move the view during playing (`followRests()`): its button goes dim, a click brings the view back.
@@ -836,7 +835,9 @@ On which side of the tracks it stands: "The Map on any side".
   map, and the automation in its own strip when the song has some. The view is a hairline frame (below). Small arrows
   mark the last three places worked on (`editedAt`; not kept with the song), red marks where the master was too loud, the loop has its line and
   the selected track stands out. The clips and the sound are two kept pictures; only the sound is made again while playing, once a second.
-- **Looks.** Wave (map_wave): Double heat, Half heat, Double, Three bands, Left and right, Heat line, Outline. Spectrum: Range (a
+- **Looks.** Wave (map_wave): Double heat, Half heat, Double, Three bands, Left and right, Heat line (standard), Outline. The whole song's wave always stays (Ilja, 2 Jan 2027): a strip at the
+  foot (standard), the full picture, or only in the scrolling wave, where what is not played yet is grey; the played part
+  stays the same (standard), turns dim or turns heat colours (right-click, Whole Song and Played Part). Spectrum: Range (a
   colour for every pitch), Line, Filled, Bars, Mid and side, Scrolling. Stereo (map_looks): Shape, Cross, Half circle, Width, Outline,
   Rays, Curve, Over time, By pitch. Levels: Number, Line, Wells, Needles, Punch. All in colour.
 - **The reference song's line** (command `ref.line`, off as standard): the average of the active reference in thirds of an octave, at the
@@ -1007,7 +1008,8 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **The clock** (PT2): BAR over T+ always, one box, with a scrolling tick strip at its foot.
 - **Automation** is one pill (`AutoPill`): Back (the arrow back to the line) only while a lane is off because its knob was
   moved by hand; Record automation, which keeps its shape and is solid red while on; and an arrow that opens Write, Touch,
-  Latch and the glide back time.
+  Latch, Trim and the Touch return time. In Trim, arm automation and move a dial during playback to raise or lower its whole
+  existing curve. One move is one undo step.
 - **The Mixer's channels rise from the bar** and drop back behind it (`ArrangeScreen::toggleMixer`, `arrange/channels_rise`, a
   `Genie` that moves its picture in strips: 0.09 s; Ilja, 27 Dec 2026). The channel nearest to the button comes first, the last one
   starts at half of the time; each brakes hard and lands about 1 % past its place. Closing is the other way round. The cuts are the

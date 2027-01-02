@@ -429,7 +429,7 @@ void testNeverStuck(Rig& R) {
   R.mv(c); q(true); R.settle(.2); R.app->modifiers(kCmd); closed("Command goes down while the key is held");
   R.app->modifiers(0);
   R.mv(c); q(true); R.settle(.2); q(true); check(R.P().held(), "The key down again without a release: a fresh press");
-  q(false); R.clean();
+  R.settle(.2); q(false); R.clean();  // held, not tapped: a tap of Q is quantize (mouse_test, Hands)
   R.mv(c); q(true); R.settle(.2); R.app->keysLost(); q(true, 0, true); closed("the key's repeats after the keyboard went"); q(false);
   R.hold(c);
   {  // the app ends while it is in the hand

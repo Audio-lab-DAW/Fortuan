@@ -82,7 +82,7 @@ std::vector<std::string> findPluginFiles(const std::vector<std::string>& folders
         for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) items.push_back(it->path());
         std::sort(items.begin(), items.end());
         for (auto& p : items) {
-            if (p.extension() == ext) out.push_back(p.string());      // a bundle (a folder) or a single file: do not look inside
+            if (p.extension() == ext) { const auto s = p.stem(); if (s != "Fortuan Bridge" && s != "FortuanBridge") out.push_back(p.string()); }   // a bundle (a folder) or a single file: do not look inside. Never Fortuan Bridge: Fortuan would host itself
             else if (fs::is_directory(p, ec)) walk(p, depth + 1);
         }
     };
@@ -190,10 +190,13 @@ ScanResult scanOutOfProcess(const std::string& selfExe, const std::string& bundl
     }
     close(fd[1]);
     std::string text; char buf[4096]; ssize_t n;
-    while ((n = read(fd[0], buf, sizeof buf)) > 0) text.append(buf, (size_t)n);
+    // what a plug-in prints while it loads comes here too: read to the end, so it is not left waiting, and keep no more than this
+    bool tooMuch = false;
+    while ((n = read(fd[0], buf, sizeof buf)) > 0) { if (text.size() < (8u << 20)) text.append(buf, (size_t)n); else tooMuch = true; }
     close(fd[0]);
     int status = 0; waitpid(pid, &status, 0);
     r.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if (tooMuch) { r.error = "the scanner said too much"; return r; }
 #endif
     bool ended = false;
     size_t pos = 0;

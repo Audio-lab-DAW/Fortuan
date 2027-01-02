@@ -83,7 +83,10 @@ jobs:
           build/alhowlcheck
           build-asan/alhowlcheck
           build-asan/alringcheck > out/ring-asan.txt || { cat out/ring-asan.txt; exit 1; }
+          build/alheadfitcheck
           seq 7 | xargs -P 4 -I{} sh -c 'build/alroomfitcheck {} > out/roomfit-{}.txt' || { cat out/roomfit-*.txt; exit 1; }; tail -qn 1 out/roomfit-*.txt | sort | uniq -c   # room correction in made-up rooms, in seven parts
+          build/alltccheck out > out/ltc.txt || { cat out/ltc.txt; exit 1; }; tail -1 out/ltc.txt   # audio time code (LTC): sent under the song, followed without a click
+          build-asan/alltccheck out > out/ltc-asan.txt || { cat out/ltc-asan.txt; exit 1; }
           build/alfollowcheck > out/follow.txt || { cat out/follow.txt; exit 1; }; tail -1 out/follow.txt   # several sound cards in step
           build/alshieldcheck > out/shield.txt || { cat out/shield.txt; exit 1; }; tail -1 out/shield.txt   # the dropout shield: a sound carried on, memory that stays
           AL_TEST_SLOW=1 build-asan/alshieldcheck > out/shield-asan.txt || { cat out/shield-asan.txt; exit 1; }
@@ -107,6 +110,7 @@ jobs:
           build/alliveratecheck > out/liverate.txt || { cat out/liverate.txt; exit 1; }; tail -1 out/liverate.txt   # upsampling of the live output
           build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll
           build-asan/alrollcheck > out/roll-asan.txt || { cat out/roll-asan.txt; exit 1; }
+          build/almillionnotescheck | tee out/million-notes.txt; test "${PIPESTATUS[0]}" = 0
           build/alcatchcheck > out/catch.txt || { cat out/catch.txt; exit 1; }; tail -1 out/catch.txt   # Catch playing another track
           build-asan/alcatchcheck > out/catch-asan.txt || { cat out/catch-asan.txt; exit 1; }
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30: Echo Tape, the research's test signals
@@ -165,6 +169,7 @@ jobs:
           build/alslotcheck out/slots > out/slots.txt || { cat out/slots.txt; exit 1; }; tail -1 out/slots.txt   # dials reach the sound while a song loads (31 Dec)
           build-asan/alrestcheck out/rest-asan > out/rest-asan.txt || { cat out/rest-asan.txt; exit 1; }
           build/allinkcheck out/link > out/link.txt || { cat out/link.txt; exit 1; }; tail -1 out/link.txt   # Ableton Link: the song holds to a made-up session (28 Dec)
+          build/aldawcheck out/daw > out/daw.txt || { cat out/daw.txt; exit 1; }; tail -1 out/daw.txt   # Fortuan Bridge: inside another DAW, bit for bit and on its beat
           build/allinknet out/link/link-1200.json | tee out/linknet.txt   # and to a second real one over the network; says so and passes where there is no multicast
           build/allinkaudio out/link/link-1200.json out/link | tee out/linkaudio.txt   # and sound both ways (28 Dec)
           python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)
@@ -221,6 +226,16 @@ jobs:
         run: |
           build/alclaimcheck | tee out/claims.txt
           build-asan/alclaimcheck | tee out/claims-asan.txt
+          build/alshutcheck | tee out/claims-shutdown.txt
+          build-asan/alshutcheck | tee out/claims-shutdown-asan.txt
+          build/alaracheck | tee out/claims-ara.txt
+          build-asan/alaracheck | tee out/claims-ara-asan.txt
+          build/alplugratecheck | tee out/claims-plugrate.txt
+          build-asan/alplugratecheck | tee out/claims-plugrate-asan.txt
+          build/alautocheck | tee out/claims-auto.txt
+          build-asan/alautocheck | tee out/claims-auto-asan.txt
+          build/alhostlimitcheck | tee out/claims-hostlimit.txt
+          build-asan/alhostlimitcheck | tee out/claims-hostlimit-asan.txt
       - name: 'Song model change signals, id index, typed views and named edits (task NUI stage 2 T3)'
         if: ${{ !cancelled() }}
         run: |
@@ -424,6 +439,7 @@ jobs:
       - name: 'The engine plays a project on the null device (task NB, the bridge)'
         run: |
           set -o pipefail
+          build/almillionnotescheck | tee out/million-notes.txt
           python3 tools/native-lab/engine_project_test.py build/alengine_null build/albus out/project | tee out/engine-project.txt   # the pretend card: it records what it plays
           python3 tools/native-lab/howl_output_check.py build/alengine_null build/albus out/howl | tee out/howl.txt
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt   # task NB, export

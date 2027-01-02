@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "mixer/cables.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
@@ -359,7 +360,7 @@ class Body : public View {
           SkColor col = L ? on : k.blk ? (root ? rootB : g(0xff17181c)) : (root ? rootW : g(0xffe6e8ee));
           if (out && !L) col = mix(col, 0xff000000, 0.42f);
           c->drawRoundRect(k.r, q3, q3, fillP(col));
-          if (k.blk) c->drawRoundRect(k.r.makeInset(0.5f, 0.5f), q3, q3, lineP(0xff000000));
+          if (k.blk) c->drawRoundRect(k.r.makeInset(0.5f, 0.5f), q3, q3, ui::curveP(0xff000000));
           const std::string& s = labels[k.off + 60];
           const float fs = std::clamp(k.r.width() * 0.42f, 8.f, 13.f);
           if (!s.empty() && !(R1() && k.r.width() < 9)) {
@@ -401,7 +402,7 @@ class Body : public View {
         const bool L = isLit(36 + k.off);
         const SkColor kind = k.off == 0 ? 0xffff7a5c : k.off == 2 || k.off == 4 ? 0xfff5c84c : k.off == 6 || k.off == 8 || k.off == 10 ? 0xff4cc9f0 : 0xff8b8fd6;
         c->drawRoundRect(k.r, q7, q7, fillP(L ? kind : mix(kind, g(0xff17181c), 0.28f)));
-        c->drawRoundRect(k.r.makeInset(0.5f, 0.5f), q7, q7, lineP(withAlpha(kind, 0.55f)));
+        c->drawRoundRect(k.r.makeInset(0.5f, 0.5f), q7, q7, ui::curveP(withAlpha(kind, 0.55f)));
         const float fs = std::clamp(k.r.width() * 0.22f, 12.f, 26.f), n = std::clamp(k.r.width() * 0.12f, 9.f, 14.f);
         static const int first[4] = {37, 26, 14, 2};
         const std::string s = fK->keyName(first[k.off / 4] + k.off % 4);
@@ -505,6 +506,7 @@ std::vector<std::string> KeyPiano::targets() const {
   std::vector<std::string> r;
   song::Song* S = fA->song();
   if (!S) return r;
+  if (auto pins = ui::TrackCableRail::playTargets(*fA, "computer-keys")) return *pins;  // cabled: there and nowhere else
   auto inst = [](const song::Track& t) { return !t.bus && !t.group && t.kind != "audio"; };
   for (auto& t : S->tracks) if (fA->armed(t.id) && inst(t)) r.push_back(t.id);
   if (r.empty()) {
@@ -520,21 +522,23 @@ std::vector<std::string> KeyPiano::targets() const {
 
 void KeyPiano::press(int id, int pitch, float vel, bool chord) {
   release(id);
+  const song::PlayingFrom player(song::computerPlayer);
   Held h{id, {}, chord && keys() != 2 ? kp::chordNotes(cfg, std::clamp(pitch, 0, 127)) : std::vector<int>{std::clamp(pitch, 0, 127)}};
   PianoRoll* R = fA->pianoRoll();
   for (const std::string& t : targets())
     for (int p : R && R->isOpen() && R->trackId == t && keys() != 2 ? R->shaped(h.pitches) : h.pitches) {
-      fA->engine().note(t, true, p, vel);
+      const song::TakingAttack recording(fA->engine().note(t, true, p, vel, true), song::keyOwner(song::computerPlayer));
       midiwin::hub().noteOn(t, p, vel);
       if (R && R->isOpen() && R->trackId == t) R->notePlayed(p, vel, true);
       h.notes.push_back({t, p});
     }
-  if (h.notes.empty() && window()) window()->notify("Add an instrument track to play it with the keyboard.", 0);
+  if (h.notes.empty() && window()) window()->notify(ui::TrackCableRail::playTargets(*fA, "computer-keys") ? "Computer keys cable is off" : "Add an instrument track to play it with the keyboard.", 0);
   fHeld.push_back(std::move(h));
   fBody->invalidate();
 }
 
 void KeyPiano::release(int id) {
+  const song::PlayingFrom player(song::computerPlayer);
   for (size_t i = 0; i < fHeld.size(); ++i) {
     if (fHeld[i].id != id) continue;
     const Held h = std::move(fHeld[i]);
@@ -545,6 +549,7 @@ void KeyPiano::release(int id) {
       for (auto& o : fHeld) for (auto& n : o.notes) still |= n.first == t && n.second == p;
       if (still) continue;
       fA->engine().note(t, false, p, 0);
+      const song::TakingAttack recording(0, song::keyOwner(song::computerPlayer));
       midiwin::hub().noteOff(t, p);
       if (R && R->isOpen() && R->trackId == t) R->notePlayed(p, 0, false);
     }
@@ -912,7 +917,7 @@ void KeyPiano::paint(SkCanvas* c, const Ctx& x) {
   const float q = winCorner(10);
   const SkColor edge = winEdge(x.th.line);
   if (!glassBody) c->drawRoundRect(b, q, q, fillP(withAlpha(x.th.panel, 0.32f + 0.68f * e)));
-  if (e > 0) c->drawRoundRect(b.makeInset(0.5f, 0.5f), q, q, lineP(e < 1 ? withAlpha(edge, e * SkColorGetA(edge) / 255.f) : edge));
+  if (e > 0) c->drawRoundRect(b.makeInset(0.5f, 0.5f), q, q, ui::curveP(e < 1 ? withAlpha(edge, e * SkColorGetA(edge) / 255.f) : edge));
 }
 
 // where the row is away there is nothing: a press there belongs to what is behind it

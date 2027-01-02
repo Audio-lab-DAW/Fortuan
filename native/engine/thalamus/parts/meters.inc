@@ -246,8 +246,8 @@ static void meterLoop() {
                 struct { uint32_t seq; uint16_t node, slot; uint8_t n; } d{ds.seq.load(std::memory_order_relaxed), ds.node.load(std::memory_order_relaxed), ds.slot.load(std::memory_order_relaxed), (uint8_t)std::min<int>(ds.n.load(std::memory_order_relaxed), Processor::DR_MAX)};
                 const bool isI = d.slot == Eng::DR_INST;   // task NB 0.79: an instrument's report, under its track's id
                 const bool isL = !isI && (d.slot & Eng::DR_LEVEL); const size_t at = isL ? d.slot & ~Eng::DR_LEVEL : d.slot;   // a device's level (parts/levels.inc)
-                if (isI ? d.node >= diIdsL.size() : !(isL && d.node == Eng::DR_MASTER) && d.node >= drIdsL.size()) continue;
-                const std::vector<std::string>& ids = isI ? diIdsL : isL && d.node == Eng::DR_MASTER ? dmIdsL : drIdsL[d.node];
+                if (isI ? d.node >= diIdsL.size() : d.node != Eng::DR_MASTER && d.node >= drIdsL.size()) continue;
+                const std::vector<std::string>& ids = isI ? diIdsL : d.node == Eng::DR_MASTER ? dmIdsL : drIdsL[d.node];
                 static const std::string instId = "inst"; const bool isS = isL && at == Eng::DR_SOURCE;
                 if (!isS && (isI ? d.node : at) >= ids.size()) continue;
                 const std::string& id = isS ? instId : ids[isI ? d.node : at];

@@ -138,6 +138,19 @@ int main() {
         const double f = strongest(L, 210, 245, b0, b1);
         check("settings from init() only: plays and corrects (Hz)", finite(L) && std::fabs(f - 233.08) < 1.5, f);
     }
+    {   // ---- sing it once: the learned notes lead the correction, by the song's beat (120 bpm: beat 4 = 2 s) ----
+        for (const char* live : {"false", "true"}) {
+            const auto v3 = sung(227, 4, .2);
+            run(VP({{"corr", "100"}, {"spd", "0"}, {"live", live}, {"part", "\"0,4,57;4,4,59\""}}), L, R, v3, 128);
+            const double f1 = strongest(L, 205, 260, (size_t)(.8 * SR), (size_t)(1.6 * SR)), f2 = strongest(L, 205, 260, (size_t)(2.8 * SR), (size_t)(3.6 * SR));
+            check(std::string("learned part, live ") + live + ": the first note leads (Hz)", std::fabs(f1 - 220) < 2, f1);
+            check(std::string("learned part, live ") + live + ": the next one by its beat (Hz)", std::fabs(f2 - 246.94) < 2.5, f2);
+        }
+        run(VP({{"corr", "100"}, {"spd", "0"}, {"part", "\"40,4,57\""}}), L, R, v, 128);
+        { const double f = strongest(L, 210, 245, b0, b1); check("learned part, outside its notes: the scale as before (Hz)", std::fabs(f - 233.08) < 1.5, f); }
+        run(VP({{"ch", "\"woman\""}, {"amt", "0"}}), L, R, v, 128);
+        { const double f = strongest(L, 210, 245, b0, b1); check("new voice at 0: the singer's own pitch (Hz)", std::fabs(f - 227) < 1.5, f); }
+    }
     {   // ---- low delay (live) ----
         const auto q = VP({{"corr", "100"}, {"spd", "0"}, {"live", "true"}});
         for (double hz : {90.0, 227.0, 600.0}) {
@@ -154,12 +167,48 @@ int main() {
         int lag = 0; double best = -1e9;
         for (int d = 0; d < 1500; d++) { double c = 0; for (size_t i = 24000; i < 36000; i++) c += (double)L[i] * nz[i - d]; if (c > best) { best = c; lag = d; } }
         check("live: noise comes out within 6 ms (ms)", lag * 1000.0 / SR < 6, lag * 1000.0 / SR);
+        {   // while it shifts, the reading wanders: uneven loudness shows how late the voice really is (worst of a low and a middle voice)
+            double worst = 0;
+            for (double hz : {90.0, 110.0, 227.0}) for (const char* pitch : {"1", "-3", "5"}) {
+                auto u = sung(hz, 6, .2); uint32_t sd = 7; double g = 1; size_t next = 0;
+                for (size_t i = 0; i < u.size(); i++) { if (i >= next) { sd ^= sd << 13; sd ^= sd >> 17; sd ^= sd << 5; g = g > .6 ? .25 : 1; next = i + 2400 + sd % 4800; } u[i] *= (float)g; }
+                run(VP({{"pitch", pitch}, {"live", "true"}}), L, R, u, 128);
+                const size_t W = (size_t)(SR / hz), from = 48000, to = u.size() - 4800;
+                auto env = [&](const std::vector<float>& x) { std::vector<double> e(x.size()); double s = 0; for (size_t i = 0; i < x.size(); i++) { s += std::fabs(x[i]); if (i >= W) s -= std::fabs(x[i - W]); e[i] = s / W; } double m = 0; for (size_t i = from; i < to; i++) m += e[i]; m /= to - from; for (double& v2 : e) v2 -= m; return e; };
+                const auto a = env(u), b = env(L); int at = 0; double top = -1e30;
+                for (int d = 0; d < 1500; d++) { double c = 0; for (size_t i = from; i < to; i++) c += b[i] * a[i - d]; if (c > top) { top = c; at = d; } }
+                worst = std::max(worst, at * 1000.0 / SR);
+            }
+            check("live, shifting: the voice is at most 11 ms late (ms)", worst < 11, worst);
+        }
         check("live: tells the graph 4 ms (samples)", vox::Voice::fastLatOf(SR) == 192, (double)vox::Voice::fastLatOf(SR));
         run(VP({{"live", "true"}}), L, R, v, 128); double md = 0; for (size_t i = 400; i < v.size(); i++) md = std::max(md, (double)std::fabs(L[i] - v[i - 192]));
         check("live, nothing to change: the input 4 ms late (max diff)", md == 0, md);
-        // a man's voice cannot be done this way: the same bits as without live
-        run(VP({{"ch", "\"man\""}}), L, R, v, 128); run(VP({{"ch", "\"man\""}, {"live", "true"}}), L2, R2, v, 128);
-        check("live with a character: the full voices, same bits", diffSum(L, L2) == 0, diffSum(L, L2));
+        // the voice's shape held apart: a vowel with one clear resonance at 1 kHz
+        auto vowel = sung(150, 3, .12); { double y1 = 0, y2 = 0; const double rr = std::exp(-M_PI * 120 / SR), c = 2 * rr * std::cos(2 * M_PI * 1000 / SR);
+            for (float& x : vowel) { const double y = x * .12 + c * y1 - rr * rr * y2; y2 = y1; y1 = y; x = (float)y; } }
+        // the pitch heard and where the resonance is (the harmonics' weighted middle between 500 and 2500 Hz)
+        auto shapeAt = [&](const std::vector<float>& x, double f0) { double s = 0, sw = 0; for (double f = f0 * std::ceil(500 / f0); f < 2500; f += f0) { const double a = harm(x, f, b0, b1); s += a * a * f; sw += a * a; } return s / std::max(1e-18, sw); };
+        const double dryAt = shapeAt(vowel, 150);
+        struct Case { const char* n; std::map<std::string, std::string> o; double ratio, lo, hi; };
+        for (const Case& k : std::vector<Case>{{"pitch +12", {{"pitch", "12"}}, 2, .85, 1.2}, {"woman", {{"ch", "\"woman\""}}, 2, 1.07, 1.35},
+                                               {"man", {{"ch", "\"man\""}}, 1, .9, 1.1}, {"deep", {{"ch", "\"deep\""}}, 1, .74, .93},
+                                               {"formant +6", {{"fm", "6"}}, 1, 1.1, 1.6}, {"giant", {{"ch", "\"giant\""}}, .5, .65, .88}}) {
+            auto o = k.o; o["live"] = "true"; run(VP(o), L, R, vowel, 128);
+            const double f0 = 150 * k.ratio, f = strongest(L, f0 * .9, f0 * 1.1, b0, b1), at = shapeAt(L, f0) / dryAt, lv = db(rms(L, b0, b1)) - db(rms(vowel, b0, b1));
+            const std::string n = std::string("live ") + k.n;
+            check(n + ": on its pitch (Hz)", finite(L) && std::fabs(f - f0) < f0 * .012, f);
+            check(n + ": the resonance where it belongs (times the dry)", at > k.lo && at < k.hi, at);
+            check(n + ": level (dB vs dry)", std::fabs(lv) < 6, lv);
+            check(n + ": no click (largest step / peak)", maxStep(L, b0, b1) < peak(L) * .8, maxStep(L, b0, b1) / peak(L));
+        }
+        { std::vector<float> noise((size_t)SR); uint32_t sd = 5; for (float& x : noise) { sd ^= sd << 13; sd ^= sd >> 17; sd ^= sd << 5; x = (float)((sd / 4294967296.0 - .5) * .2); }
+          run(VP({{"ch", "\"woman\""}, {"live", "true"}}), L, R, noise, 128); const double lv = db(rms(L, 24000, 48000)) - db(rms(noise, 24000, 48000));
+          check("live with a character: breath and s sounds keep their level (dB vs dry)", finite(L) && std::fabs(lv) < 4, lv); }
+        run(VP({{"ch", "\"man\""}, {"live", "true"}, {"nv", "8"}, {"harm", "\"triad\""}, {"fsp", "1.2"}, {"corr", "100"}}), L, R, v, 128);
+        check("live choir with a character: finite, sound, no burst when the voice starts (peak / input's)", finite(L) && finite(R) && rms(L, b0, b1) > 1e-3 && peak(L) < 2.6 * peak(v), peak(L) / peak(v));
+        run(VP({{"pitch", "19"}}), L, R, v, 128); run(VP({{"pitch", "19"}, {"live", "true"}}), L2, R2, v, 128);
+        check("live beyond an octave: the full voices, same bits", diffSum(L, L2) == 0, diffSum(L, L2));
         run(VP({{"corr", "100"}, {"spd", "20"}, {"nv", "4"}, {"det", "15"}, {"dbl", "60"}, {"live", "true"}}), L, R, v, 128);
         check("live with doubles: finite, left and right differ", finite(L) && finite(R) && diffSum(L, R) / L.size() > .01, diffSum(L, R) / L.size());
         run(VP({{"corr", "100"}, {"spd", "0"}}), L, R, v, 128, [&](vox::Voice& d, size_t i) { if (i == 72000 / 128 * 128) d.set(jv(q)); });

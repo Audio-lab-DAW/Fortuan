@@ -127,23 +127,27 @@ static std::string openDevice(const Msg& m) {
     DeviceInfo before = deviceInfo(want);
     if (before.outChannels < 1) return "\"ok\":false,\"error\":\"this device has no outputs\"";
     const bool stood = STAND.stop();   // from here to the start of the stream nothing calls render(), as ever
-    if (m.flag("exclusive") && (!E.hog || deviceOwner(want) != (int)getpid())) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
-    double rate = m.num("rate", 0);
+    const bool daw = al::daw::owns(want);   // another DAW is the card: its rate and block, nothing to take or set
+    if (daw) upWant = 0;
+    if (!daw && m.flag("exclusive") && (!E.hog || deviceOwner(want) != (int)getpid())) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
+    double rate = daw ? 0 : m.num("rate", 0);
     if (E.recRun.load() && rate > 0 && inCard() && std::fabs(rate - deviceRate(want)) > 0.5) { notes += "the rate stays while a take is recording; "; rate = 0; }
     int ups = upOpen(want, rate, upWant, upBefore);   // 1 = as ever
     if (ups < 2 && rate > 0 && rate != (upWant || upBefore > 1 ? deviceRate(want) : before.rate)) { double now = 0; std::string e; if (!setDeviceRate(want, rate, now, e)) notes += "rate not set, the device runs " + jnum(now) + " Hz" + (e.empty() ? "" : " (" + e + ")") + "; "; }
-    E.wantDeepest = deepest; E.deepMixable = !m.flag("integer");
-    if (deepest) notes += applyDeepest(want);
+    E.wantDeepest = deepest && !daw; E.deepMixable = !m.flag("integer");
+    if (daw) {}
+    else if (deepest) notes += applyDeepest(want);
     else if (m.has("bits")) {
         double r2 = deviceInfo(want).rate; std::string now, e;
         if (!setPhysicalFormat(want, r2, (int)m.num("bits"), !m.flag("integer"), now, e)) notes += "format not set, the device runs " + now + (e.empty() ? "" : " (" + e + ")") + "; ";
     }
     E.deepBits = deepestIntegerBits(want, deviceInfo(want).rate, E.deepMixable.load());
     E.steady = !m.has("buffer");
-    if (E.steady) { if (ups > 1) upBuffer(want); else steadyBuffer(want); }
+    if (daw) {}
+    else if (E.steady) { if (ups > 1) upBuffer(want); else steadyBuffer(want); }
     else notes += chosenBuffer(want, (uint32_t)m.num("buffer"), (uint32_t)ups);
     E.stream.up.ask(ups, upFilter);
-    E.rate = deviceInfo(want).rate / ups; NPQ.prepare(E.rate.load());
+    E.rate = deviceInfo(want).rate / ups; eqPrepare(E.rate.load());
     if (NPR.sec() > 0 && NPR.from.load() == 0) NPR.set(NPR.sec(), E.rate.load());   // task RECB: the sound buffer at the device's rate
     if (E.source.load() == 3) E.rateOk = E.pageRate.load() == E.rate.load();   // another device or rate: the contract is checked again
     if (E.graph && E.graph->sr != E.rate.load() && E.doc.head) notes += "project reloaded at the device's rate: " + loadAgain(true) + "; ";   // task NB
@@ -153,20 +157,25 @@ static std::string openDevice(const Msg& m) {
     E.nonFinite = 0; E.clipped = 0;
     if (E.monWant.load()) { E.monPrimed = false; lowMargin(upDown(deviceBuffer(want))); }   // a bigger buffer takes more of the input at once
     if (stood) STAND.catchUp();
+    if (daw) al::daw::transportHook(dawAt); else gDawRolls = false;
     E.stream.each = leaderChannel; bool ok = E.stream.start(want, render, nullptr, err);
     if (ups > 1 && (!ok || !E.stream.up.on())) {   // it does not start that way: as without upsampling
         E.stream.stop(); gUp.note = "the output did not start at the higher rate" + (err.empty() ? std::string() : " (" + err + ")") + ", so nothing is upsampled"; err.clear();
-        upLeave(); ups = 1; E.stream.up.ask(1, upFilter); E.rate = deviceRate(want); NPQ.prepare(E.rate.load());
+        upLeave(); ups = 1; E.stream.up.ask(1, upFilter); E.rate = deviceRate(want); eqPrepare(E.rate.load());
         if (E.graph && E.graph->sr != E.rate.load() && E.doc.head) loadAgain(true);
         ok = E.stream.start(want, render, nullptr, err);
     }
     gUp.asked = ups > 1; gUp.ms = ups > 1 ? E.stream.up.latency() / (E.rate.load() * ups) * 1000 : 0.0; if (!gUp.note.empty()) notes += gUp.note + "; ";
     E.isOpen = ok; if (ok) latencyFresh();   // the playhead and the levels wait for the ear
-    if (stood && !ok) { E.devGone = true; if (E.source.load() == 4) STAND.start(); }
+    if (!ok && (stood || E.playing.load())) { E.devGone = true; if (E.source.load() == 4) STAND.start(); }
     if (E.inOn.load() && inCard() && !E.recRun.load() && (E.input.down.on() || ups > 1 || gUp.inputToo) && (E.input.down.factor() != ups || std::fabs(deviceRate(E.input.dev) - E.input.rate * E.input.down.factor()) > 0.5)) {   // the inputs of this card run at the new rate too (an ASIO driver has set itself up again already, without the DownStage)
         std::string e; const uint32_t in = E.input.dev; inAsk(); if (!E.input.start(in, onInput, nullptr, e)) E.inOn = false;
     }
     gUp.inputToo = false;
+    if (E.inOn.load() && inCard() && !E.recRun.load() && daw != al::daw::owns(E.input.dev)) {   // the DAW's audio is the input while it is the card, the chosen one again after
+        const uint32_t in = daw ? al::daw::DEVICE : gInUid.empty() ? defaultInputDevice() : deviceByUid(gInUid);
+        std::string e; if (!in || (inAsk(), !E.input.start(in, onInput, nullptr, e))) E.inOn = false; else E.monCh = std::min(E.input.channels, (int)Eng::MONS);
+    }
     NPK.info = [](uint32_t d) { return d == E.dev ? outInfo() : deviceInfo(d); };   // the other cards keep in step with this one as it is heard, filter and all
     NPK.place(ok ? want : 0);
     E.watcher.watchDevice(want);
@@ -195,7 +204,7 @@ static void formatWorker() {
         {
             std::lock_guard<std::mutex> g(E.devLock);
             if (E.isOpen) {
-                if (const int f = upF(); f > 1) if (const double r = deviceRate(E.dev); r > 0 && std::fabs(r - E.rate.load() * f) > 0.5) { upLost(r); E.rate = r; NPQ.prepare(r); }   // never the old filters at a new rate
+                if (const int f = upF(); f > 1) if (const double r = deviceRate(E.dev); r > 0 && std::fabs(r - E.rate.load() * f) > 0.5) { upLost(r); E.rate = r; eqPrepare(r); }   // never the old filters at a new rate
                 std::string now = virtualFormatText(E.dev);
                 if (now == E.stream.formatText) E.watchSame++;   // task VKS: the same format again: the stream keeps running, nothing to say
                 else {
@@ -278,7 +287,7 @@ static void watched(const std::string& w) {
         const double r = deviceRate(E.dev);
         if (const int f = upF(); f > 1) { if (!(r > 0) || std::fabs(r - E.rate.load() * f) < 0.5) { E.watchSame++; return; } upLost(r); }
         else if (r > 0 && r == E.rate.load() && !gUp.outside.load()) { E.watchSame++; return; }   // task VKS: a repeat at the same rate changes nothing
-        E.rate = r; NPQ.prepare(r);
+        E.rate = r; eqPrepare(r);
         if (E.steady.load()) steadyBuffer(E.dev);   // a headset back from its call mode had a smaller buffer there
         if (E.wantDeepest.load()) { { std::lock_guard<std::mutex> g(E.fmtM); E.deepReq = true; } E.fmtCv.notify_one(); }   // task NB-N1c, not on this thread
         else E.deepBits = deepestIntegerBits(E.dev, r, E.deepMixable.load());

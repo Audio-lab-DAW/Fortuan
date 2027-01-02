@@ -1,0 +1,26 @@
+# GitLab release builds
+
+Open [New pipeline](https://gitlab.com/fortuan/fortuan-app/-/pipelines/new) and choose a branch or tag.
+Leave `SYSTEM=all` or select `mac`, `windows` or `linux`. The pipelines API and schedules
+can set the same variable. Pushes and merge requests start nothing.
+
+GitLab hosts all three jobs. They fetch dependencies directly and need neither GitHub Actions
+nor the Mac mini. Each job sets `GITHUB_RUN_NUMBER` to `2000 + CI_PIPELINE_IID`.
+Use one pipeline for a release so every package has the same build number.
+
+Download each successful job's artifacts within seven days. Check the version, build and
+commit in `build-info.txt` before using `tools/native-app/hand_publish.py`.
+
+| Job | Files | Publisher arguments |
+| --- | --- | --- |
+| mac | Universal update ZIP and macOS PKG | `--mac-zip`, `--mac-pkg` |
+| windows | x64 update ZIP and Setup EXE | `--win-zip`, `--win-setup` |
+| linux | AppImage, DEB and RPM in `dist/` | `--linux dist` |
+
+Each app runs its self-test. Linux uses Ubuntu 22.04 (glibc 2.35) and checks the window
+under Xvfb with Mesa. Windows and Mac test replacing an older copy from the ZIP.
+Mac checks both architectures and the ad hoc signature. A missing Metal device gives
+a warning. The jobs skip the long test suites and publish nothing.
+
+`own-system` makes the Fortuan OS image of the newest release once its Linux package is out, and does nothing when the image
+is there (tools/own-system/README.md, "On the release page"). It publishes by itself, like the three `publish-` jobs.

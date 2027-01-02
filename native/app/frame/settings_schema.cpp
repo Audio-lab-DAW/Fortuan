@@ -88,6 +88,7 @@ std::vector<SettingTab> build() {
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     T("general.sendSearches", "Send searches without tutorial", false, "Words typed in search of the ? menu, when no tutorial fits. No name, no songs", "privacy help search wish tutorial"),
+    T("general.dailyRunCount", "Count this Fortuan anonymously", false, "One flag on the first launch each day. No account or computer ID", "privacy anonymous daily app count"),
     C("crash.reports", "Crash reports", "ask", {"ask|Ask after a crash", "always|Always send", "never|Never"}, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed send"),
     C("trouble.reports", "Performance reports", "ask", {"ask|Ask each time", "always|Always", "never|Never"}, "When the sound had gaps or pictures came late. Fortuan says when it sends one", "privacy report performance dropout stutter lag"),
     C("share.how", "Share what Fortuan learns", "ask", {"ask|Ask now and then", "always|Automatically", "never|Never"}, "How you play: timing and touch. Never your music or name", "privacy learning neural lessons send"),
@@ -103,7 +104,7 @@ std::vector<SettingTab> build() {
     A("settings.backups", "Settings backups…", "Restore one, compare it with now, or save it as a file"),
     A("customise.save", "Save my customisations as one file…", "To keep, or for another computer. The sound cards are never in it", "Save…", "export settings"),
     A("customise.open", "Open a customisations file…", "You see what it changes before anything happens"),
-    A("help.setup", "Set up again…", "The questions of the first start. Keep what you changed or not", "", "setup wizard first start welcome"),
+    A("help.setup", "Set up again…", "The questions of the first start. Keep your settings or not", "", "setup wizard first start welcome"),
     A("view.whatIsChanged", "What is changed", "Every customisation, each with its own way back"),
     A("help.resetAll", "Reset every setting…"),
   }});
@@ -121,6 +122,7 @@ std::vector<SettingTab> build() {
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
     H("Screen"),
     C("screen.kind", "Kind of screen", "auto", {"auto|Found by itself", "lcd|LCD", "qdoled|QD-OLED", "lgoled|LG OLED", "other|Something else"}, "How its red, green and blue dots stand. Every screen keeps its own", "monitor display oled lcd pixel subpixel sharp"),
+    C("screen.fringe", "QD-OLED colour fringe filter", "off", {"off|Off", "soft|Soft", "medium|Medium", "strong|Strong"}, "Advanced. Less green above and purple below edges. Works on QD-OLED only", "advanced samsung odyssey green purple magenta fringing subpixel text edges filter"),
     H("Glass windows"),  // one switch a window: put in below, from glassGroups()
     H("Clips"),
     C("look.clipFill", "Clip colour", "pure", {"pure|Pure light", "head|Strong header", "full|Full colour"}, "How much of its track's colour a clip has", "clips pure light strong header solid fill track"),
@@ -201,7 +203,7 @@ std::vector<SettingTab> build() {
     T("tracks.phase", "Phase button", false, "On every track, after Effects off", "tracks header polarity invert"),
     T("tracks.devices", "Device count", false, "Under a track's number: how many devices it has", "tracks header instrument effects number"),
     T("tracks.load", "Load line", false, "Under a track's picture, while the song plays: how much processor it needs", "tracks header cpu performance impact"),
-    T("tracks.autoMode", "Automation mode letter", false, "Beside the pencil of a track that writes automation: T, L or W", "tracks header touch latch write"),
+    T("tracks.autoMode", "Automation mode letter", false, "Shows W, T, L or Tr beside an armed track", "tracks header write touch latch trim"),
     H("Track controls"),
     A("hdr.window", "Track controls", "The buttons and sliders on every track: drag them where you want them", "Customise…", "header layout mute solo pan volume picture compact"),
     A("hdr.reset", "Put track controls back", "The layout they came with. A track's own layout stays in its song", "Reset", "header layout default"),
@@ -347,24 +349,27 @@ std::vector<SettingTab> build() {
     H("Live"),
     T("live.zoom", "Zoom to playing part", false, "With Live on, the view goes to the playing part, and back afterwards. Off: the view stays", "live part zoom follow stage"),
     T("live.lowLatency", "Low latency while Live is on", true, "Low latency mode goes on and off with Live", "live delay perform stage"),
+    T("live.clipDials", "Clip dials", true, "Four dials beside each track's Hold, for the clip that plays. Right-click one to choose its knob", "live performance knobs macro envelopes"),
     T("room.on", "Room correction", false, "Only what you hear, never an export. Measure the room first", "live venue acoustics speakers microphone equalizer"),
     A("room.correct", "Measure room…", "With a microphone where you listen", "Open…", "room correction venue acoustics calibrate"),
+    T("head.on", "Headphone correction", false, "Only what you hear, never an export", "headphones earphones equalizer by ear"),
+    A("head.correct", "Set up headphones…", "Your model's curve, then match by ear", "Open…", "headphone correction calibrate"),
     H("How Live shows"),
-    C("live.edge", "Window edge", "runs", {"runs|Runs with part", "line|Thin line", "corners|Corners", "top|Line on top", "none|None"}, "A red line round the window while Live is on. Runs with part: once round for each part", "live sign indicator red border frame"),
+    C("live.edge", "Window edge", "bar", {"bar|Bar on top", "low|Bar below", "runs|Runs with part", "line|Thin line", "corners|Corners", "top|Line on top", "none|None"}, "Red sign that Live is on. Bar: fills once for each part, a mark at each bar. In a window, a frame too", "live sign indicator red border frame"),
     T("live.edgeThick", "Thick edge", false, "", "live sign border wide tick"),
     T("live.beat", "Beat lamps", true, "A lamp for each beat, beside Live sign", "live beat count metronome lights visual"),
     T("live.black", "Stage colours", true, "Colours below while Live is on. Your theme comes back afterwards", "live dark stage theme look"),
     C("live.light", "Dark or light", "dark", {"dark|Dark", "light|Light", "amber|Amber"}, "Light: for daylight. Amber: warm, for late nights", "live day sun outside bright mode night warm"),
-    C("live.ground", "How dark", "grey", {"black|Black", "near|Near black", "grey|Dark grey"}, "Ground of dark mode", "live background black grey"),
+    C("live.ground", "How dark", "same", {"same|As your theme", "black|Black", "near|Near black", "grey|Dark grey"}, "Ground of dark mode", "live background black grey"),
     T("live.countdown", "Large countdown", true, "Bars until next part, at top left", "live count bars next number"),
     T("live.partSigns", "Part signs", true, "Waiting part counts down and blinks, others step back", "live waiting next blink part"),
-    T("live.clips", "Clear song", true, "Stronger colours, bar lines only, playing bar marked, silent clips far back", "live clips grid muted colours"),
+    T("live.clips", "Clear song", true, "Pure colours, bar lines only, playing bar marked, silent clips back", "live clips grid muted colours"),
     T("live.tracks", "Stage tracks", true, "Name, large M and S, level. Recording and too loud show in red", "live track header mute solo meter clip"),
     T("live.lines", "Clear automation", true, "Thick lines with dots and value now", "live automation line value"),
     T("live.dials", "Bold dials", true, "Thicker dials and large numbers in Stage window", "live macro knob stage"),
     T("live.warn", "Large warnings", true, "Trouble shows large, in middle", "live error warning notice alert"),
     T("live.bigParts", "Larger parts", true, "Parts over tracks are larger", "live big buttons size"),
-    T("live.stepBack", "Building tools step back", true, "Editing buttons are fainter while Live is on. They come back under the pointer", "live dim quiet tools"),
+    T("live.stepBack", "Building tools step back", false, "Editing buttons are fainter while Live is on. They come back under the pointer", "live dim quiet tools"),
     H("Before going live"),
     T("live.readyCheck", "Ready check at Live button", true, "Sound card, late buffers, controllers, samples and power, then Go live", "live perform stage check show"),
     // the playhead (Ilja's pick of 23 Dec 2026): Settings > Arrange > Playhead shows these beside a small playhead that
@@ -419,7 +424,7 @@ std::vector<SettingTab> build() {
     A("project.collectSamples", "Collect all samples", "Everything inside the song file, so it can be sent", "Collect"),
     A("project.missingSamples", "Find missing samples…", "Samples that were moved or are on another computer", "Find"),
     H("Autosave and backups"),
-    T("project.autosave", "Save a copy by itself", true, "Never while the song plays. Closing or changing songs keeps unsaved work in any case", "autosave recover"),
+    T("project.autosave", "Save a copy by itself", true, "Each edit is kept at once, also while you play or record. A full copy follows beside the sound, or after a recording. Closing songs keeps unsaved work in any case", "autosave recover"),
     T("project.askSave", "Ask to save when closing", true, "Off: songs close at once and come back at the next start", "close quit question save popup"),
     A("project.openAutosave", "Unsaved songs…", "Songs closed without saving stay 30 days", "Show", "bring back recover lost restore"),
     N("project.autosaveMin", "Every", 2, 1, 30, 1, " min"),
@@ -448,7 +453,7 @@ std::vector<SettingTab> build() {
     A("export.savePreset", "Save as a preset", "Keeps the export choices below under a name, on this computer", "Save"),
     A("export.deletePreset", "Delete picked preset", "Your own only", "Delete"),
     H("File"),
-    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3"}),
+    C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3", "iamf|IAMF (stereo, 24-bit / 48 kHz)"}),
     C("export.bitDepth", "Bit depth", "24", {"16|16 bit (CD)", "24|24 bit (studio)", "32|32-bit float (no rounding)"}, "WAV and FLAC; FLAC goes up to 24 bit"),
     C("export.flac", "FLAC compression", "best", {"best|Best (smaller file)", "fast|Fast"}, "Sound is identical either way", "size"),
     C("export.mp3", "MP3 quality", "320", {"320|320 kbit/s", "256|256 kbit/s", "192|192 kbit/s", "128|128 kbit/s"}),
@@ -534,6 +539,8 @@ std::vector<SettingTab> build() {
   if (const char* on = std::getenv("FORTUAN_SYSTEM"); on && *on)
     t.back().rows.push_back(A("help.heatTest", "Heat test, 4 minutes…", "Silent. Which chip gets hot, and how loud the fans have to be", "", "fans hot watts benchmark temperature"));
   // task VMN: Ilja's Chord sets page (14 Dec 2026). The sets themselves are drawn under these rows by midiwin (settingsExtra)
+  // drawn by account/page.cpp: who is signed in, or the way in
+  t.push_back({"account", "Account", {}});
   t.push_back({"chords", "Chord sets", {
     C("cmb.padPage", "Hold Note on Push shows", "groups", {"groups|Groups", "grid|Everything at once"},
       "Groups: one pad row of groups, with the open group's sets below", "push pads presets chord match"),
@@ -605,6 +612,7 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"developer", "Developer", {
     H("Labs"),
+    A("dev.picks", "Picks…", "Everything waiting for your pick, on one page", "Open"),
     A("dev.soundLab", "Sound Lab…", "Pick sounds, straight through your sound card", "Open"),
     A("dev.sdk", "Desktop SDK…", "Pick how Fortuan looks and works", "Open"),
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
@@ -644,7 +652,7 @@ std::vector<SettingTab> build() {
   t.push_back(std::move(live));
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "live", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "account", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "live", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }

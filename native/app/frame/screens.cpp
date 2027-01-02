@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/ui/dot_filter.h"
 #include "core/ui/screen_profile.h"
 #include "core/ui/view.h"
 #include "frame/notices.h"
@@ -19,8 +20,8 @@ constexpr const char* kOwn = "screen.own";  // {"<screen>": {"zoom": 1.875, "kin
 constexpr double kLaptop = 0.92;            // a laptop is looked at from a little nearer: Ilja's own two sizes, 185 % and 135 %, differ by this
 constexpr double kPoint = 0.24;             // millimetres a point for somebody who picked no size yet, at arm's length
 // Never tiny (Ilja, 31 Dec 2026, a 4K screen at 100 %): however a size is come by, the screen's height is never more than
-// kMostHigh points, and the usual size leaves it kUsualHigh of them (4K shown pixel by pixel: 187.5 %, Ilja's own pick).
-constexpr double kMostHigh = 1800, kUsualHigh = 1150;
+// kMostHigh points, and the usual size leaves it kUsualHigh of them (4K shown pixel by pixel: 200 %, Ilja's own pick with a ruler, 1 Jan 2027).
+constexpr double kMostHigh = 1800, kUsualHigh = 1080;
 
 const char* wordOf(ScreenDots d) {
   switch (d) {
@@ -110,6 +111,8 @@ void Screens::changed(const std::string& id) {
   } else if (id == "screen.kind") {
     keep("kind", Json(fPrefs.text("screen.kind")));
     apply();
+  } else if (id == "screen.fringe") {
+    apply();
   }
 }
 
@@ -149,8 +152,10 @@ void Screens::apply() {
   p.resampled = fInfo.resampled;
   p.dots = kind != "auto" ? dotsOf(kind) : fFound.sure == Sure::Yes ? fFound.dots : ScreenDots::Unknown;
   p.verified = p.dots != ScreenDots::Unknown && !p.resampled;
-  if (!(p == ui::screenProfile)) {
+  const float cut = ui::fringeCutOf(fPrefs.text("screen.fringe"));  // the user's own switch; finding a QD-OLED turns nothing on
+  if (!(p == ui::screenProfile) || cut != ui::fringeCut) {
     ui::screenProfile = p;
+    ui::fringeCut = cut;
     fWin.invalidateAll();
   }
   const std::string now = kind + (p.resampled ? "/rescaled" : p.verified ? "/verified" : "/unknown");

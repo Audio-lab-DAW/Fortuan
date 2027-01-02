@@ -13,6 +13,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -90,14 +91,24 @@ void pluginsApart(bool on);
 // "path|uid": those that each have a process of their own, and the proven ones, which share one. {"ev":"plugran","list":[...]}, once a
 // minute while plug-ins run, says how long each has and how heavy it is
 void pluginsRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven);
+// the helper computer (docs/native-ui/helper.md): which plug-ins (path|uid) run on it, finding it, and being one.
+// here: uid\npath -> path of this computer's plug-ins
+constexpr int kHelperPort = 4213;
+void pluginsHelper(const std::string& host, const std::string& key, const std::vector<std::string>& files);
+std::vector<std::string> pluginsHelpers();   // "name\taddress"
+std::string pluginsHelperKey();
+bool pluginsServe(bool on, const std::string& key, const std::map<std::string, std::string>& here, std::string& err);
 std::vector<unsigned long> pluginProcesses();   // their pids: the app counts as in front while a plug-in's window is
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
 // What is played, for a track, from any thread: straight into the live queue, past the commands (which may be busy). a: the pitch, or a
 // controller's number. Finger*: one finger of an MPE controller (channel 0..15), it moves its own note: bend in semitones, the rest 0..1.
 // at: when it sounds (steady clock, ns), 0 = now; a release that is for now also takes back what was still to come of that note.
-enum class Live { On, Off, Cc, Bend, Press, Panic, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide };
-void live(const std::string& trackId, Live kind, int a, float v, int channel = 0, int64_t at = 0);
+enum class Live { On, Off, Cc, Bend, Press, Panic, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide, MagnetBypass };
+void live(const std::string& trackId, Live kind, int a, float v, int channel = 0, int64_t at = 0, uint32_t player = 0, uint64_t take = 0);
+int recordedPitch(uint64_t attack); // before note effects; -1 pending, -2 sounded with correction off
+// Local preference for attacks from this input. 0 removes the preference.
+void magnetStrength(const std::string& trackId, uint32_t player, int strength);
 bool hasTrack(const std::string& trackId);   // the scene that plays has it
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one
 void shutdown();            // every engine thread ends, the device closes, every line said so far reaches the sink
@@ -147,6 +158,30 @@ int setValues(const std::vector<al::JValue>& list, uint64_t stamp, uint32_t song
 void setBase(const al::JValue& e, uint64_t stamp, uint32_t song, bool places = true);   // the 'autobase' command: the hand on a knob that modulators move
 std::string setAuto(const std::string& list, uint64_t upto);   // the 'auto' command's list; upto: the newest value from the hand that is in it
 
+// What sounds while the song plays, as plain calls (Ilja, 31 Dec 2026: no text between the app and its own engine for anything that makes
+// sound). The lines "clips", "click", "cin", "difference", "twobuf" (live) and "played" run the same code; the lines are for the checks.
+// A track's new clips while it plays (parts/clips_live.inc): node has "clips" and "aclips" as in a scene; atBeat: from there on, < 0 = at
+// once. The body of the answer: "reload":true = it cannot be swapped, send the whole scene.
+std::string launch(const std::string& track, const al::JValue& node, double atBeat);
+// The metronome (mix/pw_click.h). sound: mono at the output's rate, for the levels 2 (accent), 1, 3 and 4; at: the beats, rising, and the
+// level of each. None in at = no click. countIn: at is seconds before the song begins, in any order; for the next play() with inMs.
+struct Clicks { std::vector<float> sound[4]; std::vector<double> at; std::vector<uint8_t> level; double gain = 0.5; };
+bool click(Clicks c);
+bool countIn(Clicks c);
+// Hear only what an effect changes (parts/difference.inc): track or "@master", the effect by its place and its id. false: no such effect
+bool difference(const std::string& track, int at, const std::string& fx, bool on);
+// Tracks that may be played and those about to be (armed): rendered as late as possible (parts/twobuf.inc). lowWay: reduced latency;
+// slowMs: their effects with a longer delay are skipped, 0 = none
+void liveTracks(const std::vector<std::string>& ids, const std::vector<std::string>& armed, bool lowWay, double slowMs = 0);
+// These wait for nothing, from any thread, also while a song is loading: the metronome's level; the listening stage (np_listen.h; mode
+// stereo, mono, side, sub or small; trim in dB, 0 = none; ceil in dB when hasCeil); the output's own level, 0..1, gliding there in sec from
+// `from` (< 0: from where it is); the test tone (sine, sweep, pink, white, lr). false: a value out of range, nothing changed.
+bool clickGain(double gain);
+struct Listening { std::string mode = "stereo"; bool mono = false, swap = false, dim = false, dc = false; int balance = 0; double ceil = 0, trim = 0; bool hasCeil = false; };
+bool listen(const Listening& l);
+bool outLevel(double level, double sec, double from = -1);
+bool testTone(bool on, const std::string& type, double hz, double db);
+
 // task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
 // Returns the sound's id (0 = refused). Any thread; never waits on the command lock (the hand-over is lock-free).
@@ -170,6 +205,8 @@ void scrubStop();
 struct LiveSource {
     virtual ~LiveSource() = default;
     virtual bool active() const = 0;
+    // somebody is about to play it: the card then takes its small buffer, as for an armed track (parts/low_buffer.inc)
+    virtual bool wanted() const { return active(); }
     virtual void mix(float* l, float* r, int frames, double rate, int64_t ns) = 0;
 };
 void liveSource(std::shared_ptr<LiveSource> s);
@@ -203,8 +240,22 @@ std::string renderFx(const std::string& chainJson, std::vector<float>& L, std::v
 // task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
 // made since the last call (UI thread or a MIDI thread): ns = steady-clock time the message's sample leaves for the device.
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
-void syncOut(bool on, bool clock, bool mtc, double fps);
+void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc = false);
 size_t syncDrain(std::vector<SyncEvent>& out);
+// Audio time code, LTC (parts/ltc.inc, mix/np_ltc.h): sent on one output of the device, followed from one input. Off until asked.
+struct LtcWant {
+    bool send = false; int out = 1;            // the device's output, from 0: it carries time code and nothing else
+    int rate = 2;                              // al::ltc::Rate: what is sent
+    double levelDb = -12, startSec = 0;        // startSec: the time code at the song's start, in seconds
+    double sendLateMs = 0, followLateMs = 0;
+    bool follow = false; std::string inUid; int in = 0; double freewheelMs = 500;   // inUid "": the input that is open, else the computer's own
+};
+std::string ltcSet(const LtcWant& w);          // "" or why the input could not be opened
+struct LtcNow {
+    bool sending = false, following = false, locked = false, inputOpen = false;
+    double sendSec = -1, heardSec = -1, errMs = 0; int heardRate = 2, outChannels = 0, inChannels = 0; float inPeak = 0; uint64_t slips = 0;
+};
+LtcNow ltcNow();                               // takes no lock: any thread
 // the notes of the instrument Outboard: which MIDI output (its name), what, and when it leaves (0: at once). For one thread
 struct HardwareNote { int64_t ns = 0; std::string port; uint8_t b[3] = {}; };
 size_t hardwareDrain(std::vector<HardwareNote>& out);
@@ -270,7 +321,10 @@ double upsampleMs();         // what upsampling adds to the output's delay; 0 = 
 
 // The notes one track's instrument gets while it plays (the song's, after its MIDI devices, and keys played live), for its picture.
 // Lock-free; one reader. vel 0 = the key was let go; seconds = the note's length when it is known, else 0.
-struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };
+struct PlayedNote {
+    int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0;
+    uint32_t player = 0; bool corrected = false; uint16_t bypassGesture = 0;
+};
 void watchNotes(const std::string& track);   // "" = none; notes not yet read are dropped
 void playedNotes(std::vector<PlayedNote>& out);
 
