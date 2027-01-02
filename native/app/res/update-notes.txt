@@ -1,3 +1,4 @@
+v1.874 [better Help] Axolotl is back in Assistant. One gear, Undo names what it takes back, Clear at the right. Commands follow the helper you pick.
 v1.874 [better Effects] One Limiter. It opens as Standard. Its switch in the lower corner has Light and Classic. Old songs sound as before.
 v1.874 [fixed Look] Even icons. Greyed Undo and Redo arrows no longer have a bright point; no icon gets brighter where its lines cross.
 v1.874 [better Look] Sign in brings Fortuan forward. After the mail's button, Fortuan comes to the front by itself.
