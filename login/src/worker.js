@@ -1,8 +1,9 @@
 // One way in for everything: the app asks, the person signs in in the browser, the app collects its key.
-import { MIN, HOUR, DAY, address, allow, b64, bytes, esc, json, page, random, sha, sql, str } from './util.js';
+import { MIN, HOUR, DAY, address, allow, b64, bytes, esc, json, page, random, sha, sql, str, unb64 } from './util.js';
 import * as mail from './mail.js';
 import { hooked, hook } from './hooks.js';
 import { letter } from './letter.js';
+import { LOGO } from './logo.js';
 import { SERVICES, keys, ready, identify } from './services.js';
 import * as passkey from './passkey.js';
 import { countRun, details, newsOut, newsToggle, noteDetails, saveNews } from './account-data.js';
@@ -149,7 +150,7 @@ async function signInMail(env, req, r, to, how) {
   const link = r.port ? `${origin(env, req)}/o/${await ticket(env, r.id, 'open', to, to)}` : '';
   await sql(env, `INSERT INTO signin_mail (request, email, at) VALUES (?,?,?)
     ON CONFLICT(request) DO UPDATE SET email = excluded.email, at = excluded.at`, r.id, to, Date.now()).run();
-  return mail.send(env, { to, request: r.id, ...letter(code, r.computer, link) }, how);
+  return mail.send(env, { to, request: r.id, ...letter(code, r.computer, link, origin(env, req)) }, how);
 }
 
 // Opening the button's page changes nothing, so a mail scanner cannot use it up.
@@ -424,6 +425,7 @@ async function resend(env, req, email, request) {
 
 async function route(req, env) {
   const url = new URL(req.url), path = url.pathname, m = req.method;
+  if (path === '/logo.png' && m === 'GET') return new Response(unb64(LOGO), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } });
   if (path === '/api/daily-run' && m === 'POST') return countRun(env, req);
   if (path === '/users' || path.startsWith('/users/'))
     return users(env, req, url, { input, remove, signOutAll, resend, origin: origin(env, req) });
