@@ -409,6 +409,91 @@ windows:
     - *winmake
   artifacts: *winfiles
 
+# ---- Windows compiled on Linux (2 Jan 2027, tools/win-cross): 16 minutes on 16 cores. A Linux job compiles, a Windows
+# job tests, packages and makes the installer. On trial beside the jobs above: nothing publishes it yet.
+# Microsoft's SDK is fetched by xwin (its licence accepted by Ilja) and never goes into an artifact or a cache.
+win-cross-build:
+  image: ubuntu:24.04
+  tags: [saas-linux-xlarge-amd64]
+  timeout: 90m
+  allow_failure: true
+  rules:
+    - if: '$SYSTEM == "all" || $SYSTEM == "windows"'
+  cache: []
+  variables:
+    GIT_DEPTH: 1
+    XWIN: /opt/xwin
+    LLVM: /usr/lib/llvm-20/bin
+  before_script:
+    - export DEBIAN_FRONTEND=noninteractive
+    - apt-get update -qq && apt-get install -y -qq curl git cmake ninja-build unzip p7zip-full python3 lsb-release wget gnupg software-properties-common > /dev/null
+    - curl -fsSL https://apt.llvm.org/llvm.sh -o llvm.sh && bash llvm.sh 20 > llvm.log 2>&1 || { tail -30 llvm.log; exit 1; }
+    - curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+    - curl -fsSL -o xwin.tar.gz https://github.com/Jake-Shadle/xwin/releases/download/0.6.5/xwin-0.6.5-x86_64-unknown-linux-musl.tar.gz
+    - tar xzf xwin.tar.gz && mv xwin-0.6.5-*/xwin /usr/local/bin/
+    - |
+      version=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
+      printf 'version=%s\nbuild=%s\ncommit=%s\n' "$version" "$((2000 + CI_PIPELINE_IID))" "$CI_COMMIT_SHA" > build-info.txt
+      export GITHUB_RUN_NUMBER=$((2000 + CI_PIPELINE_IID))
+  script:
+    - tools/win-cross/build.sh
+  artifacts:
+    expire_in: 2 days
+    exclude: ['build/Release/*.lib']
+    paths:
+      - build-info.txt
+      - build/Release/
+
+win-cross-check:
+  needs: [win-cross-build]
+  tags: [saas-windows-medium-amd64]
+  timeout: 40m
+  allow_failure: true
+  rules:
+    - if: '$SYSTEM == "all" || $SYSTEM == "windows"'
+  cache: []
+  script:
+    - |
+      $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+      $bash = "$env:ProgramFiles\Git\bin\bash.exe"
+      $tools = @()
+      if (!(Test-Path $bash)) { $tools += 'git.install' }
+      if (!(Get-Command pwsh -ErrorAction SilentlyContinue)) { $tools += 'powershell-core' }
+      if (!(Test-Path "$env:ProgramFiles\7-Zip\7z.exe")) { $tools += '7zip' }
+      if ($tools.Count) { choco install $tools -y --no-progress; if ($LASTEXITCODE) { Write-Host 'Installing the tools failed'; exit 1 } }
+      $env:Path = "$env:ProgramFiles\PowerShell\7;$env:ProgramFiles\7-Zip;$env:Path"
+      Copy-Item build/Release/check/avrt.dll "$env:windir\System32\avrt.dll" -ErrorAction SilentlyContinue
+      pwsh -NoProfile -File tools/native-app/windows/server_core_libs.ps1
+      if ($LASTEXITCODE) { Write-Host 'Preparing the machine for the checks failed'; exit 1 }
+      # the plug-in bridge's moduleinfo.json, which the Windows build writes after linking it
+      $v = (Select-String native/bridge/CMakeLists.txt -Pattern '^project\(fortuan_bridge VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+      $b = "$PWD\build\Release\daw-bridge\FortuanBridge.vst3"
+      New-Item -ItemType Directory -Force "$b\Contents\Resources" | Out-Null
+      & .\build\Release\check\moduleinfotool.exe -create -version $v -path $b -output "$b\Contents\Resources\moduleinfo.json"
+      if ($LASTEXITCODE -or !(Test-Path "$b\Contents\Resources\moduleinfo.json")) { Write-Host 'moduleinfo.json was not written'; exit 1 }
+      $script = @'
+      set -eo pipefail
+      export PATH="/mingw64/bin:/usr/bin:$PATH"
+      rc=0; timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || rc=$?
+      echo "graphics check: exit $rc"; cat nui-out/gpu/summary.json || true
+      test "$rc" = 0
+      mkdir -p "pkg/Fortuan Native"
+      cp "build/Release/Fortuan Native.exe" build/Release/{icudtl.dat,*-OFL.txt,fortuan-singer.exe} "pkg/Fortuan Native/"
+      cp -r build/Release/{bench,licences,daw-bridge} "pkg/Fortuan Native/"
+      (cd pkg && 7z a -bd -tzip ../Fortuan-Native-windows-x64.zip "Fortuan Native")
+      build/Release/fortuan_native_update_test.exe --out upd-pkg --package Fortuan-Native-windows-x64.zip
+      rc=0; "upd-pkg/Applications/Fortuan Native/fortuan-singer.exe" || rc=$?; test "$rc" = 2
+      '@
+      [IO.File]::WriteAllText("$PWD\release.sh", $script.Replace("`r", ""))
+      & $bash release.sh
+      if ($LASTEXITCODE) { Write-Host 'Windows package check failed'; exit 1 }
+      pwsh -NoProfile -File tools/native-app/windows/make_installer.ps1 -Zip Fortuan-Native-windows-x64.zip -Out .
+      if ($LASTEXITCODE) { Write-Host 'Windows installer failed'; exit 1 }
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths: [Fortuan-Native-windows-x64.zip, Fortuan-Windows-Setup.exe, build-info.txt, nui-out/gpu/summary.json]
+
 # Each system publishes itself the moment its build passes; none waits for another. Needs the CI/CD variable
 # RELEASE_GITHUB_TOKEN (a GitHub token with Contents read and write on Fortuan421/Fortuan). resource_group: one at a time.
 .publish:
