@@ -1,3 +1,4 @@
+v1.874 [new Plug-ins] Heavy plug-ins on a second computer. View, Helper Computer. Use a cable; both computers need the plug-in.
 v1.874 [new Files] Clean up a messy project. Names, colours, order and groups before you share it, under File. Your own layout comes back with one click.
 v1.874 [better Effects] Cortex as an effect. It plays on audio tracks too.
 v1.874 [better Fortuan OS] Touch Bar button lights at once. It answers your finger before the app does, and Performance report times the glass.
