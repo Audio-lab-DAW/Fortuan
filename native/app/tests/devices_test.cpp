@@ -3022,6 +3022,51 @@ int main(int argc, char** argv) {
           le.s["leanw"] = "each";
           check(std::fabs(sec(has(et, le, "time")->x) - t1 - by) < 1e-3 && std::fabs(sec(has(et, le, "swing")->x) - t2 - 2 * by) < 1e-3, "Echo Tape: Lean, each further: the second echo moves twice as far as the first");
         }
+        {  // two tabs, and a third while eight heads play. In every way of working each setting that does something has a place, once
+          Rig q(1900, 240);
+          DeviceHost none;
+          none.changed = [](const DeviceState&, const std::string&) {};
+          auto* p = q.root->add<DevicePanel>(et, DeviceState::fresh(et, "t"), &none);
+          q.settle();
+          std::string lost, twice, spills, narrow;
+          int heads = 0, most = 0;
+          for (const char* m : {"One", "Two", "Bounce", "Pattern", "Heads"})
+            for (const char* sy : {"free", "note"}) {
+              DeviceState g = DeviceState::fresh(et, "t");
+              g.s["mode"] = m; g.s["sync"] = sy;
+              p->setState(g);
+              std::map<std::string, int> there;
+              int tabs = 0, first = 0;
+              for (int t = 0; t < p->tabCount(); ++t) {
+                if (!p->tabShown(t)) continue;
+                ++tabs;
+                p->selectTab(t);
+                q.settle();
+                p->eachDial([&](const std::string& k, const ui::View*) { ++there[k]; first += t == 0; });
+                if (!inside(p, p->winRect(), spills)) spills += std::string(" in ") + m + ", tab " + std::to_string(t) + "; ";
+                if (out.size()) q.png(out + "/devices/etape-" + m + "-" + sy + "-" + std::to_string(t + 1) + ".png", SkIRect::MakeXYWH(0, 0, std::min(1900, (int)p->winRect().right() + 10), 240));
+              }
+              heads += tabs == 3 ? 1 : tabs == 2 ? 0 : 100;
+              most = std::max(most, first);
+              for (auto& k : et.params) {
+                const int n = there.count(k.k) ? there[k.k] : 0;
+                if (!n && !vshape::idle("etape", g, k.k)) lost += std::string(" ") + k.k + " (" + m + ", " + sy + ")";
+                if (n > 1) twice += " " + k.k;
+              }
+              p->selectTab(0);
+            }
+          check(heads == 2, "Echo Tape: two tabs, and the eight heads have one more only while they play");
+          check(lost.empty() && twice.empty(), "Echo Tape: in every way of working each setting that is heard has one place" + lost + twice);
+          check(spills.empty(), "Echo Tape: every tab fits in every way of working: " + spills);
+          check(most >= 14, "Echo Tape: its main settings stand on the first tab (" + std::to_string(most) + ")");
+          DeviceState g = DeviceState::fresh(et, "t");
+          g.s["mode"] = "Heads";
+          p->setState(g);
+          p->selectTab(2);
+          g.s["mode"] = "One";
+          p->setState(g);
+          check(!p->tabShown(2) && p->tabShown(0) && p->slider("hp1") && p->tabNow() == 0, "Echo Tape: when the heads go, their tab goes too and the first one shows");
+        }
         for (const char* type : {"delay", "tdelay"}) {
           const DeviceDef& sd = *Catalog::get().fx(type);
           DeviceState g = DeviceState::fresh(sd, "t");

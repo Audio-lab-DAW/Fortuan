@@ -849,6 +849,12 @@ device goes to another track.
   own pattern is the list `pat` ([1/64 notes from the start, percent]); without one the engine plays four echoes and the
   picture shows those. The choice `mode` and the button `empty` (`"@kill"`: `DevicePanel::act` counts `kill` up, each new number
   empties the loop) come from `tools/native-lab/fx_controls_more.py`. `presetLike` looks past `kill`.
+- Echo Tape's panel (2 Jan 2027, Roast Room round 14: "70 dials for one echo"): two tabs in place of seven. Main has what its
+  presets change most, in the order the sound goes: Machine, Time, Repeats, Tape, Tone, Space, Output. More has what is set once.
+  The Time group is another one in each way of working (`{mode=Two,Bounce}`), so nothing stands there that does nothing. The 32
+  dials of the heads are one table on a tab that is there only in Eight heads. No key, range or default changed.
+- New in a design line for it, free for every device (design.h): `@clock Time` (a picture before a group's title, coloured by
+  what it sets), `#Heads` with `'words` (a table of bars), `{key=word} Name >` (a tab that waits for a setting).
 - Echo Tape's mode `Heads` (dev_echotape.h, `readHeads`): eight heads read one loop, dials `hp1..8` (place, percent of the loop
   `patlen`), `hl1..8` (level, 0 = lifted), `ht1..8` (darker or thinner), `hs1..8` (side); the choice `hfb` says whether the whole
   loop or what the heads play comes round again. A mode change makes a 10 ms gap, because the lines are read elsewhere.
