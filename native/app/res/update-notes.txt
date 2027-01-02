@@ -1,5 +1,16 @@
 v1.874 [better Tracks] Group lanes use their height. In a tall group, each track's bar grows to fill the lane.
 v1.874 [better Export] Stems carry the song's name. Each file is named by song, number and track, like Fractals 1 Kick.
+v1.874 [better Updates] Taller What is new. Drag its bottom edge to set height. Column names stay in view while you scroll.
+v1.874 [fixed Mouse and keys] Qwerty button. On, it lights as one with its arrow, and its word is centred.
+v1.874 [better Help] Dial tips, the last instruments. Every dial now says what you hear when you turn it up.
+v1.874 [better Help] Dial tips, basses and synths. Sub, Psy Bass, Ballistic, Bounce, Sing Synth and more say what each dial does.
+v1.874 [better Help] Dial tips, six instruments. Growl, Emit, Vector Grain, Vector FM, Orbit and FM6 say what each dial does.
+v1.874 [better Help] Dial tips, odd effects. Black Hole, Strip, Move, Material, Cortex and more say what each dial does.
+v1.874 [better Help] Dial tips, note devices. Sequencers, note makers, Vector Delay, Fractal and Voice say what each dial does.
+v1.874 [better Help] Dial tips, drums and more. Drum designers, dynamics, pitch and more effects say what each dial does.
+v1.874 [better Help] Dial tips, more effects. Delays, filters, reverbs, note effects and more now say what each dial does.
+v1.874 [fixed Notes] Key Magnet. Tracks no longer show through its row.
+v1.874 [better Help] Dial tips, first batch. Point at a dial to read what turning it up does: the common effects and synths.
 v1.874 [better Sound] Edits never hold up the sound. While a song plays, the new version takes over between two blocks, so nothing waits.
 v1.874 [better Speed] What you use often comes first. In the command list, and on a new page in Settings, Often used.
 v1.874 [better Playing] Metronome and count-in go straight to the sound. No text in between, also for clips, the test tone and what you listen to.
@@ -39,6 +50,8 @@ v1.874 [better Mixer] Stage moves sounds apart. Without Space too, sounds on one
 v1.874 [fixed Clips] Groove shows whole rows from the start. The last row was cut when the window opened.
 v1.874 [new! Files] Open Cubase and Logic songs. File, Import: tracks, clips, notes and mixer come along; plug-ins of those programs do not.
 v1.874 [new Plug-ins] Modulators per note in CLAP. Each note gets its own envelope or LFO, and the plug-in's knob stays where you left it.
+v1.874 [better Sound] Cleaner repitched sound. Less noise when a sound plays at a changed speed.
+v1.874 [fixed Sound] Safety limiter holds in every listening mode. Small speaker and others could pass it.
 v1.873 [new Help] Picks in one place. Settings > Developer shows every open pick, and with a key they send themselves.
 v1.873 [better Controllers] Fix a wrong speed in Shapeshift. Half, Double and 4 or 8 Bars stand beside the song's waveform.
 v1.873 [fixed Plug-ins] A plug-in that refuses its settings stays off. After a crash it comes back only with your settings, and says so when it cannot.
