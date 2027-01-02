@@ -193,6 +193,7 @@ msix:
     - |
       $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
       $m = Invoke-RestMethod 'https://downloads.fortuan421.com/latest/fortuan-native-manifest.json'
+      if (-not $m.win) { Write-Host 'The newest release has no Windows build yet: nothing to package'; exit 0 }
       if ("$($m.version)" -notmatch '^[1-9][0-9]*\.[0-9]+$' -or "$($m.build)" -notmatch '^[1-9][0-9]*$') { throw 'Unexpected release' }
       if ($m.win.url -notmatch '^https://github\.com/[^/]+/[^/]+/releases/download/([^/]+/[^/]+)$') { throw 'Unexpected address' }
       try {
