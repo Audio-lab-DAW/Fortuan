@@ -173,7 +173,8 @@ class Catalog {
   const std::vector<DeviceDef>& instruments() const { return fInst; }
   // the browser's groups in page order with their colours (offered devices only)
   struct Group { std::string name; SkColor color; std::vector<const DeviceDef*> items; };
-  std::vector<Group> groups(bool inst, bool all = false, bool soon = false) const;  // all: also what "Shared only" hides; soon: also those the engine cannot play yet, last in their group (offered = false)
+  std::vector<Group> groups(bool inst, bool all = false, bool soon = false, bool inside = false) const;  // all: also what "Shared only" hides; soon: also those the engine cannot play yet, last in their group (offered = false); inside: also those that stand inside another entry
+  static bool inner(const DeviceDef& d);  // reached by another device's mode switch, so the lists do not have it by itself (the Light and Classic Limiter)
   // "Shared only" of a song several people work on (together/): groups() offers only these; null = all. UI thread
   static void setShared(std::function<bool(const DeviceDef&)> has);
   // the VST3 plug-ins found on this computer, after the app's own devices in groups() ("VST3 · EQ"), and by type through fx()
