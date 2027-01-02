@@ -471,7 +471,7 @@
       "tools/native-app/keep_older.py",
       "tools/native-app/hand_publish.py"
      ],
-     "note": "Updates and older versions come from downloads.fortuan421.com first, with GitHub as a fallback. The app checks file size and SHA-256 before unpacking."
+     "note": "Updates and older versions come from downloads.fortuan421.com first, with GitHub as a fallback. Mac and Windows each get their update as soon as their own build passes. The app checks file size and SHA-256 before unpacking."
     },
     {
      "id": "splice",
