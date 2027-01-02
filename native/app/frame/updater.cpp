@@ -33,6 +33,18 @@ int compareVersions(const std::string& a, const std::string& b) {
   return 0;
 }
 
+std::vector<std::string> updateFeeds(const std::string& platform) {
+  const std::string repo = "https://github.com/Fortuan421/Fortuan/releases/";
+  // our own address first; a copy there that is behind does not hide a newer list on GitHub (tryFeed)
+  std::vector<std::string> r = {"https://downloads.fortuan421.com/latest/fortuan-native-manifest.json"};
+  if (platform.rfind("mac-", 0) == 0) r.push_back(repo + "download/update-lists/fortuan-native-manifest-mac.json");
+  if (platform.rfind("win-", 0) == 0) r.push_back(repo + "download/update-lists/fortuan-native-manifest-win.json");
+  if (platform.rfind("linux-", 0) == 0) r.push_back(repo + "download/update-lists/fortuan-native-manifest-linux.json");
+  r.push_back(repo + "latest/download/fortuan-native-manifest.json");
+  r.push_back("https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json");  // the name before the rename
+  return r;
+}
+
 // ---- SHA-256 (FIPS 180-4)
 namespace {
 struct Sha {
@@ -114,8 +126,8 @@ Manifest Manifest::parse(const Json& j, const std::string& platform) {
   Manifest m;
   if (j.type != Json::Obj) return m;
   const Json* src = &j;
-  const char* alt = platform == "win-x64" ? "win" : platform == "mac-x64" ? "macx64" : nullptr;
-  if (alt) {  // an Intel Mac or Windows app reads only its own block, never the Apple Silicon zip
+  const char* alt = platform == "win-x64" ? "win" : platform == "mac-x64" ? "macx64" : platform == "linux-x64" ? "linux" : nullptr;
+  if (alt) {  // Intel Mac, Windows and Linux read only their own block, never the Apple Silicon zip
     src = j.find(alt);
     if (!src || src->type != Json::Obj) return m;
   }
@@ -159,26 +171,44 @@ void Updater::check(bool quiet) {
   tryFeed(0);
 }
 
-void Updater::tryFeed(size_t i) {
+void Updater::tryFeed(size_t i, Manifest candidate) {
   if (i >= fFeeds.size()) {
-    if (fQuiet) set(Idle);
+    if (candidate.valid) acceptFeed(candidate);
+    else if (!fError.empty()) set(UpToDate);
+    else if (fQuiet) set(Idle);
     else fail("Could not reach the update page. Are you online?");
     return;
   }
-  fIO.fetch(fFeeds[i], [this, i](bool ok, std::string body) {
+  fIO.fetch(fFeeds[i], [this, i, candidate](bool ok, std::string body) {
     bool parsed = false;
     Json j = ok ? Json::parse(body, &parsed) : Json();
-    if (!ok || !parsed) { tryFeed(i + 1); return; }  // the next of the repo's names
-    fMan = Manifest::parse(j, fPlat);
-    if (!fMan.valid || !fromOrigin(fMan.url)) { fError = "New version is still being published"; set(UpToDate); return; }
-    fTop = fMan;
-    lastCheck = (double)std::time(nullptr);
-    if (onChecked) onChecked();
-    const bool found = newer(fMan);
-    fNewest = found ? fMan.label() : "";
-    set(found ? Available : UpToDate);
-    if (found && fQuiet && onFound) onFound();
+    if (!parsed) { tryFeed(i + 1, candidate); return; }
+    Manifest m = Manifest::parse(j, fPlat);
+    if (!m.valid || !fromOrigin(m.url)) {
+      fError = "New version is still being published";
+      tryFeed(i + 1, candidate);
+      return;
+    }
+    // A server that has not advanced past this copy may be behind. Keep its
+    // answer in case GitHub is offline or even further behind.
+    if (!fServer.empty() && fFeeds[i].rfind(fServer, 0) == 0 && !newer(m)) {
+      tryFeed(i + 1, m);
+      return;
+    }
+    const int d = compareVersions(candidate.version, m.version);
+    acceptFeed(candidate.valid && (d > 0 || (d == 0 && candidate.build > m.build)) ? candidate : m);
   });
+}
+
+void Updater::acceptFeed(const Manifest& m) {
+  fError.clear();
+  fTop = fMan = m;
+  lastCheck = (double)std::time(nullptr);
+  if (onChecked) onChecked();
+  const bool found = newer(fMan);
+  fNewest = found ? fMan.label() : "";
+  set(found ? Available : UpToDate);
+  if (found && fQuiet && onFound) onFound();
 }
 
 void Updater::download(bool go) {
@@ -228,16 +258,25 @@ void Updater::findOlder() {
   if (!fIO.fetch || fOlderFeed.empty()) { fOlderState = NoAnswer; if (onChange) onChange(); return; }
   fOlderState = Asking;
   if (onChange) onChange();
-  fIO.fetch(fOlderFeed, [this](bool ok, std::string body) {
+  tryOlder(false);
+}
+
+void Updater::tryOlder(bool fallback) {
+  fIO.fetch(fallback ? fOlderFallback : fOlderFeed, [this, fallback](bool ok, std::string body) {
     bool parsed = false;
     Json j = ok ? Json::parse(body, &parsed) : Json();
     const Json* v = parsed && j.type == Json::Obj ? j.find("versions") : nullptr;
-    fOlderState = v && v->type == Json::Arr ? Listed : NoAnswer;
-    if (fOlderState == Listed)
+    const bool listed = v && v->type == Json::Arr;
+    if (listed)
       for (auto& e : v->a) {
         Manifest m = Manifest::parse(e, fPlat);
         if (m.valid && fromOrigin(m.url) && compareVersions(m.version, fCur) < 0) fOlder.push_back(std::move(m));
       }
+    if (!fallback && fOlder.empty() && !fOlderFallback.empty()) {
+      tryOlder(true);
+      return;
+    }
+    fOlderState = listed ? Listed : NoAnswer;
     std::stable_sort(fOlder.begin(), fOlder.end(), [](const Manifest& a, const Manifest& b) { return compareVersions(a.version, b.version) > 0; });
     if (onChange) onChange();
   });
@@ -270,23 +309,51 @@ void Updater::disarm() {
   fArmed = false;
 }
 
+// Only map an allowed GitHub release URL. Keep the published URL intact for retries.
+static std::string releasePath(const std::string& url) {
+  const std::string github = "https://github.com/", marker = "/releases/download/";
+  if (url.rfind(github, 0) != 0 || url.find_first_of("?#") != std::string::npos) return {};
+  const auto owner = url.find('/', github.size());
+  if (owner == std::string::npos || owner == github.size()) return {};
+  const auto repo = url.find('/', owner + 1);
+  if (repo == std::string::npos || repo == owner + 1 || url.compare(repo, marker.size(), marker) != 0) return {};
+  const auto path = url.substr(repo + marker.size());
+  const auto slash = path.find('/');
+  if (slash == std::string::npos || !slash || slash + 1 == path.size() || path.find('/', slash + 1) != std::string::npos) return {};
+  return path;
+}
+
 void Updater::start() {
-  if (!fIO.download || !whyNot().empty()) return;
+  if (!fIO.download || !fromOrigin(fMan.url) || !whyNot().empty()) return;
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::u8path(fDir + "/updates"), ec);
   const size_t dot = fMan.url.find_last_of('.');
   std::string ext = dot == std::string::npos ? "" : fMan.url.substr(dot);
   if (ext.size() > 6) ext.clear();
   fFile = fDir + "/updates/Fortuan-Native-" + fMan.version + ext;
+  fRetryUrl.clear();
+  const auto path = fServer.empty() ? std::string() : releasePath(fMan.url);
+  if (!path.empty()) fRetryUrl = fMan.url;
+  downloadFrom(path.empty() ? fMan.url : fServer + path);
+}
+
+bool Updater::retryDownload() {
+  if (fRetryUrl.empty()) return false;
+  downloadFrom(std::exchange(fRetryUrl, std::string()));
+  return true;
+}
+
+void Updater::downloadFrom(const std::string& url) {
   fShare = 0;
   set(Downloading);
-  fIO.download(fMan.url, fFile,
+  fIO.download(url, fFile,
                [this](double share) {
                  if (fState != Downloading) return;
                  fShare = std::clamp(share, 0.0, 1.0);
                  if (onChange) onChange();
                },
                [this](bool ok, std::string err) {
+                 if (!ok && retryDownload()) return;
                  if (!ok) { fail("Download did not finish" + (err.empty() ? "." : ": " + err)); return; }
                  fHeld = fSelf && !waitFor().empty();  // unpacking and the trial start would take power from the song
                  set(Preparing);
@@ -303,9 +370,11 @@ void Updater::verify() {
     std::string hex, why, payload;
     if ((double)std::filesystem::file_size(p, ec) != man.size || ec) why = "The downloaded file has the wrong size, so it was not used.";
     else if (!sha256File(file, &hex) || hex != man.sha256) why = "The downloaded file failed the check, so it was not used.";
-    else if (prepare && !prepare(file, man, &payload, &why) && why.empty()) why = "Update could not be unpacked.";
+    const bool wrongFile = !why.empty();
+    if (!wrongFile && prepare && !prepare(file, man, &payload, &why) && why.empty()) why = "Update could not be unpacked.";
     if (!why.empty() || prepare) std::filesystem::remove(p, ec);  // refused, or unpacked: the zip is not needed any more
-    return [this, why, payload] {
+    return [this, why, payload, wrongFile] {
+      if (wrongFile && retryDownload()) return;
       if (!why.empty()) { fail(why); return; }
       fPayload = payload;
       set(Ready);

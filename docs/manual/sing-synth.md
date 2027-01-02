@@ -94,7 +94,7 @@ Sing Synth is Fortuan's **voice-driven synthesizer**. Hum or sing into your micr
 
 *(Engine note: with **421Thalamus** on, Sing Synth's pitch tracker and synth run directly inside the native audio engine on the monitored input buffer for the lowest possible voice-to-sound latency, while the page keeps tracking in parallel to draw the live pitch roll and record MIDI takes. When playing back recorded MIDI clips or a keyboard, both engines play the same monophonic oscillator/filter/FX synth with pitch bend and channel-pressure vibrato.)*
 
-## Built-in presets (7)
+## Built-in presets (25)
 
 - **Init** *(default when added)* — Clean single-oscillator sawtooth (`Cutoff 2400 Hz`, `Retune 20 ms`, `Glide 30 ms`, `Legato` on) ready to shape from scratch.
 - **Psy lead** — Wide 5-voice saw + octave-up square (`Osc 2 35%`, `Pitch 2 +12 st`, `Detune 18 ct`, `Cutoff 3200 Hz`, `Resonance 35%`, `Drive 25%`, `Glide 40 ms`, `Delay 30%`, `Reverb 20%`, tight `Retune 10 ms`, `Loud filt 40%`).
@@ -103,6 +103,17 @@ Sing Synth is Fortuan's **voice-driven synthesizer**. Hum or sing into your micr
 - **Pad** — Lush 7-voice stereo supersaw (`Osc 2 50%`, `Detune 25 ct`, slow `Attack 0.4 s`, `Release 1.2 s`, `Reverb 45%`, `Delay 15%`, `Glide 120 ms`, gentle `Retune 60 ms`, `Humanize 50%`, `Vibrato +20%`).
 - **Pluck** — Snappy retriggered square + octave-up saw (`Legato` off, `Sustain 0%`, `Env amt 80%`, `Env dec 0.15 s`, `Delay 35%`, `Reverb 25%`, `Retune 5 ms`).
 - **Screech** — High-octave aggressive psy/rave lead (`Octave +1`, 3-voice saw + fifth-up square `Pitch 2 +7 st`, `Detune 30 ct`, `Cutoff 4500 Hz`, `Resonance 70%`, `Drive 70%`, `Bright 60%`, `Loud filt 40%`, `Delay 25%`, `Retune 5 ms`).
+
+And 18 more:
+
+- **Lead**: Velvet Lead, Whistler, Hollow Reed, Goa Lead, Stadium Saws.
+- **Bass**: Hummed Sub, Rubber Bass, Grit Bass, Offbeat Gallop.
+- **Pad**: Choir Bed, Slow Dawn.
+- **Pluck**: Hummed Kalimba, Tight Pluck.
+- **Stab**: Rave Stab.
+- **Keys**: Mouth Organ.
+- **Brass**: Sung Brass.
+- **FX**: Wind Talker, Robot Fifths.
 
 ## Three quick recipes (starting points)
 

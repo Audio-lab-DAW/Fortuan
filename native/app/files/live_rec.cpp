@@ -200,8 +200,12 @@ bool LiveRecorder::note(const std::string& track, int p, double v, bool down, do
   const double now = std::max(tickNow(), fArr.engine().liveNow().tick);
   double t = std::isfinite(beat) ? fArr.liveLog.log.tickOf(beat, now + 0.05) : -1;
   if (t < 0 || now - t > 2) t = now;  // a part this frame has not seen yet
-  for (auto it = fPlayed.rbegin(); it != fPlayed.rend(); ++it) if (it->t1 < 0 && it->p == p && it->track == track) { it->t1 = std::max(t, it->t0 + 1 / 64.0); break; }
-  if (down) fPlayed.push_back({track, p, v, t, -1});
+  for (auto it = fPlayed.rbegin(); it != fPlayed.rend(); ++it)
+    if (it->t1 < 0 && it->p == p && it->track == track && it->owner == song::takeOwner) {
+      it->t1 = std::max(t, it->t0 + 1 / 64.0);
+      break;
+    }
+  if (down) fPlayed.push_back({track, p, v, t, -1, song::takeAttack, song::takeOwner});
   return true;
 }
 
@@ -404,16 +408,24 @@ void LiveRecorder::place(Round r, bool last, std::vector<Slice>& in) {
   const song::TempoMap m = s.tempo;
   auto beatOf = [&](double t) { return std::clamp(t <= r.t0 + 1e-3 ? r.a : m.unline(r.la + t - r.t0), r.a, r.b); };
   std::set<std::string> touched;
+  const size_t tracksWas = s.tracks.size();
   if (!mine.empty()) {
     NoteRec rec;
     rec.quantize = fFrame.prefs.flag("midi.recQuantize");
     if (fArr.pianoRoll()) { rec.q = fArr.pianoRoll()->q; rec.snap = fArr.pianoRoll()->snapStep(); }
+    // play styles (task PS1): runs, chords and pads each on a track of their own. A held track stays as it is: a copy of it would
+    // not be held. A new track loads the song again, so only the round's last write makes one
+    rec.splitStyles = fFrame.prefs.flag("live.splitStyles") && r.held.empty();
+    rec.styleMake = last;
+    rec.styles = fStyles;
     rec.begin(r.a, true, r.a, r.b);
     for (const Note& n : mine) {
-      rec.noteOn(n.track, n.p, n.v, beatOf(n.t0), 0);
-      rec.noteOff(n.track, n.p, n.t1 < 0 || n.t1 >= r.t0 + r.lb - r.la ? r.b : std::max(beatOf(n.t1), beatOf(n.t0) + 1 / 64.0), 0);
+      rec.noteOn(n.track, n.p, n.v, beatOf(n.t0), 0, n.attack, n.heard, n.owner);
+      rec.noteOff(n.track, n.p, n.t1 < 0 || n.t1 >= r.t0 + r.lb - r.la ? r.b : std::max(beatOf(n.t1), beatOf(n.t0) + 1 / 64.0), 0, n.owner);
     }
+    rec.readPitches(fArr.engine());
     for (const std::string& t : rec.write(s, true, r.b, 0)) touched.insert(t);
+    if (last) fStyles = rec.styles;  // a round written ahead comes again: it teaches once
   }
   std::string err;
   std::vector<std::string> bufs;
@@ -436,15 +448,16 @@ void LiveRecorder::place(Round r, bool last, std::vector<Slice>& in) {
   }
   if (!r.counted) { ++fCount; if (!r.part.empty()) fParts.insert(r.part); }
   if (cur) { cur->seq = s.store().seq(); cur->counted = true; cur->bufs = bufs; }
-  fArr.edited(false);
+  const bool added = s.tracks.size() > tracksWas;  // a play style's first notes: the engine needs the whole song again
+  fArr.edited(added);
   for (const std::string& t : touched) {  // the next round plays it: only these tracks' clips are swapped, nothing is loaded again
     fArr.liveLog.layer(s.value(), t, r.t0);
-    if (!fArr.playing()) continue;
+    if (!fArr.playing() || added) continue;
     double at = fArr.edgeBeat();
     if (!r.held.empty()) fArr.livePlay().heldBeat(t, at);
     if (const std::string node = s.trackClipsJson(t); !node.empty() && !fArr.engine().launch(t, node, at)) fArr.edited(true);
   }
-  if (!fArr.playing()) fArr.edited(true);
+  if (!fArr.playing() && !added) fArr.edited(true);
   changed();
 }
 
@@ -462,6 +475,10 @@ void LiveRecorder::tick() {
     return;
   }
   fWin.wakeAt(fF.tickView(), fWin.now() + 0.05);
+  for (auto& n : fPlayed) if (n.attack) {
+    const int pitch = fArr.engine().recordedPitch(n.attack);
+    if (pitch != -1) { n.heard = pitch; n.attack = 0; }
+  }
   if (fJob && fJob->ready.load(std::memory_order_acquire)) {
     std::shared_ptr<Job> j = std::move(fJob);
     fJob = nullptr;
@@ -653,9 +670,10 @@ void LiveRecorder::finishTake(const std::vector<Slice>& own) {
     for (const Note& n : fPlayed) {
       const double b = t.beatOf(n.t0);
       if (n.t0 < t.pieces.front().t - kSoon || b >= t.beats) continue;
-      rec.noteOn(n.track, n.p, n.v, b, 0);
-      rec.noteOff(n.track, n.p, std::max(b + 1 / 64.0, t.beatOf(n.t1 < 0 ? fT1 : n.t1)), 0);
+      rec.noteOn(n.track, n.p, n.v, b, 0, n.attack, n.heard, n.owner);
+      rec.noteOff(n.track, n.p, std::max(b + 1 / 64.0, t.beatOf(n.t1 < 0 ? fT1 : n.t1)), 0, n.owner);
     }
+    rec.readPitches(fArr.engine());
     rec.write(T, true, t.beats, 0);
     t.root = T.value();
   }

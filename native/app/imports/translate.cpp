@@ -312,8 +312,7 @@ void spectrum(const FDevice& d, Ctx& c) {
 }
 
 // ---------------------------------------------------------------- Ableton's instruments
-int gSound = 0;
-std::string mark() { ++gSound; return "snd" + fm::edits::newId() + fm::edits::newId(); }  // one word of letters and digits (trackpresets::reId swaps whole words)
+std::string mark() { return "snd" + fm::edits::newId() + fm::edits::newId(); }  // one word of letters and digits (trackpresets::reId swaps whole words)
 
 // Simpler / Sampler -> Sampler. Carried: the sound (several: as zones with their keys and velocities), start and end,
 // reverse, transpose, level, attack / decay / sustain / release, one-shot or classic, loop.
@@ -383,7 +382,7 @@ void simpler(const FDevice& d, Ctx& c) {
 
 const FDevice* firstInstrument(const std::vector<FDevice>& chain) {
   for (auto& d : chain) {
-    if (d.kind == "ableton:OriginalSimpler" || d.kind == "ableton:MultiSampler") return &d;
+    if (d.kind == "ableton:OriginalSimpler" || d.kind == "ableton:MultiSampler" || d.kind == "flstudio:Sampler") return &d;
     if (!d.chains.empty()) for (auto& ch : d.chains) if (const FDevice* x = firstInstrument(ch.devices)) return x;
     if (d.instrument) return &d;
   }
@@ -659,6 +658,7 @@ const std::unordered_map<std::string, Rule>& rules() {
       {"bitwig:plugin", bitwigPlugin},
       {"bitwig:Tool", bitwigTool},
       {"reaper:ReaEQ", reaEq},
+      {"flstudio:Sampler", simpler},
   };
   return r;
 }

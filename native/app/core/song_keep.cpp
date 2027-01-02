@@ -7,6 +7,8 @@
 //  - a crash, a log-off, an update: the next start brings every song back as it was, a never-saved one too;
 //  - File > Unsaved songs: what was closed without saving, for 30 days, then it goes to the Trash.
 // Each open song has its own file there (Song::keepId), so two songs called "Untitled" never write over each other.
+//  - between two copies, and while the song plays, each edit goes to the end of a small file (files/edit_safe.h). After a crash
+//    editsBack() makes a kept copy of it, before the songs of the last time are opened.
 // Nothing here owns a timer: it runs on edits, when the app goes to the back and on the way out (docs/perf/cpu-rules.md).
 #include <algorithm>
 #include <chrono>
@@ -17,6 +19,7 @@
 #include <set>
 
 #include "core/app_core.h"
+#include "core/daily_run.h"
 #include "frame/start_sound.h"
 #include "core/ui/notice_heard.h"
 #include "devices/dock.h"
@@ -101,10 +104,63 @@ std::string AppCore::giveKeepId(song::Song& s) {
   return s.keepId;
 }
 
+// asof: when the song was taken hold of. Edits that were handed over later are not in this copy (files/edit_safe.cpp)
+std::string AppCore::keptText(const song::Song& song, double asof) const {
+  const song::Song* s = &song;
+  Json j = Json::object();
+  j.set("name", s->name);
+  j.set("path", s->path);
+  int clips = 0;
+  for (auto& t : s->tracks) clips += (int)t.clips.size();
+  char info[80];
+  std::snprintf(info, sizeof info, "%.0f BPM, %d track%s, %d clip%s", s->bpm, (int)s->tracks.size(), s->tracks.size() == 1 ? "" : "s", clips, clips == 1 ? "" : "s");
+  j.set("info", std::string(info));
+  j.set("asof", asof);
+  return j.dump(true);
+}
+
+// While the song plays: the song as it is now goes to a thread of its own, the screen and the sound go on. Its plug-ins are not asked
+// anything (they would have to stop for it); what they said last is in the song.
+bool AppCore::keepBeside(song::Song& s) {
+  if (s.nothing() || !s.dirty() || fBeside.busy()) return false;
+  std::error_code ec;
+  const fs::path dir = u8(fHost.settingsDir()) / "autosave";
+  fs::create_directories(dir, ec);
+  giveKeepId(s);
+  const double asof = wall();
+  fBeside.start(s.copyJob(), s.keepId, s.keepMark(), str(dir / u8(s.keepId + ".421")), str(dir / u8(s.keepId + ".json")), keptText(s, asof), [this] { fHost.wakeFromThread(); });
+  return true;
+}
+
+void AppCore::besidePump() {
+  KeepBeside::Done d;
+  if (!fBeside.take(d)) return;
+  song::Song* s = fArr->song();
+  if (!s || s->keepId != d.id) {
+    s = nullptr;
+    for (auto& t : fTabs) if (t.song && t.song->keepId == d.id) s = t.song.get();
+  }
+  if (!d.ok) {
+    fUi.notify("Your unsaved work could not be kept: " + d.err + ". Save the song yourself first (Ctrl or Cmd + S).", ui::kMustSee);
+    return;
+  }
+  if (!s) return;
+  s->keepSeq = d.mark;
+  if (d.mark == s->keepMark() && fFiles2) {  // no edit since: its edits, and the files of its recordings, are not needed any more
+    if (!fFiles2->taking()) fFiles2->safe.onDisk(*s);
+    fFiles2->edits.done(*s);
+  }
+  fSessionLive = true;
+  noteSession();
+}
+
 bool AppCore::keepSong(song::Song& song) {
   song::Song* s = &song;
   if (s == fArr->song()) settlePlugs();
-  auto held = [&] { if (fFiles2 && !fFiles2->taking()) fFiles2->safe.onDisk(*s); return true; };  // the files of its recordings are not needed any more
+  auto held = [&] {  // its edits, and the files of its recordings, are not needed any more
+    if (fFiles2) { if (!fFiles2->taking()) fFiles2->safe.onDisk(*s); fFiles2->edits.done(*s); }
+    return true;
+  };
   if (s->nothing() || !s->dirty()) return held();
   std::error_code ec;
   const fs::path dir = u8(fHost.settingsDir()) / "autosave";
@@ -114,23 +170,17 @@ bool AppCore::keepSong(song::Song& song) {
     noteSession();
     return held();
   }
+  fBeside.drop();  // one that is still being written is older than this
   std::string err;
+  const double asof = wall();
   const fs::path file = dir / u8(s->keepId + ".421");
   if (!s->saveCopy(str(file), err)) {
     fUi.notify("Your unsaved work could not be kept: " + err + ". Save the song yourself first (Ctrl or Cmd + S).", ui::kMustSee);
     return false;
   }
-  Json j = Json::object();
-  j.set("name", s->name);
-  j.set("path", s->path);
-  int clips = 0;
-  for (auto& t : s->tracks) clips += (int)t.clips.size();
-  char info[80];
-  std::snprintf(info, sizeof info, "%.0f BPM, %d track%s, %d clip%s", s->bpm, (int)s->tracks.size(), s->tracks.size() == 1 ? "" : "s", clips, clips == 1 ? "" : "s");
-  j.set("info", std::string(info));
   fs::path side = file;
   side.replace_extension(".json");
-  frame::writeFileAtomic(str(side), j.dump(true));
+  frame::writeFileAtomic(str(side), keptText(*s, asof));
   s->keepSeq = seq;
   fSessionLive = true;
   sweepKept();
@@ -219,7 +269,9 @@ void AppCore::noteSession() {
 
 void AppCore::dropKept(const song::Song& s) {
   if (fFiles2 && !fFiles2->taking()) fFiles2->safe.onDisk(s);
+  if (fFiles2) fFiles2->edits.done(s);
   if (!fArr->song() || &s != fArr->song()) return;
+  fBeside.drop();
   if (!s.keepId.empty()) removeKept(u8(fHost.settingsDir()) / "autosave" / u8(s.keepId + ".421"));
   fArr->song()->keepId.clear();
   noteSession();
@@ -296,7 +348,37 @@ bool AppCore::lastShown(std::vector<SongTab>& tabs, int cur) {
   return true;
 }
 
+// What a crash or a power cut left in "edits": a kept copy of each song, which its tab opens then. It finds the tab it was in
+// by that copy or by its file; a song the last session did not know gets a tab, and that one is shown.
+void AppCore::editsBack(std::vector<files::EditSafe::Back> songs, bool opens) {
+  frame::Session& S = fFrame->session;
+  for (auto& b : songs) {
+    if (!b.error.empty()) { fUi.notify("Last edits of “" + (b.name.empty() ? "a song" : b.name) + "” could not be brought back: " + b.error, ui::kMustSee); continue; }
+    for (auto& t : b.takes) if (fFiles2) fFiles2->safe.forget(t);  // they are in it
+    char at[16];
+    const std::time_t when = (std::time_t)b.at;
+    std::strftime(at, sizeof at, "%H:%M:%S", std::localtime(&when));
+    fUi.notify("“" + b.name + "” is back, with every edit up to " + at + (b.apart ? ". Its file was saved again elsewhere, so this is a song of its own." : ".") + (opens ? "" : " Open it with File > Unsaved songs."), ui::kMustSee);
+    if (!opens) continue;
+    if (S.extra.find("tabs") == nullptr) {  // a session from before the tabs, or none yet
+      if (S.project == b.path || S.project.empty()) { S.project = b.path; S.extra.set("kept", Json(b.kept)); continue; }
+    }
+    std::vector<Json> tabs;
+    if (const Json* L = S.extra.find("tabs")) tabs = L->a;
+    int at0 = -1;
+    for (size_t i = 0; i < tabs.size(); ++i) if (tabs[i].get("kept") == b.kept) at0 = (int)i;
+    for (size_t i = 0; at0 < 0 && i < tabs.size(); ++i) if (!b.path.empty() && tabs[i].get("path") == b.path) at0 = (int)i;
+    if (at0 < 0) { tabs.push_back(Json::object()); at0 = (int)tabs.size() - 1; S.extra.set("tab", Json(at0)); }
+    tabs[(size_t)at0].set("name", b.name).set("path", b.path).set("kept", b.kept);
+    Json list = Json::array();
+    for (Json& t : tabs) list.push(std::move(t));
+    S.extra.set("tabs", std::move(list));
+    S.extra.set("noSong", Json(false));
+  }
+}
+
 bool AppCore::reopenLast() {
+  if (fFiles2 && fFiles2->edits.lost()) editsBack(fFiles2->edits.back(song::Song::undoInFile, song::Song::undoKeep));
   int cur = 0;
   std::vector<SongTab> tabs = lastTabs(cur);
   fSessionLive = true;
@@ -324,7 +406,10 @@ struct AppCore::Reading {
   std::atomic<bool> done{false};
   std::unique_ptr<song::Song> song;
   std::string err, audioErr;
-  ~Reading() { if (worker.joinable()) worker.join(); }
+  bool listed = false;  // the tabs are known
+  std::thread first;  // edits a crash left behind become a kept copy
+  std::vector<files::EditSafe::Back> back;
+  ~Reading() { if (first.joinable()) first.join(); if (worker.joinable()) worker.join(); }
 };
 
 int AppCore::reopenStep() {
@@ -333,10 +418,23 @@ int AppCore::reopenStep() {
 #else
   if (!fReading) {
     fReading = std::make_shared<Reading>();
-    fReading->tabs = lastTabs(fReading->cur);
-    fSessionLive = true;
+    if (fFiles2 && fFiles2->edits.lost()) {
+      Reading* r = fReading.get();
+      r->first = std::thread([this, r, history = song::Song::undoInFile, steps = song::Song::undoKeep] { r->back = fFiles2->edits.back(history, steps); r->done = true; });
+      return 0;
+    }
+    fReading->done = true;
   }
   Reading& r = *fReading;
+  if (!r.listed) {
+    if (!r.done) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    if (!r.done) return 0;
+    if (r.first.joinable()) r.first.join();
+    editsBack(std::move(r.back));
+    r.tabs = lastTabs(r.cur);
+    r.listed = true;
+    fSessionLive = true;
+  }
   for (;;) {
     if (r.tabs.empty()) { fReading.reset(); return -1; }
     if (!r.worker.joinable()) {  // the next file to try
@@ -401,7 +499,7 @@ void AppCore::stampKept(const std::string& id, bool closed) {
   frame::writeFileAtomic(side, j.dump(true));
 }
 
-void AppCore::forgetKept(const std::string& file) { removeKept(u8(file)); }
+void AppCore::forgetKept(const std::string& file) { fBeside.drop(); removeKept(u8(file)); }
 
 void AppCore::sweepKept() {
   if (fReading || !fSessionLive) return;  // the tabs of the last session are not known yet
@@ -443,7 +541,13 @@ void AppCore::wireKeep() {
   wireNoSong();
   fFiles2->nameSong = [this](song::Song& s) { giveKeepId(s); };
   fFiles2->safe.open(fHost.settingsDir());
-  fFrame->started = [this] { takesBack(true); };
+  fFiles2->edits.open(fHost.settingsDir());
+  fFiles2->safe.onEnded = [this] { noteEdits(); };
+  fFrame->started = [this] {
+    if (fFiles2->edits.lost()) editsBack(fFiles2->edits.back(song::Song::undoInFile, song::Song::undoKeep), false);  // safe mode, or no song was to come back
+    takesBack(true);
+    reportDailyRun(*this);
+  };
   fFrame->reopenLast = [this] { return reopenLast(); };
   fFrame->reopenStep = [this] { return reopenStep(); };
   fFrame->playStartSound = [this] {
@@ -464,10 +568,22 @@ void AppCore::wireKeep() {
   fFrame->cmds.add(std::move(d));
 }
 
+// The song as it is now goes to the thread that writes edits down. No more than a few pointers, so it may run in every step of a drag.
+void AppCore::noteEdits() {
+  song::Song* s = fArr->song();
+  if (!s || !fFiles2 || fTabBusy || fReading || s->nothing()) return;
+  if (!s->dirty() || !fFrame->prefs.flag("project.autosave")) { fFiles2->edits.done(*s); return; }
+  if (!s->keepId.empty() && s->keepMark() == s->keepSeq) return;  // its kept copy has it all
+  giveKeepId(*s);
+  fFiles2->edits.note(*s, fFiles2->safe.inSong(*s));
+  if (const std::string why = fFiles2->edits.trouble(); !why.empty()) fUi.notify("Edits are not being kept: " + why + ". Save the song yourself (Ctrl or Cmd + S).", ui::kMustSee);
+}
+
 void AppCore::songTick(bool leaving) {
   if (!fLiveTakes.empty() && (leaving || !fArr->playing())) writeLiveTakes();
   song::Song* s = fArr->song();
   if (!s || s->nothing()) return;
+  noteEdits();
   if (!s->dirty() && fFiles2 && !fFiles2->taking()) fFiles2->safe.onDisk(*s);
   if (leaving) {
     if (!fArr->playing()) settlePlugs();
@@ -479,16 +595,16 @@ void AppCore::songTick(bool leaving) {
   const uint64_t seq = s->keepMark();
   if (fAutosaveT < 0) fAutosaveT = t;
   if (!s->dirty()) return;
-  // looked at again when the copy is due, and while it plays or records soon after
+  // looked at again when the copy is due; while it records, or a copy is still being written, soon after
   const bool wants = p.flag("project.autosave") && seq != s->keepSeq;
   const double due = fAutosaveT + 60 * p.number("project.autosaveMin") - t;
-  const bool busy = fArr->playing() || fFiles2->taking();
+  const bool plays = fArr->playing(), taking = fFiles2->taking(), busy = taking || (plays && fBeside.busy());
   if (wants && !leaving && (busy || due > 0)) keepLater(std::max(due, busy ? 5.0 : 0.0) + 0.05);
-  if (busy) return;  // never while it plays: writing a big song takes a moment
-  if (wants && (leaving || due <= 0)) {
-    keepSong(*s);
-    fAutosaveT = t;
+  if (wants && !busy && (leaving || due <= 0)) {
+    if (!plays) keepSong(*s), fAutosaveT = t;
+    else if (keepBeside(*s)) fAutosaveT = t;
   }
+  if (plays || taking) return;  // your own file is never written while it plays: a big song takes a moment
   if (fFileSaveT < 0) fFileSaveT = t;
   if (p.flag("project.saveFile") && !s->path.empty() && t - fFileSaveT >= 600) {
     std::string err;

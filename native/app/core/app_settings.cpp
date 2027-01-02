@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <thread>
 
+#include "devices/gaia_time.h"
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
@@ -30,6 +31,7 @@
 #include "feedback/feedback.h"
 #include "core/ui/materials.h"
 #include "core/ui/glass_windows.h"
+#include "core/head_fix.h"
 #include "core/room_fix.h"
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
@@ -188,34 +190,56 @@ int AppCore::backupSongs(bool& ok) {
 
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
-  auto b = [](bool v) { return v ? "true" : "false"; };
   const bool bp = p.flag("audio.bitPerfect");  // nothing between the master and the converter
-  char ex[64];
-  std::snprintf(ex, sizeof ex, ",\"bal\":%d,\"dc\":%s", bp ? 0 : (int)std::lround(p.number("audio.balance")), b(!bp && p.flag("audio.dcBlock")));
-  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(!bp && p.flag("audio.monoCheck")) + ",\"swap\":" + b(!bp && p.flag("audio.swapLR")) + ",\"dim\":" + b(fDim);
-  l += ex;
-  if (!bp && p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
+  song::Engine::Listening l;
+  l.mode = fListenMode;
+  l.mono = !bp && p.flag("audio.monoCheck");
+  l.swap = !bp && p.flag("audio.swapLR");
+  l.dim = fDim;
+  l.balance = bp ? 0 : std::clamp((int)std::lround(p.number("audio.balance")), -100, 100);
+  l.dc = !bp && p.flag("audio.dcBlock");
+  if (!bp && p.flag("audio.limiter")) { l.hasCeil = true; l.ceil = std::clamp(std::atof(p.text("audio.ceiling").c_str()), -24.0, 0.0); }
   // the Mixer's Match loudness: the louder of two mixes plays this much quieter, behind everything else
-  if (const float trim = fArr->mixer() ? fArr->mixer()->matchDb() : 0; !bp && trim < -0.04f) {
-    std::snprintf(ex, sizeof ex, ",\"trim\":%.1f", std::max(-24.f, trim));
-    l += ex;
-  }
-  fArr->engine().send(l + "}", nullptr);
+  if (const float trim = fArr->mixer() ? fArr->mixer()->matchDb() : 0; !bp && trim < -0.04f) l.trim = std::max(-24.f, trim);
+  fArr->engine().listen(l);
   if (fRoom) fRoom->send();
+  if (fHead) fHead->send();
 }
 
-void AppCore::openAudioDevice(bool say) {
+static double steadyNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+// A card that has just come may be held by the system for a moment, and the computer's own sound may still point at the one that left
+// (Linux without a sound server, Fortuan OS): an open that failed is tried again, by itself. Seldom while another output plays, because
+// each try interrupts it, and not then after a choice made by hand.
+void AppCore::openAudioDevice(bool say, bool again) {
   auto& p = fFrame->prefs;
+  if (!again) { fOutTries = 0; fOutByHand = say; }
+  fOutDue = -1;
+  const int turn = ++fOutTurn;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
-  fArr->engine().outputUpsample = fSound ? fSound->wantedUpsample() : 0;
-  fArr->engine().outputDirect = fSound ? fSound->wantedDirect() : 0;
+  const bool daw = fArr->engine().dawNow().there;  // Fortuan sits in another DAW: that is the output, the chosen one is kept
+  fArr->engine().outputUpsample = fSound && !daw ? fSound->wantedUpsample() : 0;
+  fArr->engine().outputDirect = fSound && !daw ? fSound->wantedDirect() : 0;
   fArr->engine().outputUpsampleFilter = p.text("audio.upsampleFilter");
-  fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
-                           [this, say](bool ok, std::string) {
+  fArr->engine().setOutput(daw ? std::string(fArr->engine().dawUid()) : p.text("audio.output"), daw ? 0 : fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
+                           [this, say, turn](bool ok, std::string) {
+    if (turn != fOutTurn) return;  // another open is on its way
+    const bool plays = fArr->engine().outputPlays;
+    const int most = plays ? (fOutByHand || (fSound && fSound->taking && fSound->taking()) ? 0 : 3) : 8;
+    if (!ok && fSound && fSound->outputHere() && fOutTries < most) {
+      const double in = plays ? 1 << fOutTries : 0.5 + 0.5 * fOutTries;
+      ++fOutTries;
+      fOutDue = steadyNow() + in;
+      fHost.callLater(in);
+      if (!plays || !fOutByHand) return;
+    }
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
     else if (say) fUi.notify("Audio output changed", 1);
     if (fSound) fSound->opened();
   });
+}
+
+void AppCore::outputTimeUp() {
+  if (fOutDue > 0 && steadyNow() >= fOutDue - 0.02) openAudioDevice(false, true);
 }
 
 // how often meters, pictures and frames are drawn: the rows of Settings > Performance together
@@ -506,7 +530,7 @@ void AppCore::wireSettings() {
     *busy = false;
   };
   p.observe([this, &p, mx, toMixer, busy](const std::string& id) {
-    if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fArr->song() && [&] { const ui::SavedTheme* s = ui::builtInTheme(p.text(id)); return s && s->group == 1; }()) fFrame->cmds.run("track.lookColors");
+    if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fFrame->prefs.text("look.trackHues") == "theme" && fArr->song() && [&] { const ui::SavedTheme* s = ui::builtInTheme(p.text(id)); return s && s->group == 1; }()) fFrame->cmds.run("track.lookColors");
     if (id == "loud.target") fArr->loud.setTarget(p.text("loud.target"));  // the loudness window and the Mixer share it
     if (id == "mixer.like") p.set("mixer.fader", frame::Json(std::to_string(ui::kMixLikes[ui::mixLikeOf(p.text(id))].fader)));  // its fader comes along
     if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
@@ -536,6 +560,7 @@ void AppCore::wireSettings() {
     fArr->songOverview()->byZoom = p.flag("arrange.overview");
     fArr->setGridAfter(p.text("arrange.gridAfter"));
     fArr->setLiveOptions(p.flag("live.zoom"), p.flag("live.lowLatency"));
+    fArr->setLiveDials(p.flag("live.clipDials"));
     fArr->setLiveLook({p.text("live.edge"), p.flag("live.edgeThick"), p.flag("live.bigParts"), p.flag("live.stepBack"), p.flag("live.beat"),
                        p.flag("live.countdown"), p.flag("live.partSigns"), p.flag("live.clips"), p.flag("live.tracks"), p.flag("live.lines"), p.flag("live.dials"), p.flag("live.warn"), p.text("live.light")});
   };
@@ -690,11 +715,10 @@ void AppCore::wireSettings() {
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {
     auto& p = fFrame->prefs;
-    using R = ui::ArrangeScreen::AutoRec;
     if (id == "arrange.sections") fArr->setSectionRow(p.flag(id));
     else if (id == "arrange.tempoLane") fArr->setTempoLane(p.flag(id));
     else if (id == "arrange.autozoom") fArr->setAutoZoom(p.flag(id));
-    else if (id == "automation.mode") { const std::string m = p.text(id); fArr->autoMode = m == "touch" ? R::Touch : m == "latch" ? R::Latch : R::Write; }
+    else if (id == "automation.mode") fArr->setAutoMode(ui::ArrangeScreen::autoModeFrom(p.text(id)));
     else if (id == "automation.glide") fArr->autoGlideMs = std::clamp(std::atof(p.text(id).c_str()), 0.0, 5000.0);
     else if (id == "automation.simplify") fArr->autoSimplify = p.flag(id);
     else if (id == "browser.listen") { if (dev::BrowserDrawer* b = fDevices->browser(); b->listen() != p.flag(id)) b->setListen(p.flag(id)); }
@@ -719,12 +743,16 @@ void AppCore::wireSettings() {
     m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own, v.bluetooth}; };
     m->setOutput = [this](float v) { fSound->setVolume(v); };
     m->askOutput = [this] { fSound->findDevices(false); };
-    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->send(); if (fCards) fCards->apply(); };  // a room's correction is for one output
+    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->send(); if (fHead) fHead->send(); if (fCards) fCards->apply(); };  // a room's correction is for one output
   }
   fRoom = std::make_unique<RoomFix>(*this);
+  fHead = std::make_unique<HeadFix>(*this);
   fCards = std::make_unique<SoundCards>(*this);
   fSound->onCards = [this](const frame::Json& j) { fCards->event(j); };
-  fSound->onRoom = [this](const frame::Json& j) { fRoom->event(j); };
+  fSound->onRoom = [this](const frame::Json& j) {
+    if (headIf() && headIf()->measuring()) headIf()->event(j);
+    else fRoom->event(j);
+  };
   fSound->keysAllowed = [this] { return fHost.volumeKeysAllowed(); };
   fSound->askKeys = [this] { fHost.askVolumeKeys(); };
   fSound->onKeys = [this, was = false]() mutable {
@@ -784,16 +812,22 @@ void AppCore::wireSettings() {
   };
   headroom();
   fArr->engine().reducedLatency(p.flag("audio.lowMonitor"));
+  fArr->engine().skipSlow(std::atof(p.text("audio.skipSlow").c_str()));
   p.observe([this, wheel, undoFile, inputs, arming, headroom, apart](const std::string& id) {
     auto& p = fFrame->prefs;
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
     if (id == "project.seal") fSealer->look();
     fSound->changed(id);
+    if (id == "head.on" || id == "audio.bitPerfect") {
+      fHead->send();
+      if (id == "head.on" && p.flag(id) && !fHead->set()) openHeadWindow(*this);  // no headphones chosen yet
+    }
     if (id == "room.on") {
       fRoom->send();
       if (p.flag(id) && !fRoom->applied()) openRoomWindow(*this);  // nothing measured yet
     }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
+    if (id == "audio.skipSlow") fArr->engine().skipSlow(std::atof(p.text(id).c_str()));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer" || id == "audio.direct") openAudioDevice(!fSound->switching());
     else if (id == "audio.upsample" || (id == "audio.upsampleFilter" && p.text("audio.upsample") != "off")) { openAudioDevice(false); fSound->sayUpsampling(); }
@@ -903,12 +937,18 @@ void AppCore::wireSettings() {
     if (!s) return "No song is open";
     return "“" + s->name + "”  ·  " + (s->path.empty() ? "not saved to a file yet" : s->path) + (s->dirty() ? "  ·  unsaved changes" : "  ·  saved");
   };
+  song::Song::atSave = [this](song::Song& s) {
+    if (&s != fArr->song() || dev::earthSavedSong(s.value()).sameNode(s.value())) return;
+    s.layIn(dev::earthSavedSong);   // under the history: Undo takes back one's own work, not the time
+    fArr->edited(true);
+  };
   song::Song::beforeSave = [this](const std::string& path) {
     copies::follow(*this);
     versionsOutOfFile();
     backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
   };
   song::Song::afterSave = [this](const song::Song& s) {
+    if (&s == fArr->song()) magnetProject(&s, true);
     if (fSealer) fSealer->look();
     dropKept(s);  // the song's own file is newer now
     copyBackup(s.path);

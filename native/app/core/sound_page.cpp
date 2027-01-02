@@ -262,6 +262,11 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     const frame::Json* d = ok ? j.find("devices") : nullptr;
     if (!d) return;
     std::vector<std::string> out = {"|System default"}, in = out, pairs;
+    auto lists = [] {  // what an open list shows
+      auto& c = frame::settingChoices();
+      return std::vector<std::vector<std::string>>{c["audio.output"], c["audio.input"], c["audio.outPair"], c["audio.inputChannels"], c["audio.sampleRate"]};
+    };
+    const auto was = lists();
     const std::string chosen = fFrame.prefs.text("audio.output");
     int chans = 2;
     fDevices.clear();
@@ -347,6 +352,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     if (byRank()) mergeLists();
     checkDirect();
     if (then) then();
+    if (lists() != was) ui::refreshLiveMenus();  // a list that is open shows the card that came or went at once
     ranksChanged();
     if (onVolume) onVolume();
     if (onKeys) onKeys();
@@ -364,6 +370,11 @@ std::string SoundPage::nameOf(const std::string& uid, bool out) const {
   const Device* d = device(uid, out);
   if (uid.empty()) return d ? "the system default (" + d->name + ")" : "the system default";
   return d ? d->name : std::string(out ? "an output" : "an input") + " that is not connected";
+}
+
+bool SoundPage::outputHere() const {
+  const std::string u = fFrame.prefs.text("audio.output");
+  return u.empty() || device(u, true);
 }
 
 std::string SoundPage::outputNow() const {
@@ -763,7 +774,7 @@ void SoundPage::opening() {
   const bool fade = p.flag("audio.fadeIn");
   fUi.dropNote("quiet");
   if (fHush) return hush(true);
-  fArr.engine().send("{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLevel, 3) + ",\"sec\":" + (fade ? "1.5" : "0.05") + "}", nullptr);
+  fArr.engine().outLevel(fLevel, fade ? 1.5 : 0.05, 0);
   if (fQuiet) fUi.notify("quiet", nameOf(to, true) + " is new here: it starts at " + num(level * 100) + " %", 0, {{"Normal level", [this] { normalLevel(); }}}, 10);
 }
 
@@ -1002,8 +1013,7 @@ void SoundPage::endPull() {
 
 void SoundPage::sendTone() {
   auto& p = fFrame.prefs;
-  fArr.engine().send("{\"cmd\":\"tone\",\"on\":" + std::string(fTone ? "true" : "false") + ",\"type\":" + quoted(p.text("audio.toneKind")) +
-                     ",\"hz\":" + num(std::clamp(p.number("audio.toneHz"), 20.0, 20000.0), 2) + ",\"db\":" + num(std::clamp(p.number("audio.toneDb"), -60.0, 0.0), 2) + "}", nullptr);
+  fArr.engine().testTone(fTone, p.text("audio.toneKind"), std::clamp(p.number("audio.toneHz"), 20.0, 20000.0), std::clamp(p.number("audio.toneDb"), -60.0, 0.0));
 }
 
 void SoundPage::toneOn(bool on) {
@@ -1115,7 +1125,9 @@ void SoundPage::event(const std::string& l) {
   } else if (ev == "default-output") {
     findDevices(false, [this] {
       // Linux without a sound server: "default" keeps its name when it goes to another card, and has to be opened again
-      if (!fFrame.prefs.text("audio.output").empty() || (outputNow() == fOn && fOn != "default")) return;
+      // (its rank, or a pick from the list, can have chosen "default" by name)
+      const std::string chosen = fFrame.prefs.text("audio.output");
+      if ((!chosen.empty() && chosen != "default") || (outputNow() == fOn && fOn != "default")) return;
       fUpPaused = false;
       fOpen(false);  // "System default" follows the computer
       if (!fQuiet) fUi.notify("Fortuan plays through " + nameOf(fOn, true) + " now", 0);
@@ -1335,14 +1347,14 @@ void SoundPage::setVolume(double v) {
 
 void SoundPage::hush(bool on) {
   fHush = on;
-  fArr.engine().send(on ? "{\"cmd\":\"outlevel\",\"from\":0,\"level\":0,\"sec\":0}" : "{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLevel, 4) + ",\"sec\":1.5}", nullptr);
+  fArr.engine().outLevel(on ? 0 : fLevel, on ? 0 : 1.5, 0);
 }
 
 void SoundPage::ownLevel(double v, double sec) {
   fLevel = v;
   fLow = v < 0.995;  // Settings > Audio offers the normal level again
   if (!fLow) fQuiet = false;
-  if (!fHush) fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":" + num(v, 4) + ",\"sec\":" + num(sec, 2) + "}", nullptr);
+  if (!fHush) fArr.engine().outLevel(std::clamp(v, 0.0, 1.0), sec);
   if (volume().bluetooth) keepLevel(outputNow(), v);
 }
 

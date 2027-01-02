@@ -12,7 +12,7 @@ A swarm of up to 48 cicadas that sings along with your song. Add it to an empty 
 - **Rhythm** cuts the song into steps. **Pattern** says where they fall: Gallop leaves the kick's step free, The MIDI track follows another track's notes.
 
 ## Notes
-- **Notes from**: Song chords takes the chord lane, or the chords your other tracks play. Held keys sings what you play.
+- **Notes from**: Song chords takes the chord lane, or the chords your other tracks play. For a recording, right-click its clip and choose **Chords From This Clip** first. Held keys sings what you play.
 - **In tune**: at 0 every insect has its own pitch, as in nature.
 - **Register** moves them lower, down to a pad or a bass.
 - **Sings when**: while the song plays, or only while a key is held.

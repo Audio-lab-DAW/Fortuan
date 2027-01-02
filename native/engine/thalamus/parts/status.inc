@@ -4,23 +4,25 @@
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // {"cmd":"lat"} (alengine 1.76): how late everything is, in frames. "tracks": every track, group and return, and "@master" ("id"): "inst" its instrument,
 // "fx" one number per effect of the scene's list (also for one that is off: what it would add; -1 = not built), "all" the instrument and the
-// effects that are on, "low" it is played live now and waits for nobody. "waits" = what the whole song is held back for its slowest track.
+// effects that are on, "low" it is played live now and waits for nobody, "skip" the places of the effects left out meanwhile ("Skip slow
+// effects while you play"). "waits" = what the whole song is held back for its slowest track.
 static std::string latJson() {
     std::string s = "\"rate\":" + jnum(E.graph ? E.graph->sr : E.rate.load());
     BusGraph* g = E.graph;
     if (!g) return s + ",\"waits\":0,\"tracks\":[]";
     s += ",\"waits\":" + std::to_string(g->sourceDelay() - g->masterLat) + ",\"tracks\":[";
     auto row = [&](const std::string& id, int inst, Chain* c, const std::vector<int>& map, bool src, bool low) {
-        int all = inst; std::string fx;
+        int all = inst; std::string fx, skip;
         for (size_t i = 0; i < map.size(); i++) {
             int v = -1;
             if (c && map[i] >= 0 && map[i] < (int)c->size()) {
                 ChainSlot& sl = c->slot(map[i]); const Processor& pr = sl.dev->proc();
-                v = src ? std::max(pr.maxAddedLatency(), pr.lookAhead()) : pr.lookAhead(); if (sl.on) all += v;
+                v = src ? std::max(pr.maxAddedLatency(), pr.lookAhead()) : pr.lookAhead(); if (sl.on && !sl.skip) all += v;
+                if (sl.on && sl.skip) skip += (skip.empty() ? "" : ",") + std::to_string(i);
             }
             fx += (i ? "," : "") + std::to_string(v);
         }
-        s += "{\"id\":" + jstr(id) + ",\"inst\":" + std::to_string(inst) + ",\"all\":" + std::to_string(all) + ",\"low\":" + tf(low) + ",\"fx\":[" + fx + "]},";
+        s += "{\"id\":" + jstr(id) + ",\"inst\":" + std::to_string(inst) + ",\"all\":" + std::to_string(all) + ",\"low\":" + tf(low) + ",\"skip\":[" + skip + "],\"fx\":[" + fx + "]},";
     };
     for (auto& n : g->nodes) row(n.id, n.inst ? n.inst->latency() : 0, n.chain.get(), n.fxMap, n.isSource(), n.lowShift > 0);
     row("@master", 0, g->masterChain.get(), g->masterFxMap, false, false);
@@ -40,7 +42,7 @@ static std::string tbJson() {
            ",\"liveNodes\":" + std::to_string(st == 2 ? E.tbLiveN.load() : 0) + ",\"rendered\":" + std::to_string(st == 2 ? E.tbPlayN.load() : 0) +
            ",\"late\":" + std::to_string(E.tbLate.load()) + ",\"liveRuns\":" + std::to_string(E.stream.overloads.load()) + ",\"handovers\":" + std::to_string(E.tbHandovers.load()) +
            ",\"keysWaited\":" + std::to_string(E.tbDeferred.load()) + ",\"quanta\":" + std::to_string(E.tbQuanta.load()) + ",\"runs\":" + std::to_string(E.tbRuns.load()) +
-           ",\"rearms\":" + std::to_string(E.tbRearms.load()) + ",\"rearmGaps\":" + std::to_string(E.tbRearmGaps.load()) + ",\"returns\":" + std::to_string(E.tbReturns.load()) + ",\"returnStops\":" + std::to_string(E.tbRetStops.load()) + ",\"returning\":" + std::string(tf(st == 2 && E.tbRetK.load() >= 0)) +
+           ",\"rearms\":" + std::to_string(E.tbRearms.load()) + ",\"rearmGaps\":" + std::to_string(E.tbRearmGaps.load()) + ",\"rearmWaits\":" + std::to_string(E.tbArmWaits.load()) + ",\"returns\":" + std::to_string(E.tbReturns.load()) + ",\"returnStops\":" + std::to_string(E.tbRetStops.load()) + ",\"returning\":" + std::string(tf(st == 2 && E.tbRetK.load() >= 0)) +
            ",\"threads\":" + std::to_string(E.tbPool ? E.tbPool->threads() : 1) + ",\"threadsUsed\":" + std::to_string(E.tbUsed.load()) + ",\"threadsAuto\":" + std::to_string(al::autoThreads()) + ",\"work\":" + jnum(std::round(E.tbWork.load() * 1000) / 1000) +
            ",\"primeMs\":" + jnum(E.tbPrimes.load() ? std::round(E.tbPrimeFrames.load() * 1000.0 / std::max(1.0, E.rate.load()) / E.tbPrimes.load() * 10) / 10 : 0) +
            ",\"workgroup\":{\"joined\":" + std::string(tf(E.wgJoined.load())) + ",\"device\":" + std::to_string(E.wgDev.load()) + ",\"realtime\":" + tf(E.wgRt.load()) +

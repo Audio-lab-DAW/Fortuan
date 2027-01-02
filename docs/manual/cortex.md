@@ -11,7 +11,7 @@ Cortex runs **only in 421Thalamus** (the desktop app, **View › Play Through 42
 (Source of every model id, range, default, tooltip, layout tab, touch handle, download store rule, Train helper rule, and preset below: `task CX-U1`, `task CXS`, `task CX-U3`, `task CXM`, `task CXD`, `task CX-U2`, and `task CXL` in `index.html`, `docs/cortex-device.md`, `docs/cortex-engine.md`, `docs/cortex-panel.md`, `docs/cortex-models-store.md`, `tools/cortex-lab/store.json`, `desktop/cortex-models.js`, `desktop/cortex-train.js`, and `al::inst::Cortex` in `native/instruments/cortex.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Add a Cortex track and play MIDI right away.** A fresh Cortex track loads **`Default`** (**`Proxima beam`**, played from **`Notes (MIDI)`**, 4 voices). Play your keyboard or hold **Preview** (`▶`) on the preset bar to hear middle C (`C3`). Switch **Model A** to **`Proxima beam v2`** or **`Psy bass v2`** (or open **Preset** for **7 built-in entries**) to unlock the full v2 engine: **Wavetable**, **Shaper**, learned **Room**, and the trained **Performer**.
+1. **Add a Cortex track and play MIDI right away.** A fresh Cortex track loads **`Default`** (**`Proxima beam`**, played from **`Notes (MIDI)`**, 4 voices). Play your keyboard or hold **Preview** (`▶`) on the preset bar to hear middle C (`C3`). Switch **Model A** to **`Proxima beam v2`** or **`Psy bass v2`** (or open **Preset** for **25 built-in entries**) to unlock the full v2 engine: **Wavetable**, **Shaper**, learned **Room**, and the trained **Performer**.
 2. **Or sing, hum, or play into your microphone.** Put on headphones, open the **`Sound`** tab, and look at the **`Microphone`** box on the far left:
    - Choose your **`Microphone`** input device and **`Channel`** (`Both (mono mix)`, `Left (input 1)`, or `Right (input 2)`).
    - Click **`Test`** to open the input for 8 seconds and verify the live level bar turns green (`Working: this input hears you`).
@@ -48,7 +48,7 @@ The left-hand canvas has two switchable views controlled by the **`Map`** and **
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **Basics › Default** plus **6 Starting points** (listed below).
+- **Preset**: **Basics › Default**, **6 Starting points** and 18 finished sounds (listed below).
 - **Preview** (`▶`): press and hold to play middle C (`C3`); release to let the voice, body, and room ring out.
 
 ### `Sound` tab
@@ -177,7 +177,7 @@ Builds a brand-new `.cortex` model (and companion **Performer**) from your own r
 - **Real instruments (one-click download in `Sound › Real instruments`, NSynth v2, CC BY 4.0):** **`Strings`**, **`Brass`**, **`Flute`**, **`Reed`**, **`Voice`**.
 - **Mine:** any models you train on the **`Train`** tab (or open inside a shared project).
 
-## Built-in presets (7 entries: Default + 6 Starting points)
+## Built-in presets (25)
 - **Basics (1):**
   - **Default** — `Proxima beam` (v1), `Notes (MIDI)`, `4` voices, `Room 25%`, `Level 0 dB`. Clean glassy synth lead ready to play from MIDI.
 - **Starting points (6):**
@@ -187,6 +187,18 @@ Builds a brand-new `.cortex` model (and companion **Performer**) from your own r
   - **Base model** — **`Base (all starter sounds)`** (v1), the averaged multi-instrument starter model.
   - **Proxima beam v2** — **`Proxima beam v2`** with **`Room 35 %`**, full **Wavetable** + **Shaper** layers, and the trained **Performer**'s vibrato and pitch drops.
   - **Psy bass v2** — **`Psy bass v2`** at **`Octave −1`** with **`Room 25 %`**, v2 wavetable/shaper punch, and learned performer dynamics.
+
+The finished sounds use only the three models that are built in. Those learned short sounds, so plucks, stabs and basses are the models alone, and what must last rings on in a **Body**:
+
+- **Pluck**: Hollow Pluck, Bright Wire, Square Pluck, Falling Beam.
+- **Stab**: Breath Stab.
+- **Bass**: Round Sub, Driven Bass, Bass on a String.
+- **Lead**: Glass Voice, Beam on a Wire.
+- **Pad**: Beam Choir, Warm Bed.
+- **Keys**: Struck Bars.
+- **Bell**: Neural Bells, Sheet Metal, Glass Bowls.
+- **Map**: Three Models at Once.
+- **FX**: Metal Throat.
 
 ## Four quick recipes (starting points)
 

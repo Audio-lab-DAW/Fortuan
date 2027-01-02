@@ -9,6 +9,7 @@
 #include "devices/pic_controls.h"
 #include "devices/note_lengths.h"
 #include "devices/panel.h"
+#include "devices/gaia_time.h"
 #include "devices/grid_front.h"
 #include "arrange/float_glass.h"
 #include "devices/add_sketch.h"
@@ -408,22 +409,22 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     if (fInst->live) {  // a measuring device: its scales stand still, the values move
       args.gauge = gauges().find(fS.id);
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->live(c, z, args, fUi);
       ++movePaints;
     } else if (fInst->over && fDuck && fDuck->live(now())) {
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->over(c, z, args, fUi);
       ++movePaints;
     } else if (fMove.on) {
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       args.heard = &fMove.notes;
       fInst->move(c, z, args, fUi);
       ++movePaints;
     } else if (fPlace >= 0) {  // the song's place moves over it
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->head(c, z, args, fPlace);
       ++movePaints;
     } else {
@@ -438,7 +439,7 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     }
     return;
   }
-  if (fD.inst ? fD.type == "grid" : fD.type == "grfx") return;  // the patch lies over it (GridView)
+  if (grid::isGrid(fD.type, fD.inst)) return;  // the patch lies over it (GridView)
   drawPicture(c, bounds(), args);
   if ((fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
@@ -1306,6 +1307,7 @@ void DevicePanel::editGrid(const fm::Value& g, const std::string& key) {
   if (!fS.preset.empty() && key != "gpos") { fS.preset.clear(); sync(); }
   if (fFront) fFront->refresh();
   if (fGrid) fGrid->invalidate();
+  if (fSteps && !fSteps->hidden()) fSteps->refresh();
   fPic->invalidate();
   emit(key);
 }
@@ -1313,7 +1315,9 @@ void DevicePanel::editGrid(const fm::Value& g, const std::string& key) {
 void DevicePanel::frontShows() {
   const bool front = fFront && !fFront->empty();
   if (fFront) fFront->setHidden(!front);
-  if (fGrid) fGrid->setHidden(front);
+  const bool steps = !front && fGrid && fGrid->patch().steps(grid::makeOf(fD.type, fD.inst));
+  if (fGrid) fGrid->setHidden(front || steps);
+  if (fSteps) { fSteps->setHidden(!steps); if (steps) fSteps->refresh(); }
   relayout();
 }
 
@@ -1347,8 +1351,8 @@ void DevicePanel::buildGrid() {
   h.hear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(pitch, on); };
   h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(fS.id); };
   h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(fS.id); };
-  h.effect = !fD.inst;
-  if (fHost) { h.saveFile = fHost->saveDevice; h.openFile = fHost->openDevice; }
+  h.make = grid::makeOf(fD.type, fD.inst);
+  if (fHost) { h.saveFile = fHost->saveDevice; h.openFile = fHost->openDevice; h.samples = fHost->samples; h.loadSample = fHost->loadSample; h.soundOut = fHost->soundOut; h.soundIn = fHost->soundIn; }
   GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook(fS.id) : nullptr;
   const bool open = h.bigOpen();
   fGrid = fPic->add<GridView>(h, false, kept ? *kept : GridLook());
@@ -1356,6 +1360,16 @@ void DevicePanel::buildGrid() {
   fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(fS.id, r); };
   fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen(fS.id) ? fHost->gridLook(fS.id) : nullptr) *k = fGrid->look(); };
   fGrid->onEdited = [this] { if (fFront) fFront->refresh(); };
+  auto look = [this](const char* l) {
+    grid::Patch p = fGrid->patch();
+    p.look = l;
+    editGrid(p.write(), "gpos");
+    frontShows();
+  };
+  fGrid->onSteps = [look] { look("steps"); };
+  fSteps = fPic->add<StepsView>(h, false);
+  fSteps->width(picWidth()).height(kPicH);
+  fSteps->onCables = [look] { look("cables"); };
   fFront = fPic->add<FrontView>(std::move(h), false);
   fFront->width(picWidth()).height(kPicH);
   fFront->onFrontChanged = [this] { frontShows(); };
@@ -2676,6 +2690,28 @@ void DevicePanel::volShaped(const std::string& key) {
   sync();
 }
 
+void DevicePanel::syncCombChoices() {
+  if (fD.type != "comb") return;
+  const auto& report = fPic->ui().comb;
+  auto set = [&](const std::string& key, View* view) {
+    if (key != "chord" && key != "ptrk") return;
+    const bool live = vshape::combChoiceEnabled(fS, key, report);
+    view->setEnabled(live);
+    if (const auto* ch = fD.choice(key)) view->tip = live ? ch->says() : "Pitch follows song harmony";
+  };
+  for (auto& [k, button] : fChoices) set(k, button);
+  for (auto& [k, strip] : fStrips) set(k, strip);
+}
+
+void DevicePanel::combTold(const std::vector<float>& report) {
+  if (report.size() != fPic->ui().comb.size() || !vshape::combSongPitch(fS)) return;
+  auto& was = fPic->ui().comb;
+  if (std::equal(report.begin(), report.end(), was.begin())) return;
+  std::copy(report.begin(), report.end(), was.begin());
+  syncCombChoices();
+  fPic->invalidate();
+}
+
 std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
   const auto it = fS.s.find(ch->k);
   const std::string v = it == fS.s.end() ? "" : it->second;
@@ -2704,6 +2740,7 @@ std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
 
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
+  if (fD.type == "comb" && !vshape::combChoiceEnabled(fS, ch->k, fPic->ui().comb)) return;
   if (castChoice(ch->k)) { castMenu(ch, at); return; }
   if (soundsChoice(ch->k)) { soundsMenu(ch, at); return; }
   if (ownList(ch->k) && !trackChoice(ch->k) && window()) {
@@ -2886,8 +2923,24 @@ void DevicePanel::act(const ChoiceDef& ch) {
     sync();
     fPic->invalidate();
     emit("c:swap");
+  } else if (what == "@learn" || what == "@forget") {  // Voice Effects: sing it once
+    std::string notes;
+    if (what == "@learn") {
+      if (!fHost || !fHost->learnPart) return;
+      notes = fHost->learnPart();
+      if (notes.empty()) return;
+    }
+    fS.s["part"] = notes;
+    const bool tuneToo = !notes.empty() && fS.get(fD, "corr") <= 0;  // without correction the part would do nothing
+    if (tuneToo) { fS.v["corr"] = 100; fS.v["spd"] = 25; }
+    fS.preset.clear();
+    sync();
+    emit("c:part");
+    if (tuneToo) { emit("corr"); emit("spd"); }
   } else if (what == "@vocal") {  // the Vocal window
     if (fHost && fHost->vocal) fHost->vocal();
+  } else if (what == "@bpm") {  // Gaia: the song's tempo, not its own
+    if (songTempo()) songTempo()(117.45);
   } else if (what == "@zones") {
     if (fHost && fHost->zones) fHost->zones();
   } else if (what == "@tables") {
@@ -3460,6 +3513,7 @@ void DevicePanel::sync() {
   for (auto& [k, s] : fSliders) pale(s, k);
   for (auto& [k, b] : fChoices) pale(b, k);
   for (auto& [k, b] : fStrips) pale(b, k);
+  syncCombChoices();
   if (DuckGraph* g = fPic->duck(); g && fHost && fHost->trackLook) {
     auto [own, col] = fHost->trackLook("");
     g->own = {own, col};
@@ -3602,6 +3656,10 @@ void DevicePanel::matched(bool ok, double db, double was) {
 }
 
 void DevicePanel::emit(const std::string& k) {
+  if (fD.type == "comb" && (k == "c:psrc" || !fS.on)) {
+    fPic->ui().comb = {};
+    syncCombChoices();
+  }
   if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
   if (!fD.inst && fD.type == "pcorr" && ownNotesPicked(fD, fS, k)) sync();
   volShaped(k);
@@ -3614,6 +3672,7 @@ void DevicePanel::emit(const std::string& k) {
 void DevicePanel::setState(const DeviceState& s) {
   if (fRcOpen && !(s.rc == fS.rc)) remotesLater();
   const int pad = fPadName ? pads::selected(fS) : -1;
+  if (fD.type == "comb" && (vshape::combSongPitch(fS) != vshape::combSongPitch(s) || !s.on)) fPic->ui().comb = {};
   fS = s;
   if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
   if (pad >= 0 && pad != pads::selected(fS)) pads::select(fS, pad);  // the pad being worked on stays (undo, another screen)
@@ -4777,7 +4836,7 @@ void DevicePanel::setLive(float l, float r) {
 
 void DevicePanel::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
   if (!wantsNotes()) return;
-  if (fGrid) { fGrid->heard(in, level, stopped); return; }
+  if (fGrid) { fGrid->heard(in, level, stopped); if (fFront && !fFront->hidden()) fFront->heard(in, level, stopped); return; }
   if (fS.pad < 0) { fPic->heard(in, level, stopped, report); return; }
   std::vector<NoteIn> mine;  // the Kick designer beside the Drum kit: its own pad
   for (const NoteIn& n : in) if (n.pitch == 36 + fS.pad) { mine.push_back(n); mine.back().pitch = 36; }

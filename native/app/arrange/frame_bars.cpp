@@ -9,6 +9,7 @@
 #include "core/live_parts.h"
 #include "core/parts_live.h"
 #include "arrange/live_row.h"
+#include "arrange/clip_dials.h"
 #include "arrange/frame_bars.h"
 #include "arrange/range_box.h"
 #include "arrange/live_icons.h"
@@ -42,6 +43,7 @@
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
 
@@ -846,6 +848,10 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
 
 // ============================================================================================ read-outs
 
+void LocatorLcd::speak(Spoken& s) const {
+  s.role = Role::Text;
+  if (const song::Song* q = fS->song()) s.value = "bar " + q->sigs.barBeat(beat());
+}
 double LocatorLcd::beat() const {
   song::Song* S = fS->song();
   if (!S) return 0;
@@ -1069,6 +1075,7 @@ class BarBox : public View {
     return true;
   }
   std::string describe() const override { return "BAR box"; }
+  void speak(Spoken& s) const override { s.role = Role::Button; s.name = "Position"; s.value = fC->barText(); }
 
  private:
   ArrClock* fC;
@@ -1408,6 +1415,13 @@ void ArrangeScreen::shrinkBar(bool on) {
   b->animate();
 }
 
+void ArrangeScreen::showUpdate(const std::string& version) {
+  if (!fUpdateBtn || fUpdateBtn->hidden() == version.empty()) return;
+  fUpdateBtn->tip = "Fortuan " + version + " is out";
+  fUpdateBtn->setHidden(version.empty());
+  relayout();
+}
+
 void ArrangeScreen::showSaved(bool dirty) {
   fName->setText(fSong->name);
   static_cast<TabStrip*>(fTabStrip)->unsaved(dirty);
@@ -1505,6 +1519,18 @@ void ArrangeScreen::buildTopBar() {
   sp->movesWindow = true;
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
+  // a new version: a small button that waits here, no window over the song (Ilja's pick UP2, 31 Dec 2026)
+  auto* up = bar->add<WebButton>("Update", nullptr, [this] { if (runCmd) runCmd("help.checkUpdates"); });
+  fUpdateBtn = up;
+  up->style = WebButton::Plain;
+  up->ground = WebButton::Ghost;
+  up->ink = 0xff6ea8ff;  // colour: the blue of an update in every theme
+  up->textSize = 11.5f;
+  up->textWeight = 600;
+  up->width(58);
+  up->height(20);
+  marginTop(up, 3);
+  up->setHidden(true);
   // Energy saver's leaf, on the left of the buttons: they stay where they are when it comes and goes
   WebGroup* ge = group(32);
   auto* leaf = fLeaf = ge->add<LeafButton>([this] { if (onLeaf) onLeaf(); });
@@ -1700,6 +1726,10 @@ void ArrangeScreen::buildFloats() {
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
   gv->setHidden(!liveParts);  // the switch is put away with its views (core/live_parts.h)
+  auto* cables = group(fModeTools, 58);
+  fTrackCableButton = cables->add<WebButton>("Cables", nullptr, [this] { showTrackCables(fTrackCables->hidden()); });
+  fTrackCableButton->grow();
+  fTrackCableButton->tip = "Show Magnet and Play cables";
   // Grid (the one snap setting)
   WebGroup* gg = group(fTools, 81);
   auto* snapB = fMagnet = gg->add<MagnetButton>("Grid");
@@ -1839,11 +1869,11 @@ void ArrangeScreen::buildBottom() {
   smp->onInk = 0xff8fb8ff;
   smp->grow();
   smp->tip = "Browser: instruments, effects, presets, samples, the Stash, favourites and colour tags. Drop a clip here to stash it";
-  // the assistant: a speech bubble with the axolotl in it
+  // the assistant: a speech bubble with the main animal in it
   auto* ai = fAsk = bar->add<AskButton>([this] { if (runCmd) runCmd("help.assistant"); });
   ai->style = WebButton::Plain;
   ai->height(kBarTall);
-  ai->tip = "Ask Axolotl, the assistant. A second press closes it";
+  ai->tip = "Ask Fen, the assistant. A second press closes it";
   ai->onFn = [this] { return cmdOn && cmdOn("help.assistant"); };
   bar->gapL = bar->add<View>();
   bar->gapL->width(BottomBar::kTight);
@@ -2025,7 +2055,7 @@ void ArrangeScreen::buildBottom() {
   ar->onInk = ar->signOn = 0xffffffff;  // colour: white on the red of Record in every theme
   ar->litTop = 0xffd8404a;              // colour: the name litColor knows Record by
   // red: every control moved while the song plays is written down (Ilja, 25 Dec 2026)
-  ar->tip = "Record automation: moving a control while the song plays writes a lane for it. Right-click: Write, Touch or Latch, and glide back time";
+  ar->tip = "Record automation while playing. Right-click for modes and Touch return time";
   ar->onRightClick = [this, ar] {
     std::vector<MenuItem> items = autoMenuItems();
     addControlItems(items, "track.recordAutomation");
@@ -2035,7 +2065,7 @@ void ArrangeScreen::buildBottom() {
   fAutoMode = am;
   am->showText = false;
   am->ink = 0xffc9ccd4;
-  am->tip = "How automation is written: Write, Touch or Latch, and the glide back time";
+  am->tip = "Automation mode: Write, Touch, Latch or Trim";
   am->onClick = [this, am] { openBarMenu(am, autoMenuItems()); };
   ga->lanesOff = [this] { return fSong ? std::max(0, fLanesOff) : 0; };
   ga->userHides = [this](const char* id) { return pref && pref(std::string("ui.hide.") + id) == "1"; };
@@ -2505,9 +2535,10 @@ void ArrangeScreen::setFoot(float h) {
   for (View* v : {(View*)this, fSideV, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, fMapSlot[0], fMapSlot[1], (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
   // scrolled up, the track headers and the buttons on them go over the ruler and its rows, up to the top bar (Ilja, 23 Dec 2026)
   const float over = fMode == Mode::Live ? 0 : ArrRuler::kH + rowsAbove();
-  for (View* v : {(View*)fHeaders, (View*)fHeaders->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
+  // The row holding the cable rail must also reach there, or a partial redraw can skip its headers.
+  for (View* v : {(View*)fHeaders, fHeaders->parent(), fTrackCables->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
   // sideways the arrangement goes on behind the tracks, to the window's edge
-  const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
+  const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width() + (fClipDials->hidden() ? 0 : fClipDials->frame().width()), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);
   for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)filmRow, (View*)fLive}) v->setUnder(0, l, r);
 }
@@ -2535,10 +2566,8 @@ void ArrangeScreen::modesScroll() {
 void ArrangeScreen::frameStateChanged() {
   if (fTopBar) fTopBar->invalidate();
   if (fTransport) fTransport->invalidate();
-  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Auto" : "Writing");
-  if (fAutoMode) {
-    fAutoMode->setText(autoMode == AutoRec::Touch ? "Touch" : autoMode == AutoRec::Latch ? "Latch" : "Write");
-  }
+  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Auto" : autoRec == AutoRec::Trim ? "Trim" : "Writing");
+  if (fAutoMode) fAutoMode->setText(autoModeName(autoMode));
   if (fAutoSync) fAutoSync(false);
   if (fSong && monitorHears) {  // an Auto input monitor lights and goes out with play and stop: drawn again only then
     std::string heard;

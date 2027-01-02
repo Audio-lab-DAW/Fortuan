@@ -80,6 +80,7 @@ static void bounceRender(BounceRun& r, int threads, bool bg, BounceShare& share)
     long long quanta = 0; int use = threads;
     std::unique_ptr<al::NodePool> pool;
     if (threads > 1 && G->nodes.size() > 1) { al::NodePool::Hooks h; h.begin = [](int) { al::npsg::quiet() = true; }; pool.reset(new al::NodePool(threads, h)); }
+    G->fullClipReplay = true;
     G->seek((size_t)r.f0);   // the graph's sources start 'lat' frames late (delay compensation): that much more is rendered and dropped
     if (XT) { int direct = 0; for (int s : XT->used) pvTake(XT, G, s, 1, direct); }   // task VE7: the export's table: its values into this graph (a graph target's becomes its base)
     if (!ear && !sealer) { std::vector<uint8_t> moves(G->nodes.size(), 0); for (auto& L : AS->lanes) if (L.kind == PK_VOL && L.node >= 0) moves[(size_t)L.node] = 1; G->skipUnheard(moves, AS->ties); }
@@ -132,6 +133,9 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
     std::vector<std::unique_ptr<BounceRun>> runs;
     auto load = [&](const std::string& scene, const std::string& outp, bool hasAuto, const std::string& autoText) -> std::string {
         auto t0 = std::chrono::steady_clock::now();
+#ifdef AL_WITH_VST3
+        struct Offline { Offline() { vst3Offline(true); } ~Offline() { vst3Offline(false); } } offline;   // the song keeps its plug-ins
+#endif
         std::unique_ptr<BusGraph> g(new BusGraph());
         std::vector<std::string> skipped; std::string err; size_t sceneFrames = 0;
         SceneOpts o; o.lenient = true; o.sr = rate; o.quantum = 128; o.skipped = &skipped; o.cache = &E.audioCache;

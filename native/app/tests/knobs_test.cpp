@@ -757,6 +757,153 @@ int main(int argc, char** argv) {
   A->stop();
   settle(0.1);
 
+  // Trim from the transport menu and a real dial. The curve keeps playing under the hand.
+  {
+    auto menu = A->autoMenuItems();
+    const auto trim = std::find_if(menu.begin(), menu.end(), [](const auto& item) { return item.label == "Trim"; });
+    check(trim != menu.end(), "Trim is beside the other record modes");
+    if (trim != menu.end()) {
+      trim->run();
+      A->setAutoRec(A->autoMode);
+      auto curve = line;
+      curve[0].s = "sc";
+      curve[0].c = 0.4;
+      S->setPoints(1, "p:" + FQ, "", curve, false);
+      A->autoChanged();
+      const auto original = S->value().get("pauto").get(FQ);
+      const size_t steps = S->history().undoSteps().size();
+      const double base = freq();
+      A->locate(2);
+      A->play(2);
+      frame();
+      c = at(fq);
+      down(c);
+      settle(0.15);
+      up(c);
+      check(S->history().undoSteps().size() == steps, "Trim: holding a dial still leaves no edit");
+
+      const auto beforeTrim = E.lastAuto;
+      down(c);
+      const SkPoint raised{c.x(), c.y() - 15};
+      move({c.x(), c.y() - 45});
+      check(S->pauto.at(FQ).back().v == 1, "Trim: values stay within the dial's range");
+      move(raised);
+      settle(0.2);
+      check(E.lastAuto != beforeTrim && has(E.lastAuto, "\"key\":\"freq\""),
+            "Trim: the engine receives the shifted lane while the dial is held");
+      auto raisedCurve = [&] {
+        const auto& points = S->pauto.at(FQ);
+        if (points.size() != curve.size()) return false;
+        for (size_t i = 0; i < curve.size(); ++i)
+          if (std::fabs(points[i].v - curve[i].v - 0.1) > 0.005 ||
+              points[i].b != curve[i].b || points[i].c != curve[i].c || points[i].s != curve[i].s) return false;
+        return true;
+      };
+      check(raisedCurve(), "Trim: the full curve moves up by a tenth, keeping its beats and shapes");
+      up(raised);
+      A->stop();
+      settle(0.1);
+      check(raisedCurve() && std::fabs(freq() - base) < 1e-6, "Trim: release keeps the offset and the dial's base value");
+      check(S->history().undoSteps().size() == steps + 1, "Trim: one dial move is one undo step");
+      check(A->undo() && S->value().get("pauto").get(FQ).sameNode(original), "Undo restores the original curve");
+      check(A->redo() && raisedCurve(), "Redo restores the trimmed curve");
+      check(A->undo(), "the original curve is ready for Touch");
+      settle(0.2);
+    }
+  }
+
+  {
+    using Mode = ui::ArrangeScreen::AutoRec;
+    using Touch = ui::ArrangeScreen::Touched;
+    A->setAutoRec(Mode::Trim);
+    auto playTrim = [&] {
+      A->locate(2);
+      A->play(2);
+      frame();
+    };
+    playTrim();
+    A->touchKnob(FQ, 0.3, 0, true);
+    A->touchKnob(FQ, 0.4, 1);
+    check(A->save(&err), "Trim: Save works during a held turn (" + err + ")");
+    song::Song saved;
+    check(saved.open(file, err) && std::fabs(saved.value().get("pauto").get(FQ).at(0).get("v").num() - 0.3) < 0.001,
+          "Trim: the reopened file contains the offset that was audible at Save");
+    A->touchKnob(FQ, 0.4, 2);
+    A->stop();
+    check(A->undo(), "Trim: undo the saved turn before the next check");
+    settle();
+
+    playTrim();
+    A->touchKnob(FQ, 0.3, 0, true);
+    A->touchKnob(FQ, 0.4, 1);
+    A->autoChanged();
+    const auto preview = E.lastAuto;
+    S->setTrackValue(0, "pan", 0.2, false);
+    A->edited(false);
+    check(std::fabs(S->pauto.at(FQ).front().v - 0.3) < 0.001 && E.lastAuto == preview,
+          "Trim: editing a different track keeps the held curve audible");
+    auto replacement = line;
+    replacement.front().v = 0.55;
+    S->setPoints(1, "p:" + FQ, "", replacement, false);
+    const auto editedCurve = S->value().get("pauto").get(FQ);
+    A->autoChanged();
+    A->touchKnob(FQ, 0.45, 2);
+    check(S->value().get("pauto").get(FQ).sameNode(editedCurve) && std::fabs(S->pauto.at(FQ).front().v - 0.55) < 0.001,
+          "Trim: a late release preserves edits made to the same lane during the turn");
+    A->stop();
+    check(A->undo(), "Trim: restore the original filter curve");
+    check(A->undo(), "Trim: undo the other track's pan edit");
+    settle();
+
+    auto volume = line;
+    volume.front().v = 0;
+    volume.back().v = 0.3;
+    S->setPoints(1, "p:" + VOL, "", volume, false);
+    A->autoChanged();
+    playTrim();
+    A->touchKnob(VOL, 0, 0, true);
+    A->touchKnob(VOL, 0.1, 1);
+    A->touchKnob(VOL, 0.1, 2);
+    const double trimmedVolume = S->value().get("pauto").get(VOL).at(1).get("v").num();
+    check(trimmedVolume > 0.3 && S->pauto.at(VOL).front().v == 0,
+          "Trim: raising a volume control from silence lifts audible points and leaves silent points silent");
+    A->stop();
+    check(A->undo(), "Trim: undo the volume offset");
+    check(A->undo(), "Trim: remove the temporary volume curve");
+    settle();
+
+    // A turn can enter the recorder after its original press, when playback begins.
+    S->setLaneOff(1, "p:" + FQ, true);
+    A->autoChanged();
+    check(!has(E.lastAuto, "\"key\":\"freq\""), "Trim: the overridden lane is absent from the engine list");
+    const double held = song::findKnob(S->shown().get("tracks"), FQ).base();
+    const double first = S->pauto.at(FQ).front().v;
+    A->touchKnob(FQ, held, 0);
+    playTrim();
+    check(A->touchKnob(FQ, held + 0.1, 1) == Touch::Written && A->recording(), "Trim: a held control starts trimming on playback");
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));  // laneHeld uses wall time, even with the test clock
+    settle(0.1);
+    const Value automation = parse(E.lastAuto);
+    double cutoff = -1;
+    for (size_t i = 0; i < automation.size(); ++i) {
+      const Value entry = automation.at(i), pts = entry.get("pts");
+      if (entry.get("key").str() == "freq" && pts.size() > 1) cutoff = pts.at(1).num();
+    }
+    check(!S->laneOff(FQ) && std::fabs(cutoff - (first + 0.1)) < 0.001,
+          "Trim: the engine receives the re-enabled, shifted lane before release");
+    A->stop();
+    A->setAutoRec(Mode::Off);
+    const auto lateMove = A->touchKnob(FQ, 0.5, 1);
+    const auto lateRelease = A->touchKnob(FQ, 0.5, 2);
+    check(lateMove == Touch::Written && lateRelease == Touch::Written,
+          "Trim: a turn started after press still owns its move and release after Stop");
+    S->setPoints(1, "p:" + FQ, "", {}, false);  // remove the trim metadata as well as the curve
+    S->setPoints(1, "p:" + FQ, "", line, false);
+    S->setLaneOff(1, "p:" + FQ, false);
+    A->autoChanged();
+    settle();
+  }
+
   // Touch from the dial
   A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
   A->locate(2);

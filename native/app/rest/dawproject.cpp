@@ -90,6 +90,7 @@ struct XmlParser {
   const std::string& s;
   size_t i = 0;
   int depth = 0;
+  size_t elements = 0;  // each takes far more memory than its few bytes of text
   std::string err;
   void ws() { while (i < s.size() && std::isspace((unsigned char)s[i])) ++i; }
   bool skipMisc() {  // comments, <? ?>, <!DOCTYPE>
@@ -108,6 +109,7 @@ struct XmlParser {
   }
   bool element(XmlNode& n) {
     if (++depth > 200) { err = "nested too deep"; return false; }
+    if (++elements > 16000000) { err = "too many elements"; return false; }
     if (i >= s.size() || s[i] != '<') { err = "expected <"; return false; }
     ++i;
     n.name = name();

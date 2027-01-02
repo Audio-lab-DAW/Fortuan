@@ -55,7 +55,8 @@ Yes, on the native side only:
 - Playback rendering replaces our clip players on that track: about the cost of one normal effect.
 - Progress and "content changed" go through the engine's existing message channel and the page's frame batch;
   no new timer, loop or canvas (docs/perf/cpu-rules.md). The ARA tag in the list is plain text.
-- The plug-in runs inside 421Thalamus, as VST3 effects do today: a crash in it stops the engine. The scan already
+- (Until 1.873; since then it runs in a process of its own, docs/native-ui/plugins.md, "Kept apart".)
+  The plug-in runs inside 421Thalamus, as VST3 effects do today: a crash in it stops the engine. The scan already
   runs every bundle in a child process, so a bad ARA factory cannot hurt the app at scan time.
 - Some plug-ins are `OnlyARA` (category). They stay silent until stage 2; the tag's tooltip says so.
 

@@ -5,8 +5,15 @@
 #include "mixer/cables.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
+#include <iterator>
+#include <limits>
 #include <map>
+#include <set>
+#include <tuple>
+#include <utility>
 
 #include "arrange/arrange.h"
 #include "devices/mods.h"
@@ -17,7 +24,9 @@
 #include "include/effects/SkDashPathEffect.h"
 #include "mixer/mixer.h"
 #include "mixer/strip_draw.h"
+#include "model/scene.h"
 #include "core/safe_text.h"
+#include "pianoroll/piano_roll.h"
 
 namespace fn::ui {
 using fm::Value;
@@ -26,10 +35,12 @@ namespace {
 constexpr float kDotY = 8, kLegendH = 18;
 constexpr float kHandleH = 4;  // along the upper edge the handle has the pointer, also over a dot
 struct KindInfo { const char *name, *line, *tip; float w; float dash[2]; };
-const KindInfo kKinds[3] = {
+const KindInfo kKinds[] = {
     {"Send", "Send", "Send: a copy of the sound goes to a return channel", 1.5f, {0, 0}},
     {"Output to group", "Output", "Output: channel plays through a group", 1.9f, {8, 4}},
-    {"Sidechain", "Sidechain", "Sidechain: the level of one channel controls another", 1.7f, {1, 5}}};
+    {"Sidechain", "Sidechain", "Sidechain: the level of one channel controls another", 1.7f, {1, 5}},
+    {"Magnet", "Magnet", "Harmony from song, track or Push", 2.5f, {0, 0}},
+    {"Play", "Play", "Notes from a keyboard", 1.8f, {0, 0}}};
 
 SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
 SkPaint cableP(SkColor c, Cable::Kind k, float extra = 0, bool dashed = true) {
@@ -718,6 +729,877 @@ View* CableLane::openCable(const Cable& c, SkPoint win) {
   const float h = 150;
   const float px = std::clamp(win.x() + 10, 4.f, std::max(4.f, W->size().width() - 306)), py = std::clamp(win.y() - h - 10, 4.f, std::max(4.f, W->size().height() - h - 6));
   return fP->lastLayer = W->openLayer(std::move(box), {px, py});
+}
+
+// ============================================================================================ arrangement rail
+
+namespace {
+constexpr float kSourceX = 53, kSongY = 35, kPushY = 53, kInputY = 74, kSourceStep = 18, kLaneGap = 7;
+constexpr int kRailLanes = 11;
+constexpr SkColor kGold = 0xffffc94d, kViolet = 0xffc58bff;   // colour: a cable keeps its colour in every theme, it says what runs through it
+
+Value field(const Value& object, const char* name, Value value) {
+  return fm::objWith(object.isObj() ? object : fm::emptyObj(), fm::key(name), std::move(value));
+}
+
+bool cableTrack(const song::Song* s, int t) {
+  return s && t >= 0 && t < (int)s->tracks.size() && s->tracks[t].sound() && s->tracks[t].inst && !s->tracks[t].frozen;
+}
+
+bool magnetTrack(const song::Song* s, int t) {
+  return cableTrack(s, t) && fm::scene::magnetPitched(s->trackValue(t).get("inst"));
+}
+
+size_t playSlot(const Value& inputs, const std::string& id) {
+  for (size_t i = 0; i < inputs.size(); ++i)
+    if (inputs.at(i).get("source").str() == id) return i;
+  return inputs.size();
+}
+
+float distanceTo(SkPoint p, SkPoint a, SkPoint b) {
+  const float dx = b.x() - a.x(), dy = b.y() - a.y(), d = dx * dx + dy * dy;
+  const float t = d > 0 ? std::clamp(((p.x() - a.x()) * dx + (p.y() - a.y()) * dy) / d, 0.f, 1.f) : 0;
+  return std::hypot(p.x() - a.x() - t * dx, p.y() - a.y() - t * dy);
+}
+
+void appendPoint(std::vector<SkPoint>& path, SkPoint p) {
+  if (!path.empty() && path.back() == p) return;
+  if (path.size() > 1) {
+    const SkPoint a = path[path.size() - 2], b = path.back();
+    if ((a.x() == b.x() && b.x() == p.x()) || (a.y() == b.y() && b.y() == p.y())) {
+      if (distanceTo(b, a, p) == 0) { path.back() = p; return; }
+    }
+  }
+  path.push_back(p);
+}
+
+void squareTo(std::vector<SkPoint>& path, SkPoint p) {
+  const SkPoint a = path.back();
+  if (a.x() != p.x() && a.y() != p.y()) appendPoint(path, {p.x(), a.y()});
+  appendPoint(path, p);
+}
+
+void simplifyStroke(const std::vector<SkPoint>& stroke, size_t a, size_t b, std::vector<SkPoint>& points) {
+  float error = 10;
+  size_t furthest = a;
+  for (size_t i = a + 1; i < b; ++i) {
+    const float d = distanceTo(stroke[i], stroke[a], stroke[b]);
+    if (d > error) { error = d; furthest = i; }
+  }
+  if (furthest == a) return;
+  simplifyStroke(stroke, a, furthest, points);
+  points.push_back({std::round(stroke[furthest].x() / 8) * 8, std::round(stroke[furthest].y() / 8) * 8});
+  simplifyStroke(stroke, furthest, b, points);
+}
+
+SkColor cableColour(Cable::Kind kind) { return kind == Cable::Magnet ? kGold : kViolet; }
+}  // namespace
+
+TrackCableRail::TrackCableRail(ArrangeScreen* screen) : fScreen(screen) {
+  width(kWidth).shrink(0);
+  clips = true;
+  outset = 0;
+  auto* bar = add<View>();
+  bar->row().height(20).shrink(0).gap(3);
+  fTidyButton = bar->add<Button>("Tidy", [this] { tidy(); });
+  fTidyButton->width(62);
+  fTidyButton->tip = "Clear pencil bends and pack cable lanes";
+#ifdef __EMSCRIPTEN__
+  fTidyButton->setEnabled(false);
+  fTidyButton->tip = "Tidy needs the desktop app";
+#endif
+  auto* menu = bar->add<Button>("Options")->drop();
+  menu->grow();
+  menu->onClick = [this, menu] { const SkRect r = menu->winRect(); options({r.left(), r.bottom()}); };
+}
+
+std::optional<std::vector<std::string>> TrackCableRail::playTargets(const ArrangeScreen& screen, const std::string& source) {
+  std::optional<std::vector<std::string>> result;
+  const auto* s = screen.song();
+  if (!s || source.empty()) return result;
+  for (int t = 0; t < (int)s->tracks.size(); ++t) {
+    const Value inputs = s->trackValue(t).get("playCables");
+    const size_t slot = playSlot(inputs, source);
+    if (slot == inputs.size()) continue;
+    if (!result) result.emplace();
+    if (!isOff(inputs.at(slot).get("on")) && cableTrack(s, t)) result->push_back(s->tracks[t].id);
+  }
+  return result;
+}
+
+bool TrackCableRail::followsInLoop(const TrackCable& cable) const {
+  const auto* s = fScreen->song();
+  std::string id = cable.source;
+  // Follow saved links, including paused ones. A paused link must be safe to switch back on.
+  for (size_t n = 0; !id.empty() && n < s->tracks.size(); ++n) {
+    if (id == cable.target) return true;
+    const int t = s->trackIndex(id);
+    if (t < 0) return false;
+    id = fm::scene::magnetLeader(s->trackValue(t));
+  }
+  return !id.empty();
+}
+
+bool TrackCableRail::connect(const TrackCable& cable) { return change(cable, true, true); }
+bool TrackCableRail::setOn(const TrackCable& cable, bool on) { return change(cable, on); }
+bool TrackCableRail::remove(const TrackCable& cable) { return change(cable, std::nullopt); }
+
+bool TrackCableRail::change(const TrackCable& cable, std::optional<bool> on, bool create, const char* source) {
+  auto* s = fScreen->song();
+  const int t = s ? s->trackIndex(cable.target) : -1;
+  if (t < 0 || (create && !cableTrack(s, t))) return false;
+  if (create && cable.kind == Cable::Magnet &&
+      (!magnetTrack(s, t) || (!cable.source.empty() && !al::magnet::isPushSource(cable.source) &&
+                             !magnetTrack(s, s->trackIndex(cable.source))))) {
+    if (window()) window()->notify("Magnet needs a pitched instrument", 0);
+    return false;
+  }
+  if (cable.kind == Cable::Magnet && on.value_or(false) && followsInLoop(cable)) {
+    if (window()) window()->notify("Magnet cable would make a loop", 0);
+    return false;
+  }
+  const auto input = std::find_if(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) { return k.id == cable.source; });
+  if (create && cable.kind == Cable::Play && (cable.source.empty() || input == fKeyboards.end())) return false;
+  const bool pushPin = cable.kind == Cable::Play && input != fKeyboards.end() && input->push;
+  const Value savedPins = s->trackValue(t).get("playCables");
+  const bool changesHarmony = cable.kind == Cable::Magnet || pushPin ||
+      savedPins.at(playSlot(savedPins, cable.source)).get("push").boolean();
+  const char* label = source ? "Change harmony source" : create ? "Connect cable" : on ? (*on ? "Enable cable" : "Disable cable") : "Remove cable";
+  const bool changed = s->editTrack(t, label, [&](Value& track) {
+    if (cable.kind == Cable::Play) {
+      const auto inputs = track.get("playCables");
+      const size_t i = playSlot(inputs, cable.source);
+      if (!create && i == inputs.size()) return false;
+      Value route = inputs.at(i);
+      if (on) {
+        route = field(route, "source", Value::str(cable.source));
+        if (input != fKeyboards.end()) route = field(route, "name", Value::str(input->name));
+        if (pushPin) route = field(route, "push", Value::boolean(true));
+        route = field(route, "on", Value::boolean(*on));
+      } else route = {};
+      track = field(track, "playCables", withItem(inputs, i, route));
+      return true;
+    }
+    if (cable.kind != Cable::Magnet) return false;
+    Value magnet = track.get("kmag");
+    if (!create && (!magnet.isObj() || fm::scene::magnetLeader(track) != cable.source ||
+                    (cable.source.empty() && magnet.get("source").str().empty() && !magnet.get("on").boolean()))) return false;
+    if (source || create || (on && !cable.source.empty() && magnet.get("leader").str().empty())) {
+      magnet = field(magnet, "source", Value::str(source ? source : cable.source.empty() ? "song" : "auto"));
+      magnet = field(magnet, "leader", Value::str(cable.source));
+      if (magnet.get("strength").isNull()) magnet = field(magnet, "strength", Value::str("gentle"));
+    }
+    if (!on) magnet = fm::objWithout(fm::objWithout(magnet, fm::key("source")), fm::key("leader"));
+    track = field(track, "kmag", field(magnet, "on", Value::boolean(on.value_or(false))));
+    return true;
+  });
+  if (changed) {
+    if (!on) { fManual.assigned.erase(cable); if (fSelected == cable) fSelected.reset(); }
+    else fSelected = cable;
+    // The usual song edit keeps these in undo and in the project file. The cable screen never sends notes.
+    fScreen->edited(changesHarmony);
+    refresh();
+  }
+  return changed;
+}
+
+std::vector<TrackCableRail::Link> TrackCableRail::links() const {
+  std::vector<Link> result;
+  const auto* s = fScreen->song();
+  if (!s) return result;
+  // These are the sounding routes while Play pins are still assignments.
+  std::vector<std::vector<const CableKeyboard*>> automatic(s->tracks.size());
+  for (const auto& k : fKeyboards)
+    for (const auto& to : k.automatic)
+      if (const int t = fScreen->trackRowOf(to); t >= 0) automatic[t].push_back(&k);
+
+  for (int t = 0; t < (int)s->tracks.size(); ++t) {
+    const auto& id = s->tracks[t].id;
+    const Value track = s->trackValue(t), magnet = track.get("kmag");
+    const std::string leader = fm::scene::magnetLeader(track);
+    const bool missing = al::magnet::isPushSource(leader) ?
+        std::none_of(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) {
+          return k.push && (leader == al::magnet::pushSource || al::magnet::pushSourceFor(k.id) == leader);
+        }) :
+        !leader.empty() && !magnetTrack(s, fScreen->trackRowOf(leader));
+    if (magnet.get("on").boolean() || magnet.get("source").str() == "song" || !leader.empty()) {
+      const bool automatic = leader.empty() ? magnet.get("source").str().empty() : magnet.get("leader").str().empty();
+      result.push_back({{Cable::Magnet, leader, id}, !magnet.get("on").boolean(), automatic, missing});
+    }
+    const size_t firstPlay = result.size();
+    const Value play = track.get("playCables");
+    auto& live = automatic[t];
+    for (size_t i = 0; i < play.size(); ++i) {
+      const std::string input(play.at(i).get("source").str());
+      if (input.empty()) continue;
+      const bool missing = std::none_of(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) { return k.id == input; });
+      result.push_back({{Cable::Play, input, id}, isOff(play.at(i).get("on")), false, missing});
+      // Place matching routes consecutively so they get different ports even when ports are shared.
+      const auto match = std::find_if(live.begin(), live.end(), [&](const auto* k) { return k && k->id == input; });
+      if (match != live.end()) {
+        result.push_back({{Cable::Play, input, id}, false, true});
+        *match = nullptr;
+      }
+    }
+    for (const auto* k : live) if (k) result.push_back({{Cable::Play, k->id, id}, false, true});
+    for (size_t i = firstPlay; i < result.size(); ++i) {
+      result[i].playIndex = int(i - firstPlay);
+      result[i].playCount = int(result.size() - firstPlay);
+    }
+  }
+  return result;
+}
+
+void TrackCableRail::refresh() {
+  if (hidden() || fScreen->hidden() || fScreen->mode() == ArrangeScreen::Mode::Clips) return;
+  bool changed = false;
+  if (keyboards) {
+    auto inputs = keyboards();
+    if (fKeyboards != inputs) {
+      fKeyboards = std::move(inputs);
+      fFirstKeyboard = std::clamp(fFirstKeyboard, 0, std::max(0, (int)fKeyboards.size() - 1));
+      changed = true;
+    }
+  }
+  auto next = links();
+  if (fLinks != next) {
+    fLinks = std::move(next);
+    fLanes.clear();
+    changed = true;
+  }
+  if (changed) { ++fRevision; invalidate(); }
+}
+
+void TrackCableRail::moved() {
+  if (hidden()) return;
+  invalidate();
+}
+
+void TrackCableRail::newSong() {
+  cancel();
+  fSelected.reset();
+  fManual = {};
+  fLanes.clear();
+  fLinks.clear();
+  fDrawn.clear();
+  fSources.clear();
+  fFirstKeyboard = 0;
+  ++fSongSerial;
+  ++fRevision;
+  invalidate();
+}
+
+TrackCableRail::Bends TrackCableRail::takeBends() { return std::exchange(fManual, Bends{}); }
+
+void TrackCableRail::restoreBends(Bends bends) {
+  fManual = std::move(bends);
+  ++fRevision;
+  moved();
+}
+
+TrackCableRail::Paths& TrackCableRail::bendsFor(const Link& link) {
+  return link.cable.kind == Cable::Play && link.automatic ? fManual.automaticPlay : fManual.assigned;
+}
+
+bool TrackCableRail::cancel() {
+  if (!fPencil && !fCablePress) return false;
+  fPencil.reset();
+  fCablePress.reset();
+  fStroke.clear();
+  invalidate();
+  return true;
+}
+
+void TrackCableRail::stilled() { cancel(); ++fRevision; }
+
+float TrackCableRail::trackY(const std::string& id, Cable::Kind kind, bool output, int playIndex, int playCount) const {
+  const auto* s = fScreen->song();
+  const int t = s ? fScreen->trackRowOf(id) : -1;
+  if (t < 0 || t >= (int)s->tracks.size() || !fScreen->rowShown(t)) return std::numeric_limits<float>::quiet_NaN();
+  const float row = fScreen->rowTop(t) + fScreen->shiftOf(t) - fScreen->view().y0;
+  const float h = fScreen->rowHeight(t);
+  if (h <= 0) return std::numeric_limits<float>::quiet_NaN();
+  if (output || kind != Cable::Play) return row + h * (output ? 0.22f : 0.48f);
+  const float margin = std::min(h / 2, fLook == Look::Tags ? 6.f : 3.f);
+  const float gap = fLook == Look::Tags ? 12.f : 4.f;
+  const int ports = std::min(playCount, 1 + int((h - 2 * margin) / gap));
+  const float spread = (ports - 1) * gap;
+  const float first = std::clamp(h * .76f - spread / 2, margin, h - margin - spread);
+  return row + first + (playIndex % ports) * gap;
+}
+
+float TrackCableRail::targetY(const Link& link) const {
+  const auto& cable = link.cable;
+  return trackY(cable.target, cable.kind, false, link.playIndex, link.playCount);
+}
+
+SkPoint TrackCableRail::plug(Cable::Kind kind, const std::string& id) const {
+  if (kind == Cable::Magnet && id.empty()) return {kSourceX, kSongY};
+  if (kind == Cable::Magnet && id == al::magnet::pushSource) return {kSourceX, kPushY};
+  if (kind == Cable::Magnet && al::magnet::isPushSource(id)) {
+    const auto it = std::find_if(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) {
+      return k.push && al::magnet::pushSourceFor(k.id) == id;
+    });
+    if (it == fKeyboards.end()) return {kSourceX, kPushY};
+    return {kSourceX + 13, kInputY + (it - fKeyboards.begin() - fFirstKeyboard) * kSourceStep};
+  }
+  if (kind == Cable::Magnet) return {bounds().right() - 7, trackY(id, kind, true)};
+  const auto it = std::find_if(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) { return k.id == id; });
+  if (it == fKeyboards.end()) return {kSourceX, kInputY};
+  return {kSourceX, kInputY + (it - fKeyboards.begin() - fFirstKeyboard) * kSourceStep};
+}
+
+std::vector<TrackCableRail::Source> TrackCableRail::plugs() const {
+  std::vector<Source> result;
+  if (kSongY < bounds().bottom()) result.push_back({Cable::Magnet, {}, "Song chords", plug(Cable::Magnet, {})});
+  if (kPushY < bounds().bottom()) result.push_back({Cable::Magnet, al::magnet::pushSource, "Push", plug(Cable::Magnet, al::magnet::pushSource)});
+  for (int i = fFirstKeyboard; i < (int)fKeyboards.size(); ++i) {
+    const auto& k = fKeyboards[i];
+    const SkPoint p = plug(Cable::Play, k.id);
+    if (p.y() > bounds().bottom() - 6) break;
+    result.push_back({Cable::Play, k.id, k.name, p});
+    if (k.push) {
+      const auto id = al::magnet::pushSourceFor(k.id);
+      result.push_back({Cable::Magnet, id, k.name, plug(Cable::Magnet, id)});
+    }
+  }
+  if (const auto* s = fScreen->song()) {
+    for (int t = 0; t < (int)s->tracks.size(); ++t) if (magnetTrack(s, t)) {
+      const auto& track = s->tracks[t];
+      const SkPoint p = plug(Cable::Magnet, track.id);
+      if (p.y() >= 21 && p.y() < bounds().bottom()) result.push_back({Cable::Magnet, track.id, track.name, p});
+    }
+  }
+  return result;
+}
+
+std::string TrackCableRail::sourceName(const TrackCable& cable) const {
+  const auto* s = fScreen->song();
+  if (cable.kind == Cable::Magnet) {
+    if (cable.source.empty()) return "Song chords";
+    if (cable.source == al::magnet::pushSource) return "Push chords";
+    if (al::magnet::isPushSource(cable.source)) {
+      for (const auto& k : fKeyboards)
+        if (k.push && al::magnet::pushSourceFor(k.id) == cable.source) return k.name;
+      return "Missing Push";
+    }
+    const int i = s ? fScreen->trackRowOf(cable.source) : -1;
+    return i < 0 ? "Missing leader" : s->tracks[i].name;
+  }
+  for (const auto& k : fKeyboards) if (k.id == cable.source) return k.name;
+  const int t = s ? fScreen->trackRowOf(cable.target) : -1;
+  if (t < 0) return "Missing keyboard";
+  const Value inputs = s->trackValue(t).get("playCables");
+  const auto name = inputs.at(playSlot(inputs, cable.source)).get("name").str();
+  return name.empty() ? "Missing keyboard" : std::string(name);
+}
+
+std::vector<SkPoint> TrackCableRail::cleanStroke(SkPoint from, SkPoint to, const std::vector<SkPoint>& stroke) {
+  std::vector<SkPoint> points, path{from};
+  if (stroke.size() > 1) simplifyStroke(stroke, 0, stroke.size() - 1, points);
+  for (SkPoint p : points) squareTo(path, p);
+  squareTo(path, to);
+  return path;
+}
+
+void TrackCableRail::tidy() {
+#ifndef __EMSCRIPTEN__
+  if (hidden() || fTidy.valid()) return;
+  // Only ids and numbers go to the worker. Pack whole source trunks in the same lane when their ranges don't overlap.
+  struct Span {
+    float top, bottom, source;
+    bool fromLeft;
+    std::vector<float> branches;
+  };
+  std::map<Trunk, Span> spans;
+  for (const Link& link : fLinks) {
+    const TrackCable& cable = link.cable;
+    const float y = targetY(link);
+    if (!std::isfinite(y)) continue;
+    const SkPoint source = plug(cable.kind, cable.source);
+    if (!std::isfinite(source.y()) && !link.missing) continue;
+    const float from = std::isfinite(source.y()) ? source.y() : kSongY + 9;
+    const auto [it, added] = spans.try_emplace({cable.kind, cable.source},
+                                               Span{std::min(from, y), std::max(from, y), from, link.missing || source.x() == kSourceX, {}});
+    if (!added) {
+      it->second.top = std::min(it->second.top, y);
+      it->second.bottom = std::max(it->second.bottom, y);
+    }
+    it->second.branches.push_back(y);
+  }
+  fTidyRevision = fRevision;
+  fTidy = std::async(std::launch::async, [spans = std::move(spans)]() mutable {
+    std::vector<std::pair<Trunk, Span>> order(std::make_move_iterator(spans.begin()), std::make_move_iterator(spans.end()));
+    std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.second.top < b.second.top; });
+    std::array<float, kRailLanes> until;
+    until.fill(-std::numeric_limits<float>::infinity());
+    struct Placed { const Span* span; int lane; };
+    std::vector<Placed> placed;
+    auto crossings = [](const Span& a, const Span& b, int laneA, int laneB) {
+      if (laneA == laneB) return 0;
+      const auto lo = std::upper_bound(a.branches.begin(), a.branches.end(), b.top + 4);
+      const auto hi = std::lower_bound(lo, a.branches.end(), b.bottom - 4);
+      const int branches = laneA < laneB ? int(hi - lo) : 0;
+      const bool stem = (a.fromLeft ? laneA > laneB : laneA < laneB) && a.source > b.top + 4 && a.source < b.bottom - 4;
+      return branches + stem;
+    };
+    Lanes lanes;
+    for (auto& [trunk, span] : order) {
+      std::sort(span.branches.begin(), span.branches.end());
+      int bestLane = kRailLanes - 1;
+      float best = std::numeric_limits<float>::infinity();
+      for (int lane = kRailLanes - 1; lane >= 0; --lane) {
+        const float overlap = std::max(0.f, std::min(until[lane], span.bottom) - span.top);
+        float score = overlap > 0 ? 24 + overlap : 0;
+        // The last few nearby trunks are enough to guide a greedy placement. Keep work bounded in dense sessions.
+        const size_t first = placed.size() > 48 ? placed.size() - 48 : 0;
+        for (size_t i = first; i < placed.size(); ++i) {
+          const auto& [other, slot] = placed[i];
+          if (other->bottom <= span.top) continue;
+          score += crossings(span, *other, lane, slot) + crossings(*other, span, slot, lane);
+        }
+        if (score < best) { best = score; bestLane = lane; }
+      }
+      until[bestLane] = std::max(until[bestLane], span.bottom);
+      lanes.emplace(trunk, bestLane);
+      placed.push_back({&span, bestLane});
+    }
+    return lanes;
+  });
+  fTidyButton->setText("Tidying…");
+  fTidyButton->setEnabled(false);
+  wakeAt(now() + 0.05);
+  invalidate();
+#endif
+}
+
+void TrackCableRail::wake(double t) {
+  if (!fTidy.valid()) return;
+  if (fTidy.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { wakeAt(t + 0.05); return; }
+  Lanes result = fTidy.get();
+  fTidyButton->setText("Tidy");
+  fTidyButton->setEnabled(true);
+  if (fRevision == fTidyRevision) {
+    fLanes = std::move(result);
+    fManual = {};
+  }
+  invalidate();
+}
+
+void TrackCableRail::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const SkColor ground = mix(x.th.panel, SK_ColorBLACK, 0.79f);
+  c->drawRect(b, fillP(ground));
+  fDrawn.clear();
+  fSources = plugs();
+  if (fTidy.valid()) wakeAt(x.now + 0.05);
+  const auto* s = fScreen->song();
+  if (!s || b.width() < 70 || b.height() < 20) return;
+
+  const float edge = b.right() - 3;
+  const float lastLane = edge - 5, firstLane = std::max(kSourceX + 6, lastLane - (kRailLanes - 1) * kLaneGap);
+  const float gap = (lastLane - firstLane) / (kRailLanes - 1);
+  std::map<Trunk, int> local;
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(0, 20, b.right(), b.bottom()));
+  for (const Link& link : fLinks) {
+    const auto& cable = link.cable;
+    if (fHide & (1 << cable.kind)) continue;
+    const float y = targetY(link);
+    if (!std::isfinite(y)) continue;
+    const SkPoint to{edge, y};
+    SkPoint from = plug(cable.kind, cable.source);
+    if (!std::isfinite(from.y())) {
+      if (!link.missing) continue;
+      from = {kSourceX, kSongY + 9};
+    }
+    if (link.missing && cable.kind == Cable::Play) from = {kSourceX + 6, kSongY + 9};
+    if (cable.kind == Cable::Play) from.fY = std::clamp(from.y(), kSongY + 9, std::max(kSongY + 9, b.bottom() - 7));
+    if (std::max(from.y(), y) < 20 || std::min(from.y(), y) > b.bottom()) continue;
+
+    std::vector<SkPoint> path{from};
+    const auto& bends = bendsFor(link);
+    const auto m = bends.find(cable);
+    if (fLook == Look::Tags) path = {{edge - 55, y}, to};
+    else if (m != bends.end()) {
+      for (SkPoint p : m->second) {
+        p.fY -= fScreen->view().y0;
+        squareTo(path, p);
+      }
+      squareTo(path, {edge - 7, y});
+      appendPoint(path, to);
+    } else {
+      const Trunk key{cable.kind, cable.source};
+      const auto lane = fLanes.find(key);
+      const int slot = lane != fLanes.end() ? lane->second : local.try_emplace(key, int(local.size()) % kRailLanes).first->second;
+      const float laneX = firstLane + slot * gap;
+      appendPoint(path, {laneX, from.y()});
+      appendPoint(path, {laneX, y});
+      appendPoint(path, to);
+    }
+    fDrawn.push_back({link, std::move(path)});
+  }
+
+  // Vertical pieces are indexed by x so a horizontal branch only checks its own crossing range.
+  using Vertical = std::tuple<float, float, float, Trunk>;
+  std::set<Vertical> vertical;
+  for (const Drawn& d : fDrawn) {
+    const Trunk trunk{d.link.cable.kind, d.link.cable.source};
+    for (size_t i = 1; i < d.path.size(); ++i) {
+      const SkPoint a = d.path[i - 1], z = d.path[i];
+      if (a.x() == z.x()) vertical.emplace(a.x(), std::min(a.y(), z.y()), std::max(a.y(), z.y()), trunk);
+    }
+  }
+  auto bright = [&](const TrackCable& cable) {
+    if (fBright || cable == fSelected) return true;
+    if (fScreen->trackShown(fScreen->trackRowOf(cable.target))) return true;
+    return cable.kind == Cable::Magnet && !cable.source.empty() && fScreen->trackShown(fScreen->trackRowOf(cable.source));
+  };
+  struct Bridge { float x, y; SkPaint line; };
+  std::vector<Bridge> bridges;
+  auto draw = [&](const Drawn& d, bool lit) {
+    const TrackCable& cable = d.link.cable;
+    const bool waiting = d.link.missing || (cable.kind == Cable::Play && !d.link.automatic);
+    const bool dashed = waiting || d.link.off;
+    const SkColor colour = mix(ground, cableColour(cable.kind), dashed ? (lit ? .65f : .45f) : (lit ? 1.f : .62f));
+    if (d.path.size() < 2) return;
+    SkPaint line = cableP(colour, cable.kind, lit ? .7f : 0);
+    if (dashed) {
+      constexpr float dash[] = {4, 3};
+      line.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(dash, 2), 0));
+    }
+    if (fLook == Look::Tags) {
+      const SkRect tag = SkRect::MakeLTRB(d.path.front().x(), d.path.back().y() - 6, d.path.back().x() - 2, d.path.back().y() + 6);
+      c->drawRect(tag, fillP(ground));
+      c->drawRect(tag, line);
+      c->save();
+      c->clipRect(tag.makeInset(2, 0));
+      txt(c, x, sourceName(cable), tag.left() + 3, tag.centerY() + 3, 9, colour);
+      c->restore();
+      return;
+    }
+    SkPath p;
+    p.moveTo(d.path.front());
+    const Trunk trunk{cable.kind, cable.source};
+    for (size_t i = 1; i < d.path.size(); ++i) {
+      const SkPoint a = d.path[i - 1], z = d.path[i];
+      if (a.y() == z.y()) {
+        const float lo = std::min(a.x(), z.x()), hi = std::max(a.x(), z.x()), dir = a.x() < z.x() ? 1 : -1;
+        std::vector<float> crossings;
+        for (auto v = vertical.lower_bound({lo + 5, -std::numeric_limits<float>::infinity(), 0, {}});
+             v != vertical.end() && std::get<0>(*v) < hi - 5; ++v) {
+          const auto& [at, top, bottom, other] = *v;
+          if (other != trunk && top < a.y() - 4 && bottom > a.y() + 4 &&
+              (crossings.empty() || at - crossings.back() >= 7)) crossings.push_back(at);
+        }
+        if (dir < 0) std::reverse(crossings.begin(), crossings.end());
+        for (float at : crossings) {
+          p.lineTo(at - dir * 3, a.y());
+          p.moveTo(at + dir * 3, a.y());
+          bridges.push_back({at, a.y(), line});
+        }
+      }
+      if (fLook == Look::Curved && a.x() != z.x() && a.y() == z.y() && i + 1 < d.path.size()) {
+        const SkPoint next = d.path[i + 1];
+        const float r = std::min({4.f, std::abs(z.x() - a.x()) / 2, std::abs(next.y() - z.y()) / 2});
+        if (r > 0) {
+          p.lineTo(z.x() - std::copysign(r, z.x() - a.x()), z.y());
+          p.quadTo(z.x(), z.y(), z.x(), z.y() + std::copysign(r, next.y() - z.y()));
+          continue;
+        }
+      }
+      p.lineTo(z);
+    }
+    c->drawPath(p, line);
+    const SkPoint end = d.path.back();
+    SkPath arrow;
+    arrow.moveTo(end); arrow.lineTo(end.x() - 6, end.y() - 3);
+    arrow.lineTo(end.x() - 6, end.y() + 3); arrow.close();
+    c->drawPath(arrow, fillP(colour));
+  };
+  for (const Drawn& d : fDrawn) if (!bright(d.link.cable)) draw(d, false);
+  for (const Drawn& d : fDrawn) if (bright(d.link.cable)) draw(d, true);
+  for (const Bridge& bridge : bridges) {
+    SkPath p;
+    p.moveTo(bridge.x - 3, bridge.y);
+    p.quadTo(bridge.x, bridge.y - 7, bridge.x + 3, bridge.y);
+    SkPaint gap = bridge.line;
+    gap.setColor(ground);
+    gap.setStrokeWidth(bridge.line.getStrokeWidth() + 3);
+    gap.setPathEffect(nullptr);
+    c->drawPath(p, gap);
+    c->drawPath(p, bridge.line);
+  }
+
+  for (const Source& from : fSources) {
+    if (fHide & (1 << from.kind)) continue;
+    const SkColor colour = cableColour(from.kind);
+    if (from.at.x() == kSourceX) {
+      c->save();
+      c->clipRect(SkRect::MakeLTRB(1, from.at.y() - 8, kSourceX - 6, from.at.y() + 8));
+      txt(c, x, from.id.empty() ? "Song" : from.name, 3, from.at.y() + 3, 10, x.th.ink);
+      c->restore();
+    }
+    c->drawCircle(from.at, 5, fillP(ground));
+    SkPaint ring = cableP(colour, from.kind);
+    ring.setStrokeWidth(1.5f);
+    c->drawCircle(from.at, 3.8f, ring);
+  }
+  if (fPencil && !fStroke.empty()) {
+    SkPath p;
+    p.moveTo(plug(fPencil->kind, fPencil->id));
+    for (SkPoint at : fStroke) p.lineTo(at);
+    c->drawPath(p, cableP(cableColour(fPencil->kind), fPencil->kind));
+  }
+  if (fCablePress && fCablePress->moved) {
+    const Drawn& d = fCablePress->cable;
+    SkPath p;
+    p.moveTo(d.path.front());
+    for (size_t i = 1; i < d.path.size(); ++i) p.lineTo(d.path[i]);
+    c->drawPath(p, cableP(cableColour(d.link.cable.kind), d.link.cable.kind, 1));
+  }
+  c->restore();
+}
+
+int TrackCableRail::sourceAt(SkPoint p) const {
+  if (p.y() < 20) return -1;
+  for (int i = (int)fSources.size() - 1; i >= 0; --i) {
+    const Source& from = fSources[i];
+    if (!(fHide & (1 << from.kind)) && distanceTo(p, from.at, from.at) <= 8) return i;
+  }
+  return -1;
+}
+
+int TrackCableRail::cableAt(SkPoint p) const {
+  if (!bounds().contains(p.x(), p.y()) || p.y() < 20) return -1;
+  float best = 6, end = std::numeric_limits<float>::infinity();
+  int found = -1;
+  for (int i = 0; i < (int)fDrawn.size(); ++i) {
+    const auto& path = fDrawn[i].path;
+    const float dy = std::abs(p.y() - path.back().y());
+    for (size_t j = 1; j < path.size(); ++j) {
+      const float d = distanceTo(p, path[j - 1], path[j]);
+      if (d < best || (d == best && found >= 0 && dy < end)) { found = i; best = d; end = dy; }
+    }
+  }
+  return found;
+}
+
+Cursor TrackCableRail::cursorAt(SkPoint p, uint32_t) const {
+  if (fPencil || sourceAt(p) >= 0) return Cursor::Pen;
+  if (fCablePress && fCablePress->moved) return Cursor::Grabbing;
+  if (cableAt(p) >= 0) return Cursor::Point;
+  return Cursor::Arrow;
+}
+
+std::string TrackCableRail::hintAt(SkPoint p) const {
+  if (const int i = sourceAt(p); i >= 0) return fSources[i].name + " · Draw to a track";
+  if (const int i = cableAt(p); i >= 0) return sourceName(fDrawn[i].link.cable) + " · Click to open, drag to move";
+  return {};
+}
+
+bool TrackCableRail::scroll(const ScrollEvent& e, SkPoint p) {
+  if (p.x() < kSourceX + 7 && p.y() >= kInputY - 8 && !fPencil && fKeyboards.size() > 1) {
+    fFirstKeyboard = std::clamp(fFirstKeyboard + (e.dy < 0 ? 1 : e.dy > 0 ? -1 : 0), 0, (int)fKeyboards.size() - 1);
+    moved();
+  } else fScreen->timeline()->wheelPan(0, e.dy, e.precise);
+  return true;
+}
+
+bool TrackCableRail::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down) {
+    if (e.button > 1) return false;
+    cancel();
+    if (const int i = sourceAt(p); i >= 0 && e.button == 0) {
+      fPencil = fSources[i];
+      fStroke = {fPencil->at};
+      ++fRevision;
+      invalidate();
+    } else if (const int i = cableAt(p); i >= 0) {
+      const auto& d = fDrawn[i];
+      if (e.button == 1) inspect(d.link, {e.x, e.y});
+      else {
+        fCablePress = CablePress{d, p};
+        for (size_t j = 1; j + 2 < d.path.size(); ++j)
+          if (distanceTo(p, d.path[j], d.path[j + 1]) < 5) { fCablePress->segment = j; break; }
+      }
+    } else if (e.button == 1) options({e.x, e.y});
+    return true;
+  }
+  if (fCablePress) {
+    auto& press = *fCablePress;
+    if (e.kind == PointerEvent::Move && press.segment && distanceTo(p, press.at, press.at) > 4) {
+      auto& a = press.cable.path[press.segment];
+      auto& b = press.cable.path[press.segment + 1];
+      if (a.x() == b.x()) a.fX = b.fX = std::clamp(std::round(p.x() / 7) * 7, kSourceX + 6, bounds().right() - 9);
+      else a.fY = b.fY = std::clamp(std::round(p.y() / 8) * 8, 21.f, std::max(21.f, bounds().bottom()));
+      press.moved = true;
+      invalidate();
+    }
+    if (e.kind == PointerEvent::Up) {
+      const auto saved = std::move(*fCablePress);
+      fCablePress.reset();
+      if (saved.moved) {
+        auto& manual = bendsFor(saved.cable.link)[saved.cable.link.cable];
+        manual.assign(saved.cable.path.begin() + 1, saved.cable.path.end() - 1);
+        for (SkPoint& at : manual) at.fY += fScreen->view().y0;
+        ++fRevision;
+        invalidate();
+      } else inspect(saved.cable.link, {e.x, e.y});
+    }
+    return true;
+  }
+  if (fPencil && e.kind == PointerEvent::Move) {
+    const SkPoint at{std::clamp(p.x(), kSourceX + 6, bounds().right() - 9), std::clamp(p.y(), 21.f, std::max(21.f, bounds().bottom()))};
+    if (distanceTo(at, fStroke.back(), fStroke.back()) >= 5) {
+      if (fStroke.size() >= 64) {  // keep sampling the whole gesture, including its tail
+        for (size_t i = 1; i < 32; ++i) fStroke[i] = fStroke[2 * i];
+        fStroke.resize(32);
+      }
+      fStroke.push_back(at);
+      invalidate();
+    }
+    return true;
+  }
+  if (!fPencil || e.kind != PointerEvent::Up) return false;
+  const Source from = *fPencil;
+  auto stroke = std::move(fStroke);
+  cancel();
+  if (distanceTo(p, from.at, from.at) < 5) {
+    if (window()) window()->notify("Draw from plug to a track", 0);
+    return true;
+  }
+  SkRect row;
+  const int t = fScreen->trackUnder({e.x, e.y}, row);
+  const auto* s = fScreen->song();
+  if (!cableTrack(s, t) || !row.contains(e.x, e.y)) {
+    if (window()) window()->notify("Drop cable on an instrument track", 0);
+    return true;
+  }
+  const TrackCable cable{from.kind, from.id, s->tracks[t].id};
+  if (!connect(cable)) return true;
+  const auto link = std::find_if(fLinks.begin(), fLinks.end(), [&](const Link& l) { return !l.automatic && l.cable == cable; });
+  const SkPoint to{bounds().right() - 3, link == fLinks.end() ? trackY(cable.target, cable.kind) : targetY(*link)};
+  stroke.push_back(to);
+  auto path = cleanStroke(from.at, to, stroke);
+  if (path.size() > 2 && stroke.size() > 2) {
+    for (SkPoint& at : path) at.fY += fScreen->view().y0;
+    // Keep only the interior. Track plugs follow their rows on scroll, resize and reorder.
+    fManual.assigned[cable] = std::vector<SkPoint>(path.begin() + 1, path.end() - 1);
+  }
+  invalidate();
+  return true;
+}
+
+void TrackCableRail::inspect(const Link& link, SkPoint win) {
+  const TrackCable cable = link.cable;
+  const auto* s = fScreen->song();
+  const int t = s ? s->trackIndex(cable.target) : -1;
+  if (t < 0 || !window()) return;
+  fSelected = cable;
+  invalidate();
+  const size_t serial = fSongSerial;
+  auto edit = [this, serial, cable](std::optional<bool> on, bool create = false, const char* source = nullptr) {
+    if (fSongSerial != serial) return;
+    change(cable, on, create, source);
+  };
+  MenuItem head{sourceName(cable) + " → " + s->tracks[t].name};
+  head.head = head.typed = true;
+  head.sub = kKinds[cable.kind].tip;
+  std::vector<MenuItem> items{std::move(head)};
+  auto info = [&](std::string text, bool soon = false) {
+    MenuItem item{std::move(text)};
+    item.soon = soon;
+    item.head = !soon;
+    items.push_back(std::move(item));
+  };
+  if (cable.kind == Cable::Magnet) {
+    const Value magnet = s->trackValue(t).get("kmag");
+    const auto source = magnet.get("source").str();
+    const auto strength = magnet.get("strength").str();
+    info("Strength · " + std::string(strength.empty() ? "Gentle" : strength));
+    MenuItem songOnly{"Song Only", [this, serial, target = cable.target, on = !link.off] {
+      if (fSongSerial == serial) change({Cable::Magnet, {}, target}, on, true);
+    }};
+    songOnly.check = true;
+    songOnly.checked = cable.source.empty();
+    items.push_back(std::move(songOnly));
+    if (!cable.source.empty()) {
+      if (link.missing) info(al::magnet::isPushSource(cable.source) ? "Push disconnected" : "Leader missing");
+      else info("Live chord", true);
+      if (link.automatic) info("Automatic route");
+      MenuItem both{"Song and Leader", [edit, on = !link.off] { edit(on, false, "auto"); }};
+      both.check = true;
+      both.checked = !al::magnet::leaderOnly(al::magnet::followMode(source));
+      items.push_back(std::move(both));
+      MenuItem leader{"Leader Only", [edit, on = !link.off] { edit(on, false, "track"); }};
+      leader.check = true;
+      leader.checked = source == "track";
+      leader.sub = "Follow pitches played by leader";
+      items.push_back(std::move(leader));
+      MenuItem chords{"Leader Chords", [edit, on = !link.off] { edit(on, false, "chord"); }};
+      chords.check = true;
+      chords.checked = source == "chord";
+      chords.sub = "Recognise chords across closely spaced notes";
+      items.push_back(std::move(chords));
+    }
+    if (cable.source.empty() || !al::magnet::leaderOnly(al::magnet::followMode(source))) {
+      const auto* piano = fScreen->pianoRoll();
+      std::string chord = piano && piano->scale > 0 ? piano->keyName() : "No song key";
+      const auto lane = s->chords();
+      if (const auto* k = pr::chordAt(lane, fScreen->playing() ? fScreen->beatNow() : fScreen->cursor())) chord = pr::chordName(k->r, k->q);
+      info("Song harmony · " + chord);
+    }
+  } else {
+    if (link.missing) info("Keyboard disconnected");
+    if (link.automatic) info("Automatic route");
+    const Value pins = s->trackValue(t).get("playCables");
+    const bool push = pins.at(playSlot(pins, cable.source)).get("push").boolean() ||
+        std::any_of(fKeyboards.begin(), fKeyboards.end(), [&](const CableKeyboard& k) { return k.push && k.id == cable.source; });
+    if (!push) info("Pinned play routing", true);
+  }
+  if (cable.kind == Cable::Play && link.automatic) {
+    const Value pins = s->trackValue(t).get("playCables");
+    if (playSlot(pins, cable.source) == pins.size()) items.push_back({"Pin Cable", [edit] { edit(true, true); }});
+  } else {
+    items.push_back({link.off ? "Enable Cable" : "Disable Cable", [edit, off = link.off] { edit(off); }});
+    items.push_back({"Remove Cable", [edit] { edit(std::nullopt); }});
+  }
+  openMenu(*window(), std::move(items), win);
+}
+
+void TrackCableRail::options(SkPoint win) {
+  if (!window()) return;
+  std::vector<MenuItem> items;
+  auto toggle = [&](const char* name, bool on, std::function<void()> run) {
+    MenuItem item{name, std::move(run)};
+    item.check = true;
+    item.checked = on;
+    items.push_back(std::move(item));
+  };
+  for (auto kind : {Cable::Magnet, Cable::Play})
+    toggle(kKinds[kind].name, !(fHide & (1 << kind)), [this, kind] { fHide ^= 1 << kind; invalidate(); });
+  toggle("All Cables Bright", fBright, [this] { fBright = !fBright; invalidate(); });
+  items.push_back({"-"});
+  const std::pair<Look, const char*> styles[] = {{Look::Square, "Square"}, {Look::Curved, "Curved"}, {Look::Tags, "Tags Only"}};
+  for (const auto& [look, name] : styles)
+    toggle(name, look == fLook, [this, look] { fLook = look; invalidate(); });
+  if (!fKeyboards.empty()) {
+    MenuItem sources{"Scroll to Keyboard"};
+    for (const auto& k : fKeyboards) {
+      MenuItem input{k.name, [this, id = k.id] {
+        for (int i = 0; i < (int)fKeyboards.size(); ++i) if (fKeyboards[i].id == id) { fFirstKeyboard = i; moved(); break; }
+      }};
+      input.typed = true;
+      sources.kids.push_back(std::move(input));
+    }
+    items.push_back(std::move(sources));
+  }
+  MenuItem devices{"Devices on Cables"};
+  devices.soon = true;
+  items.push_back(std::move(devices));
+  items.push_back({"Hide Cables", [this] { fScreen->showTrackCables(false); }});
+  openMenu(*window(), std::move(items), win);
 }
 
 }  // namespace fn::ui

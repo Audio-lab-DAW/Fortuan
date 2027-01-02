@@ -127,8 +127,9 @@ struct Clip {
   double early = 0;        // recorded with sound from before Record: this many seconds at its recording's start (c.early, files/early.cpp)
   std::string tie;         // tied with the clips of the same id (c.tie): picked, moved, copied and deleted together (song/clip_hold.cpp)
   bool tied = false;       // there are others with this tie in the song
+  int bond = -1;           // the set it belongs to, tied or in an edit group (song/edit_group.cpp); -1 = on its own
   bool lock = false;       // locked by the user (c.lock)
-  bool held = false;       // locked, or tied to a clip that is: nothing moves, trims, cuts or deletes it
+  bool held = false;       // locked, or in a set with a clip that is: nothing moves, trims, cuts or deletes it
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
 
@@ -177,6 +178,8 @@ struct Track {
   float mxw = 0;                                        // the Mixer strip's own width (t.mxw), 0 = the Mixer's width
   SkColor color = 0xff7a8bff;
   int depth = 0;  // how many groups it sits in
+  bool editAll = false;   // a group: its tracks are edited together (t.editAll, song/edit_group.cpp)
+  std::string editIn;     // the group whose tracks are edited together with this one, "" = none
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool film = false;  // it stays with the film: its clips keep their seconds when the tempo changes (docs/native-ui/video.md)
   bool hidden = false;  // inside a folded group
@@ -368,6 +371,8 @@ class Song {
 
   std::string damaged;  // tracks that could not be read when the file was opened (what to say); empty: all of it read
   std::string path, name;
+  const std::string magnetSession;
+  std::string magnetProject() const;
   std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
   uint64_t keepSeq = 0;  // the state that file holds
   uint64_t otherEdits = 0;  // changes that are no step of the store (a new name, a view value): they are kept too
@@ -508,6 +513,18 @@ class Song {
   static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
   static int undoKeep;
   bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
+  // the same file made by another thread: everything it needs is taken along here (shared, nothing big is copied), then write() may run
+  // beside whatever happens to the song. Plug-ins and ARA are not asked for their newest settings (beforeWrite), so nothing stops for it
+  struct CopyJob {
+    fm::Value song;
+    fm::pf::Song file;
+    bool hasFile = false;
+    fm::pf::SaveInfo info;
+    fm::pf::History history;
+    bool withHistory = false;
+    bool pack(std::string& bytes, fm::pf::PieceCache& pieces, std::string& err);
+  };
+  CopyJob copyJob() const;
   bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
   // ---- one song, several people (app/together): what came from the others, laid into the song and all its undo steps. f gets each
   // state with the song's own clips on the tracks (a Live page that is shown comes back after it) and gives it back changed
@@ -518,6 +535,7 @@ class Song {
   void takePlugStates(const std::map<std::string, std::string>& byKey);   // settings that came: loaded plug-ins get them too
   std::string soundBytes(const std::string& id) const;                    // a sound as the file keeps it (FLAC or f32z), "" = not here
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
+  static std::function<void(Song&)> atSave;  // the song is about to be saved: the last moment to change it (Gaia's "When saved")
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
   // The Time Machine's versions in the song file: the app puts them into `h` (saving = the song's own file, not a copy).
@@ -644,7 +662,13 @@ class Song {
   // ---- tied and locked clips (song/clip_hold.cpp)
   bool tieClips(const std::vector<std::string>& ids);    // two or more clips: one group; false = they are one already
   bool untieClips(const std::vector<std::string>& ids);
-  std::vector<std::string> tiedTo(const std::string& id) const;  // the clip with all it is tied to, and their repeats
+  std::vector<std::string> tiedTo(const std::string& id) const;  // the clip with its whole set (tied, or edited together), and their repeats
+  // ---- the tracks of a group edited together (song/edit_group.cpp)
+  // the clip itself first, then those of its edit group that play with it, one id for a repeated clip. edge 0 = only the ones that begin with it, 1 = that end with it
+  std::vector<std::string> editMates(const std::string& id, int edge = -1) const;
+  std::vector<int> editTracks(int track) const;  // the track, or all that are edited together with it
+  int editGroupOf(int track) const;              // the group that is edited together, else the one it is in; -1 = none
+  bool setEditAll(int group, bool on);
   bool lockClips(const std::vector<std::string>& ids, bool on);
   bool held(const std::string& id) const;
   std::vector<std::string> freeOf(const std::vector<std::string>& ids) const;  // without the locked ones; tells the user when there were some
@@ -882,7 +906,7 @@ class Song {
   bool removeLane(int track, const std::string& key, bool archive);
   // a lane's trim (song/auto_trim.h), with the line as it is without it
   AutoTrim trimOf(const std::string& pid) const;
-  bool setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label);
+  bool setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label, bool live = false);
   bool keepTrim(const std::string& pid);  // the line stays as it sounds, its trim is 0 again
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
   // ---- the warp bar (song/warp_group.cpp)
@@ -898,6 +922,7 @@ class Song {
   bool unlinkWarps(const std::vector<std::string>& ids);
   bool starWarp(const std::string& id);                     // makes it the reference, or no longer
   bool setWarpValues(const std::vector<std::pair<std::string, fm::Value>>& v, const char* label);  // each clip's own c.warp
+  void warpMates(fm::Tx& t) const;                          // a warp changed in an edit group: its clips are warped together from now on
   void shareWarp(fm::Tx& t) const;                          // an edit's warp goes to its group and its repeats, before the commit
   std::vector<WarpPt> warpMarks(const Clip& c) const;       // its markers; none yet: the plain ones
   static std::vector<WarpPt> warpPts(const fm::Value& warp);
@@ -1318,6 +1343,8 @@ class Song {
   bool wasRecorded(const std::string& buf) const { return fRecorded.count(buf) > 0; }  // in this run
   size_t lostTracks() const { return fFile.lost.size(); }  // tracks of its file that could not be read
   bool hasNewAudio() const { return !fNewParts.empty(); }
+  const std::vector<fm::pf::SaveInfo::Part>& newParts() const { return fNewParts; }  // what its file does not have yet (files/edit_safe.h)
+  const fm::Value& fileView() const { return fFile.view; }                          // what is kept with the song and is no edit
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   // want: only these sounds (the tracks taken out of another song need no more), none given = all
   int writeAudio(const std::string& dir, std::string& err, const std::function<bool(const std::string& id)>& want = {});
