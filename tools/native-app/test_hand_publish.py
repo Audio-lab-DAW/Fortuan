@@ -158,6 +158,14 @@ class Test(unittest.TestCase):
         self.assertIn(b'deb', page.values())
         self.assertEqual(self.gh.pages[OLD][DEB], b'deb')
 
+    def test_linux_list(self):
+        image = self.dir / (hp.LINUX + 'AppImage')
+        image.write_bytes(b'image one')
+        self.go(*self.both, '--linux', self.dir)
+        block = json.loads(self.gh.pages[hp.ps.LISTS][hp.ps.manifest_name('linux')])['linux']
+        self.assertEqual(block['sha256'], hp.sha(image))
+        self.assertIn('older-versions/Fortuan-Native-1.872-build2000-linux-x64.AppImage', block['url'])
+
     def test_install_scripts(self):
         self.gh.pages[OLD].update({hp.SETUP: b'setup', 'install.sh': b'old', 'install.ps1': b'old'})
         self.go('--mac-zip', self.mac)
@@ -189,6 +197,20 @@ class Test(unittest.TestCase):
         self.assertEqual(json.loads(self.gh.pages[hp.ps.LISTS][hp.ps.manifest_name('win')])['version'], '1.872')
         with self.assertRaisesRegex(ValueError, 'Mac already has 1.873'):
             self.go('--mac-zip', self.mac)
+
+    def test_no_page_no_list(self):
+        """2 Jan 2027: the Mac's list said 1.874 while its page could not be made, so no later run finished it."""
+        run = self.gh.run
+
+        def refuse(command, action, *args):
+            if action == 'create':
+                raise hp.subprocess.CalledProcessError(1, 'gh')
+            return run(command, action, *args)
+        with patch.object(self.gh, 'run', refuse), self.assertRaises(hp.subprocess.CalledProcessError):
+            self.go('--mac-zip', self.mac)
+        self.assertNotIn(hp.ps.LISTS, self.gh.pages)
+        self.go('--mac-zip', self.mac)
+        self.assertEqual(self.gh.latest, TAG)
 
     def test_newer_version_with_a_lower_build(self):
         self.gh.latest = 'fortuan-1.871-build2005'
