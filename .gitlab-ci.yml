@@ -202,7 +202,7 @@ publish-mac:
   extends: .publish
   needs: [mac]
   rules:
-    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "mac")'
+    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "mac") && $CI_COMMIT_BRANCH =~ /^(main|claude\/store-msix)$/'
   script:
     - if out mac; then echo "Mac $version is out already"; else publish --mac-zip Fortuan-Native-mac-universal.zip --mac-pkg Fortuan-macOS.pkg; fi
 
@@ -210,7 +210,7 @@ publish-windows:
   extends: .publish
   needs: [windows]
   rules:
-    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "windows")'
+    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "windows") && $CI_COMMIT_BRANCH =~ /^(main|claude\/store-msix)$/'
   script:
     - if out win; then echo "Windows $version is out already"; else publish --win-zip Fortuan-Native-windows-x64.zip --win-setup Fortuan-Windows-Setup.exe; fi
 
@@ -218,6 +218,6 @@ publish-linux:
   extends: .publish
   needs: [linux]
   rules:
-    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "linux")'
+    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "linux") && $CI_COMMIT_BRANCH =~ /^(main|claude\/store-msix)$/'
   script:
     - publish --linux dist
