@@ -1,7 +1,6 @@
 // Fortuan Native (task NUI stage 16): audio files in and out. Reads WAV (16/24/32-bit int, 32/64-bit float), FLAC and MP3,
-// writes WAV (16 / 24 bit, 32-bit float), FLAC (16 / 24 bit, own encoder: fixed predictors + Rice codes) and MP3 (shine,
-// LGPL, 44.1 / 48 / 32 kHz), and does the export's post-processing (loudness to a target, peak normalise, true-peak
-// limiter, TPDF dither with optional noise shaping). Everything here is plain functions on a stereo float buffer.
+// writes WAV (16 / 24 bit, 32-bit float), FLAC (16 / 24 bit), MP3 (shine, 44.1 / 48 / 32 kHz) and stereo IAMF
+// (24-bit / 48 kHz LPCM). Export post-processing includes loudness, peak normalise, true-peak limiting and TPDF dither.
 #pragma once
 #include <cstdint>
 #include <memory>
@@ -26,7 +25,9 @@ bool readAudioBytes(const std::string& bytes, Pcm& out, std::string& err);
 struct WavInfo { double secs = 0, rate = 0; int channels = 0; };
 bool wavInfo(const std::string& path, WavInfo& out);  // from the head of a WAV file, without reading its sound
 
-enum class Format { Wav, Flac, Mp3 };
+enum class Format { Wav, Flac, Mp3, Iamf };
+inline constexpr int kIamfRate = 48000;
+inline constexpr int kIamfBits = 24;
 struct WriteOpts {
   Format format = Format::Wav;
   int bits = 24;            // 16, 24, 32 (= float, WAV only; FLAC takes 24)

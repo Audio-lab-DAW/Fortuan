@@ -80,6 +80,7 @@ static void bounceRender(BounceRun& r, int threads, bool bg, BounceShare& share)
     long long quanta = 0; int use = threads;
     std::unique_ptr<al::NodePool> pool;
     if (threads > 1 && G->nodes.size() > 1) { al::NodePool::Hooks h; h.begin = [](int) { al::npsg::quiet() = true; }; pool.reset(new al::NodePool(threads, h)); }
+    G->fullClipReplay = true;
     G->seek((size_t)r.f0);   // the graph's sources start 'lat' frames late (delay compensation): that much more is rendered and dropped
     if (XT) { int direct = 0; for (int s : XT->used) pvTake(XT, G, s, 1, direct); }   // task VE7: the export's table: its values into this graph (a graph target's becomes its base)
     if (!ear && !sealer) { std::vector<uint8_t> moves(G->nodes.size(), 0); for (auto& L : AS->lanes) if (L.kind == PK_VOL && L.node >= 0) moves[(size_t)L.node] = 1; G->skipUnheard(moves, AS->ties); }

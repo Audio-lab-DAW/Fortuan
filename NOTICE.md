@@ -13,6 +13,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | Part | Where | Licence |
 | --- | --- | --- |
 | ARA API (Celemony) | `native/third_party/ara_api/` | Apache-2.0 ([LICENSE.txt](native/third_party/ara_api/LICENSE.txt)) |
+| libiamf reference decoder (Alliance for Open Media) | Linux CI checks for IAMF export | BSD-3-Clause-Clear ([LICENSE](https://github.com/AOMediaCodec/libiamf/blob/v2.0.1/LICENSE)) |
 | Chromium's Web Audio nodes (The Chromium Authors; portions Google and Apple), ported to C++ statement by statement | `native/engine/core/` (`biquad.h`, `bufsrc.h`, `convolver.h`, `dyncomp.h`, `waveshaper.h`, `webnodes.h`, `timeline.h`, `nodes_auto.h`, `graph.h`), `native/dsp/al_mix.h` | BSD-3-Clause ([text](docs/licenses/chromium-LICENSE.txt)) |
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
@@ -33,6 +34,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | stb_vorbis 1.25 (Sean Barrett): OGG decoding in the native app | `native/third_party/stb/stb_vorbis.c` | MIT or public domain (licence text at the end of the file) |
 | FAAD2 2.11.4 (M. Bakker, Nero AG): AAC decoding of M4A files in the native app. Code from FAAD2 is copyright (c) Nero AG, www.nero.com | `native/third_party/faad2/` | GPL-2.0-or-later ([COPYING](native/third_party/faad2/COPYING)) |
 | shine 3.1.1 (MP3 encoder of the native app's export) | `native/third_party/shine/` | LGPL-2.0-or-later ([COPYING](native/third_party/shine/COPYING)) |
+| File layouts, no code copied: Logic Pro's ProjectData as published by Evilander/logic2ableton; places of fields in Cubase projects as published by tphzz/cprlib | `native/app/imports/logic_read.cpp`, `cpr_read.cpp` | MIT (both) |
+| libptformat (Damien Zammit, Robin Gareus; commit 8b4f04b, two changes: Windows paths, damaged files): reads Pro Tools sessions | `native/third_party/ptformat/` | LGPL-2.1-or-later ([COPYING.LESSER](native/third_party/ptformat/COPYING.LESSER)) |
 | QR Code generator (Project Nayuki): the code a phone scans to become a microphone | `native/third_party/qrcodegen/` | MIT ([LICENSE](native/third_party/qrcodegen/LICENSE)) |
 | Signalsmith Stretch and Signalsmith Linear (Geraint Luff): time stretching, and the FFT behind `native/dsp/al_fft.h` | `native/third_party/signalsmith/` | MIT ([LICENSE.txt](native/third_party/signalsmith/signalsmith-linear/LICENSE.txt)) |
 | RustFFT bridge | `native/third_party/rustfft_ffi/` | BSD-3-Clause (RustFFT itself MIT or Apache-2.0) |
@@ -59,6 +62,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | AppImage type2-runtime (the AppImage project; with squashfuse, libfuse and zstd), the starter at the front of the Linux AppImage | fetched when the package is made (`tools/native-app/linux/package.sh`, pinned SHA-256) | MIT; BSD-2-Clause (squashfuse); LGPL-2.1 (libfuse); BSD-3-Clause (zstd) |
 | VelociLoops (kunitoki), reads REX loops (.rx2, .rex, .rcy); with Takuya Ooura's FFT | `native/third_party/velociloops/` | The Unlicense ([LICENSE](native/third_party/velociloops/LICENSE)); Ooura's own terms (free to use, copy, change and pass on) |
 | GuitarSet (Qingyang Xi, Rachel Bittner, Johan Pauwels, Xuzhou Ye, Juan Pablo Bello; https://zenodo.org/records/3371780), recordings the network of Catch was taught with, beside our own instruments; no recording is in the app | the numbers in `tools/catch-lab/catch.net` come from them | CC BY 4.0 |
+| Solar System Scope (INOVE), maps of the Earth, the Sun, the planets and Saturn's rings (https://www.solarsystemscope.com/textures/), made from NASA's; made smaller here, Mars, Uranus and Neptune in calmer colours | Gaia's picture: `native/app/res/bodies/` (made by `tools/native-app/make_bodies.py`) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| NASA: the Moon's colour and height (Scientific Visualization Studio, CGI Moon Kit), Pluto (PIA20291; NASA/JHUAPL/SwRI), the shape of Bennu (NASA 3D Resources) | the same | Public domain |
 | Yoga (Meta) | native app (`native/app/`), flexbox layout of the view tree, fetched at build time (pinned commit) | MIT |
 | Ubuntu 26.04 packages | the system image (`tools/own-system/`), fetched when it is built | each package's own, in the image under `/usr/share/doc/*/copyright` |
 | snd_hda_macbookpro (davidjo), T1Bridge (Standard Agents; its Touch Bar service changed by `tools/own-system/drivers/touchbar.patch`) and applespi-haptic (ukbodypilot; the Linux kernel's applespi with taps, changed by `tools/own-system/drivers/trackpad.patch`) | the system image's drivers for the 2017 MacBook Pro, fetched when they are built (pinned commits, `tools/own-system/versions.env`) | GPL-2.0 (the kernel modules), MIT (T1Bridge's programs) |

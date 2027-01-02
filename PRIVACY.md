@@ -1,7 +1,7 @@
 # Fortuan: privacy policy
 
-Fortuan has no account, no advertising and no analytics. Songs, recordings and settings stay on your computer, unless you connect a cloud of your own (below).
-The makers of Fortuan receive nothing from the app unless you press Send in its Feedback window, ask for a tutorial from the ? menu's search (or choose to always tell them), press "Send report" in the window that comes after a crash (or choose there or in Settings to always send them), or say yes when it offers to report sound gaps or slow pictures, or share what Fortuan learned from your playing (below; its box in setup starts ticked and counts when you press Done). The same feedback can be sent on a web page ([below](#feedback)).
+You can use Fortuan without an account. Fortuan shows no ads. Songs, recordings and settings stay on your computer, unless you connect a cloud of your own (below).
+Apart from the optional account and daily count below, the makers of Fortuan receive nothing from the app unless you press Send in its Feedback window, ask for a tutorial from the ? menu's search (or choose to always tell them), press "Send report" in the window that comes after a crash (or choose there or in Settings to always send them), or say yes when it offers to report sound gaps or slow pictures, or share what Fortuan learned from your playing (below; its box in setup starts ticked and counts when you press Done). The same feedback can be sent on a web page ([below](#feedback)).
 
 Fortuan goes online only for the things below. As with any download, the service that answers sees your IP address.
 
@@ -30,6 +30,20 @@ Fortuan goes online only for the things below. As with any download, the service
 API keys are kept in the Windows Credential Manager or the Mac's Keychain; on Linux in the file `~/.config/Fortuan Native/keys.json`, which only you can read.
 On Linux the app does not look for new versions by itself.
 
+## Fortuan Account and Daily Count
+
+This section describes the draft account service at login.fortuan421.com.
+
+If you sign in, we keep your email address and any display name your sign-in provider shares. We also keep your ways in, computer name, join date, and last time the service heard from a signed-in app. This helps the owner fix sign-in and update problems. Only Fortuan's service owner can open the private Users page. It has no access to your songs or what you do in Fortuan.
+
+At sign-in and at most once every 24 hours afterwards, a signed-in app can send Fortuan's version, your operating system, and the country set in your computer's region settings. If a field is missing, we keep its last reported value, if any. We never look up your country from your IP address. The host sees the IP address needed to make the connection. Fortuan does not store raw IP addresses: while a sign-in waits it keeps a scrambled mark of your network, so the mail's button knows whether it was pressed nearby. Sign-in uses short-lived rate-limit keys to stop repeated requests.
+
+We keep the latest account details until account deletion. Recent successful sign-ins are kept for 30 days. A sign-in mail address and its delivery status can be kept for up to a day, plus the time until the next daily cleanup. Owner actions are logged for 90 days. You can ask for a copy or for correction or deletion at [hello@fortuan421.com](mailto:hello@fortuan421.com).
+
+Fortuan news mail is off unless you tick its box and save. We keep your choice and when you made it. You can turn it off from a news mail or change your choice when signed in. Sign-in codes and security messages work either way.
+
+**Count this Fortuan anonymously** in Settings > General starts off. If you switch it on, Fortuan remembers the first launch it tries to count each UTC day on this computer. It sends a one-byte flag to the login service without an account or computer ID, cookies, country, version or system details. The service keeps only each day's total, for up to a year. No IP address is stored for the count. The number can miss offline launches and apps left open through the next day. Turn the setting off to stop future reports.
+
 ## Feedback
 
 What you send in the app or on the feedback page is kept with the day and time and where it came from (the app, or which link): what you wrote, what you ticked, and an email or name if you gave one. Your IP address is not kept, and there are no cookies, ads or tracking.
@@ -42,6 +56,8 @@ An email or name is deleted after a year. You can take an answer back right afte
 Crash and performance reports are read by a program that puts the same ones together, and an AI helps to repair what it finds. Fortuan is made in public, so the names of the program's functions, the kinds of steps, the version and the kind of computer (such as "mac-arm64") can appear there. What you wrote never does.
 Your computer remembers which reports it sent, so that Fortuan can tell you when one is fixed. That is looked up on your computer; nothing is sent for it.
 An AI helps to group the answers, and one may be quoted without saying who wrote it. The page and the answers are on Cloudflare, which sees your IP address as any web host does ([its policy](https://www.cloudflare.com/privacypolicy/)).
+
+Questions about your data or this page: [hello@fortuan421.com](mailto:hello@fortuan421.com).
 
 ## Other programs and services
 

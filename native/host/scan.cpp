@@ -82,7 +82,7 @@ std::vector<std::string> findPluginFiles(const std::vector<std::string>& folders
         for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) items.push_back(it->path());
         std::sort(items.begin(), items.end());
         for (auto& p : items) {
-            if (p.extension() == ext) out.push_back(p.string());      // a bundle (a folder) or a single file: do not look inside
+            if (p.extension() == ext) { const auto s = p.stem(); if (s != "Fortuan Bridge" && s != "FortuanBridge") out.push_back(p.string()); }   // a bundle (a folder) or a single file: do not look inside. Never Fortuan Bridge: Fortuan would host itself
             else if (fs::is_directory(p, ec)) walk(p, depth + 1);
         }
     };

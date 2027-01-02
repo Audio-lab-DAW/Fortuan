@@ -11,6 +11,7 @@
 #include <mach/mach_time.h>
 
 #include <algorithm>
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -74,12 +75,17 @@ class CoreMidi : public MidiSystem {
     // MIDI 2.0 devices come through a port of their own, whole: 32-bit values and every note's own bend. All others stay on the first
     if (fErr == noErr) MIDIInputPortCreateWithProtocol(fClient, CFSTR("in 2.0"), kMIDIProtocol_2_0, &fIn2, ^(const MIDIEventList* l, void* c) { readUmp(l, (InState*)c); });
     if (fErr == noErr) fErr = MIDIOutputPortCreate(fClient, CFSTR("out"), &fOut);
+    // our own port "Fortuan": other programs on this Mac pick it and are linked, with no IAC bus to set up. Its number stays the
+    // same, so they find it again next time (taken by a second Fortuan: that one gets a number of the system's)
+    if (fErr == noErr && MIDISourceCreate(fClient, CFSTR("Fortuan"), &fSelfOut) == noErr) MIDIObjectSetIntegerProperty(fSelfOut, kMIDIPropertyUniqueID, 0x46524E31);   // colour: none, a port's number
+    if (fErr == noErr && MIDIDestinationCreate(fClient, CFSTR("Fortuan"), &CoreMidi::readSelf, this, &fSelfIn) == noErr) MIDIObjectSetIntegerProperty(fSelfIn, kMIDIPropertyUniqueID, 0x46524E32);   // colour: none, a port's number
   }
   ~CoreMidi() override {
     fSh->sys = nullptr;
     for (auto& [id, src] : fOpenIn) { MIDIPortDisconnectSource(fIn, src.first); if (fIn2) MIDIPortDisconnectSource(fIn2, src.first); }
     if (fClient) MIDIClientDispose(fClient);
     for (auto& [id, src] : fOpenIn) delete src.second;
+    delete fSelfState.exchange(nullptr);   // the client is gone: nothing reads it any more
   }
   std::string name() const override { return "Core MIDI"; }
   std::string error() const override {
@@ -108,14 +114,30 @@ class CoreMidi : public MidiSystem {
       }
       r.push_back(p);
     };
-    for (ItemCount i = 0, n = MIDIGetNumberOfSources(); i < n; i++) add(MIDIGetSource(i), true);
-    for (ItemCount i = 0, n = MIDIGetNumberOfDestinations(); i < n; i++) add(MIDIGetDestination(i), false);
+    // our own two are listed the other way round: what others send to "Fortuan" is an input, what we offer them an output
+    for (ItemCount i = 0, n = MIDIGetNumberOfSources(); i < n; i++)
+      if (MIDIGetSource(i) != fSelfOut) add(MIDIGetSource(i), true);
+    for (ItemCount i = 0, n = MIDIGetNumberOfDestinations(); i < n; i++)
+      if (MIDIGetDestination(i) != fSelfIn) add(MIDIGetDestination(i), false);
+    if (fSelfIn) r.push_back({"in:self", "Fortuan", {}, true, true});
+    if (fSelfOut) r.push_back({"out:self", "Fortuan", {}, false, true});
     return r;
   }
 
   bool open(const std::string& id) override {
     if (fErr != noErr) return false;
     const bool input = id.rfind("in:", 0) == 0;
+    if (id == "in:self") {
+      if (!fSelfIn) return false;
+      if (!fSelfState) fSelfState = new InState{id, fSh, direct};
+      fSelfOpen = true;
+      return true;
+    }
+    if (id == "out:self") {
+      std::lock_guard<std::mutex> g(fOutM);
+      if (fSelfOut) fOpenOut[id] = fSelfOut;
+      return fSelfOut != 0;
+    }
     MIDIEndpointRef e = find(id);
     if (!e) return false;
     if (!input) {
@@ -133,6 +155,7 @@ class CoreMidi : public MidiSystem {
     return true;
   }
   void close(const std::string& id) override {
+    if (id == "in:self") fSelfOpen = false;
     auto it = fOpenIn.find(id);
     if (it != fOpenIn.end()) {
       MIDIPortDisconnectSource(fIn, it->second.first);
@@ -145,6 +168,7 @@ class CoreMidi : public MidiSystem {
   }
   bool send(const std::string& outId, const uint8_t* b, size_t n) override { return put(outId, b, n, 0); }
   bool sendAt(const std::string& outId, const uint8_t* b, size_t n, int64_t atNs) override {
+    if (outId == "out:self") return false;   // a source of our own keeps no time: the sender waits
     static const mach_timebase_info_data_t base = [] { mach_timebase_info_data_t t; mach_timebase_info(&t); return t; }();
     // from now on, as the two clocks part while the Mac sleeps
     const int64_t wait = std::max<int64_t>(0, atNs - midiNowNs());
@@ -162,6 +186,7 @@ class CoreMidi : public MidiSystem {
     MIDIPacket* p = MIDIPacketListInit(pl);
     p = MIDIPacketListAdd(pl, sizeof buf, p, at, n, b);
     if (!p) return false;
+    if (outId == "out:self") return MIDIReceived(it->second, pl) == noErr;
     return MIDISend(fOut, it->second, pl) == noErr;
   }
   MIDIEndpointRef find(const std::string& id) {
@@ -202,6 +227,10 @@ class CoreMidi : public MidiSystem {
     auto* p = new Post{*(std::shared_ptr<Shared>*)ctx, {}, {}, true};
     dispatch_async_f(dispatch_get_main_queue(), p, &CoreMidi::deliver);
   }
+  static void readSelf(const MIDIPacketList* pl, void* me, void*) {
+    auto* s = (CoreMidi*)me;
+    if (InState* st = s->fSelfOpen ? s->fSelfState.load() : nullptr) read(pl, nullptr, st);
+  }
   static void read(const MIDIPacketList* pl, void*, void* srcCtx) {
     auto* st = (InState*)srcCtx;
     const MIDIPacket* p = &pl->packet[0];
@@ -240,6 +269,9 @@ class CoreMidi : public MidiSystem {
   OSStatus fErr = noErr;
   MIDIClientRef fClient = 0;
   MIDIPortRef fIn = 0, fIn2 = 0, fOut = 0;
+  MIDIEndpointRef fSelfOut = 0, fSelfIn = 0;   // "Fortuan": the source others read, the destination they write to
+  std::atomic<InState*> fSelfState{nullptr};
+  std::atomic<bool> fSelfOpen{false};
   std::map<std::string, std::pair<MIDIEndpointRef, InState*>> fOpenIn;
   std::map<std::string, MIDIEndpointRef> fOpenOut;
   std::mutex fOutM;

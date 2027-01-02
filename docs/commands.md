@@ -55,6 +55,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Send to cloud now |  | `cloud.sendNow` |
 | Keep song out of cloud |  | `cloud.keepOut` |
 | Work together… |  | `together.open` |
+| Clean Up Project… |  | `project.tidy` |
 | Send changes |  | `together.send` |
 | Ask for track |  | `together.ask` |
 | Give track to anyone |  | `together.give` |
@@ -345,6 +346,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Clear every solo |  | `track.clearSolos` |
 | Group selected tracks | Cmd/Ctrl+G | `track.group` |
 | Ungroup | Cmd/Ctrl+Shift+G | `track.ungroup` |
+| Edit group's tracks together, or one by one |  | `track.editTogether` |
 | Colour tracks with theme's colours |  | `track.lookColors` |
 | Simplify automation (fewer dots) on the selected track |  | `auto.simplify` |
 | Split stereo pan on or off |  | `track.splitPan` |

@@ -5,6 +5,10 @@
 #include <set>
 
 namespace al { void plugUiSync(const std::function<void()>& f) { f(); } bool plugUiWindows() { return false; } }
+namespace al {   // no plug-in is kept apart here (engine/plug/apart_ara.inc, apart_ara_song.inc)
+std::shared_ptr<AraLink> araFarMake(std::shared_ptr<PluginInstance>, const std::string&, std::string&, bool& is) { is = false; return nullptr; }
+void araFarSong() {} void araFarStore(std::vector<AraArchive>&, long) {} std::string araFarStatus() { return ""; } bool araFarAny() { return false; } void araFarQuit(bool) {}
+}
 using namespace al;
 
 static int fails = 0;

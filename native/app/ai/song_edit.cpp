@@ -75,7 +75,9 @@ int Edit::addInstrument(const std::string& type, const std::string& name, const 
   char c[16];
   std::snprintf(c, sizeof c, "#%06x", (unsigned)(d->color & 0xffffff));
   const int t = addTrack("inst", name, c, id);
-  set(t, "inst", dev::newInst(*d));
+  const Value inst = dev::newInst(*d);
+  set(t, "inst", inst);
+  if (fm::scene::magnetPitched(inst)) set(t, "kmag", fm::scene::magnetDefaults());
   return t;
 }
 

@@ -53,10 +53,6 @@ std::string bar(double norm, bool bipolar);  // 8 glyph cells: 5 full, 3 half, 6
 std::string shortName(const std::string& s, size_t w);
 std::string cells8(const std::vector<std::string>& c);   // 8 cells of 8 chars at columns 0, 9, 17, 26, ...
 std::string cells4(const std::vector<std::string>& c);   // 4 boxes of 17 chars
-// what is chosen, as a lit bar with its name in it (the display has no inverse letters: full cells take the place of the arrow
-// and of every space). `wide`: the line has four boxes of 16, else eight cells of 8
-std::vector<std::pair<int, int>> selSpans(const std::string& line, bool wide);  // first column, width
-std::string selBar(std::string line, bool wide);
 constexpr char kSelGlyph = 127, kFullGlyph = 5, kHalfGlyph = 3, kEmptyGlyph = 6, kRightGlyph = 4;
 }  // namespace p1
 
@@ -79,7 +75,6 @@ class Push1 : public Surface {
 
   // ---- what the Push shows now (the app's Push window mirrors it cell for cell)
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
-  bool wideLines() const { return fWide; }                                 // see p1::selSpans
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
   uint32_t padColor(int i) const { return padShown(fShown[(size_t)i]); }  // as the eye sees it, 0xRRGGBB
   PadFrame padFrame(int i) const { return songOn() ? fSongFrame[(size_t)i] : PadFrame{}; }
@@ -182,7 +177,6 @@ class Push1 : public Surface {
  private:
   struct Want {
     std::array<std::string, 4> line;
-    bool wide = false;
     std::array<uint8_t, 64> pad{};
     std::array<bool, 64> padRaw{};
     std::array<PadLight, 64> px{};       // the exact light where one is said, else pad[] decides
@@ -356,7 +350,13 @@ class Push1 : public Surface {
   int listWaveAt(int level, int row) const;
   bool listWaveOver() const;
   // ---- push1_chords.cpp: the notes the pads hold
-  struct Held { std::vector<int> tracks, notes; std::vector<bool> on; bool arp = false; };  // on = which of them sound already (strum)
+  struct Held {
+    std::vector<int> tracks, notes;
+    std::vector<bool> on;
+    bool arp = false;
+    int voicing = 0; // only the voicing owned by this path; the direct route releases its own
+  };
+  void lead(int voicing, bool down);
   struct Lamp { int pad; std::vector<int> notes; bool down; };
   struct StrumNote { double at; int pad, i; float v; };
   void sayPads();                // tells the MIDI thread, when that changed
@@ -383,7 +383,8 @@ class Push1 : public Surface {
   void setFocus();
   int drumIndex(int padNote) const;
   uint32_t hitRgb() const;
-  bool drumTrack() const;
+  int drumTarget() const;
+  bool drumTrack() const { return drumTarget() >= 0; }
 
   Hub& fHub;
   Model& fM;
@@ -398,7 +399,6 @@ class Push1 : public Surface {
   std::array<int32_t, 64> fSentDrive{};
   std::array<uint8_t, 24> fSentStrip{};
   std::array<uint8_t, 128> fSentBtn{};
-  bool fWide = false;                   // the lines shown have four boxes, not eight cells
   bool fAttached = false, fFirst = true;
 
   // state
