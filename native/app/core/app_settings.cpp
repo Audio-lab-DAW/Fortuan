@@ -31,6 +31,7 @@
 #include "feedback/feedback.h"
 #include "core/ui/materials.h"
 #include "core/ui/glass_windows.h"
+#include "core/head_fix.h"
 #include "core/room_fix.h"
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
@@ -202,6 +203,7 @@ void AppCore::sendListen() {
   if (const float trim = fArr->mixer() ? fArr->mixer()->matchDb() : 0; !bp && trim < -0.04f) l.trim = std::max(-24.f, trim);
   fArr->engine().listen(l);
   if (fRoom) fRoom->send();
+  if (fHead) fHead->send();
 }
 
 static double steadyNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -741,12 +743,16 @@ void AppCore::wireSettings() {
     m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own, v.bluetooth}; };
     m->setOutput = [this](float v) { fSound->setVolume(v); };
     m->askOutput = [this] { fSound->findDevices(false); };
-    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->send(); if (fCards) fCards->apply(); };  // a room's correction is for one output
+    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->send(); if (fHead) fHead->send(); if (fCards) fCards->apply(); };  // a room's correction is for one output
   }
   fRoom = std::make_unique<RoomFix>(*this);
+  fHead = std::make_unique<HeadFix>(*this);
   fCards = std::make_unique<SoundCards>(*this);
   fSound->onCards = [this](const frame::Json& j) { fCards->event(j); };
-  fSound->onRoom = [this](const frame::Json& j) { fRoom->event(j); };
+  fSound->onRoom = [this](const frame::Json& j) {
+    if (headIf() && headIf()->measuring()) headIf()->event(j);
+    else fRoom->event(j);
+  };
   fSound->keysAllowed = [this] { return fHost.volumeKeysAllowed(); };
   fSound->askKeys = [this] { fHost.askVolumeKeys(); };
   fSound->onKeys = [this, was = false]() mutable {
@@ -812,6 +818,10 @@ void AppCore::wireSettings() {
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
     if (id == "project.seal") fSealer->look();
     fSound->changed(id);
+    if (id == "head.on" || id == "audio.bitPerfect") {
+      fHead->send();
+      if (id == "head.on" && p.flag(id) && !fHead->set()) openHeadWindow(*this);  // no headphones chosen yet
+    }
     if (id == "room.on") {
       fRoom->send();
       if (p.flag(id) && !fRoom->applied()) openRoomWindow(*this);  // nothing measured yet

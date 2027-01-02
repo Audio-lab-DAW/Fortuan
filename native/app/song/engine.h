@@ -272,6 +272,11 @@ class Engine {
   virtual PresetNames presetNames() const { return {}; }
   virtual void setPluginsApart(bool) {}                 // plug-ins in processes of their own (engine/plug/apart.h)
   virtual void setPluginRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) { (void)alone; (void)proven; }  // "path|uid": each in one of its own; all together in one
+  // the helper computer (docs/native-ui/helper.md), as thalamus.h says
+  virtual void setHelper(const std::string&, const std::string&, const std::vector<std::string>&) {}
+  virtual std::vector<std::string> findHelpers() { return {}; }
+  virtual std::string newHelperKey() { return {}; }
+  virtual bool serveHelp(bool on, const std::string&, const std::map<std::string, std::string>&, std::string& err) { if (on) err = "no engine"; return !on; }
   virtual std::vector<unsigned long> pluginProcesses() const { return {}; }  // the pids of those processes
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)

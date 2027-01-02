@@ -1,6 +1,28 @@
 v1.874 [better Sound] Edits never hold up the sound. While a song plays, the new version takes over between two blocks, so nothing waits.
 v1.874 [better Speed] What you use often comes first. In the command list, and on a new page in Settings, Often used.
 v1.874 [better Playing] Metronome and count-in go straight to the sound. No text in between, also for clips, the test tone and what you listen to.
+v1.874 [new Files] Terminal. Open Help and type terminal. Run commands, or paste a fix and read it before it runs.
+v1.874 [better Sound] Headphone lavalier measuring. One sweep on headphones and one on speakers, for each ear.
+v1.874 [new Sound] Headphone correction without a microphone. Pick your model, then match noises by ear. It is under Transport, Headphone Correction.
+v1.874 [new Effects] Voice pad. On Voice Effects, drag one point: tuning across, new voice up.
+v1.874 [new Effects] Sing it once. Record part, press Sing it once, then sing: you are pulled to those notes.
+v1.874 [better Effects] Voice Effects. The Voice device has its new name.
+v1.874 [better Effects] Man, woman and other voices live. Tick Low delay: characters, Formant and harmonies now keep up with your singing.
+v1.874 [fixed Sound] Sound buffer. Reopening a device while the buffer is changed no longer crashes.
+v1.874 [fixed Sound] Failed start. A device that does not start leaves nothing listening behind.
+v1.874 [fixed Controllers] Endless SysEx. A device that never ends one no longer fills memory (Mac).
+v1.874 [fixed Instruments] Followed track. Both tracks are now computed on the same thread.
+v1.874 [fixed Sound] Long delay. The reader no longer goes outside its table.
+v1.874 [fixed Sound] WAV without a sample rate. It is refused.
+v1.874 [fixed Sound] Warp markers on one spot. No more reading past the list.
+v1.874 [fixed Sound] Low-band calibration file. No impossible filter is tried.
+v1.874 [fixed Sound] Closing. A job that finishes late no longer speaks to the closed app.
+v1.874 [fixed Plug-ins] Opening a song. It gets its own saved edits, also for files with the same name as in the song before.
+v1.874 [fixed Plug-ins] Export at another rate. The song keeps its plug-ins and what you change in them afterwards.
+v1.874 [fixed Automation] Editing while stopped. The playback thread no longer keeps freed automation.
+v1.874 [fixed Plug-ins] Very large LV2 state. It is not saved as a part of itself.
+v1.874 [fixed Plug-ins] Scan. A plug-in that prints without end is cut off (Mac and Linux).
+v1.874 [new Plug-ins] Heavy plug-ins on a second computer. View, Helper Computer. Use a cable; both computers need the plug-in.
 v1.874 [new Files] Clean up a messy project. Names, colours, order and groups before you share it, under File. Your own layout comes back with one click.
 v1.874 [better Effects] Cortex as an effect. It plays on audio tracks too.
 v1.874 [better Fortuan OS] Touch Bar button lights at once. It answers your finger before the app does, and Performance report times the glass.

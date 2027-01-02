@@ -161,17 +161,17 @@ void toolBar(const Pen& g, const SkRect& r, float p) {
 
 void toolHalf(const Pen& g, const SkRect& r, float p) {
   const Theme& t = g.x.th;
-  const float cx = r.centerX(), cy = r.bottom() - 40, far = 66 * easeOut(std::min(1.f, p / .55f));
+  const float cx = r.centerX(), cy = r.bottom() - 40, reach = 66 * easeOut(std::min(1.f, p / .55f));
   const float pick = std::clamp((p - .6f) / .4f, 0.f, 1.f);
   for (int i = 0; i < 5; ++i) {
-    const float a = 3.14159f * (1 - (i + .5f) / 5), x = cx + std::cos(a) * far * 1.7f, y = cy - std::sin(a) * far;
+    const float a = 3.14159f * (1 - (i + .5f) / 5), x = cx + std::cos(a) * reach * 1.7f, y = cy - std::sin(a) * reach;
     const bool hot = i == 1 && pick > .7f;
     g.c->drawCircle(x, y, 19, fill(hot ? t.accent : withAlpha(t.ink, .16f)));
     g.tool(kTools[i].tool, x, y, 19);
     if (p > .55f) g.text(kTools[i].name, x + (i < 2 ? -44.f : i > 2 ? 44.f : 0.f), i == 2 ? y - 25 : y + 4, t.lab, 11);
   }
   const float a = 3.14159f * (1 - 1.5f / 5), k = easeInOut(pick);
-  g.pointer(mix(cx, cx + std::cos(a) * far * 1.7f, k), mix(cy, cy - std::sin(a) * far, k));
+  g.pointer(mix(cx, cx + std::cos(a) * reach * 1.7f, k), mix(cy, cy - std::sin(a) * reach, k));
   g.text("Tools fan out at your pointer, then close.", r.centerX(), r.bottom() - 6, t.ink, 12, 600);
 }
 

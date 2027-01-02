@@ -25,6 +25,7 @@
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
 #include "core/templates.h"
+#include "core/head_fix.h"
 #include "core/room_fix.h"
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
@@ -92,6 +93,7 @@
 #include "feedback/feedback.h"
 #include "share/learned.h"
 #include "tips/tips_window.h"
+#include "terminal/terminal.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
@@ -1430,6 +1432,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.checked = [this] { return fFrame->prefs.flag("look.tempoOrbit"); };
     fFrame->cmds.add(std::move(d));
   }
+  term::install(*this);              // the terminal (terminal/terminal.h)
   ease::installKeys(*this);          // task EASE: the key table, the palette's finders
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
   ease::toolKeysToHolds(*this);
