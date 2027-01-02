@@ -374,10 +374,11 @@ void skillsTest(const std::string& dir, const std::string& out) {
   const size_t count = Edit(start).tracks.size();
   r.app->frame().cmds.run("help.assistant");
   r.shot("assistant-versions");
-  auto* tab = static_cast<ui::Button*>(r.find(ai->assistantView, "Write"));
+  auto* tab = static_cast<ui::Button*>(r.find(ai->assistantView, "Commands"));
   const size_t layers = r.win().layers().size();
   if (tab) tab->onClick();
-  check(tab && r.win().layers().size() == layers + 1 && r.find(ai->assistantView, "Teach me"), "a list opens from its button and the old buttons are still there");
+  check(tab && r.win().layers().size() == layers + 1 && r.find(ai->assistantView, "Teach me"), "the commands open from their one button and the helper's own buttons are still there");
+  check(!r.find(ai->assistantView, "Dynamics") && !r.find(ai->assistantView, "Sound"), "no second row of tabs under the chat: the team is the one way to choose");
   r.shot("assistant-list");
   if (r.win().layers().size() > layers) r.win().closeLayer(r.win().layers().back());
   s->setTrackNum(1, "vol", .5);
@@ -1459,12 +1460,17 @@ int main(int argc, char** argv) {
     // assistant: greeting, a local answer, a key-less answer
     r.app->frame().cmds.run("help.assistant");
     r.settle();
-    check(ai->assistantView && r.find(ai->assistantView, "Hi, I'm Fen."), "assistant opens with the greeting");
+    check(ai->assistantView && r.find(ai->assistantView, "Hi, I'm Axolotl."), "assistant opens with the greeting");
     r.shot("assistant-welcome");
-    // the animal behind the chat and the row of the team (Ilja's picks, 31 Dec 2026)
-    ui::View* pic = r.find(ai->assistantView, "animal behind the chat");
-    check(pic != nullptr, "assistant: the main animal is behind the chat");
+    // the axolotl behind the chat (Ilja, 2 Jan 2027) and the row of the team (Ilja's picks, 31 Dec 2026)
+    ui::View* pic = r.find(ai->assistantView, "axolotl behind the chat");
+    check(pic != nullptr && !r.find(ai->assistantView, "animal behind the chat"), "assistant: the axolotl is behind the chat, and no other animal with it");
     if (!pic) return 1;
+    {  // Ilja, 2 Jan 2027: two gears, an undo that said nothing, Clear in the middle of the row
+      check(!r.find(ai->assistantView, "⚙") && !r.find(ai->assistantView, "↶"), "assistant: no gear of its own beside the window's, no bare undo arrow");
+      check(!r.find(ai->assistantView, "Clear") && !r.find(ai->assistantView, "Undo last change"), "assistant: an empty chat shows no Clear and no Undo");
+      check(r.find(ai->assistantView, "Commands") && r.find(ai->assistantView, "Send"), "assistant: Commands and Send stand beside the field");
+    }
     for (const char* job : {"Ask", "Mix", "Master", "Arrange", "Write", "Sound"})
       check(r.find(ai->assistantView, std::string("helper ") + job) != nullptr, std::string("assistant: the team has ") + job);
     ui::View* live = r.find(ai->assistantView, "helper Live (soon)");
@@ -1484,7 +1490,7 @@ int main(int argc, char** argv) {
     const SkRect home = spot();
     r.settle(rest::Sealer::quietSec + 2);  // the Sound seal looks once, some seconds after the last change
     {
-      ui::View* hi = r.find(ai->assistantView, "Hi, I'm Fen.");
+      ui::View* hi = r.find(ai->assistantView, "Hi, I'm Axolotl.");
       check(hi && home.height() > 150 && home.top() >= hi->winRect().bottom(), "assistant: it stands under the greeting");
       const auto before = pixels(home);
       r.settle(1);
@@ -1500,6 +1506,16 @@ int main(int argc, char** argv) {
     r.settle();
     if (!songPath.empty()) {
       check(clipCount() == clipsBefore + 1, "the beat is written into a new clip of the song (" + ai->assistant.messages()[1].text + ")");
+      {  // the Undo stands under the answer and says what it takes back
+        auto* undo = static_cast<ui::Button*>(r.find(ai->assistantView, "Undo: Write a techno beat"));
+        check(undo && r.find(ai->assistantView, "Clear"), "assistant: the answer that changed the song has its Undo, named after the question; Clear is there now");
+        if (undo) undo->onClick();
+        r.settle();
+        check(clipCount() == clipsBefore, "assistant: that Undo takes the written clip back");
+        check(!r.find(ai->assistantView, "Undo: Write a techno beat"), "assistant: nothing left to take back, so no Undo is shown");
+        ai->assistant.send("Write a techno beat");
+        r.settle();
+      }
       check(ai->bridge.undo && ai->bridge.undo() && clipCount() == clipsBefore, "undo takes the written clip back");
       ai->assistant.send("Write a techno beat");
       r.settle();
@@ -1514,8 +1530,8 @@ int main(int argc, char** argv) {
     std::printf("mix answer: %s\n", ai->assistant.messages()[3].text.c_str());
     r.settle(2);
     r.shot("assistant-chat");
-    check(spot().top() > home.top() + 60 && spot().height() > 40 && spot().height() < home.height(), "assistant: once the chat talks the animal is out of the way, its ears look out from behind the buttons");
-    if (ui::View* b = r.find(ai->assistantView, "Mix")) {  // a button in front of it hides it
+    check(spot().top() > home.top() + 60 && spot().height() > 40 && spot().height() < home.height(), "assistant: once the chat talks the animal is out of the way, its head looks out from behind the buttons");
+    if (ui::View* b = r.find(ai->assistantView, "Commands")) {  // a button in front of it hides it
       const SkRect at = b->winRect().makeInset(3, 3);
       const auto with = pixels(at);
       pic->alpha = 0;
@@ -1533,6 +1549,18 @@ int main(int argc, char** argv) {
       r.settle(2);
       check(std::fabs(spot().top() - home.top()) < 2, "assistant: after Clear it stands where it was");
       r.shot("assistant-cleared");
+    }
+    {  // another helper: its own drawing takes the axolotl's place, and the buttons under the chat are its own
+      ai->assistant.hold(1);
+      r.settle();
+      ui::View* bat = r.find(ai->assistantView, "animal behind the chat");
+      check(bat && !r.find(ai->assistantView, "axolotl behind the chat") && r.find(ai->assistantView, "Hi, I'm Nox."), "assistant: a press on Mix, and Nox greets with its own picture");
+      check(bat && bat->overlayArea().height() < 140, "assistant: another helper's picture is small, it does not fill the window");
+      check(!r.find(ai->assistantView, "Teach me") && r.find(ai->assistantView, "Check my mix"), "assistant: the buttons under the chat are the helper's own");
+      r.shot("assistant-mix-helper");
+      ai->assistant.hold(1);
+      r.settle();
+      check(r.find(ai->assistantView, "axolotl behind the chat") && r.find(ai->assistantView, "Teach me"), "assistant: a press again, and the axolotl is back");
     }
     r.closeAll();
     // Generate
