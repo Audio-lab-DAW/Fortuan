@@ -21,6 +21,7 @@ class MacHttp : public Http {
       NSMutableURLRequest* q = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:ns(r.url)]];
       q.HTTPMethod = ns(r.method);
       q.timeoutInterval = r.timeoutS;
+      q.HTTPShouldHandleCookies = r.allowCookies;
       for (auto& h : r.headers) [q setValue:ns(h.second) forHTTPHeaderField:ns(h.first)];
       if (!r.body.empty()) q.HTTPBody = [NSData dataWithBytes:r.body.data() length:r.body.size()];
       dispatch_semaphore_t sem = dispatch_semaphore_create(0);

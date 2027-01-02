@@ -61,20 +61,20 @@ const Line kLines[] = {
      "Main > Start with: c:@use | &Which notes: c:feed c:@throw | Echo: beat! + rep* lev* / c:@groove | Character: c:@pads / str= drive= | Room: room* | $: c:@lamps"
      " || More > Tone: lowc [] highc / dark= | Sides: c:side / width= | Groove: swing= lean= | &Chords: c:minds"},
     {"delay", false,
-     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tone: lowcut [] highcut | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tone: lowcut [] highcut / c:chordEcho | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
     {"tdelay", false,
-     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut / c:chordEcho | Stereo: width= | ~Output: mix* / duck / c:ping"},
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
      "Echo > Machine: c:mode / c:mach / c:hfb / c:empty | Echo: c:sync / c:note / rep! + time* glide / patlen= | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
      " || Tape > Warmth: c:wtype / warm* + oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
-     " || Colour > Every echo: cl= cm= ch= | Each trip: el= em= eh= | Bands: cfl= cfm= cfh="
+     " || Colour > Every echo: cl= cm= ch= / c:chordEcho | Each trip: el= em= eh= | Bands: cfl= cfm= cfh="
      " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* | Cross feed: xfeed* xbias"
      " || Pattern > Rhythm: c:patshape / c:patpan / swing= lean= pulse= | Smear: c:splace / smear* + ssize | Timing: c:leanw / c:unlock"
      " || Heads > Place, 1 to 4: hp1= hp2= hp3= hp4= | Place, 5 to 8: hp5= hp6= hp7= hp8= | Level, 1 to 4: hl1= hl2= hl3= hl4= | Level, 5 to 8: hl5= hl6= hl7= hl8="
      " || Head tone > Tone, 1 to 4: ht1= ht2= ht3= ht4= | Tone, 5 to 8: ht5= ht6= ht7= ht8= | Side, 1 to 4: hs1= hs2= hs3= hs4= | Side, 5 to 8: hs5= hs6= hs7= hs8="},
     {"vdelay", false,
-     "Delay > Echo: c:sync / fb! + time* | Loop: c:rec c:rev / glide= | Voices: num* / sc spd | Each voice: pitch* gain / fine pan | Filter: c:ft / c:damp / cut* q | ~Output: mix*"
+     "Delay > Echo: c:sync / fb! + time* | Loop: c:rec c:rev / glide= | Voices: num* / sc spd | Each voice: pitch* gain / fine pan | Filter: c:ft / c:damp / cut* q | ~Output: mix* / c:chordEcho"
      " || Field > Motion: c:mot | Forces: grav* mag / cen drag | Flow: flow* det dri | Particles: mass* rm / chg kick seed"
      " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am | Pitch steps: c:psc"
      " || Emitter > Emit: c:em / c:erate | Burst: burst* life skip | Fade: fade* fsh | Aim: ea* ew"},
@@ -181,6 +181,17 @@ const Line kLines[] = {
      " || Notes > Chord: c:src / c:root c:scale c:srcT | Pitch: int! + reg* oct | Glide: glide det | Playing: c:plays / c:from | Tune: tune= fine="
      " || Insect > Drum skin: res! + rough / pr ribs | Swarm: vary* / seed= | Filter: cut* | Envelope: att rel / vsens"
      " || Place > Forest: depth! + width* haze* | Room: space* / pump*"},
+    {"gaia", true,                                      // tools/native-lab/creative_gaia.py
+     "Earth > Source: c:source / move* bright* | Tune the song: c:tone / pull! | ~Output: gain*"
+     " || Globe > Shows: c:body | Turning: c:spin / c:spinrate / turn! | Turn changes: tbright* tmove* / tspace* | Pulse: pulse! / c:tempo"
+     " || Day > Sun: c:clock / daybars= | Night: c:nsource / nspace! sun* | Set time: utc= date= / lat= lon= / c:@tools"
+     " || Shape > Envelope: att* rel* / ring vsens | Tune: tune= fine= cut= | Room: space! / width*"
+     " || Ceremony > Ceremony: c:cere | {cere=on}Place: c:sacred / samt* ssize | {cere=on}Drone: c:drone c:dnote / dlev* doct | {cere=on}Bell: c:bell / blev* bbars | {cere=on}Count: c:count c:cunit / clev bead | {cere=on}Drum and voices: c:drum / flev voices"},
+    {"gaia", false,
+     "Earth > Source: c:source / res! bright* | Tune the song: c:tone / pull! | ~Output: mix* / gain"
+     " || Globe > Shows: c:body | Turning: c:spin / c:spinrate / turn! | Turn changes: tbright* tspace* | Pulse: pulse! / c:tempo"
+     " || Day > Sun: c:clock / daybars= | Night: c:nsource / nspace! sun* | Set time: utc= date= / lat= lon= / c:@tools | Sound: cut* width*"
+     " || Ceremony > Ceremony: c:cere | {cere=on}Place: c:sacred / samt* ssize | {cere=on}Drone: c:drone c:dnote / dlev* doct | {cere=on}Bell: c:bell / blev* bbars | {cere=on}Count: c:count c:cunit / clev bead | {cere=on}Drum and voices: c:drum / flev voices"},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="
@@ -349,7 +360,7 @@ const Line kLines[] = {
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
-     "Bounce: c:shape / c:fit | Ball: c:sync / bounce! + time* / taps | Detail: decay= tone= fb= | ~Output: mix* pan"},
+     "Bounce: c:shape / c:fit | Ball: c:sync / bounce! + time* / taps | Detail: decay= tone= fb= / c:chordEcho | ~Output: mix* pan"},
     {"kstone", false,
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: c:side / strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
     // ---- G3 spectrum (25 Dec 2026)

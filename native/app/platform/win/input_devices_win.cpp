@@ -89,6 +89,17 @@ std::vector<MouseDevice> connectedMice() {
     }
     out.push_back(std::move(m));
   }
+  // a laptop's touchpad is a mouse to Windows too: its digitizer side (usage page 0d, touch pad) tells it apart
+  for (const RAWINPUTDEVICELIST& d : devices()) {
+    if (d.dwType != RIM_TYPEHID) continue;
+    RID_DEVICE_INFO info{};
+    info.cbSize = sizeof info;
+    UINT n = sizeof info;
+    if (GetRawInputDeviceInfoW(d.hDevice, RIDI_DEVICEINFO, &info, &n) == (UINT)-1) continue;
+    if (info.hid.usUsagePage != 0x0D || info.hid.usUsage != 0x05) continue;
+    for (MouseDevice& m : out)
+      if (m.vendor == info.hid.dwVendorId && m.product == info.hid.dwProductId && m.name.find("Touchpad") == std::string::npos) m.name += " Touchpad";
+  }
   return out;
 }
 

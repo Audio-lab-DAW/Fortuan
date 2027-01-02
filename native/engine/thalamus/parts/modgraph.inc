@@ -240,6 +240,12 @@ static int newestNote(BusGraph* g, int node, long long frame, bool playing) {
     look(nd.notes, nd.notePos); for (auto& xl : nd.nx) look(xl.notes, xl.pos);
     return p;
 }
+// A knob whose device plays its modulation beside the value (a CLAP plug-in, PluginInstance::modulate): 0 none, 1 for all notes, 2 each note
+static int besideOf(BusGraph* g, const ModGraph::Lane& L) {
+    if (L.kind == PK_INST) return L.node >= 0 && L.node < (int)g->nodes.size() && g->nodes[(size_t)L.node].inst ? g->nodes[(size_t)L.node].inst->modKind(L.key) : 0;
+    Chain* c = L.kind != PK_FX ? nullptr : L.node == -2 ? g->masterChain.get() : L.node >= 0 && L.node < (int)g->nodes.size() ? g->nodes[(size_t)L.node].chain.get() : nullptr;
+    return c && L.slot >= 0 && L.slot < (int)c->size() ? c->slot((size_t)L.slot).dev->proc().modKind(L.key) : 0;
+}
 static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live, double fsec, bool playing, uint32_t songPass, const PartNow* pn) {
     if (!S || !g || S->g != g || S->lanes.empty()) return;
     if (!playing && !S->standWork) return;
@@ -350,17 +356,19 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
             std::atomic<double>& c = S->rs[L.r0 + (int)r]; const double xv = S->ss[R.src].x.load(std::memory_order_relaxed), cu = c.load(std::memory_order_relaxed);
             c.store(std::isfinite(cu) ? cu + (xv - cu) * kx : xv, std::memory_order_relaxed);
         }
+        if (rt && L.beside < 0) L.beside = besideOf(g, L);
+        const bool notes = rt && L.beside == 2 && !L.ky; double ns = 0;   // ns: the part of the sum that every note has for itself
         double ks = 0;   // what goes in key, by itself
         auto modAt = [&](bool m) -> double {   // the routes' sum at the quantum's middle or end
-            const double fs = f0 + (m ? 0.5 : 1.0) * g->quantum / g->sr, beat = m ? bMid : bEnd; double s = 0; ks = 0;
+            const double fs = f0 + (m ? 0.5 : 1.0) * g->quantum / g->sr, beat = m ? bMid : bEnd; double s = 0; ks = ns = 0;
             double pA = (double)po.a * bpf, pL = (double)po.len * bpf; uint32_t pR = po.round;
             if (!po.len && playing && !L.sp.empty()) L.spanAt(beat, pA, pL, pR);
             for (size_t r = 0; r < L.routes.size(); r++) {
                 const ModGraph::Route& R = L.routes[r];
-                double& to = R.key && L.ky ? ks : s;
+                double& to = R.key && L.ky ? ks : notes && ModGraph::perNote(S->src[(size_t)R.src], L.node) ? ns : s;
                 to += (S->src[(size_t)R.src].type == ModGraph::EXT ? S->rs[L.r0 + (int)r].load(std::memory_order_relaxed) : S->valueOf(R.src, {beat, fs, bpm, playing, pA, pL, pR})) * R.d;
             }
-            return s;
+            return s + ns;
         };
         if (L.ctl) {   // a control: its value at the middle and at the end, for the targets it drives (they read the one of their own moment)
             const double bm = laneOn ? ModGraph::laneAt(L, bMid, pass) : rest, be = laneOn ? ModGraph::laneAt(L, bEnd, pass) : rest;
@@ -390,8 +398,27 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
             if (L.watch) L.watch->put(&ms, 1);
             const uint64_t pa = E.parApplied.load(std::memory_order_relaxed); if (pa != L.parSeen) { L.parSeen = pa; fo = true; }   // a knob the page sent: the value back now
         }
-        const double v = ModGraph::mapV(L, base + ms);
-        if (!fo && std::fabs(v - L.last) <= 1e-9 * std::max(1.0, std::fabs(v))) continue;
+        double v = ModGraph::mapV(L, base + ms);
+        if (rt && L.beside > 0) {   // the value stays the hand's or the lane's; the modulators go beside it, said every quantum
+            auto way = [&](double m) { return std::max(0.0, std::min(1.0, base + m)) - std::max(0.0, std::min(1.0, base)); };
+            if (L.kind == PK_FX) (L.node == -2 ? g->masterChain : g->nodes[(size_t)L.node].chain)->slot((size_t)L.slot).dev->proc().modulate(L.key, way(ms));
+            else {
+                inst::Instrument& in = *g->nodes[(size_t)L.node].inst; bool own1 = false;
+                if (notes) for (auto& R : L.routes) own1 = own1 || ModGraph::perNote(S->src[(size_t)R.src], L.node);
+                if (!own1) in.modulate(L.key, way(ms), nullptr, 0);
+                else {
+                    inst::Instrument::NoteAge a[inst::Instrument::kNoteAges]; double each[inst::Instrument::kNoteAges]; const int n = in.noteAges(a);
+                    double pA = (double)po.a * bpf, pL = (double)po.len * bpf; uint32_t pR = po.round; if (!po.len && playing && !L.sp.empty()) L.spanAt(bMid, pA, pL, pR);
+                    const double half = 0.5 * g->quantum / g->sr; const ModGraph::Now t{bMid, f0 + half, bpm, playing, pA, pL, pR};
+                    auto one = [&](double on, double off) { double s = ms - ns; for (auto& R : L.routes) if (ModGraph::perNote(S->src[(size_t)R.src], L.node)) s += S->noteVal(R.src, t, on, off) * R.d; return way(s); };
+                    for (int i = 0; i < n; i++) each[i] = one(a[i].on + half, a[i].off < 0 ? -1 : a[i].off + half);
+                    in.modulate(L.key, way(ms - ns), each, one(0, -1));
+                }
+            }
+            v = ModGraph::mapV(L, base); if (std::fabs(v - L.lastBase) <= 1e-9) { if (x) mgOut(x, std::max(0.0, std::min(1.0, base + ms)), own, frame); continue; }   // not again when the hand turned something else: the plug-in's own window may be ahead
+            L.lastBase = v;
+        }
+        else if (!fo && std::fabs(v - L.last) <= 1e-9 * std::max(1.0, std::fabs(v))) continue;
         L.last = v;
         if (x) mgOut(x, std::max(0.0, std::min(1.0, base + ms)), own, frame);
         if (L.viaTab) { pvSet(g, *x, v, ep); continue; }   // by its place in the device, in steps where the handle asks
@@ -445,7 +472,7 @@ static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl) {
             if (ni == dfNow()) continue;   // listened to (parts/difference.inc): its difference is made where it plays
             if (ni >= Eng::TBN || !sl.live[ni] || E.tbDecl[ni].load(std::memory_order_relaxed)) continue;
             const BusNode& nd = g->nodes[ni];
-            if ((E.tbLastNote[ni] && now - E.tbLastNote[ni] < 4000000000LL) || nd.monOn || nd.monG > 0.f || nd.hw()) continue;
+            if ((E.tbLastNote[ni] && now - E.tbLastNote[ni] < 4000000000LL) || nd.monOn || nd.monG > 0.f || nd.hw() || nd.magnetLive) continue;
             bool ok = true;
             if (nd.inst) for (int q = 0; q < 128 && ok; q++) ok = !nd.liveHeld[q];
             for (auto& c : nd.in) if (ok && sl.live[c.from]) ok = false;

@@ -310,7 +310,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
     std::string sc = s.sceneJsonOf(v, 48000, dir);
     if (!rec.empty()) {
       const size_t at = sc.find("\"id\":\"t1\"");
-      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + inJson(rec) + "\",\"g\":1,\"n\":0},");
+      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + inJson(rec) + "\",\"g\":2,\"n\":0},");  // (the bounce went through the master's 6 dB of headroom; the app records without it)
     }
     return sc;
   };
@@ -412,7 +412,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   const auto t0 = std::chrono::steady_clock::now();
   auto last = t0;
   auto secs = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
-  for (double back = -1; secs(t0, last) < 6 && (back < 0 || secs(t0, last) - back < 0.6);) {
+  for (double back = -1; secs(t0, last) < 6 && (back < 0 || secs(t0, last) - back < 0.6 || reports <= 10);) {   // (a busy machine hears from the meters less often: listen until there are enough)
     e->poll();
     const auto now = std::chrono::steady_clock::now();
     held = std::max(held, secs(last, now));
@@ -420,7 +420,8 @@ int pluginsApart(const char* argv0, const std::string& folder) {
       ++reports;
       for (auto& [id, v] : m) if (id == "t1") {
         const float l = std::max(v.l, v.r);
-        if (l > own * 0.3f) since = -1; else { if (since < 0) since = secs(t0, now); silent = std::max(silent, secs(t0, now) - since); }
+        if (l > own * 0.05f) since = -1;  // (a note that fades is no gap: the test synth's falls to a tenth before the next one)
+        else { if (since < 0) since = secs(t0, now); silent = std::max(silent, secs(t0, now) - since); }
       }
     }
     last = now;
@@ -607,6 +608,26 @@ int araCheck(const char* argv0, const std::string& folder, bool again) {
     const int reads = a.reads;
     a.settle(10);
     need(a.reads == reads + 1 && araDocsText(s) == docs1, "reading again changes nothing");
+    if (const auto pids = e->pluginProcesses(); !pids.empty()) {  // kept apart (AL_PLUG_APART=1): its process ends while the song plays
+      need(pids.size() == 1, "the plug-in runs in a process of its own");
+      e->play(0);
+#ifdef _WIN32
+      std::system(("taskkill /F /PID " + std::to_string(pids[0]) + " > NUL").c_str());
+#else
+      kill((pid_t)pids[0], SIGKILL);
+#endif
+      std::string n2;
+      for (int i = 0; i < 100 && n2 != notes1; ++i) {
+        done = false;
+        a.notes(key, clip, [&](bool o, bool pe, const fn::frame::Json& n, std::string) { n2 = o && !pe ? n.dump() : ""; done = true; });
+        wait(done, 10);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      }
+      const auto now = e->pluginProcesses();
+      need(n2 == notes1 && now.size() == 1 && now[0] != pids[0], "it ended and is back by itself, with its clips and its edits");
+      e->stop();
+      need(a.settle(10) && araDocsText(s) == docs1, "and the song still has the same edits");
+    }
     need(s.save(file, err), "saved " + err);
     fn::song::Song none;
     fm::json::read("{\"bpm\":120,\"tracks\":[]}", v, err);

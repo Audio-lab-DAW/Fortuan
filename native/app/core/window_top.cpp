@@ -124,7 +124,7 @@ void AppCore::placeWindowTop() {
   auto* b = static_cast<WindowButtons*>(fTopButtons);
   b->maximized = fTop.maximized;
   // the system rounds a window's corners, not those of a full screen or of a maximized window
-  if (fArr->liveSigns()) fArr->liveSigns()->corner = !any || fTop.maximized ? 0 : (fTop.buttons ? 8 : 10) / z;
+  if (fArr->liveSigns()) fArr->liveSigns()->corner = !any || fTop.maximized ? 0 : (fTop.buttons ? 8.f : fTop.corner) / z;
   if (!fTop.buttons) b->hot = WindowPart::None;
   b->width(kButtonW * 3 / z);
   b->height(h);

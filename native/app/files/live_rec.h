@@ -48,7 +48,13 @@ class LiveRecorder {
   std::function<std::string(fm::Value song)> onTake;  // a finished take: it gets a tab of its own; returns its name, "" = it could not be kept
 
  private:
-  struct Note { std::string track; int p = 60; double v = 0.8, t0 = 0, t1 = -1; };  // ticks; t1 < 0: still held
+  struct Note {
+    std::string track;
+    int p = 60;
+    double v = 0.8, t0 = 0, t1 = -1; // ticks; t1 < 0: still held
+    uint64_t attack = 0, owner = 0;
+    int heard = -1;
+  };
   struct Round {                                 // one round of a part, or of the part a track is held in
     std::string held;                            // that track, "" = the part that plays
     double t0 = 0, t1 = 0;                       // ticks; t1 = its end, known when it is over
@@ -89,6 +95,7 @@ class LiveRecorder {
   double fT0 = -1, fFrom = -1, fT1 = -1;         // the take's and the layers' first tick (-1 = where Live's log begins), the end
   std::vector<std::string> fAudio, fNotes;       // the tracks
   std::vector<Note> fPlayed;
+  style::Learner fStyles;                        // your limits of fast and long (play styles), kept while the app runs
   std::set<std::string> fFill;                   // the knobs the Fill holds
   std::map<std::string, Round> fRound;           // what goes round now, by held track
   std::map<std::string, double> fDrawn;          // how far each track's picture reaches

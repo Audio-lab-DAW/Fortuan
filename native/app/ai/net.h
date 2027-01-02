@@ -24,6 +24,7 @@ struct HttpRequest {
   std::string method = "GET", url, body;
   std::vector<std::pair<std::string, std::string>> headers;
   double timeoutS = 120;
+  bool allowCookies = true;
 };
 struct HttpResponse {
   int status = 0;      // 0 = no answer (network error, see err)

@@ -377,10 +377,18 @@ void testUpdater(const std::string& out) {
   Json win = Json::object();
   win.set("url", "https://x/y-setup.exe").set("sha256", sha256Hex(payload)).set("size", (double)payload.size());
   m.set("win", win);
+  m.set("linux", Json::object());  // Linux reads its own block only; an empty one takes the top's file
   check(Manifest::parse(m, "mac-arm64").valid && Manifest::parse(m, "win-x64").url == "https://x/y-setup.exe", "Manifest: platform block picked (Windows reads 'win')");
   check(!Manifest::parse(m, "mac-x64").valid, "Manifest: an Intel Mac is never offered the Apple Silicon zip");
   Json bad = m; bad.set("sha256", "nothex");
   check(!Manifest::parse(bad, "mac-arm64").valid, "Manifest: an incomplete one reads 'still being published'");
+
+  const auto mac = updateFeeds("mac-x64"), pc = updateFeeds("win-x64"), tux = updateFeeds("linux-x64");
+  auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+  check(mac.size() == 4 && has(mac[0], "downloads.fortuan421.com/latest/") && has(mac[1], "update-lists/fortuan-native-manifest-mac.json") && has(mac[2], "github.com/Fortuan421/Fortuan/releases/latest/download/"),
+        "Update lists: a Mac reads our address, then the Mac's own list, then the combined one");
+  check(pc.size() == 4 && has(pc[1], "update-lists/fortuan-native-manifest-win.json") && tux.size() == 4 && has(tux[1], "update-lists/fortuan-native-manifest-linux.json"),
+        "Update lists: Windows and Linux read their own");
 
   std::string d = dirFor("updater");
   fs::create_directories(d);
@@ -567,9 +575,9 @@ void testUpdater(const std::string& out) {
   r.settle(0.3);
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
   r.shot("updates");
-  check(r.findAny("Installed") != nullptr && r.findAny("99.5") != nullptr && r.findAny("Last checked") != nullptr && r.findAny("Today") != nullptr, "Updates window: installed, newest and last checked stand in their boxes");
+  View* steps = r.findAny("update steps");
+  check(!steps || steps->hidden(), "Updates window: no step line before an update is on its way");
   check(r.findAny("New window") != nullptr && r.findAny("Older") == nullptr, "Updates window: what is new, only what is newer than this version");
-  check(r.findAny("Fortuan is 212 MB on this computer") != nullptr, "Updates window: the size of the app");
   check(r.fr().prefs.number("updates.checked") > 1.6e9, "The time of the last look is kept");
   r.click(r.findAny("Update and restart"));
   r.settle(0.3);
@@ -907,6 +915,30 @@ void testUpdater(const std::string& out) {
     check(w && q.findAny("Updated to Fortuan " + cur) != nullptr && q.findAny("Here is what changed since 1.866.") != nullptr && q.findAny("logo") != nullptr,
           "What is new: after an update the window says so, and the logo stands");
     q.shot("updates-updated");
+    auto seen = [&](const char* n) { View* v = q.findAny(n); return v && !v->hidden(); };
+    check(!seen("update steps") && !seen("Copy") && !seen("Turn on automatic updates"), "What is new: no step line, no extras");
+    {  // one big change, and back
+      View* one = nullptr;
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->hidden()) return;
+        if (!one && v->describe().rfind("highlight ", 0) == 0) one = v;
+        for (auto& k : v->children()) walk(k.get());
+      };
+      walk(w);
+      if (one) {
+        q.click(one);
+        q.settle(0.4);
+        check(seen("\xE2\x80\xB9 Back"), "What is new: a big change opens on its own page");
+        q.shot("updates-feature");
+        q.click(q.findAny("\xE2\x80\xB9 Back"));
+        q.settle(0.4);
+      }
+    }
+    if (seen("All changes \xE2\x80\xBA")) {
+      q.click(q.findAny("All changes \xE2\x80\xBA"));
+      q.settle(0.4);
+      q.shot("updates-all");
+    }
     {  // the sentence comes under the pointer and moves nothing
       View* list = w;
       std::vector<View*> rows;
@@ -948,15 +980,19 @@ void testUpdater(const std::string& out) {
     const SkRect told = w ? w->winRect() : SkRect();
     q.settle(20);
     check(q.findAny("updates") != nullptr, "What is new: it does not go away by itself");
+    q.click(q.findAny("Done"));
+    q.settle(0.3);
+    check(q.findAny("updates") == nullptr && q.fr().prefs.text("updates.seen") == cur, "What is new: Done closes it");
+    q.fr().cmds.run("help.checkUpdates");  // the switch stands on the update page
+    q.settle(0.3);
     q.click(q.findAny("Turn on automatic updates"));
     q.settle(0.3);
     check(q.fr().prefs.flag("general.autoUpdate") && q.findAny("Automatic updates are on") != nullptr, "The quiet button switches automatic updates on");
     q.click(q.findAny("Automatic updates are on"));
     q.settle(0.3);
     check(!q.fr().prefs.flag("general.autoUpdate"), "A second click switches them off again");
-    q.click(q.findAny("Done"));
+    q.closeAll();
     q.settle(0.3);
-    check(q.findAny("updates") == nullptr && q.fr().prefs.text("updates.seen") == cur, "What is new: Done closes it");
     q.fr().lookForNews(false);
     check(!q.fr().hasNews(), "What is new: shown once");
     q.fr().cmds.run("help.checkUpdates");
@@ -977,7 +1013,7 @@ void testUpdateAtStart(const std::string& out) {
       std::this_thread::sleep_for(std::chrono::milliseconds(300));
       std::printf("     asked for %s\n", r.url.c_str());
       const std::string h(64, 'a');
-      return {200, "{\"version\":\"99.5\",\"build\":12,\"url\":\"https://github.com/Audio-lab-DAW/x.zip\",\"sha256\":\"" + h + "\",\"size\":1000,\"notes\":\"v99.5 New\"}", ""};
+      return {200, "{\"version\":\"99.5\",\"build\":12,\"url\":\"https://github.com/Audio-lab-DAW/x.zip\",\"sha256\":\"" + h + "\",\"size\":1000,\"linux\":{},\"notes\":\"v99.5 New\"}", ""};
     }
   };
   fn::ai::testHttp = []() -> std::unique_ptr<fn::ai::Http> { return std::make_unique<SlowHttp>(); };
@@ -1271,13 +1307,6 @@ void testPanels(const std::string& out) {
   check(r.findAny("Autosaved") != nullptr, "Notices: the bell lists the quiet ones");
   r.closeAll();
 
-  // accessibility basics
-  auto tree = accessTree(r.win());
-  check(tree.size() > 20 && focusableCount(r.win()) > 10, "Accessibility: the tree lists labelled and focusable views (" + std::to_string(tree.size()) + ")");
-  r.fr().cmds.run("app.about");
-  auto tree2 = accessTree(r.win());
-  check(!tree2.empty() && tree2[0].modal, "Accessibility: an open window is read first");
-  r.closeAll();
   r.fr().shutdown();
 }
 

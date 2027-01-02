@@ -176,9 +176,14 @@ void lab(const std::string& out, const std::string& song) {
   P.set("scalelab.votes", [] { frame::Json all = frame::Json::object(), l = frame::Json::array(), v = frame::Json::object(); v.set("c", frame::Json("DL1")); l.push(v); all.set("DL", l); return all; }());  // the old dial question counts for nothing
   check(at("Harder") && !at("Enlarged"), "it begins with what was not picked before");
   go({"Softer"});
+  check(at("Mix") != nullptr && at("In between") && at("Whole pixels"), "how the song moves: three answers, the mix among them");
+  shot("/lab-move.png");
+  go({"Mix"});
+  check(ui::sharp.scroll && ui::sharp.detail, "the mix: whole pixels, and waves at their exact height");
+  shot("/lab-song-mix.png");
   check(at("Fainter") != nullptr, "then the question that follows from an earlier pick");
   go({"Less faint"});
-  check(at("Go through it again") != nullptr && P.number("scalelab.done") == 1, "two new questions, then it ends");
+  check(at("Go through it again") != nullptr && P.number("scalelab.done") == 1, "three new questions, then it ends");
   check(ui::sharp.icons && ui::sharp.iconLine == -1 && ui::sharp.hand < 1.5f && P.number("look.gridBright") == 24, "earlier picks and new ones are both in use");
   press("Go through it again");
   go({"Enlarged", "Bold", "Two pixels", "Clear", "Soft", "Harder", "In between"});
@@ -186,7 +191,7 @@ void lab(const std::string& out, const std::string& song) {
   go({"Clearer"});
   check(at("Go through it again") != nullptr && P.number("scalelab.done") == 2, "every question answered: it ends");
   shot("/lab-done.png");
-  check(!ui::sharp.icons && ui::sharp.iconLine == 1 && ui::sharp.line == 2 && !ui::sharp.wave && ui::sharp.hand == 3 && !ui::sharp.scroll && P.number("look.gridBright") == 85, "the picks count for the whole app");
+  check(!ui::sharp.icons && ui::sharp.iconLine == 1 && ui::sharp.line == 2 && !ui::sharp.wave && ui::sharp.hand == 3 && !ui::sharp.scroll && !ui::sharp.detail && P.number("look.gridBright") == 85, "the picks count for the whole app");
   press("Go through it again");
   check(at("Fitted") != nullptr, "it begins again when asked to");
   if (auto* f = static_cast<ui::TextField*>(at("Say something about this"))) {
