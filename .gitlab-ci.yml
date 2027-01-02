@@ -111,6 +111,10 @@ windows:
   timeout: 3h
   variables:
     RUSTFLAGS: '-C target-feature=+crt-static'
+    # 2 cores: compile the files of one project side by side too, or fn_core goes file by file and the job runs out of time
+    UseMultiToolTask: 'true'
+    EnforceProcessCountAcrossBuilds: 'true'
+    CL_MPCount: '2'
   before_script:
     - |
       $ErrorActionPreference = 'Stop'
