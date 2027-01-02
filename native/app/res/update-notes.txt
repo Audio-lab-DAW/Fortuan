@@ -42,6 +42,7 @@ v1.874 [better Mixer] Stage moves sounds apart. Without Space too, sounds on one
 v1.874 [fixed Clips] Groove shows whole rows from the start. The last row was cut when the window opened.
 v1.874 [new! Files] Open Cubase and Logic songs. File, Import: tracks, clips, notes and mixer come along; plug-ins of those programs do not.
 v1.874 [new Plug-ins] Modulators per note in CLAP. Each note gets its own envelope or LFO, and the plug-in's knob stays where you left it.
+v1.874 [better Sound] Cleaner repitched sound. Less noise when a sound plays at a changed speed.
 v1.873 [new Help] Picks in one place. Settings > Developer shows every open pick, and with a key they send themselves.
 v1.873 [better Controllers] Fix a wrong speed in Shapeshift. Half, Double and 4 or 8 Bars stand beside the song's waveform.
 v1.873 [fixed Plug-ins] A plug-in that refuses its settings stays off. After a crash it comes back only with your settings, and says so when it cannot.
