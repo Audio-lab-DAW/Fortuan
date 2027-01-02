@@ -324,3 +324,50 @@ windows-fast:
   artifacts:
     expire_in: 7 days
     paths: [Fortuan-Native-windows-x64.zip, Fortuan-Windows-Setup.exe, build-info.txt, nui-out/gpu/summary.json]
+
+# Each system publishes itself the moment its build passes; none waits for another. Needs the CI/CD variable
+# RELEASE_GITHUB_TOKEN (a GitHub token with Contents read and write on Fortuan421/Fortuan). resource_group: one at a time.
+.publish:
+  stage: deploy
+  image: ubuntu:24.04
+  tags: [saas-linux-small-amd64]
+  resource_group: publish
+  allow_failure: true
+  before_script:
+    - apt-get update -q > /dev/null
+    - apt-get install -y -q gh curl ca-certificates python3 > /dev/null
+    - export GH_TOKEN="$RELEASE_GITHUB_TOKEN"
+    - version=$(sed -n 's/^version=//p' build-info.txt); build=$(sed -n 's/^build=//p' build-info.txt)
+    - |
+      out() {   # true when this version's list for the system is already out: a rebuild is not offered again
+        curl -fsSL "https://github.com/Fortuan421/Fortuan/releases/download/update-lists/fortuan-native-manifest-$1.json" |
+          python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["version"] != sys.argv[1])' "$version"
+      }
+      publish() {
+        python3 tools/native-app/hand_publish.py --version "$version" --build "$build" --sha "$CI_COMMIT_SHA" \
+          --notes native/app/res/update-notes.txt --publish "$@"
+      }
+
+publish-mac:
+  extends: .publish
+  needs: [mac]
+  rules:
+    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "mac")'
+  script:
+    - if out mac; then echo "Mac $version is out already"; else publish --mac-zip Fortuan-Native-mac-universal.zip --mac-pkg Fortuan-macOS.pkg; fi
+
+publish-windows:
+  extends: .publish
+  needs: [windows]
+  rules:
+    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "windows")'
+  script:
+    - if out win; then echo "Windows $version is out already"; else publish --win-zip Fortuan-Native-windows-x64.zip --win-setup Fortuan-Windows-Setup.exe; fi
+
+publish-linux:
+  extends: .publish
+  needs: [linux]
+  rules:
+    - if: '$RELEASE_GITHUB_TOKEN && ($SYSTEM == "all" || $SYSTEM == "linux")'
+  script:
+    - publish --linux dist
