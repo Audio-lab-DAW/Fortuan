@@ -1,3 +1,6 @@
+v1.874 [new Instruments] Device Workshop. Build your own instrument, sound effect or note effect in one window: Window, Device Workshop.
+v1.874 [new Instruments] Own instruments can change notes too. Add a chord, chance or repeat step before the sound, in the same device.
+v1.874 [new Instruments] My Devices. Keep what you build and use it in every song. Drop a .421d file on Fortuan to open it.
 v1.874 [new Files] Terminal. Open Help and type terminal. Run commands, or paste a fix and read it before it runs.
 v1.874 [better Sound] Headphone lavalier measuring. One sweep on headphones and one on speakers, for each ear.
 v1.874 [new Sound] Headphone correction without a microphone. Pick your model, then match noises by ear. It is under Transport, Headphone Correction.

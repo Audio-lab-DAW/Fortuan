@@ -103,7 +103,7 @@ void keepDevice(AppCore& app, const std::string& typed, const std::string& text)
   AppCore* a = &app;
   if (text.empty()) return;
   if (text.size() > dev::kDeviceBytes) { app.ui().notify("Not kept: its sounds are too long for one file", 3); return; }
-  std::string name = safeName(typed);
+  std::string name = trackpresets::safeName(typed);
   if (name.empty()) name = "My device";
   const fs::path dir = fs::u8path(devicesFolder(app));
   auto write = [a, text, dir](const std::string& n) {
