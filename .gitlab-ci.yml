@@ -371,10 +371,15 @@ windows-fast:
       if ($LASTEXITCODE) { Write-Host 'Build failed'; exit 1 }
       ccache --show-stats
       Write-Host '== test and package'
+      pwsh -NoProfile -File tools/native-app/windows/server_core_libs.ps1
+      if ($LASTEXITCODE) { Write-Host 'Preparing the machine for the checks failed'; exit 1 }
       $script = @'
       set -eo pipefail
       export PATH="/mingw64/bin:/usr/bin:$PATH"
-      timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu
+      # the app is a window program and prints nothing by itself: say how it ended, and what it wrote
+      rc=0; timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || rc=$?
+      echo "graphics check: exit $rc"; cat nui-out/gpu/summary.json || true
+      test "$rc" = 0
       mkdir -p "pkg/Fortuan Native"
       cp "build/Release/Fortuan Native.exe" build/Release/{icudtl.dat,*-OFL.txt,fortuan-singer.exe} "pkg/Fortuan Native/"
       cp -r build/Release/{bench,licences} "pkg/Fortuan Native/"
@@ -389,6 +394,7 @@ windows-fast:
       pwsh -NoProfile -File tools/native-app/windows/make_installer.ps1 -Zip Fortuan-Native-windows-x64.zip -Out .
       if ($LASTEXITCODE) { Write-Host 'Windows installer failed'; exit 1 }
   artifacts: &winfiles
+    when: always   # also after a failed check: then the built app is there to look at
     expire_in: 7 days
     paths: [Fortuan-Native-windows-x64.zip, Fortuan-Windows-Setup.exe, build-info.txt, nui-out/gpu/summary.json]
 
