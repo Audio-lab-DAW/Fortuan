@@ -1,5 +1,5 @@
 v1.874 [new Files] Clean up a messy project. Names, colours, order and groups before you share it, under File. Your own layout comes back with one click.
-v1.874 [better Devices] Cortex as an effect. It plays on audio tracks too.
+v1.874 [better Effects] Cortex as an effect. It plays on audio tracks too.
 v1.874 [better Fortuan OS] Touch Bar button lights at once. It answers your finger before the app does, and Performance report times the glass.
 v1.874 [new! Help] Screen readers read Fortuan. VoiceOver on the Mac, Narrator and NVDA on Windows say every button, dial, track and clip, with its value.
 v1.874 [better Updates] Linux updates itself. The AppImage fetches a new version and puts it in place. A .deb or .rpm says when one is out.
