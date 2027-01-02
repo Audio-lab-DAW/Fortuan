@@ -60,6 +60,7 @@ struct Entry {
     std::string path, uid, stateApplied, preset;   // preset: the one its device in the song came with ("prs", plugin_api.h presetRefs)
     double sr = 0;
     bool instrument = false, used = false;
+    bool there = false;   // asked to run on the helper computer
     bool ahead = false;   // made for the next song of a set, which is loaded beside the one that plays (vst3Ahead)
     // task NB, item 6 (the user's report: one 30 ms block, Phase Plant): the 5 s read-back asks the plug-in for its state
     // only when it changed (an edit, a gesture or a restart since the last read), its window is open, or a minute passed;
@@ -153,6 +154,8 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         bool was = false; plugUiSync([&] { was = winClose(key); old.reset(); });
         if (was) vpwSayClosed(key, true);
     }
+    PluginInfo where; where.path = path; where.uid = uid;
+    const bool there = !wantAra && apartHelped(where);   // it runs on the helper computer
     // an export at another rate: a copy of its own with the settings as they are now; the song keeps its plug-in, window and edits
     // (ARA plug-ins share one document with the song and are left as they were)
     if (tOffline && !wantAra && it != gCache.end() && !it->second.araWanted && it->second.path == path && it->second.uid == uid && it->second.sr != sr) {
@@ -161,17 +164,20 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         PluginInfo info; info.format = F->name(); info.path = path; info.uid = uid; info.name = spec["name"].str();
         plugUiSync([&] {
             if (!live->getState(carry)) carry.clear();
-            if (auto made = apartOn() ? apartCreate(info, spec["maker"].str(), err) : F->create(info, err)) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
+            std::unique_ptr<PluginInstance> made;
+            if (there) { made = apartCreate(info, spec["maker"].str(), err); if (!made) err.clear(); }   // the helper is not there: it runs here
+            if (!made) made = apartOn() ? apartCreate(info, spec["maker"].str(), err) : F->create(info, err);
+            if (made) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
             if (p && !p->prepare(sr, kMaxBlockPlug, false, err)) p.reset();
             if (p && !carry.empty()) p->setState(carry);
         });
         if (!p && err.empty()) err = "could not load " + plugLabel(spec);
         return p;
     }
-    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
+    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra || it->second.there != there ||
                               (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
         std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link;
-        const bool same = open > 0 && it->second.open == open && it->second.path == path && it->second.uid == uid;
+        const bool same = (open > 0 && it->second.open == open && it->second.path == path && it->second.uid == uid) || (it->second.there != there && it->second.path == path && it->second.uid == uid);
         gCache.erase(it); it = gCache.end();
         bool was = false;
         if (same) { BusyMark bm; plugUiSync([&] { if (!old->getState(carry)) carry.clear(); }); }
@@ -188,7 +194,16 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
             // whoever lets go of it last (a track of the graph before, on the engine's own thread), the plug-in itself always
             // ends on the main thread: Melodyne crashed when it was ended elsewhere while it still analysed
             // in a process of its own, where that is switched on (apart.h)
-            if (auto made = apartOn() ? apartCreate(info, spec["maker"].str(), err, wantAra) : F->create(info, err)) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
+            std::unique_ptr<PluginInstance> made; std::string fellBack;
+            if (there) {
+                made = apartCreate(info, spec["maker"].str(), err);
+                if (!made) {   // the helper is not there: it runs here
+                    fellBack = err; err.clear(); gLog.push_back(plugLabel(spec) + ": runs here, " + fellBack);
+                    sayOut("{\"ev\":\"plug\",\"key\":" + jstr(key) + ",\"k\":\"here\",\"why\":" + jstr(fellBack) + "}");
+                }
+            }
+            if (!made) made = apartOn() ? apartCreate(info, spec["maker"].str(), err, wantAra) : F->create(info, err);
+            if (made) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
             // task ARA stage 2: bound to its ARA document before it is switched on (ARA's rule); refused: a plain VST3 effect
             if (p && wantAra) { link = AraLink::make(p, plugLabel(spec), araWhy); }
             if (p) started = p->prepare(sr, kMaxBlockPlug, false, err);
@@ -206,7 +221,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
             }
         }
         Entry e; e.p = p; e.path = path; e.uid = uid; e.sr = sr; e.instrument = instrument; e.serial = ++gSerial;
-        e.araWanted = wantAra; e.link = link; e.araWhy = link ? std::string() : araWhy;
+        e.araWanted = wantAra; e.there = there; e.link = link; e.araWhy = link ? std::string() : araWhy;
         if (wantAra) gLog.push_back(plugLabel(spec) + (link ? ": ARA on (" + link->factoryName + ")" : ": ARA not used: " + araWhy));
         it = gCache.emplace(key, e).first;
         {   // task VRC (alengine 1.55): gestures, restarts and preset loads from the plug-in tell the page to read its values again
@@ -661,6 +676,7 @@ std::string vst3ListJson() {
         const long long idleMs = r.lastProcessNs > 0 ? (long long)((now - r.lastProcessNs) / 1000000) : -1;
         s += (first ? "" : ",") + std::string("{\"key\":") + jstr(kv.first) + ",\"name\":" + jstr(i.name) + ",\"vendor\":" + jstr(i.vendor) + ",\"instrument\":" + (kv.second.instrument ? "true" : "false") +
              ",\"latency\":" + std::to_string(kv.second.p->latencySamples()) + ",\"params\":" + std::to_string(kv.second.p->params().size()) +
+             ",\"path\":" + jstr(kv.second.path) + ",\"uid\":" + jstr(kv.second.uid) + ",\"helper\":" + (kv.second.there ? "true" : "false") +
              // task NB RL1: the instance and whether the host has it switched on and is calling it
              ",\"instance\":" + std::to_string(kv.second.serial) + ",\"active\":" + (r.active ? "true" : "false") + ",\"processing\":" + (r.processing ? "true" : "false") +
              ",\"blocks\":" + std::to_string(r.blocks) + ",\"idleMs\":" + std::to_string(idleMs) + ",\"why\":" + jstr(r.why) +
