@@ -30,6 +30,13 @@ What is ready is released at once. `nothing_waits.py` (run by the watch) names e
 and pull requests left untouched. A line from it is work to do now: publish that system alone, or merge that part.
 The hours above are the latest time for a release, never a reason to hold one.
 
+It also reads the newest GitLab run (`build_times.py`, alone with `-v` for every step in minutes): a job that failed or ran
+out of time though the run says passed, a job close to its limit, one slower than usual, and one that spends its time
+setting the machine up. A new build job prints `== name` before each step so this can see it.
+
+**Moving a build to another machine:** first write down its time on the old one, the cores of both and the time limit of
+the new one. Old minutes x old cores / new cores over two thirds of the limit: split it or cache it before the first run.
+
 ## Each system goes out by itself (1 Jan 2027)
 
 `publish-mac` and `publish-win` in native-ui.yml each write their own update list on the release `update-lists` as soon as

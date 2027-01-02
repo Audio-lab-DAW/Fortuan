@@ -38,7 +38,8 @@ struct Shield {
     std::atomic<uint64_t> posted{0}, done{0}; struct Ask { int64_t ns = 0; int frames = 0; } ask[LATE];
     std::vector<float> bL, bR; int bGap = -1; LtcStamp bLtc; al::DueGate go, back; std::thread t; std::atomic<bool> run{false};
     // ---- what renderBlock says at its end (sideband of the block: the thread that has it)
-    struct Side { bool fits = false, band = false; uint64_t runNo = 0; long long end = 0; int n = 0, quantum = 128; struct { int node, late; } in[Eng::TBN]; } side;
+    struct Side { bool fits = false, sounds = false, band = false;   // sounds: also in a block that was carried on
+        uint64_t runNo = 0; long long end = 0; int n = 0, quantum = 128; struct { int node, late; } in[Eng::TBN]; } side;
     // ---- the card's thread
     std::vector<float> hL, hR, xL, xR, pL, pR, cL, cR; uint64_t hN = 0, steady = 0;   // steady: frames since the sound last jumped (then the band is not in line with it)
     al::CarryOn carry; bool carrying = false, bandOn = false; float gL = 0, gR = 0; Side from; long long gone = 0; bool eased = false; int calm = 0; double often = 0;   // eased: the last block that was asked for is still to be heard
@@ -58,13 +59,15 @@ static int64_t blockDue(int64_t askedNs, int frames) {
     return askedNs + (int64_t)(period * (SHD.easedNow.load(std::memory_order_relaxed) ? 1.7 : 0.7));   // eased: a block more
 }
 static bool shieldBusy() { return SHD.done.load(std::memory_order_acquire) != SHD.posted.load(std::memory_order_acquire); }   // the sound thread has a block in hand
+static bool shieldWaits() { return shieldPatient(); }   // on the pretend card a block waits for whatever it needs
+static bool shieldSounds() { return SHD.side.sounds; }   // something sounded in the block before: worth carrying on
 static uint64_t shieldLate() { return SHD.holes.load(std::memory_order_relaxed); }
 
 // the end of renderBlock, while the graph is still ours: whether the next block may go to the sound thread, and where the tracks that
 // are rendered ahead stand
-static void shieldSide(int src) {
+static void shieldSide(int src, bool cut) {
     Shield::Side& s = SHD.side; const bool plays = E.playing.load(std::memory_order_relaxed);
-    s.fits = src == 4 && (plays || E.fade > 0 || E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed)) && !E.hwLive;
+    s.fits = src == 4 && (plays || E.fade > 0 || E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed)) && !E.hwLive; s.sounds = s.fits || cut;
     s.band = false; BusGraph* g = E.graph;
     if (!s.fits || !plays || !g || E.fade > 0 || PUL.on() || E.tbPrime || g->liveOnly || E.waitFrames.load(std::memory_order_relaxed) > 0 || E.tbState.load(std::memory_order_acquire) != 2) return;
     s.runNo = E.tbRuns.load(std::memory_order_relaxed); s.quantum = g->quantum; s.end = (long long)E.tbR.load(std::memory_order_relaxed) * g->quantum - (E.qFill - E.qRead); s.n = 0;
