@@ -795,7 +795,7 @@ int main(int argc, char** argv) {
   up({c.x(), c.y() - 15});
   settle(0.6);
   check(freq() > 900 && A->lastKnob() == FQ, "and is in the song (" + std::to_string((int)freq()) + " Hz)");
-  const int loads0 = A->stats.loads;
+  int loads0 = A->stats.loads;
   app->key({true, false, Key::A, kShift});
   settle();
   {  // a dial that Your playing moves, turned while somebody plays: one undo step, learned
@@ -830,6 +830,7 @@ int main(int argc, char** argv) {
     A->edited(false);
     A->autoChanged();
     settle();
+    loads0 = A->stats.loads;  // (the devices of a track written whole load the scene)
   }
   auto lanes = [&] { std::string o; for (auto& l : S->tracks[1].lanes) o += l.key + ";"; return o; };
   check(has(lanes(), "p:" + FQ), "Shift+A opens the lane of the last knob touched (" + S->tracks[1].lanes.back().label + ")");

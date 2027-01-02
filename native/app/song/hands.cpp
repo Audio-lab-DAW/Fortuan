@@ -89,6 +89,7 @@ std::vector<HandsLesson> handsAsk(const Song& s, const std::string& pid, double 
 
 bool handsWrite(Song& s, const std::vector<HandsLesson>& L) {
   bool any = false;
+  s.reopenStep();  // the turn ended its step; what it taught belongs to it
   for (const HandsLesson& l : L) {
     const int ti = s.trackIndex(pidTrack(l.pid));
     if (ti < 0) continue;
@@ -111,6 +112,7 @@ bool handsWrite(Song& s, const std::vector<HandsLesson>& L) {
     });
     s.amendNext(false);
   }
+  s.endGesture();
   return any;
 }
 
