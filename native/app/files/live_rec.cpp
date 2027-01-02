@@ -200,8 +200,12 @@ bool LiveRecorder::note(const std::string& track, int p, double v, bool down, do
   const double now = std::max(tickNow(), fArr.engine().liveNow().tick);
   double t = std::isfinite(beat) ? fArr.liveLog.log.tickOf(beat, now + 0.05) : -1;
   if (t < 0 || now - t > 2) t = now;  // a part this frame has not seen yet
-  for (auto it = fPlayed.rbegin(); it != fPlayed.rend(); ++it) if (it->t1 < 0 && it->p == p && it->track == track) { it->t1 = std::max(t, it->t0 + 1 / 64.0); break; }
-  if (down) fPlayed.push_back({track, p, v, t, -1});
+  for (auto it = fPlayed.rbegin(); it != fPlayed.rend(); ++it)
+    if (it->t1 < 0 && it->p == p && it->track == track && it->owner == song::takeOwner) {
+      it->t1 = std::max(t, it->t0 + 1 / 64.0);
+      break;
+    }
+  if (down) fPlayed.push_back({track, p, v, t, -1, song::takeAttack, song::takeOwner});
   return true;
 }
 
@@ -416,9 +420,10 @@ void LiveRecorder::place(Round r, bool last, std::vector<Slice>& in) {
     rec.styles = fStyles;
     rec.begin(r.a, true, r.a, r.b);
     for (const Note& n : mine) {
-      rec.noteOn(n.track, n.p, n.v, beatOf(n.t0), 0);
-      rec.noteOff(n.track, n.p, n.t1 < 0 || n.t1 >= r.t0 + r.lb - r.la ? r.b : std::max(beatOf(n.t1), beatOf(n.t0) + 1 / 64.0), 0);
+      rec.noteOn(n.track, n.p, n.v, beatOf(n.t0), 0, n.attack, n.heard, n.owner);
+      rec.noteOff(n.track, n.p, n.t1 < 0 || n.t1 >= r.t0 + r.lb - r.la ? r.b : std::max(beatOf(n.t1), beatOf(n.t0) + 1 / 64.0), 0, n.owner);
     }
+    rec.readPitches(fArr.engine());
     for (const std::string& t : rec.write(s, true, r.b, 0)) touched.insert(t);
     if (last) fStyles = rec.styles;  // a round written ahead comes again: it teaches once
   }
@@ -470,6 +475,10 @@ void LiveRecorder::tick() {
     return;
   }
   fWin.wakeAt(fF.tickView(), fWin.now() + 0.05);
+  for (auto& n : fPlayed) if (n.attack) {
+    const int pitch = fArr.engine().recordedPitch(n.attack);
+    if (pitch != -1) { n.heard = pitch; n.attack = 0; }
+  }
   if (fJob && fJob->ready.load(std::memory_order_acquire)) {
     std::shared_ptr<Job> j = std::move(fJob);
     fJob = nullptr;
@@ -661,9 +670,10 @@ void LiveRecorder::finishTake(const std::vector<Slice>& own) {
     for (const Note& n : fPlayed) {
       const double b = t.beatOf(n.t0);
       if (n.t0 < t.pieces.front().t - kSoon || b >= t.beats) continue;
-      rec.noteOn(n.track, n.p, n.v, b, 0);
-      rec.noteOff(n.track, n.p, std::max(b + 1 / 64.0, t.beatOf(n.t1 < 0 ? fT1 : n.t1)), 0);
+      rec.noteOn(n.track, n.p, n.v, b, 0, n.attack, n.heard, n.owner);
+      rec.noteOff(n.track, n.p, std::max(b + 1 / 64.0, t.beatOf(n.t1 < 0 ? fT1 : n.t1)), 0, n.owner);
     }
+    rec.readPitches(fArr.engine());
     rec.write(T, true, t.beats, 0);
     t.root = T.value();
   }

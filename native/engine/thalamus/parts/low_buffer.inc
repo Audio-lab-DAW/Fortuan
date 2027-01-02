@@ -41,6 +41,7 @@ static void lowStreams(bool outToo) {
 }
 static bool lowUsed(int64_t now) {
     if (E.monWant.load() || E.recArmed.load()) return true;
+    if (auto* s = gLiveSource.load(std::memory_order_acquire); s && s->wanted()) return true;   // Shapeshift's pads never come as keys
     if (E.liveLastNs.load() > 0 && now - E.liveLastNs.load() < LowBuffer::PLAYED) return true;
     std::lock_guard<std::mutex> l(E.plM); return E.plNow.size() > 2;
 }

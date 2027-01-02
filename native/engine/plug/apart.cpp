@@ -41,7 +41,7 @@ struct Shared {
     int32_t frames, inCh, outCh, nNotes, nAutos, ok;
     ProcessContext ctx;
     NoteEvent notes[kNotes];
-    AutoVal autos[kAutos];
+    AutoVal autos[kAutos]; ModVal mods[kMods]; int32_t nMods;
     float in[kCh][kFrames], out[kCh][kFrames];
 };
 // What a process's sound threads wait at. Waking a thread costs far more than most plug-ins do in a block, so one that has just
@@ -185,9 +185,9 @@ public:
     std::atomic<uint64_t> blocks{0}; std::atomic<int64_t> lastNs{0};
     std::atomic<int64_t> ranUs{0}; std::atomic<float> heavy{0};   // since the last apartRan(); heavy: the share of a block it takes
     int64_t tail = 0;
-    bool maps[130] = {}; int fingers = 0;
+    bool maps[130] = {}; int fingers = 0; std::vector<std::pair<uint32_t, int>> canMod; mutable std::mutex modM;   // modM: canMod, nothing is called under it
     // audio thread
-    AutoVal autos[kAutos]; int nAutos = 0;
+    AutoVal autos[kAutos]; int nAutos = 0; ModList<ModVal, kMods> mods;
     std::mutex blockM; bool pending = false; int64_t sentAt = 0; int32_t prioSet = -1; bool wasOffline = false; int64_t usual = 0; NoteEvent kept[kNotes]; int nKept = 0; bool took = false;   // kept: the notes of the blocks it was not asked for; usual: how long a block has taken of late
     // the parameters as the plug-in last told them
     mutable std::mutex valM; mutable std::vector<ParamInfo> par; mutable int parAt = -1; mutable std::map<uint32_t, double> vals; mutable int64_t valsAt = 0;
@@ -227,10 +227,12 @@ public:
         for (int i = 0; i < nAutos; i++) if (autos[i].id == pid) { autos[i].v = v; return; }
         if (nAutos < kAutos) autos[nAutos++] = {pid, v};
     }
+    std::vector<std::pair<uint32_t, int>> modulatable() const override { std::lock_guard<std::mutex> g(modM); return canMod; }
+    void modulate(const ModVal& x) override { if (ModVal* m = mods.find(x)) *m = x; else if ((m = mods.add())) *m = x; }
     std::string paramText(uint32_t pid, double v) const override { In r; return ask(opText, Out().v(pid).v(v), r) ? r.s() : ""; }
 
     // what a process says about a plug-in it has set up
-    struct Setup { bool ok = false; std::string err; BusLayout bl; int64_t tail = 0; bool maps[130] = {}; int fingers = 0; std::vector<std::string> lines; };
+    struct Setup { bool ok = false; std::string err; BusLayout bl; int64_t tail = 0; bool maps[130] = {}; int fingers = 0; std::vector<std::string> lines; std::vector<std::pair<uint32_t, int>> mods; };
     static Setup setUp(Line& l, double sr, int block, bool offline) {
         Setup s; In r;
         if (!l.proc->call(opPrepare, l.id, Out().v(sr).v(block).v(offline), r, 60) || r.bad) { s.err = l.proc->dead.load() ? l.proc->why : "it ended while it was being set up"; return s; }
@@ -238,15 +240,35 @@ public:
         for (bool& m : s.maps) m = r.v<bool>();
         s.fingers = r.v<int>();
         s.lines.assign(std::min<uint32_t>(r.v<uint32_t>(), 1000), ""); for (auto& x : s.lines) x = r.s();
+        s.mods.assign(std::min<uint32_t>(r.v<uint32_t>(), 65536), {}); for (auto& x : s.mods) { x.first = r.v<uint32_t>(); x.second = r.v<int>(); }
         return s;
     }
-    void take(Setup& s) { bl = s.bl; tail = s.tail; std::copy(s.maps, s.maps + 130, maps); fingers = s.fingers; d.setup = std::move(s.lines); }
+    void take(Setup& s) { bl = s.bl; tail = s.tail; std::copy(s.maps, s.maps + 130, maps); fingers = s.fingers; d.setup = std::move(s.lines); std::lock_guard<std::mutex> g(modM); canMod = std::move(s.mods); }
     bool prepare(double r, int b, bool offline, std::string& err) override {
         prepared = false; sr = r; block = b; off = offline;
         Setup s = setUp(*ln(), r, b, offline); err = s.err; if (!s.ok) return false;
         take(s); lat = ln()->sh->latency.load(); prepared = true; return true;
     }
-    // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first)
+    static bool restoreState(Line& l, const std::vector<uint8_t>& state, std::string* err = nullptr) {
+        In reply;
+        if (!l.proc->call(opSetState, l.id, Out().d(state), reply, 60)) {
+            if (err) {
+                if (l.proc->dead.load()) *err = l.proc->why;
+                else if (const char* why = l.proc->stopWhy.load()) *err = why;
+                else *err = "plug-in did not answer while restoring settings";
+            }
+            return false;
+        }
+        if (reply.b.size() != 1 || reply.b.front() > 1) {
+            if (err) *err = "plug-in host sent an invalid settings reply";
+            return false;
+        }
+        if (reply.b.front() == 1) return true;
+        if (err) *err = "plug-in refused its saved settings";
+        return false;
+    }
+
+    // Its process ended. The replacement takes over after it accepts the saved settings.
     bool revive(const std::vector<uint8_t>& state, std::string& err) override {
         if (!dead()) return true;
         std::unique_lock<std::mutex> away(gFarM, std::defer_lock); if (araRoom) away.lock();
@@ -254,7 +276,7 @@ public:
         std::shared_ptr<Line> l = lineOf(same, room(), err, nullptr, nullptr); if (!l) return false;
         if (ara && !ara->bindTo(*l, err)) return false;
         Setup s = setUp(*l, sr, block, off); err = s.err; if (!s.ok) return false;
-        if (!state.empty()) { In r; l->proc->call(opSetState, l->id, Out().d(state), r, 60); }
+        if (!state.empty() && !restoreState(*l, state, &err)) return false;
         if (ara) ara->giveTo(*l);
         if (l->proc->dead.load()) { err = l->proc->why; return false; }
         { std::lock_guard<std::mutex> g(l->proc->listM); l->proc->list[l->id] = this; }
@@ -262,7 +284,7 @@ public:
             std::lock_guard<std::mutex> b(blockM); std::lock_guard<std::mutex> g(lineM);
             const int before = lat;
             line.swap(l); take(s); lat = line->sh->latency.load(); if (lat != before) line->sh->latChanged = 1;   // (a new plan of the delays only when it is needed)
-            gone = false; pending = false; nKept = 0; prioSet = -1; nAutos = 0; prepared = true;
+            gone = false; pending = false; nKept = 0; prioSet = -1; nAutos = 0; mods.n = mods.at = 0; prepared = true;
         }
         { std::lock_guard<std::mutex> g(valM); valsAt = 0; parAt = -1; }
         return true;   // (the old line ends here, off the audio thread)
@@ -293,6 +315,8 @@ public:
         sh->nNotes = nKept + more; nKept = 0;
         sh->nAutos = nAutos; if (nAutos) std::memcpy(sh->autos, autos, sizeof(AutoVal) * (size_t)nAutos);
         nAutos = 0;
+        sh->nMods = mods.n; for (int i = 0; i < mods.n; i++) sh->mods[i] = mods.m[i];
+        mods.n = mods.at = 0;
         for (int k = 0; k < inCh; k++) std::memcpy(sh->in[k], in[k], sizeof(float) * (size_t)frames);
         const uint32_t my = was + 1; sentAt = (int64_t)nowNs();
         sh->req.store(my); proc->door->bell.fetch_add(1); took = true;
@@ -330,7 +354,10 @@ public:
     int perNote() const override { return fingers; }
     int64_t tailSamples() const override { return tail; }
     bool getState(std::vector<uint8_t>& o) const override { In r; if (!ask(opGetState, {}, r, 30) || !r.v<bool>()) return false; o = r.d(); return !r.bad; }
-    bool setState(const std::vector<uint8_t>& s) override { In r; { std::lock_guard<std::mutex> g(valM); valsAt = 0; } return ask(opSetState, Out().d(s), r, 60) && r.v<bool>(); }
+    bool setState(const std::vector<uint8_t>& s) override {
+        { std::lock_guard<std::mutex> g(valM); valsAt = 0; }
+        return restoreState(*ln(), s);
+    }
 
     bool hasEditor() override { In r; return ask(opHasEditor, {}, r) && r.v<bool>(); }
     bool openEditor(void* parent, int& w, int& h, std::function<void(int, int)> f, std::string& err) override {
@@ -444,6 +471,7 @@ struct Hosted {
     std::atomic<uint32_t> taken{0}; int place = -1;   // taken: the block a thread has begun
     void block(uint32_t r) {
         for (int i = 0; i < sh->nAutos; i++) p->automate(sh->autos[i].id, sh->autos[i].v);
+        for (int i = 0, n = std::clamp(sh->nMods, 0, kMods); i < n; i++) p->modulate(sh->mods[i]);
         const float* in[kCh]; float* out[kCh];
         for (int k = 0; k < kCh; k++) { in[k] = sh->in[std::min(k, std::max(0, sh->inCh - 1))]; out[k] = sh->out[k]; }
         sh->plays.store(1);
@@ -531,6 +559,7 @@ Out layout(PluginInstance& p, bool ok, const std::string& err) {
     Out o; o.v(ok).s(err).v(p.buses()).v(p.tailSamples()); for (int i = 0; i < 130; i++) o.v(p.mapsController(i));
     o.v(p.perNote());
     const HostDiag d = p.diag(); o.v((uint32_t)d.setup.size()); for (auto& l : d.setup) o.s(l);
+    const auto m = p.modulatable(); o.v((uint32_t)std::min<size_t>(m.size(), 65536)); for (size_t i = 0; i < m.size() && i < 65536; i++) o.v(m[i].first).v(m[i].second);
     return o;
 }
 void Child::one(const Head& h, In& in, sys::Gift gift) {
@@ -578,7 +607,7 @@ void Child::one(const Head& h, In& in, sys::Gift gift) {
         case opSet: { const uint32_t i = in.v<uint32_t>(); const double v = in.v<double>(); p.setParam(i, v); return; }
         case opText: { const uint32_t i = in.v<uint32_t>(); const double v = in.v<double>(); o.s(p.paramText(i, v)); break; }
         case opGetState: { std::vector<uint8_t> b; const bool ok = p.getState(b); o.v(ok).d(b); break; }
-        case opSetState: { const bool ok = p.setState(in.d()); o.v(ok); break; }
+        case opSetState: { const auto state = in.d(); o.v(uint8_t(!in.bad && p.setState(state))); break; }
         case opHasEditor: o.v(p.hasEditor()); break;
         case opOpen: {
             void* w = (void*)in.v<uint64_t>(); int x = 0, y = 0; const uint32_t id = h.id;

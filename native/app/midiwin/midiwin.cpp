@@ -20,6 +20,7 @@ struct Hub::Out : PadSink {
   Hub& h;
   explicit Out(Hub& hub) : h(hub) {}
   void pads(const std::array<PadLook, 64>&) override {}
+  void voicing(int packed, bool down) override { if (h.push) h.push->voicing(packed, down); }
   void note(int half, int pitch, float vel, bool on) override {
     std::string t = half == 0 ? h.cm.topTrack : h.cm.bottomTrack;
     if (t.empty()) t = h.currentTrack();
