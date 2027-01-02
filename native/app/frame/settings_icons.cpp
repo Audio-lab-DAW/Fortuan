@@ -306,7 +306,9 @@ std::string iconId(const std::string& id) { return id.rfind("glass.", 0) == 0 ? 
 bool hasRowIcon(const std::string& id) { return icons().count(iconId(id)) != 0; }
 
 void drawRowIcon(SkCanvas* c, const Ctx& x, const std::string& id, const SkRect& r, bool lit) {
-  if (const auto it = icons().find(iconId(id)); it != icons().end()) it->second(P(c, x, r, lit));
+  const auto it = icons().find(iconId(id));
+  if (it == icons().end()) return;
+  drawDimmable(c, r, lit, [&](bool solid) { it->second(P(c, x, r, solid)); });
 }
 
 }  // namespace fn::frame
