@@ -194,7 +194,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             }
             n.clipEpoch = o.clipEpoch;
             n.clipOwners = o.clipOwners;
-            static_cast<magnet::History&>(n.clipPhrase) = o.clipPhrase;
+            n.clipPhrase = std::move(o.clipPhrase);
             n.clipPhrase.silent = {};
             n.clipPhrase.silentCount = 0;
             n.clipPhrase.harmony = g->carryHeldHarmony(*old, o, n, o.clipPhrase.harmony);
@@ -222,7 +222,12 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             if (!n.instByp) {
                 if (!reset) k.ended += BusGraph::carryClips(n, o.notes, n.notes, at, Q, o.kmag.on, rolling);
                 if (n.inst->chases() && E.playing.load() && !placed) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];   // Psy Bass's roll: a note drawn or moved over this place plays from here
-                    if (e.on == 1 && e.len > 0 && e.frame + e.len > at && !BusGraph::holds(o.notes, e, at) && !n.liveHeld[e.pitch & 127]) n.nOnE(0, e, e.frame + e.len - at, Q, g->sr); }
+                    if (e.on != 1 || e.len <= 0 || e.frame + e.len <= at || BusGraph::holds(o.notes, e, at) || n.liveHeld[e.pitch & 127]) continue;
+                    if (n.heldEnabled()) {
+                        if (!n.spendHeldWork()) break;
+                        n.chaseNote(nullptr, e, at, 0);
+                    } else n.nOnE(0, e, e.frame + e.len - at, Q, g->sr);
+                }
             } else { n.inst->allNotesOff(0); n.clearClips(); }
             k.insts++;
         }
@@ -276,6 +281,8 @@ static void clipsMove(BusGraph* old, BusGraph* g, const std::vector<uint8_t>& cl
             n.notes = o.notes; n.cenv = o.cenv;
             n.notePos = BusGraph::firstAt(n.notes, (long)std::max(0LL, E.playFrame.load()));
             std::swap(n.leaderClips, o.leaderClips);
+            std::swap(n.clipControls, o.clipControls);
+            for (size_t follower : n.heldIndexFollowers) g->nodes[follower].heldIndexValid = false;
         }
         if (c->hasAc) { n.aclips = o.aclips; n.joinsSeen(); }
         c->node = k; c->gen = E.gen + 1;
