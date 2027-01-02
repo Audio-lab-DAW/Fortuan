@@ -1021,7 +1021,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? rest::dawMidi(ctl::makePlatformMidi(), *this) : nullptr,
                                              [this] { fHost.wakeFromThread(); });
   auto* cableRail = fArr->trackCables();
-  fCtl->hub().pushPins = [this](const std::string& box) { return ui::TrackCableRail::playTargets(*fArr, box); };
+  fCtl->hub().cablePins = [this](const std::string& box) { return ui::TrackCableRail::playTargets(*fArr, box); };
   cableRail->keyboards = [this] {
     std::vector<ui::CableKeyboard> inputs;
     auto& hub = fCtl->hub();
