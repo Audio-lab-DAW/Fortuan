@@ -1033,7 +1033,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     struct Seg { float a, z; SkColor ca, cz; } segs[3] = {{0, s1, g0, g1}, {s1, s2, g1, y1}, {s2, 1, y1, r1}};
     if (fSegOn > 0 || fTint != Gradient) {  // a fader design of its own: segments or stepped / whole-bar colours
       auto colAt = [&](float v) {
-        if (fTint == Steps || fTint == Own) return v > s2 ? r1 : v > s1 ? y1 : fTint == Own ? (calm ? SkColorSetRGB(0x82, 0x88, 0x94) : fColumn) : g1;
+        if (fTint == Steps || fTint == Own) return v > s2 ? r1 : v > s1 ? y1 : fTint == Own ? (calm ? SkColorSetRGB(0x82, 0x88, 0x94) : fColumn) : g1;  // colour: a calm meter is this grey in every theme
         for (auto& s : segs) if (v <= s.z) return mix(s.cz, s.ca, (v - s.a) / (s.z - s.a));
         return r1;
       };
