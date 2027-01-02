@@ -1,3 +1,4 @@
+v1.874 [better Look] Sign in brings Fortuan forward. After the mail's button, Fortuan comes to the front by itself.
 v1.874 [new Sound] Output guard. A very loud blast, a feedback howl or a stuck signal is muted; one button brings sound back.
 v1.874 [new Help] Why No Sound. It names what is in the way and fixes it, from Help or the No sound button on Master.
 v1.874 [new Effects] Blind test. Right-click an effect's Compare: on and off at the same loudness, in random order.

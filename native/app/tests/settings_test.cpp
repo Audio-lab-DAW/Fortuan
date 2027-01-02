@@ -177,6 +177,7 @@ void testPlaceLinks(const std::string& out) {
   check(rowLink.place == LinkPlace::Settings && rowLink.setting == "help.heatTest", "Link parser: exact Settings row id");
   check(parsePlaceLink("fortuan://go/help/performance").place == LinkPlace::Performance, "Link parser: Performance");
   check(parsePlaceLink("fortuan://go/push").place == LinkPlace::Push, "Link parser: Push");
+  check(parsePlaceLink("fortuan://go/front").place == LinkPlace::Front, "Link parser: Front");
   check(parsePlaceLink("fortuan://go/mixer").place == LinkPlace::Mixer, "Link parser: Mixer");
   check(parsePlaceLink("fortuan://go/browser").place == LinkPlace::Browser, "Link parser: Browser");
   for (const char* url : {"fortuan://go/", "https://go/mixer", "fortuan://go:1/mixer", "fortuan://go@elsewhere/mixer",

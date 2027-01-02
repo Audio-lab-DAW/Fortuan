@@ -2512,6 +2512,7 @@ void AppCore::showPlaceLink() {
       browserRoom();
       if (!fDevices->browserOpen()) fDevices->toggleBrowser();
       break;
+    case LinkPlace::Front: break;  // the platform has already brought the window forward
     case LinkPlace::Unknown: fUi.notify("Unknown Fortuan link", 0); break;
   }
 }
