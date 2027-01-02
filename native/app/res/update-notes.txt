@@ -12,6 +12,8 @@ v1.874 [better Help] Dial tips, first batch. Point at a dial to read what turnin
 v1.874 [better Sound] Edits never hold up the sound. While a song plays, the new version takes over between two blocks, so nothing waits.
 v1.874 [better Speed] What you use often comes first. In the command list, and on a new page in Settings, Often used.
 v1.874 [better Playing] Metronome and count-in go straight to the sound. No text in between, also for clips, the test tone and what you listen to.
+v1.874 [better Map] Song wave stays while playing. It stands along the foot, and what comes next shows grey. Right-click the wave to change that.
+v1.874 [better Map] Heat line. The scrolling wave starts in this look now.
 v1.874 [new Files] Terminal. Open Help and type terminal. Run commands, or paste a fix and read it before it runs.
 v1.874 [better Sound] Headphone lavalier measuring. One sweep on headphones and one on speakers, for each ear.
 v1.874 [new Sound] Headphone correction without a microphone. Pick your model, then match noises by ear. It is under Transport, Headphone Correction.
