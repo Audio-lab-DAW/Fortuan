@@ -318,6 +318,18 @@ void found() {
   s.setBpm(60);
   const fm::Value T = s.value().get("tracks").at(0);
   check(about(T.get("clips").at(0).get("off").num(), 2) && about(T.get("tv").get("list").at(1).get("clips").at(0).get("off").num(), 1), "another tempo: a cut recording still starts at the same sound, in every version");
+  {
+    song::Song take;
+    check(take.openValue(v, "Time edits"), "open a song with an unwarped take");
+    take.setTempoMap({{0, 120}, {6, 60}}, false);
+    check(take.editTime(0, 7, 9), "insert two beats of silence through the take");
+    const fm::Value pieces = take.trackValue(0).get("clips");
+    // The original offset is two seconds. Beats 4–6 take one second and
+    // beats 6–7 take another, so the right piece resumes four seconds in.
+    check(pieces.size() == 2 && about(pieces.at(1).get("start").num(), 9)
+          && about(pieces.at(1).get("off").num(), 8),
+          "Insert Silence keeps the take's source position across a tempo change");
+  }
   s.setBpm(120);
   const std::vector<float> two(96000, .1f);
   const std::string dir = (fs::temp_directory_path() / "fortuan-found-audio").string();

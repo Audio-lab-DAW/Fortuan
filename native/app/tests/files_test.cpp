@@ -21,6 +21,7 @@
 
 #include "../../common/wav64.h"
 #include "cmds/more_commands.h"
+#include "clips/slot_rec.h"
 #include "tests/sound_samples.h"
 #include "core/app_core.h"
 #include "files/audio.h"
@@ -856,6 +857,20 @@ int main(int argc, char** argv) {
     check(app->ui().dialogOpen(), "Quit while recording: then the question about saving");
     app->key({true, false, Key::Escape, 0});
     check(!app->ui().dialogOpen(), "Escape: the app stays open");
+    app->key({false, false, Key::Escape, 0});
+    A->locate(12);
+    A->selTrack = -1;
+    fr.cmds.run("transport.record");
+    check(until([&] { return FS.recording() && A->playing(); }, 2),
+          "record again after cancelling Quit");
+    settle(0.5);
+    check(!app->closeAsked() && !app->ui().dialogOpen(),
+          "the second Quit waits for the new recording before asking to save");
+    check(until([&] { return !FS.recording(); }, 2) && A->song()->tracks.size() == takes + 2,
+          "the second Quit keeps the new take too");
+    check(app->ui().dialogOpen(), "the second take finishes before the save question opens");
+    app->key({true, false, Key::Escape, 0});
+    app->key({false, false, Key::Escape, 0});
     S = A->song();
   }
 
@@ -1621,6 +1636,31 @@ int main(int argc, char** argv) {
       fr.cmds.run("rec.punch");
       song::setSimTakeSeconds(1);
     }
+    // A long input delay still has audio coming in after the old punch deadline.
+    {
+      const std::string track = mk("track.newAudio");
+      A->disarmAll();
+      A->arm(track, true);
+      S->setLoop(false, 220, 222);
+      A->edited(true);
+      const frame::Json offset(fr.prefs.number("audio.recOffset"));
+      fr.prefs.set("audio.recOffset", frame::Json(500.0));
+      fr.cmds.run("rec.punch");
+      song::setSimTakeSeconds(4);
+      A->locate(218);
+      fr.cmds.run("transport.record");
+      check(until([&] { return FS.recording() && A->playing(); }, 2),
+            "delayed punch starts");
+      check(until([&] { return A->engine().heardBeat(0, nullptr) >= 223.2; }, 4)
+            && FS.recording(), "punch still records 600 ms after the endpoint with a 500 ms recording delay");
+      check(until([&] { return !FS.recording(); }, 2) && A->playing(),
+            "the delayed punch finishes while playback continues");
+      A->stop();
+      fr.cmds.run("rec.punch");
+      fr.prefs.set("audio.recOffset", offset);
+      song::setSimTakeSeconds(1);
+      settle(0.2);
+    }
     // ---- a song with tempo changes: a recording runs at its own speed. 120, from beat 300 on 240 BPM: 2 s are 8 beats there,
     // and 4 beats of the first tempo in the clip's offset
     {
@@ -1991,6 +2031,37 @@ int main(int argc, char** argv) {
     save(out + "/live/Ben.als", "file.exportAbleton");
     if (ui::View* g = findAny("OK")) click(g);
     check(fs::file_size(out + "/live/Ben.als") == 13 && fs::exists(out + "/live/Ben 2.als"), "a set somebody saved in Live is never written over");
+    settle(0.2);
+  }
+
+  // A Clips audio recording owns the source song until the take is attached.
+  {
+    fr.cmds.run("track.newAudio");
+    settle(0.2);
+    song::Song* source = A->song();
+    const std::string track = source->tracks.at((size_t)A->selTrack).id;
+    const std::string scene = source->addScene("Slot recording");
+    A->edited(true);
+    A->setMode(ui::ArrangeScreen::Mode::Clips);
+    A->disarmAll();
+    A->arm(track, true);
+    A->locate(0);
+    auto& slot = A->hSlotRec();
+    slot.bars = 0;
+    slot.press(track, scene);
+    const bool running = until([&] { return slot.running(); }, 4);
+    check(running, "the audio slot starts recording");
+    if (running) {
+      const bool opened = app->newSong("");
+      check(!opened && A->song() == source, "a new song waits while a Clips audio take is recording");
+      if (!opened) {
+        settle(0.5);
+        slot.end();
+        check(until([&] { return source->ses.slot(track, scene) != nullptr; }, 4),
+              "the take is attached to its original slot");
+      }
+    }
+    A->stop();
     settle(0.2);
   }
 

@@ -25,6 +25,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "midiwin/sinks.h"
+#include "pf421.h"
 #include "platform/fontmgr.h"
 #include "scene.h"
 
@@ -174,6 +175,26 @@ void testOldSongs(const std::string& dir) {
   check(s.sceneJson(48000, dir + "/a1") == [&] { std::string j = clean.sceneJson(48000, dir + "/a1b"); for (size_t p; (p = j.find("/a1b/")) != std::string::npos;) j.replace(p, 5, "/a1/"); return j; }(),
         "Old song: the engine is sent what it was sent before");
   std::string err;
+  {
+    const Value before = stray(false);
+    const Value head = with(before, "bpm", Value::num(123));
+    const Value after = with(before, "bpm", Value::num(126));
+    fm::pf::History history;
+    history.undo.push_back({before, "Tempo", 0});
+    history.redo.push_back({after, "Tempo", 0});
+    fm::pf::SaveInfo info;
+    info.name = "Legacy undo";
+    info.history = &history;
+    fm::pf::PieceCache cache;
+    const std::string old = dir + "/legacy-undo.421";
+    song::Song reopened;
+    check(fm::pf::save(old, head, Value(), nullptr, info, cache, err) && reopened.open(old, err),
+          "open a pre-mixed song with stored undo and redo");
+    check(reopened.undo() && reopened.bpm == 120 && muted(reopened.clipValue("a")),
+          "undoing a tempo edit leaves the old instrument track's audio silent");
+    check(reopened.redo() && reopened.redo() && reopened.bpm == 126 && muted(reopened.clipValue("a")),
+          "redoing a stored tempo edit also leaves the old audio silent");
+  }
   const std::string file = dir + "/mixed.421";
   song::Song m, again;
   openIn(m, stray(true), dir + "/a2");
